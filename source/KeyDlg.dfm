@@ -230,7 +230,7 @@ object KeyListDlg: TKeyListDlg
       Caption = '-'
     end
     object OptionItem: TMenuItem
-      Caption = #12458#12503#12471#12519#12531#35373#23450'(&O)'
+      Caption = #12461#12540#35373#23450'(&O)'
       OnClick = OptionItemClick
     end
     object FitSizePosItem: TMenuItem

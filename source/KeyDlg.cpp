@@ -573,11 +573,18 @@ void __fastcall TKeyListDlg::HelpCmdActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//オプション設定へ
+//キー設定へ
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::OptionItemClick(TObject *Sender)
 {
-	CommandStr	= L"OptionDlg_KY";
+	//Pass the category and internal key name, independent of display order.
+	UnicodeString mode = ScrModeIdStr.SubString(KeyTabControl->TabIndex + 1, 1) + L":";
+	UnicodeString key_name = mode;
+	int row = KeyListGrid->Row;
+	if (row>=0 && row<CurList->Count && StartsText(mode, CurList->Names[row]))
+		key_name = CurList->Names[row];
+
+	CommandStr	= L"OptionDlg_KYO," + key_name;
 	ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------

@@ -1088,6 +1088,25 @@ void __fastcall TOptionDlg::WmFormShowed(TMessage &msg)
 {
 	SplashHint->ReleaseHandle();
 	cursor_Default();
+
+	//Apply the selection after FormShow has finished initializing all lists.
+	UnicodeString key_name = InitialKeyName;
+	InitialKeyName = EmptyStr;
+	if (PageControl1->ActivePage!=KeySetSheet || key_name.Length()<2 || key_name[2]!=L':') return;
+
+	int tab_idx = ScrModeIdStr.Pos(key_name.SubString(1, 1)) - 1;
+	if (tab_idx<0 || tab_idx>=MAX_KEYTABS) return;
+	KeyTabControl->TabIndex = tab_idx;
+	KeyTabControlChange(KeyTabControl);
+
+	//Unassigned commands and summary rows only select the category.
+	if (key_name.Length()==2) return;
+	int idx = KeyListBox->Items->IndexOfName(key_name);
+	if (idx!=-1) {
+		KeyListBox->ItemIndex = idx;
+		KeyListBoxClick(KeyListBox);
+		KeyListBox->SetFocus();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FormClose(TObject *Sender, TCloseAction &Action)
@@ -1444,6 +1463,12 @@ bool __fastcall TOptionDlg::IsFirstCmdKey()
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SetSheet(UnicodeString prm)
 {
+	InitialKeyName = EmptyStr;
+	if (StartsText(L"KY,", prm) || StartsText(L"KYO,", prm)) {
+		InitialKeyName = get_tkn_r(prm, L',');
+		prm = get_tkn(prm, L',');
+	}
+
 	if (KeySetOnly) {
 		PageControl1->ActivePage = KeySetSheet;
 	}

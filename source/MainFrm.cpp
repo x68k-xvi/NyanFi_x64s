@@ -95,6 +95,7 @@
 #include "GraphFrm.h"
 #include "DuplDlg.h"
 #include "FindKey.h"
+#include "enter_key_filter.h"
 #include "scope_guard.h"
 
 #pragma link "IdAllFTPListParsers"
@@ -110,6 +111,15 @@
 TNyanFiForm *NyanFiForm;
 
 namespace {
+// The worker requests this before the 200 ms UI timer can show its dialog.
+bool HasPendingSameNameQuestion()
+{
+	for (int i=0; i<MAX_TASK_THREAD; ++i) {
+		if (TaskThread[i] && TaskThread[i]->TaskAskSame) return true;
+	}
+	return false;
+}
+
 //Indyの待機中にメッセージが処理されても、同じ接続で別の通信を開始させない。
 class TFTPBusyScope {
 	bool &Busy;
@@ -290,6 +300,8 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	InhDrawImg	 = 0;
 	InhDirHist	 = 0;
 	InhUpdBgImg  = 0;
+	BgImageCacheValid = false;
+	BgImageUpdatePending = false;
 	DrawOppCsr	 = 0;
 	KeepCurCsr	 = 0;
 	ViewInfCnt	 = 0;
@@ -545,7 +557,7 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 			if (opt.IsEmpty() || prmbuf.IsEmpty()) continue;
 
 			switch (opt[1]) {
-			case L'L': case L'R':						//左右パス
+			case L'L': case L'R':					//左右パス
 				start_pnam[SameStr(opt, L"L")? 0 : 1] = to_path_name(exclude_quot(prmbuf));	break;
 			case L'C':								//カレント
 				StartTag  = SameStr(prmbuf, L"R")? 1: 0; break;
@@ -2751,10 +2763,26 @@ void __fastcall TNyanFiForm::ListWndProc(TMessage &msg, int tag)
 			TRect rc;
 			if (!::GetUpdateRect(lp->Handle, &rc, FALSE))
 				rc = lp->ClientRect;
+			//リスト本体のうち、親パネル内で見える領域だけを判定する。
+			if (lp->Parent) {
+				TPoint p = lp->ScreenToClient(lp->Parent->ClientToScreen(Point(0, 0)));
+				TRect parent_rc = Rect(p.x, p.y, p.x + lp->Parent->ClientWidth, p.y + lp->Parent->ClientHeight);
+				TRect visible_rc;
+				if (!::IntersectRect(&visible_rc, &rc, &parent_rc)) {
+					msg.Result = 1;
+					break;
+				}
+				rc = visible_rc;
+			}
 			//描画すべき領域がバッファになかったら更新
-			rc.Right += 1; rc.Bottom += 1;
-			TRect bg_rc = Rect(0, 0, BgBuff[tag]->Width, BgBuff[tag]->Height);
-			if (!bg_rc.Contains(rc)) UpdateBgImage();
+			if (rc.Right>BgBuff[tag]->Width || rc.Bottom>BgBuff[tag]->Height) {
+				UpdateBgImage();
+				//再生成に失敗した場合は、古いバッファの範囲外を描画しない。
+				if (BgBuff[tag]->Empty || rc.Right>BgBuff[tag]->Width || rc.Bottom>BgBuff[tag]->Height) {
+					org_FileListWindowProc[tag](msg);
+					break;
+				}
+			}
 			//背景を描画
 			HDC dc = lp->Canvas->Handle;
 			int saved_dc = ::SaveDC(dc);
@@ -2861,7 +2889,7 @@ void __fastcall TNyanFiForm::ApplicationEvents1Deactivate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::ApplicationEvents1Message(TMsg &Msg, bool &Handled)
 {
-	if (!Initialized || Closing || UnInitializing || CurWorking || Handled) return;
+	if (!Initialized || Closing || UnInitializing) return;
 
 	const UINT message = Msg.message;
 	switch (message) {
@@ -2884,6 +2912,26 @@ void __fastcall TNyanFiForm::ApplicationEvents1Message(TMsg &Msg, bool &Handled)
 
 	TWinControl * const pCtrl = FindControl(Msg.hwnd);
 	const int fl_tag = (pCtrl==FileListBox[0]) ? 0 : (pCtrl==FileListBox[1]) ? 1 : -1;
+
+	// Observe Enter in dialogs too: confirmation must not turn into OpenStandard
+	// when a remapper sends another down/up pair after focus returns to a list.
+	if (message==WM_KEYDOWN && Msg.wParam==VK_RETURN && get_Shift().Empty()) {
+		static EnterKeyFilter enter_filter;
+		if (fl_tag==-1) {
+			enter_filter.Observe(Msg.time);
+		}
+		else if (!enter_filter.Accept(Msg.time, (Msg.lParam & 0x40000000)!=0)) {
+			Handled = true;
+			return;
+		}
+	}
+	// Perform() below bypasses Windows' disabled-owner input protection.
+	// Block keys while the question is pending as well as while it is visible.
+	if (fl_tag!=-1 && (Application->ModalLevel>0 || !::IsWindowEnabled(Handle) || HasPendingSameNameQuestion())) {
+		Handled = true;
+		return;
+	}
+	if (CurWorking || Handled) return;
 
 	TCustomForm * const active_form = Screen->ActiveForm;
 	TExTxtViewer * const ex_tv = active_form? dynamic_cast<TExTxtViewer *>(active_form) : nullptr;
@@ -3757,7 +3805,8 @@ void __fastcall TNyanFiForm::L_PanelResize(TObject *Sender)
 
 	if (!WndSizing) SetFlItemWidth(GetFileList(0), 0);
 
-	UpdateBgImage(true);
+	if (BgImgMode==1 || BgImgMode==2) RequestBgImageUpdate();
+	else UpdateBgImage(true);
 }
 //---------------------------------------------------------------------------
 //右/下側リストのサイズ変更
@@ -3768,7 +3817,8 @@ void __fastcall TNyanFiForm::R_PanelResize(TObject *Sender)
 
 	if (!WndSizing) SetFlItemWidth(GetFileList(1), 1);
 
-	UpdateBgImage(true);
+	if (BgImgMode==1 || BgImgMode==2) RequestBgImageUpdate();
+	else UpdateBgImage(true);
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::LRSplitterCanResize(TObject *Sender, int &NewSize, bool &Accept)
@@ -4122,8 +4172,91 @@ void __fastcall TNyanFiForm::UpdateBusyCore(bool Value)
 }
 
 //---------------------------------------------------------------------------
+//左右パネルの連続したサイズ変更をまとめ、レイアウト反映後に更新する。
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::RequestBgImageUpdate()
+{
+	if (!Initialized || Closing || UnInitializing || WndSizing || BgImageUpdatePending) return;
+	BgImageUpdatePending = true;
+	if (!::PostMessage(Handle, WM_NYANFI_BGIMAGE_UPDATE, 0, 0)) {
+		BgImageUpdatePending = false;
+		UpdateBgImage(true);
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::WmUpdateBgImage(TMessage &msg)
+{
+	msg.Result = 0;
+	BgImageUpdatePending = false;
+	if (!Initialized || Closing || UnInitializing || WndSizing) return;
+	UpdateBgImage(true);
+}
+//---------------------------------------------------------------------------
+//背景画像を共通の条件で読み込む（呼び出し元の一時バッファに格納）
+//---------------------------------------------------------------------------
+bool __fastcall TNyanFiForm::LoadBgImageFile(UnicodeString fnam, Graphics::TBitmap *bitmap)
+{
+	try {
+		return bitmap && !fnam.IsEmpty() && file_exists(fnam)
+			&& load_ImageFile(fnam, bitmap, WICIMG_PREVIEW, get_ListBgCol()) && !bitmap->Empty;
+	}
+	catch (...) {
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+//画像と表示バッファの更新が成功した場合だけ、ファイル名も確定する。
+//---------------------------------------------------------------------------
+bool __fastcall TNyanFiForm::SetBgImage(UnicodeString fnam, int tag, bool repaint_sw)
+{
+	if (UnInitializing || tag<0 || tag>=MAX_FILELIST
+		|| (BgImgMode!=1 && BgImgMode!=2) || !BgImgBuff[tag]) return false;
+
+	std::unique_ptr<Graphics::TBitmap> image;
+	UnicodeString image_name;
+	try {
+		fnam = to_absolute_name(fnam);
+		image_name = to_relative_name(fnam);
+		image = std::make_unique<Graphics::TBitmap>();
+		if (!LoadBgImageFile(fnam, image.get())) return false;
+	}
+	catch (...) {
+		return false;
+	}
+
+	//元画像を仮に差し替え、以前の元画像は更新が完了するまで保持する。
+	BgImageCacheValid = false;
+	Graphics::TBitmap *old_image = BgImgBuff[tag];
+	BgImgBuff[tag] = image.release();
+	image.reset(old_image);
+	//起動中や描画抑止中は、元画像と名前を更新し、表示の更新は既存の後続処理に委ねる。
+	const bool update_display = Initialized && InhUpdBgImg==0 && !WndSizing;
+	bool updated = true;
+	if (update_display) {
+		try {
+			updated = UpdateBgImage();
+		}
+		catch (...) {
+			updated = false;
+		}
+	}
+	if (!updated) {
+		Graphics::TBitmap *failed_image = BgImgBuff[tag];
+		BgImgBuff[tag] = image.release();
+		image.reset(failed_image);
+		return false;
+	}
+
+	BgImgName[tag] = image_name;
+	if (repaint_sw && update_display) {
+		HideBgImg[0] = HideBgImg[1] = false;
+		RepaintList();
+	}
+	return true;
+}
+//---------------------------------------------------------------------------
 //背景画像の更新 (リスト毎のバッファを更新)
-// 戻り値: ファイル再読み込みに失敗したら false
+// 戻り値: 画像の再読み込みまたは生成に失敗したら false
 //---------------------------------------------------------------------------
 bool __fastcall TNyanFiForm::UpdateBgImage(
 	bool repaint_sw,	//再描画		(default = false)
@@ -4131,27 +4264,28 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 {
 	if (!Initialized || UnInitializing || InhUpdBgImg>0) return false;
 
+	bool success = true;
 	if (reload_sw) {
-		int err_cnt = 0;
+		BgImageCacheValid = false;
 		for (int i=0; i<MAX_FILELIST; i++) {
-			if ((BgImgMode==1 || BgImgMode==2) && !BgImgName[i].IsEmpty()) {
-				UnicodeString fnam = to_absolute_name(BgImgName[i]);
-				if (!file_exists(fnam) ||
-					!load_ImageFile(fnam, BgImgBuff[i], WICIMG_PREVIEW, get_ListBgCol()))
-				{
-					BgImgBuff[i]->Handle = NULL;
-					err_cnt++;
+			//2画面に渡って表示する場合は1枚目だけを読み込む。
+			if (BgImgMode==1 && i!=0) continue;
+			try {
+				auto loaded = std::make_unique<Graphics::TBitmap>();
+				if ((BgImgMode==1 || BgImgMode==2) && !BgImgName[i].IsEmpty()) {
+					UnicodeString fnam = to_absolute_name(BgImgName[i]);
+					if (!LoadBgImageFile(fnam, loaded.get()))
+						Abort();
 				}
+				//読み込みが成功するまでは以前の元画像を維持する。
+				Graphics::TBitmap *old_image = BgImgBuff[i];
+				BgImgBuff[i] = loaded.release();
+				loaded.reset(old_image);
 			}
-			else {
-				BgImgBuff[i]->Handle = NULL;
+			catch (...) {
+				//片側の読み込み失敗で、もう片側の画像を破棄しない。
+				success = false;
 			}
-		}
-
-		if (err_cnt>0) {
-			for (int i=0; i<MAX_FILELIST; i++) BgBuff[i]->Handle = NULL;
-			if (repaint_sw) RepaintList();
-			return false;
 		}
 	}
 
@@ -4163,148 +4297,196 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 			const TColor list_bg_col = get_ListBgCol();
 			TRect rc_l[MAX_FILELIST];
 			for (int i=0; i<MAX_FILELIST; i++) {
-				if (DivFileListUD)
-					if (i==0) {
-						rc_l[i] = Rect(0, 0, L_Panel->Width, FileListBox[i]->Height);
-					}
-					else {
-						int h = ListPanel->ClientHeight - L_Panel->Height - LRSplitter->Height;
-						if (TabPanel->Visible) h -= TabPanel->Height;
-						if (HdrPanel->Visible) h -= HdrPanel->Height;
-						if (h<=0) Abort();
-						rc_l[i] = Rect(0, 0, L_Panel->Width, h);
-					}
-				else {
-					if (i==0) {
-						rc_l[i] = Rect(0, 0, L_Panel->Width, FileListBox[i]->Height);
-					}
-					else {
-						int w = ListPanel->ClientWidth - LRSplitter->Width - L_Panel->Width;	if (w<=0) Abort();
-						rc_l[i] = Rect(0, 0, w, FileListBox[i]->Height);
+				//親パネル内に見えている実際のリスト領域からバッファサイズを求める。
+				TListBox *lp = FileListBox[i];
+				rc_l[i] = lp->ClientRect;
+				if (lp->Parent) {
+					TPoint p = lp->ScreenToClient(lp->Parent->ClientToScreen(Point(0, 0)));
+					TRect parent_rc(p.x, p.y, p.x + lp->Parent->ClientWidth, p.y + lp->Parent->ClientHeight);
+					TRect visible_rc;
+					if (!::IntersectRect(&visible_rc, &rc_l[i], &parent_rc)) Abort();
+					rc_l[i].Right = visible_rc.Right;
+					rc_l[i].Bottom = visible_rc.Bottom;
+				}
+
+				if (rc_l[i].Width()<=0 || rc_l[i].Height()<=0) Abort();
+			}
+			TPoint origin[MAX_FILELIST];
+			TColor blend_col[MAX_FILELIST];
+			std::array<__int64, 9 + MAX_FILELIST * 5> cache_key = {{
+				BgImgMode, BgImgSubMode, BgImgGray, BgImgTileIf, BgTileSize,
+				BgColAlpha, WicScaleOpt, CurrentPPI, ColorToRGB(list_bg_col)
+			}};
+			for (int i=0; i<MAX_FILELIST; i++)
+				origin[i] = FileListBox[i]->ClientToScreen(Point(0, 0));
+			for (int i=0; i<MAX_FILELIST; i++) {
+				blend_col[i] = get_FlBgColor(&ListStt[i]);
+				int k = 9 + i * 5;
+				cache_key[k] = rc_l[i].Width();
+				cache_key[k + 1] = rc_l[i].Height();
+				cache_key[k + 2] = (BgImgMode==1)? origin[i].x - origin[0].x : 0;
+				cache_key[k + 3] = (BgImgMode==1)? origin[i].y - origin[0].y : 0;
+				cache_key[k + 4] = (BgColAlpha>0)? ColorToRGB(blend_col[i]) : 0;
+			}
+			const bool cacheable = (BgImgMode==1 || BgImgMode==2);
+			bool reuse = cacheable && BgImageCacheValid && cache_key==BgImageCacheKey;
+			for (int i=0; i<MAX_FILELIST && reuse; i++)
+				reuse = !BgBuff[i]->Empty && BgBuff[i]->Width==rc_l[i].Width()
+					&& BgBuff[i]->Height==rc_l[i].Height();
+			if (!reuse) {
+				//生成成功時だけ再利用可能にし、失敗時は次回も再試行する。
+				BgImageCacheValid = false;
+				//両側の表示画像を一時バッファで生成してから反映する。
+				std::array<std::unique_ptr<Graphics::TBitmap>, MAX_FILELIST> new_bg;
+				Graphics::TBitmap *bg[MAX_FILELIST];
+				for (int i=0; i<MAX_FILELIST; i++) {
+					new_bg[i] = std::make_unique<Graphics::TBitmap>();
+					bg[i] = new_bg[i].get();
+				}
+				for (int i=0; i<MAX_FILELIST; i++) {
+					Graphics::TBitmap *bp = bg[i];
+					if (rc_l[i].Width()<=0 || rc_l[i].Height()<=0) Abort();
+					bp->SetSize(rc_l[i].Width(), rc_l[i].Height());
+					if (BgImgMode==3 || BgImgSubMode==0) {
+						//背景色
+						bp->Canvas->Lock();
+						try {
+							bp->Canvas->Brush->Style = bsSolid;
+							bp->Canvas->Brush->Color = list_bg_col;
+							bp->Canvas->FillRect(rc_l[i]);
+						}
+						__finally {
+							bp->Canvas->Unlock();
+						}
 					}
 				}
 
-				Graphics::TBitmap *bp = BgBuff[i];
-				bp->SetSize(rc_l[i].Width(), rc_l[i].Height());
-				if (BgImgMode==3 || BgImgSubMode==0) {
-					//背景色
-					bp->Canvas->Lock();
+				//2画面に渡って表示
+				TRect rc_c;
+				if (BgImgMode==1) {
+					Graphics::TBitmap *bp = BgImgBuff[0];
+					auto bp2 = std::make_unique<Graphics::TBitmap>();
+					//実際の原点間の距離を使い、非表示のヘッダなどの高さを加算しない。
+					TRect rc_s[MAX_FILELIST];
+					for (int i=0; i<MAX_FILELIST; i++) {
+						TPoint p = origin[i];
+						rc_s[i] = rc_l[i];
+						rc_s[i].Offset(p.x, p.y);
+					}
+					TRect span_rc = rc_s[0];
+					for (int i=1; i<MAX_FILELIST; i++) {
+						span_rc.Left = std::min(span_rc.Left, rc_s[i].Left);
+						span_rc.Top = std::min(span_rc.Top, rc_s[i].Top);
+						span_rc.Right = std::max(span_rc.Right, rc_s[i].Right);
+						span_rc.Bottom = std::max(span_rc.Bottom, rc_s[i].Bottom);
+					}
+					for (int i=0; i<MAX_FILELIST; i++)
+						rc_s[i].Offset(-span_rc.Left, -span_rc.Top);
+					bp2->SetSize(span_rc.Width(), span_rc.Height());
+
+					TRect rc_d = Rect(0, 0, bp2->Width, bp2->Height);
+					bp2->Canvas->Lock();
 					try {
-						bp->Canvas->Brush->Style = bsSolid;
-						bp->Canvas->Brush->Color = list_bg_col;
-						bp->Canvas->FillRect(rc_l[i]);
+						bp2->Canvas->Brush->Style = bsSolid;
+						bp2->Canvas->Brush->Color = list_bg_col;
+						bp2->Canvas->FillRect(rc_d);
+						int sub_mode = (BgImgTileIf && std::min(bp->Width, bp->Height)<=BgTileSize)? 1 : BgImgSubMode;
+						switch (sub_mode) {
+						case 0:	//中央に表示
+							rc_c = rc_d.CenteredRect(Rect(0, 0, bp->Width, bp->Height));
+							bp2->Canvas->Draw(rc_c.Left, rc_c.Top, bp);
+							break;
+						case 1:	//並べて表示
+							for (int x=0; x<bp2->Width; x+=bp->Width) for (int y=0; y<bp2->Height; y+=bp->Height)
+								bp2->Canvas->Draw(x, y, bp);
+							break;
+						case 2:	//表示サイズにストレッチ
+							if (!WIC_resize_image(BgImgBuff[0], bp2.get(), 0.0, rc_d.Width(), rc_d.Height(), WicScaleOpt)) Abort();
+							break;
+						case 3:	//表示サイズに合わせて切り出し
+							if (!WIC_fit_trim_image(BgImgBuff[0], bp2.get(), rc_d.Width(), rc_d.Height(), WicScaleOpt)) Abort();
+							break;
+						}
+
+						for (int i=0; i<MAX_FILELIST; i++)
+							bg[i]->Canvas->CopyRect(rc_l[i], bp2->Canvas, rc_s[i]);
 					}
 					__finally {
-						bp->Canvas->Unlock();
+						bp2->Canvas->Unlock();
 					}
 				}
-			}
-
-			//2画面に渡って表示
-			TRect rc_c;
-			if (BgImgMode==1) {
-				Graphics::TBitmap *bp = BgImgBuff[0];
-				auto bp2 = std::make_unique<Graphics::TBitmap>();
-				if (DivFileListUD) {
-					bp2->SetSize(rc_l[0].Width(),
-						rc_l[0].Height() + rc_l[1].Height() + L_StatPanel->Height + R_HeaderControl->Height + LRSplitter->Height);
+				//デスクトップを表示
+				else if (BgImgMode==3) {
+					auto bp2 = std::make_unique<Graphics::TBitmap>();
+					bp2->SetSize(Screen->Width, Screen->Height);
+					if (::PaintDesktop(bp2->Canvas->Handle)) {
+						TPoint p   = FileListBox[0]->ClientToScreen(Point(0, 0));
+						TRect rc_s = rc_l[0]; rc_s.Offset(p.x, p.y);
+						bg[0]->Canvas->CopyRect(rc_l[0], bp2->Canvas, rc_s);
+						p	 = FileListBox[1]->ClientToScreen(Point(0, 0));
+						rc_s = rc_l[1]; rc_s.Offset(p.x, p.y);
+						bg[1]->Canvas->CopyRect(rc_l[1], bp2->Canvas, rc_s);
+					}
+					else Abort();
 				}
+				//それぞれに表示
 				else {
-					bp2->SetSize(rc_l[0].Width() + rc_l[1].Width() + LRSplitter->Width, rc_l[0].Height());
-				}
-
-				TRect rc_d = Rect(0, 0, bp2->Width, bp2->Height);
-				bp2->Canvas->Lock();
-				try {
-					bp2->Canvas->Brush->Style = bsSolid;
-					bp2->Canvas->Brush->Color = list_bg_col;
-					bp2->Canvas->FillRect(rc_d);
-					int sub_mode = (BgImgTileIf && std::min(bp->Width, bp->Height)<=BgTileSize)? 1 : BgImgSubMode;
-					switch (sub_mode) {
-					case 0:	//中央に表示
-						rc_c = rc_d.CenteredRect(Rect(0, 0, bp->Width, bp->Height));
-						bp2->Canvas->Draw(rc_c.Left, rc_c.Top, bp);
-						break;
-					case 1:	//並べて表示
-						for (int x=0; x<bp2->Width; x+=bp->Width) for (int y=0; y<bp2->Height; y+=bp->Height)
-							bp2->Canvas->Draw(x, y, bp);
-						break;
-					case 2:	//表示サイズにストレッチ
-						WIC_resize_image(BgImgBuff[0], bp2.get(), 0.0, rc_d.Width(), rc_d.Height(), WicScaleOpt);
-						break;
-					case 3:	//表示サイズに合わせて切り出し
-						WIC_fit_trim_image(BgImgBuff[0], bp2.get(), rc_d.Width(), rc_d.Height(), WicScaleOpt);
-						break;
-					}
-
-					BgBuff[0]->Canvas->CopyRect(rc_l[0], bp2->Canvas, rc_l[0]);
-					TRect rc_s = rc_l[1];
-					if (DivFileListUD)
-						rc_s.Offset(0, rc_l[0].Height() + L_StatPanel->Height + R_HeaderControl->Height + LRSplitter->Height);
-					else
-						rc_s.Offset(rc_l[0].Width() + LRSplitter->Width, 0);
-					BgBuff[1]->Canvas->CopyRect(rc_l[1], bp2->Canvas, rc_s);
-				}
-				__finally {
-					bp2->Canvas->Unlock();
-				}
-			}
-			//デスクトップを表示
-			else if (BgImgMode==3) {
-				auto bp2 = std::make_unique<Graphics::TBitmap>();
-				bp2->SetSize(Screen->Width, Screen->Height);
-				if (::PaintDesktop(bp2->Canvas->Handle)) {
-					TPoint p   = FileListBox[0]->ClientToScreen(Point(0, 0));
-					TRect rc_s = rc_l[0]; rc_s.Offset(p.x, p.y);
-					BgBuff[0]->Canvas->CopyRect(rc_l[0], bp2->Canvas, rc_s);
-					p	 = FileListBox[1]->ClientToScreen(Point(0, 0));
-					rc_s = rc_l[1]; rc_s.Offset(p.x, p.y);
-					BgBuff[1]->Canvas->CopyRect(rc_l[1], bp2->Canvas, rc_s);
-				}
-			}
-			//それぞれに表示
-			else {
-				Graphics::TBitmap *bp[2] = {
-					!BgImgBuff[0]->Empty? BgImgBuff[0] : BgImgBuff[1],
-					!BgImgBuff[1]->Empty? BgImgBuff[1] : BgImgBuff[0]
-				};
-				for (int i=0; i<MAX_FILELIST; i++) {
-					int sub_mode = (BgImgTileIf && std::min(bp[i]->Width, bp[i]->Height)<=BgTileSize)? 1: BgImgSubMode;
-					switch (sub_mode) {
-					case 0:	//中央に表示
-						rc_c = rc_l[i].CenteredRect(Rect(0, 0, bp[i]->Width, bp[i]->Height));
-						BgBuff[i]->Canvas->Draw(rc_c.Left, rc_c.Top, bp[i]);
-						break;
-					case 1:	//並べて表示
-						for (int x=0; x<rc_l[i].Width(); x+=bp[i]->Width) for (int y=0; y<rc_l[i].Height(); y+=bp[i]->Height)
-							BgBuff[i]->Canvas->Draw(x, y, bp[i]);
-						break;
-					case 2:	//表示サイズにストレッチ
-						WIC_resize_image(bp[i], BgBuff[i], 0.0, rc_l[i].Width(), rc_l[i].Height(), WicScaleOpt);
-						break;
-					case 3:	//表示サイズに合わせて切り出し
-						WIC_fit_trim_image(bp[i], BgBuff[i], rc_l[i].Width(), rc_l[i].Height(), WicScaleOpt);
-						break;
+					Graphics::TBitmap *bp[2] = {
+						!BgImgBuff[0]->Empty? BgImgBuff[0] : BgImgBuff[1],
+						!BgImgBuff[1]->Empty? BgImgBuff[1] : BgImgBuff[0]
+					};
+					for (int i=0; i<MAX_FILELIST; i++) {
+						int sub_mode = (BgImgTileIf && std::min(bp[i]->Width, bp[i]->Height)<=BgTileSize)? 1: BgImgSubMode;
+						switch (sub_mode) {
+						case 0:	//中央に表示
+							rc_c = rc_l[i].CenteredRect(Rect(0, 0, bp[i]->Width, bp[i]->Height));
+							bg[i]->Canvas->Draw(rc_c.Left, rc_c.Top, bp[i]);
+							break;
+						case 1:	//並べて表示
+							for (int x=0; x<rc_l[i].Width(); x+=bp[i]->Width) for (int y=0; y<rc_l[i].Height(); y+=bp[i]->Height)
+								bg[i]->Canvas->Draw(x, y, bp[i]);
+							break;
+						case 2:	//表示サイズにストレッチ
+							if (!WIC_resize_image(bp[i], bg[i], 0.0, rc_l[i].Width(), rc_l[i].Height(), WicScaleOpt)) Abort();
+							break;
+						case 3:	//表示サイズに合わせて切り出し
+							if (!WIC_fit_trim_image(bp[i], bg[i], rc_l[i].Width(), rc_l[i].Height(), WicScaleOpt)) Abort();
+							break;
+						}
 					}
 				}
-			}
 
-			//グレースケール化
-			if (BgImgGray) for (int i=0; i<MAX_FILELIST; i++) WIC_grayscale_image(BgBuff[i]);
-
-			//背景色ブレンド
-			if (BgColAlpha>0) {
-				for (int i=0; i<MAX_FILELIST; i++) {
-					alpha_blend_Rect(BgBuff[i]->Canvas, 0, 0, BgBuff[i]->Width, BgBuff[i]->Height,
-										get_FlBgColor(&ListStt[i]), BgColAlpha);
+				//グレースケール化
+				if (BgImgGray) {
+					for (int i=0; i<MAX_FILELIST; i++) {
+						if (!WIC_grayscale_image(bg[i])) Abort();
+					}
 				}
+
+				//背景色ブレンド
+				if (BgColAlpha>0) {
+					for (int i=0; i<MAX_FILELIST; i++) {
+						alpha_blend_Rect(bg[i]->Canvas, 0, 0, bg[i]->Width, bg[i]->Height,
+											blend_col[i], BgColAlpha);
+					}
+				}
+				for (int i=0; i<MAX_FILELIST; i++) {
+					Graphics::TBitmap *old_bg = BgBuff[i];
+					BgBuff[i] = new_bg[i].release();
+					new_bg[i].reset(old_bg);
+				}
+				BgImageCacheKey = cache_key;
+				BgImageCacheValid = cacheable && success;
 			}
 		}
 		catch (...) {
-			;
+			BgImageCacheValid = false;
+			//生成途中の画像は反映せず、以前の表示バッファを維持する。
+			success = false;
 		}
 	}
 	else {
+		BgImageCacheValid = false;
 		BgBuff[0]->Handle = NULL;
 		BgBuff[1]->Handle = NULL;
 	}
@@ -4319,7 +4501,7 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 		RepaintList();
 	}
 
-	return true;
+	return success;
 }
 //---------------------------------------------------------------------------
 //隠した背景を復帰
@@ -9439,9 +9621,7 @@ void __fastcall TNyanFiForm::SetCurPath(
 											fnam = to_absolute_name(lbuf);
 											msg  = make_LogHdr(L"BGIMG", fnam);
 											int tag  = (BgImgMode==2)? CurListTag : 0;
-											if (load_ImageFile(fnam, BgImgBuff[tag])) {
-												BgImgName[tag] = to_relative_name(fnam);
-												UpdateBgImage();
+											if (SetBgImage(fnam, tag)) {
 												chg_img = true;
 											}
 											else {
@@ -11746,15 +11926,30 @@ void __fastcall TNyanFiForm::FileListDrawItem(TWinControl *Control, int Index, T
 	tmp_cv->Brush->Color  = fp->selected? ((CurListTag==tag)? lst_stt->color_selItem : col_oppItem) :
 						(lst_stt->is_IncSea && !lst_stt->is_Filter && fp->matched)? col_matchItem : bg_nrm;
 	TColor bg_org = tmp_cv->Brush->Color;
+	tmp_cv->Brush->Style = bsSolid;
+	bool background_drawn = false;
 	if (!HideBgImg[tag] && BgImgMode>0 && tmp_cv->Brush->Color==bg_nrm && BgBuff[tag] && !BgBuff[tag]->Empty) {
-		tmp_cv->CopyRect(tmp_rc, BgBuff[tag]->Canvas, Rect);
-		tmp_cv->Brush->Style = bsClear;
+		//行の隠れた部分がバッファ外でも、重なる範囲の背景は描画する。
+		TRect bg_rc(0, 0, BgBuff[tag]->Width, BgBuff[tag]->Height);
+		TRect src_rc;
+		if (::IntersectRect(&src_rc, &Rect, &bg_rc)) {
+			TRect dst_rc = src_rc;
+			dst_rc.Offset(0, -Rect.Top);
+			tmp_cv->CopyRect(dst_rc, BgBuff[tag]->Canvas, src_rc);
+			//画像で覆えない部分だけを塗り、行全体への重複した描画を避ける。
+			if (tmp_rc.Top<dst_rc.Top)
+				tmp_cv->FillRect(TRect(tmp_rc.Left, tmp_rc.Top, tmp_rc.Right, dst_rc.Top));
+			if (dst_rc.Bottom<tmp_rc.Bottom)
+				tmp_cv->FillRect(TRect(tmp_rc.Left, dst_rc.Bottom, tmp_rc.Right, tmp_rc.Bottom));
+			if (tmp_rc.Left<dst_rc.Left)
+				tmp_cv->FillRect(TRect(tmp_rc.Left, dst_rc.Top, dst_rc.Left, dst_rc.Bottom));
+			if (dst_rc.Right<tmp_rc.Right)
+				tmp_cv->FillRect(TRect(dst_rc.Right, dst_rc.Top, tmp_rc.Right, dst_rc.Bottom));
+			background_drawn = true;
+		}
 	}
-	else {
-		tmp_cv->Brush->Style = bsSolid;
-		tmp_cv->FillRect(tmp_rc);
-		tmp_cv->Brush->Style = bsClear;
-	}
+	if (!background_drawn) tmp_cv->FillRect(tmp_rc);
+	tmp_cv->Brush->Style = bsClear;
 
 	//カーソル行背景
 	if (csr_style==psSolid && CursorAlpha>0) {
@@ -12435,6 +12630,11 @@ void __fastcall TNyanFiForm::FileListBoxDragDrop(TObject *Sender, TObject *Sourc
 void __fastcall TNyanFiForm::FileListKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	if (!Initialized || UnInitializing || CurWorking) return;
+	// Also protect direct/sent key messages that do not pass through OnMessage.
+	if (Application->ModalLevel>0 || !::IsWindowEnabled(Handle) || HasPendingSameNameQuestion()) {
+		Key = 0;
+		return;
+	}
 	TListBox *lp = dynamic_cast<TListBox*>(Sender);
 	if (!lp || lp->Tag<0 || lp->Tag>=MAX_FILELIST) return;
 
@@ -17597,11 +17797,13 @@ void __fastcall TNyanFiForm::CreateShortcutActionExecute(TObject *Sender)
 				msg = L"  CREATE ";
 				UnicodeString lnam = dst_dir + fp->b_name + L".lnk";
 				msg += ExtractFileName(lnam);
-				if (usr_SH->CreateShortCut(lnam, fp->f_name)) {
+				UnicodeString shortcut_error;
+				if (usr_SH->CreateShortCut(lnam, fp->f_name, EmptyStr, EmptyStr, EmptyStr, &shortcut_error)) {
 					fp->selected = false;
 				}
 				else {
-					set_LogErrMsg(msg);
+					if (shortcut_error.IsEmpty()) set_LogErrMsg(msg);
+					else set_LogErrMsg(msg, shortcut_error);
 				}
 				((msg[1]==L'E')? er_cnt : ok_cnt)++;
 				AddLog(msg);
@@ -23517,8 +23719,8 @@ void __fastcall TNyanFiForm::LoadBgImageActionExecute(TObject *Sender)
 			}
 
 			AddLog(make_LogHdr(L"BGIMG", fnam));
-			BgImgName[(BgImgMode==2)? CurListTag : 0] = to_relative_name(fnam);
-			if (!UpdateBgImage(true, true)) UserAbort(USTR_FaildLoad);
+			int tag = (BgImgMode==2)? CurListTag : 0;
+			if (!SetBgImage(fnam, tag, true)) UserAbort(USTR_FaildLoad);
 		}
 	}
 	catch (EAbort &e) {
@@ -24948,6 +25150,11 @@ void __fastcall TNyanFiForm::OpenGitURLActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::OpenStandardActionExecute(TObject *Sender)
 {
+	// The task may request confirmation during key preprocessing or reentrant UI work.
+	if (Application->ModalLevel>0 || !::IsWindowEnabled(Handle) || HasPendingSameNameQuestion()) {
+		SetActionAbort(USTR_ProcBusy);
+		return;
+	}
 	if (!CurStt || CurListTag<0 || CurListTag>=MAX_FILELIST || !FileListBox[CurListTag]
 		|| !SelMaskList[CurListTag] || !OpenStdCmdList || !ActionList1) {
 		SetActionAbort(USTR_CantOperate);
@@ -25383,10 +25590,9 @@ void __fastcall TNyanFiForm::OptionDlgActionExecute(TObject *Sender)
 	else
 		OptionDlg->SplashHint->ActivateHintEx(L"\r\nオプション設定の準備中...\r\n", 320, 240, this, col_bgHint);
 
-	bool is_kyo = SameText(ActionParam, L"KYO");
+	bool is_kyo = SameText(get_tkn(ActionParam, L','), L"KYO");
 	OptionDlg->KeySetOnly = is_kyo;
-	if (!is_kyo)
-		OptionDlg->SetSheet(ActionParam);
+	OptionDlg->SetSheet(ActionParam);
 
 	if (!is_kyo) {
 		//安全のためビューアを閉じる

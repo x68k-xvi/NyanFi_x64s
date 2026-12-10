@@ -958,6 +958,8 @@ private:	// ユーザー宣言
 	std::unique_ptr<TStringList> ColBufList;
 	std::array<std::unique_ptr<TStringList>, MAX_KEYTABS> KeyListBuf;
 
+	UnicodeString InitialKeyName;	//!< Category and key name to select after initialization
+
 	int inh_KeySet;
 	int KeySortMode;
 	int PrevListIdx;

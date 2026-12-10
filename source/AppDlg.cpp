@@ -1219,6 +1219,22 @@ void __fastcall TAppListDlg::AppListBoxKeyDown(TObject *Sender, WORD &Key, TShif
 	else if (SameText(CmdStr, L"Delete")) {
 		CloseItem->Click();
 	}
+	//実行ファイル名のコピー (書式指定付きの割り当ても認識する)
+	//頭文字サーチより優先し、一覧では常に実行ファイルのフルパスをコピーする。
+	else if (SameText(get_CmdStr(CmdStr), L"CopyFileName")) {
+		AppWinInf *ap = GetCurAppWinInf();
+		if (!ap) {
+			beep_Warn();
+		}
+		else if (ap->FileName.IsEmpty()) {
+			UnicodeString msg = L"実行ファイル名を取得できないため、コピーできません。";
+			if (!ap->ErrMsg.IsEmpty()) msg += L"\r\n" + ap->ErrMsg;
+			msgbox_ERR(msg);
+		}
+		else {
+			copy_to_Clipboard(ap->FileName);
+		}
+	}
 	else if (ExeCmdListBox(lp, CmdStr)) {
 		;
 	}
@@ -1236,11 +1252,6 @@ void __fastcall TAppListDlg::AppListBoxKeyDown(TObject *Sender, WORD &Key, TShif
 	//アプリケーション情報
 	else if (StartsText(L"ShowFileInfo", CmdStr) || SameText(CmdStr, L"ListFileInfo")) {
 		AppInfoAction->Execute();
-	}
-	//実行ファイル名のコピー
-	else if (SameText(CmdStr, L"CopyFileName")) {
-		AppWinInf *ap = GetCurAppWinInf();
-		if (ap) copy_to_Clipboard(ap->FileName);
 	}
 	else handled = false;
 
