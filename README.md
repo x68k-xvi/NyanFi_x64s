@@ -1,10 +1,10 @@
-# NyanFi x64 Susie(SPH) 対応版
+# NyanFi x64 改造版
 
 Nekomimi さん作の 2 画面ファイラー [NyanFi](https://nekomimi.la.coocan.jp/freesoft/nyanfi.htm) (x64) の独自改造版です。
 このページでは、本家版からの変更点をまとめています。
 
 - ベース: 本家版 16.39
-- バージョン情報: 16.3.9.1
+- バージョン情報: 16.3.9.1 patch-1
 - 本家版は試験公開・動作未保証版です。この改造版も同じく動作を保証しません。
 
 NyanFi 本体の使い方や必要な DLL は、本家版の [README.TXT](README.TXT) を参照してください。

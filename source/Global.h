@@ -40,6 +40,9 @@
 //#define SUPPORT_URL	L"https://github.com/Nekomimi1958/NyanFi_x64s"
 #define RELEASE_URL	L"https://api.github.com/repos/Nekomimi1958/NyanFi_x64s/releases/latest"
 
+//改造版の識別名 (バージョン情報とタイトルバーに表示。大きな変更で番号を増やす)
+#define PATCH_NAME	L"patch-1"
+
 //---------------------------------------------------------------------------
 #define WM_FORM_SHOWED		(WM_APP + 1)	//!< フォームが表示された
 #define WM_NYANFI_APPEAR	(WM_APP + 100)	//!< デザイン、フォント、配色が変更された

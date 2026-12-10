@@ -15400,7 +15400,7 @@ bool IsNyanfiWnd(HWND hWnd)
 //---------------------------------------------------------------------------
 bool IsNyanfi2Wnd(HWND hWnd)
 {
-	return (SameStr(get_WndClassName(hWnd), L"TNyanFiForm") && TRegEx::IsMatch(get_WndText(hWnd), L"NyanFi-\\d+$"));
+	return (SameStr(get_WndClassName(hWnd), L"TNyanFiForm") && TRegEx::IsMatch(get_WndText(hWnd), L"NyanFi-\\d+( patch-\\d+)?$"));
 }
 
 //---------------------------------------------------------------------------
@@ -15524,8 +15524,10 @@ BOOL CALLBACK EnumNyanWndProc(HWND hWnd, LPARAM lst)
 {
 	if (IsNyanfiWnd(hWnd)) {
 		UnicodeString tbuf = get_WndText(hWnd);
-		int p = pos_r(L" - ", tbuf);
-		UnicodeString lbuf = (p>0)? tbuf.SubString(p + 3, 16) : tbuf;
+		//末尾の改造版の識別名は、番号の判定から除く
+		UnicodeString nbuf = TRegEx::Replace(tbuf, L" patch-\\d+$", EmptyStr);
+		int p = pos_r(L" - ", nbuf);
+		UnicodeString lbuf = (p>0)? nbuf.SubString(p + 3, 16) : nbuf;
 		if (lbuf.Pos(L'-')) lbuf = get_tkn_r(lbuf, L'-'); else lbuf = L"1";
 		lbuf.cat_sprintf(L",%llu,%s", hWnd, tbuf.c_str());
 		((TStringList*)lst)->Add(lbuf);

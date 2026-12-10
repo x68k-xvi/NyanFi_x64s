@@ -6852,7 +6852,7 @@ void __fastcall TNyanFiForm::SetCurStt(int tag, bool redraw)
 		tmp.cat_sprintf(L"%s - ", (!FTPPathName.IsEmpty()? FTPPathName : yen_to_delimiter(CurPathName)).c_str());
 	}
 
-	UnicodeString new_caption = tmp + Application->Title;
+	UnicodeString new_caption = tmp + Application->Title + L" " + PATCH_NAME;
 	if (Caption!=new_caption) Caption = new_caption;
 }
 
@@ -15256,7 +15256,7 @@ bool __fastcall TNyanFiForm::ExeCommandL(UnicodeString cmd, UnicodeString prm)
 void __fastcall TNyanFiForm::AboutNyanFiActionExecute(TObject *Sender)
 {
 	if (!AboutBox) AboutBox = new TAboutBox(this);	//初回に動的作成
-	AboutBox->Version->Caption	  = VersionStr + L" (x64 VCL Style) 試験版";
+	AboutBox->Version->Caption	  = VersionStr + L" (x64 VCL Style) 試験版 " + PATCH_NAME;
 	AboutBox->Copyright->Caption  = usr_SH->get_PropStr(Application->ExeName, L"著作権");
 	AboutBox->SupportURL->Caption = SUPPORT_URL;
 	AboutBox->ShowModal();

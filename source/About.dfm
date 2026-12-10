@@ -27,7 +27,7 @@ object AboutBox: TAboutBox
     object ProductName: TLabel
       Left = 79
       Top = 20
-      Width = 180
+      Width = 250
       Height = 37
       Alignment = taCenter
       AutoSize = False
@@ -43,7 +43,7 @@ object AboutBox: TAboutBox
     object Version: TLabel
       Left = 79
       Top = 62
-      Width = 180
+      Width = 250
       Height = 26
       Alignment = taCenter
       AutoSize = False
