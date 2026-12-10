@@ -1029,15 +1029,39 @@ bool test_word_i(UnicodeString w, UnicodeString list)
 //---------------------------------------------------------------------------
 bool str_match(UnicodeString ptn, UnicodeString s)
 {
-	UnicodeString c = ptn.SubString(1, 1);
-	UnicodeString next_str = s.SubString(2, s.Length() - 1);
-	UnicodeString next_ptn = ptn.SubString(2, ptn.Length() - 1);
+	//大量のファイル名を照合するため、再帰や部分文字列の生成をしない
+	const wchar_t *p = ptn.c_str();
+	const wchar_t *t = s.c_str();
+	const int p_len = ptn.Length();
+	const int t_len = s.Length();
+	int pi = 0, ti = 0;
+	int star_pi = -1, star_ti = 0;	//直前の * の位置と、そこで照合を再開する位置
 
-	if (c.IsEmpty())		return s.IsEmpty();
-	if (SameStr(c, L"*"))	return str_match(next_ptn, s) || (!s.IsEmpty() && str_match(ptn, next_str));
-	if (SameStr(c, L"?"))	return !s.IsEmpty() && str_match(next_ptn, next_str);
+	while(ti<t_len) {
+		if(pi<p_len && p[pi]==L'*') {
+			star_pi = pi++;
+			star_ti = ti;
+			continue;
+		}
+		if(pi<p_len) {
+			wchar_t c0 = p[pi];
+			wchar_t c1 = t[ti];
+			//大小文字の同一視は英字のみ (CompareText と同じ)
+			if(c0>=L'a' && c0<=L'z') c0 -= 0x20;
+			if(c1>=L'a' && c1<=L'z') c1 -= 0x20;
+			if(p[pi]==L'?' || c0==c1) {
+				pi++; ti++;
+				continue;
+			}
+		}
+		if(star_pi<0) return false;
+		//直前の * に 1 文字多く割り当てて再試行
+		pi = star_pi + 1;
+		ti = ++star_ti;
+	}
 
-	return (CompareText(c, s.SubString(1, 1))==0) && str_match(next_ptn, next_str);
+	while(pi<p_len && p[pi]==L'*') pi++;
+	return (pi==p_len);
 }
 
 //---------------------------------------------------------------------------

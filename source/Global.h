@@ -2234,6 +2234,8 @@ bool get_NameList_objSize(TStringList *lst, TStringList *o_lst, bool sub_sw, boo
  */
 bool get_SpecialDirList(UnicodeString id, TStringList *o_lst = nullptr);
 
+int  find_first_large(UnicodeString path, TSearchRec &sr);
+
 void get_FindListF(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int tag);
 void get_FindListD(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int tag);
 

@@ -5676,8 +5676,17 @@ bool check_file_std(
 		}
 		//検索
 		if (is_regex) {
-			TRegExOptions opt;  if (!lst_stt->find_Case) opt << roIgnoreCase;
-			if (!TRegEx::IsMatch(fnam, kwd, opt)) return false;
+			//ファイルごとのコンパイルを避けるため、同じ条件なら使い回す
+			static std::unique_ptr<TRegEx> regex;
+			static UnicodeString regex_ptn;
+			static bool regex_case = false;
+			if(!regex || !SameStr(regex_ptn, kwd) || regex_case!=lst_stt->find_Case) {
+				TRegExOptions opt;  if(!lst_stt->find_Case) opt << roIgnoreCase;
+				regex.reset(new TRegEx(kwd, opt));
+				regex_ptn  = kwd;
+				regex_case = lst_stt->find_Case;
+			}
+			if(!regex->IsMatch(fnam)) return false;
 		}
 		else {
 			if (!find_mlt(kwd, fnam, lst_stt->find_And, false, lst_stt->find_Case)) return false;
@@ -6802,6 +6811,25 @@ bool get_SpecialDirList(UnicodeString id, TStringList *o_lst)
 }
 
 //---------------------------------------------------------------------------
+//一覧取得用の FindFirst (faAnyFile 相当)
+//  短いファイル名を省き、まとめて受け取ることで、ネットワークドライブの通信回数を減らす
+//  続きは FindNext、終了は FindClose を使う
+//---------------------------------------------------------------------------
+int find_first_large(UnicodeString path, TSearchRec &sr)
+{
+	sr.ExcludeAttr = 0;
+	sr.FindHandle  = (THandle)::FindFirstFileExW(path.c_str(), FindExInfoBasic, &sr.FindData,
+						FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+	//非対応の環境では従来の方法で取得
+	if((HANDLE)sr.FindHandle==INVALID_HANDLE_VALUE) return FindFirst(path, faAnyFile, sr);
+
+	sr.Attr = sr.FindData.dwFileAttributes;
+	sr.Size = ((__int64)sr.FindData.nFileSizeHigh << 32) | sr.FindData.nFileSizeLow;
+	sr.Name = sr.FindData.cFileName;
+	return 0;
+}
+
+//---------------------------------------------------------------------------
 //ファイル検索リストの取得
 //---------------------------------------------------------------------------
 static bool process_FindMessages()
@@ -6817,11 +6845,19 @@ static bool process_FindMessages()
 }
 
 //---------------------------------------------------------------------------
+//列挙した項目 (メンバ名は TSearchRec に合わせる)
+struct find_item {
+	UnicodeString Name;
+	int Attr;
+	__int64 Size;
+	TDateTime TimeStamp;
+};
+
+//---------------------------------------------------------------------------
 void get_FindListF(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int tag)
 {
 	if (FindAborted) return;
 	if (pnam.IsEmpty()) return;
-	if (!dir_exists(pnam)) return;
 	if (lst_stt->find_xTrash && EndsText(L":\\$RECYCLE.BIN", ExcludeTrailingPathDelimiter(pnam))) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
@@ -6830,43 +6866,53 @@ void get_FindListF(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int ta
 
 	if (lst_stt->find_Mask.IsEmpty()) lst_stt->find_Mask = L"*.*";
 
+	//一覧を取得
+	//サブディレクトリの検索とファイルの判定を 1 回の列挙で済ませ、通信回数を減らす
+	UnicodeString sea_str = pnam + ((lst_stt->find_SubDir || lst_stt->find_Arc)? UnicodeString(L"*") : lst_stt->find_Mask);
+	std::vector<find_item> items;
+	TSearchRec s_rec;
+	if(find_first_large(cv_ex_filename(sea_str), s_rec)==0) {
+		do {
+			process_FindMessages();
+			find_item item;
+			item.Name	   = s_rec.Name;
+			item.Attr	   = s_rec.Attr;
+			item.Size	   = s_rec.Size;
+			item.TimeStamp = s_rec.TimeStamp;
+			items.push_back(item);
+		} while(FindNext(s_rec)==0 && !FindAborted);
+		FindClose(s_rec);
+	}
+
 	//サブディレクトリを検索
-	UnicodeString sea_str;
-	TSearchRec sr;
-	if (lst_stt->find_SubDir) {
-		sea_str = pnam + L"*";
-		if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
+	if(lst_stt->find_SubDir) {
 		TStringDynArray skip_dir_lst = split_strings_semicolon(lst_stt->find_SkipDir, true);
-		if (FindFirst(sea_str, faAnyFile, sr)==0) {
-			do {
-				if ((sr.Attr & faDirectory)==0) continue;
-				if (!ShowHideAtr   && (sr.Attr & faHidden))  continue;
-				if (!ShowSystemAtr && (sr.Attr & faSysFile)) continue;
-				if (ContainsStr(L"..", sr.Name)) continue;
+		for(size_t n=0; n<items.size() && !FindAborted; n++) {
+			const find_item &sr = items[n];
+			if((sr.Attr & faDirectory)==0) continue;
+			if(!ShowHideAtr   && (sr.Attr & faHidden))  continue;
+			if(!ShowSystemAtr && (sr.Attr & faSysFile)) continue;
+			if(ContainsStr(L"..", sr.Name)) continue;
 
-				bool skip = false;
-				for (int i=0; i<skip_dir_lst.Length; i++) {
-					if (str_match(skip_dir_lst[i], sr.Name)) {
-						skip = true; break;
-					}
+			bool skip = false;
+			for(int i=0; i<skip_dir_lst.Length; i++) {
+				if(str_match(skip_dir_lst[i], sr.Name)) {
+					skip = true; break;
 				}
-				if (skip) continue;
+			}
+			if(skip) continue;
 
-				get_FindListF(pnam + sr.Name, lst_stt, lst, tag);
-				process_FindMessages();
-			} while(FindNext(sr)==0 && !FindAborted);
-			FindClose(sr);
+			get_FindListF(pnam + sr.Name, lst_stt, lst, tag);
+			process_FindMessages();
 		}
 	}
-	if (FindAborted) return;
+	if(FindAborted) return;
 
 	//ファイルを検索
-	sea_str = lst_stt->find_Arc? (pnam + L"*") : (pnam + lst_stt->find_Mask);
-
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
-
-	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(!items.empty()) {
+		size_t idx = 0;
 		do {
+			const find_item &sr = items[idx];
 			const bool update_ui = process_FindMessages();
 
 			bool is_dir = (sr.Attr & faDirectory);
@@ -6981,8 +7027,7 @@ void get_FindListF(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int ta
 			lst->AddObject(fp->f_name, (TObject*)fp);
 			FindCount = (lst->Count>1)? lst->Count - 1 : 0;
 			if (update_ui) update_FileListBoxT(lst, tag);
-		} while(FindNext(sr)==0 && !FindAborted);
-		FindClose(sr);
+		} while(++idx<items.size() && !FindAborted);
 	}
 }
 
@@ -6992,18 +7037,15 @@ void get_FindListF(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int ta
 void get_FindListD(UnicodeString pnam, flist_stt *lst_stt, TStrings *lst, int tag)
 {
 	if (FindAborted) return;
-	if (pnam.IsEmpty() || !dir_exists(pnam)) return;
+	if (pnam.IsEmpty()) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
 	FindPath  = pnam;
 	FindCount = (lst->Count>1)? lst->Count - 1 : 0;
 	if (lst_stt->find_Mask.IsEmpty()) lst_stt->find_Mask = L"*";
 
-	UnicodeString sea_str = pnam + L"*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
-
 	TSearchRec sr;
-	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(find_first_large(cv_ex_filename(pnam + L"*"), sr)==0) {
 		do {
 			const bool update_ui = process_FindMessages();
 			if ((sr.Attr & faDirectory)==0) continue;
