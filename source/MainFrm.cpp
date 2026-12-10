@@ -13693,6 +13693,9 @@ int __fastcall TNyanFiForm::set_IncSeaStt(
 
 		TRegExOptions opt;
 		if (!IncSeaCaseSens) opt << roIgnoreCase;
+		//migemo のパターンは長いので、項目ごとにコンパイルせず使い回す
+		std::unique_ptr<TRegEx> regex;
+		if(CurStt->is_Migemo) regex.reset(new TRegEx(CurStt->incsea_Ptn, opt));
 		int i = 0;
 		while (i<lst->Count) {
 			file_rec *fp = (file_rec*)lst->Objects[i];
@@ -13704,14 +13707,14 @@ int __fastcall TNyanFiForm::set_IncSeaStt(
 			if (!fp->is_up && !fp->is_dummy) {
 				UnicodeString lbuf = (!fp->alias.IsEmpty())? (fp->alias + fp->f_ext) : fp->n_name;
 				fp->matched =
-					CurStt->is_Migemo ? TRegEx::IsMatch(lbuf, CurStt->incsea_Ptn, opt) :
+					CurStt->is_Migemo ? regex->IsMatch(lbuf) :
 						   IncSeaFuzzy? contains_fuzzy_word(lbuf, CurStt->incsea_Word, IncSeaCaseSens)
 									  : contains_word_and_or(lbuf, CurStt->incsea_Word, IncSeaCaseSens);
 				//タグ
 				if (!fp->matched && CurStt->find_TAG && FindTagsColumn) {
 					lbuf = fp->tags;
 					fp->matched =
-						CurStt->is_Migemo ? TRegEx::IsMatch(lbuf, CurStt->incsea_Ptn, opt) :
+						CurStt->is_Migemo ? regex->IsMatch(lbuf) :
 							   IncSeaFuzzy? contains_fuzzy_word(lbuf, CurStt->incsea_Word, IncSeaCaseSens, L";")
 										  : contains_word_and_or(lbuf, CurStt->incsea_Word, IncSeaCaseSens);
 				}
