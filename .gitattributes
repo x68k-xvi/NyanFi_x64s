@@ -1,0 +1,2 @@
+# keep bytes as-is (UTF-8 BOM+CRLF, LF .dfm and CP932 files are mixed)
+* -text

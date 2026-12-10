@@ -1,0 +1,21 @@
+# build output
+Win64/
+*.o
+*.d
+*.obj
+*.pch
+*.map
+*.tds
+*.res
+*.drc
+*.local
+__history/
+__recovery/
+
+# distributed binaries
+NyanFi.exe
+shexe.exe
+NyanFi.chm
+
+# editor extensions
+.github/modernize/

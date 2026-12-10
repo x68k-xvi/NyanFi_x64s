@@ -1,0 +1,47 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>$FileName$の地図</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.6.0/dist/leaflet.css" />
+</head>
+<body>
+<!-- 地図 -->
+<div id="mapid" style="position:absolute; top:0; left:0; right:0; bottom:6em;"></div>
+<!-- ファイル情報 -->
+<div style="position:absolute; bottom:0.5em;">
+<a href="file:///$PathName$">$PathName$</a><br>$Latitude$, $Longitude$&nbsp;&nbsp;<span id="Elevation">-----</span>m&nbsp;&nbsp;&nbsp;$ExifTime$&nbsp;&nbsp;&nbsp;$ExifInfo$
+</div>
+
+<script src="https://unpkg.com/leaflet@1.6.0/dist/leaflet.js"></script>
+<script>
+var map = L.map('mapid').setView([$Latitude$, $Longitude$], $Zoom$);
+var gsi_std = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {attribution: "<a href='https://maps.gsi.go.jp/development/ichiran.html' target='_blank'>地理院タイル</a>"});
+var gsi_pale = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {attribution: "<a href='https://maps.gsi.go.jp/development/ichiran.html' target='_blank'>地理院タイル</a>"});
+var gsi_photo = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution: "<a href='https://maps.gsi.go.jp/development/ichiran.html' target='_blank'>地理院タイル</a>"});
+var osm = L.tileLayer('http://tile.openstreetmap.jp/{z}/{x}/{y}.png', {attribution: "<a href='http://osm.org/copyright' target='_blank'>OpenStreetMap</a> contributors"});
+var baseMaps = {
+  "地理院-標準地図" : gsi_std,
+  "地理院-淡色地図" : gsi_pale,
+  "地理院-写真" : gsi_photo,
+  "Open Street Map" : osm
+};
+L.control.layers(baseMaps).addTo(map);
+L.control.scale({maxWidth:200,position:'bottomright',imperial:false}).addTo(map);
+gsi_std.addTo(map);  //初期表示
+var marker = L.marker([$Latitude$, $Longitude$]).addTo(map);
+
+//国土地理院APIで標高を取得
+var url = "https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=$Longitude$&lat=$Latitude$&outtype=JSON";
+var request = new XMLHttpRequest();
+request.open('GET', url);
+request.onreadystatechange = function () {
+  if(request.readyState === XMLHttpRequest.DONE) {
+    var result = JSON.parse(request.responseText);
+    document.getElementById("Elevation").innerHTML = result.elevation;
+  }
+};
+request.send(null);
+</script>
+</body>
+</html>
