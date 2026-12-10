@@ -138,7 +138,7 @@ private:
 						const TStringDynArray &skip_dir_lst, const TStringDynArray &inc_msk_lst,
 						const TStringDynArray &exc_msk_lst);
 
-	void __fastcall GetDirs(UnicodeString pnam, TStrings *lst);
+	void __fastcall GetDirs(UnicodeString pnam, TStrings *lst, bool is_sub = false);
 
 	void __fastcall CPY_core(UnicodeString fnam, UnicodeString dst_path,
 								bool mov_sw = false, bool remove_ro = false, TStringList *skip_list = nullptr);

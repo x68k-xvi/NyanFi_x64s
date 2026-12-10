@@ -643,24 +643,28 @@ int __fastcall TTaskThread::GetFilesExCore(
 //---------------------------------------------------------------------------
 //ディレクトリ下の全ディレクトリを取得
 //---------------------------------------------------------------------------
-void __fastcall TTaskThread::GetDirs(UnicodeString pnam, TStrings *lst)
+void __fastcall TTaskThread::GetDirs(
+	UnicodeString pnam,		//ディレクトリ名
+	TStrings *lst,			//結果を格納リスト
+	bool is_sub)			//再帰呼び出し (default = false)
 {
-	if (pnam.IsEmpty() || !dir_exists(pnam)) return;
+	//サブディレクトリは、呼び出し元の列挙で存在を確認済み
+	if(pnam.IsEmpty() || (!is_sub && !dir_exists(pnam))) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
-	UnicodeString sea_str = cv_ex_filename(pnam + L"*");
 	TSearchRec sr;
-	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(find_first_large(cv_ex_filename(pnam + L"*"), sr)==0) {
 		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
-			if ((sr.Attr & faDirectory)==0) continue;
+			if((sr.Attr & faDirectory)==0) continue;
 			UnicodeString dnam = sr.Name;
-			if (IsDotDirectory(dnam)) continue;
-			if (is_SymLink(pnam + dnam)) continue;
+			if(IsDotDirectory(dnam)) continue;
+			//リンクかどうかは列挙結果の属性で分かる
+			if(sr.Attr & faSymLink) continue;
 			lst->Add(pnam + dnam);
 			PreCount = lst->Count;
-			GetDirs(pnam + dnam, lst);
+			GetDirs(pnam + dnam, lst, true);
 		} while(FindNext(sr)==0 && !TaskCancel);
 	}
 }
