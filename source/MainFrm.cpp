@@ -9901,6 +9901,25 @@ void __fastcall TNyanFiForm::ApplyPathMask(TStringList *lst, int tag)
 }
 
 //---------------------------------------------------------------------------
+//一覧取得用の FindFirst (faAnyFile 相当)
+//  短いファイル名を省き、まとめて受け取ることで、ネットワークドライブの通信回数を減らす
+//  続きは FindNext、終了は FindClose を使う
+//---------------------------------------------------------------------------
+static int find_first_large(UnicodeString path, TSearchRec &sr)
+{
+	sr.ExcludeAttr = 0;
+	sr.FindHandle  = (THandle)::FindFirstFileExW(path.c_str(), FindExInfoBasic, &sr.FindData,
+						FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+	//非対応の環境では従来の方法で取得
+	if((HANDLE)sr.FindHandle==INVALID_HANDLE_VALUE) return FindFirst(path, faAnyFile, sr);
+
+	sr.Attr = sr.FindData.dwFileAttributes;
+	sr.Size = ((__int64)sr.FindData.nFileSizeHigh << 32) | sr.FindData.nFileSizeLow;
+	sr.Name = sr.FindData.cFileName;
+	return 0;
+}
+
+//---------------------------------------------------------------------------
 //ファイルリストの更新
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, int tag)
@@ -9939,7 +9958,7 @@ void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, in
 	}
 
 	TSearchRec sr;
-	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(find_first_large(sea_str, sr)==0) {
 		bool is_root = is_root_dir(dnam);
 		bool has_up  = false;
 		try {
