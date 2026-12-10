@@ -738,6 +738,25 @@ bool file_exists_wc(
 }
 
 //---------------------------------------------------------------------------
+//一覧取得用の FindFirst (faAnyFile 相当)
+//  短いファイル名を省き、まとめて受け取ることで、ネットワークドライブの通信回数を減らす
+//  続きは FindNext、終了は FindClose を使う
+//---------------------------------------------------------------------------
+int find_first_large(UnicodeString path, TSearchRec &sr)
+{
+	sr.ExcludeAttr = 0;
+	sr.FindHandle  = (THandle)::FindFirstFileExW(path.c_str(), FindExInfoBasic, &sr.FindData,
+						FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+	//非対応の環境では従来の方法で取得
+	if((HANDLE)sr.FindHandle==INVALID_HANDLE_VALUE) return FindFirst(path, faAnyFile, sr);
+
+	sr.Attr = sr.FindData.dwFileAttributes;
+	sr.Size = ((__int64)sr.FindData.nFileSizeHigh << 32) | sr.FindData.nFileSizeLow;
+	sr.Name = sr.FindData.cFileName;
+	return 0;
+}
+
+//---------------------------------------------------------------------------
 //ディレクトリの存在チェック
 //---------------------------------------------------------------------------
 bool dir_exists(UnicodeString dnam)
@@ -1085,31 +1104,39 @@ int get_all_files_ex(
 {
 	int fcnt = 0;
 	if (!lst) return fcnt;
-	if (!dir_exists(pnam)) return fcnt;
+	if (pnam.IsEmpty()) return fcnt;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
 	if (mask.IsEmpty()) mask = L"*.*";
 
 	//サブディレクトリを検索
 	TSearchRec sr;
-	if (sub_sw && sub_n>0) {
+	if(sub_sw && sub_n>0) {
+		//すべてのファイルが対象なら、この列挙でファイルも取得する
+		const bool all_files = (SameStr(mask, L"*") || SameStr(mask, L"*.*"));
+		bool has_file = false;
+		auto f_lst = std::make_unique<TStringList>();
 		TStringDynArray skip_dir_lst = split_strings_semicolon(skip_dir, true);
-		if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
+		if(find_first_large(cv_ex_filename(pnam + L"*"), sr)==0) {
 			do {
-				if ((sr.Attr & faDirectory)==0) continue;
-				if (sr.Attr & faSymLink) continue;
-				if (!inc_hide && (sr.Attr & faHidden))  continue;
-				if (!inc_sys  && (sr.Attr & faSysFile)) continue;
+				if(!inc_hide && (sr.Attr & faHidden))  continue;
+				if(!inc_sys  && (sr.Attr & faSysFile)) continue;
+				if((sr.Attr & faDirectory)==0) {
+					has_file = true;
+					if(all_files) f_lst->Add(pnam + sr.Name);
+					continue;
+				}
+				if(sr.Attr & faSymLink) continue;
 
 				UnicodeString dnam = sr.Name;
-				if (!SameStr(dnam, L".") && !SameStr(dnam, L"..")) {
+				if(!SameStr(dnam, L".") && !SameStr(dnam, L"..")) {
 					//除外ディレクトリのチェック
 					bool skip = false;
-					for (int i=0; i<skip_dir_lst.Length; i++) {
-						if (str_match(skip_dir_lst[i], dnam)) { skip = true; break; }
+					for(int i=0; i<skip_dir_lst.Length; i++) {
+						if(str_match(skip_dir_lst[i], dnam)) { skip = true; break; }
 					}
 
-					if (!skip) {
+					if(!skip) {
 						int scnt = get_all_files_ex(pnam + dnam, mask, lst, sub_sw, sub_n - 1, skip_dir,
 													inc_hide, inc_sys);
 						fcnt += scnt;
@@ -1117,11 +1144,17 @@ int get_all_files_ex(
 				}
 			} while(FindNext(sr)==0);
 			FindClose(sr);
+
+			//取得済みか、対象になるファイルがなければ、もう一度列挙しない
+			if(all_files || !has_file) {
+				lst->AddStrings(f_lst.get());
+				return fcnt + f_lst->Count;
+			}
 		}
 	}
 
 	//ファイルを検索
-	if (FindFirst(cv_ex_filename(pnam + mask), faAnyFile, sr)==0) {
+	if(find_first_large(cv_ex_filename(pnam + mask), sr)==0) {
 		do {
 			if (sr.Attr & faDirectory) continue;
 			if (!inc_hide && (sr.Attr & faHidden))  continue;

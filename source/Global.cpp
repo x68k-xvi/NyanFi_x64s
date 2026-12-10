@@ -6811,25 +6811,6 @@ bool get_SpecialDirList(UnicodeString id, TStringList *o_lst)
 }
 
 //---------------------------------------------------------------------------
-//一覧取得用の FindFirst (faAnyFile 相当)
-//  短いファイル名を省き、まとめて受け取ることで、ネットワークドライブの通信回数を減らす
-//  続きは FindNext、終了は FindClose を使う
-//---------------------------------------------------------------------------
-int find_first_large(UnicodeString path, TSearchRec &sr)
-{
-	sr.ExcludeAttr = 0;
-	sr.FindHandle  = (THandle)::FindFirstFileExW(path.c_str(), FindExInfoBasic, &sr.FindData,
-						FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-	//非対応の環境では従来の方法で取得
-	if((HANDLE)sr.FindHandle==INVALID_HANDLE_VALUE) return FindFirst(path, faAnyFile, sr);
-
-	sr.Attr = sr.FindData.dwFileAttributes;
-	sr.Size = ((__int64)sr.FindData.nFileSizeHigh << 32) | sr.FindData.nFileSizeLow;
-	sr.Name = sr.FindData.cFileName;
-	return 0;
-}
-
-//---------------------------------------------------------------------------
 //ファイル検索リストの取得
 //---------------------------------------------------------------------------
 static bool process_FindMessages()
@@ -7255,11 +7236,9 @@ __int64 get_DirSize(
 	__int64 clu_n  = 0;						//クラスタ数
 
 	dnam = IncludeTrailingPathDelimiter(dnam);
-	UnicodeString sea_str = dnam + L"*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
 
 	TSearchRec sr;
-	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(find_first_large(cv_ex_filename(dnam + L"*"), sr)==0) {
 		do {
 			//サブディレクトリを検索
 			if (sr.Attr & faDirectory) {

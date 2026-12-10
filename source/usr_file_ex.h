@@ -428,6 +428,15 @@ bool file_exists_ico(UnicodeString fnam);
 bool file_exists_wc(UnicodeString &fnam);
 
 /**
+ * @brief 一覧取得用の FindFirst (faAnyFile 相当)
+ * @details 短いファイル名を省き、まとめて受け取る。続きは FindNext、終了は FindClose を使う。
+ * @param path 検索パス(マスク付き)
+ * @param[out] sr 検索結果
+ * @return int 0 = 成功
+ */
+int  find_first_large(UnicodeString path, TSearchRec &sr);
+
+/**
  * @brief ディレクトリの存在チェック
  * @param dnam 対象ディレクトリ名
  * @return true
