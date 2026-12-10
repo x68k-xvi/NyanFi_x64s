@@ -6687,6 +6687,51 @@ void __fastcall TNyanFiForm::SetFlItemWidth(TStringList *lst, int tag)
 
 	int w_file = lst_stt->lwd_half * 8;
 	int x_base = SCALED_THIS((IconMode>0)? 20 : 8);
+
+	//広い側の結果リストでは、名前に余裕があれば場所列へ配分する。
+	//タグ列とサイズ・日時を隠している場合は従来の幅を維持する。
+	int own_width = (tag==1)? R_Panel->ClientWidth : L_Panel->ClientWidth;
+	int opp_width = (tag==1)? L_Panel->ClientWidth : R_Panel->ClientWidth;
+	if (lst_stt->is_Find && FindPathColumn && !HideSizeTime &&
+		!(lst_stt->find_TAG && FindTagsColumn) && own_width>opp_width) {
+		int w_half = lst_stt->lwd_half;
+		int x_size_base = x_right - lst_stt->lwd_path - lst_stt->lwd_time -
+			lst_stt->lwd_size - w_half * 2;
+		int x_size_need = x_base + w_file + lst_stt->lwd_fext + w_half;
+		int w_path_need = lst_stt->lwd_path;
+		for (int i=0, count=lst->Count; i<count && x_size_need<x_size_base; i++) {
+			file_rec *fp = (file_rec*)lst->Objects[i];
+			if (!fp || fp->is_dummy) continue;
+
+			//描画時と同じ名前、アイコン、ディレクトリの括弧で測定する。
+			bool has_icon = (IconMode==1 || (IconMode==2 && fp->is_dir));
+			int x_name = SCALED_THIS(has_icon? 20 : (fp->is_dir && !DirBraStr.IsEmpty())? 4 : 8);
+			UnicodeString name = fp->b_name;
+			if (lst_stt->is_Work && !fp->alias.IsEmpty()) name = fp->alias;
+			if (ShowSpace) {
+				name = ReplaceStr(name, L" ", L">");
+				name = ReplaceStr(name, L"　", L"<");
+			}
+			name = ReplaceStr(name, L"\u202e", L"|");
+			if (fp->is_dir && !has_icon) name = DirBraStr + name + DirKetStr;
+			int w_name = get_TextWidth(cv, name, ShowSpace);
+			if (!fp->is_dir) w_name += lst_stt->lwd_fext;
+			//名前の後ろに半角1文字分の余裕を残す(列間の余白とは別)。
+			x_size_need = std::max(x_size_need, x_name + w_name + w_half * 2);
+
+			if (!fp->is_up) {
+				UnicodeString path = fp->p_name;
+				remove_top_text(path, lst_stt->find_Path);
+				//パス短縮処理が行う区切り文字の幅補正も考慮する。
+				int w_path = std::max(cv->TextWidth(path), cv->TextWidth(yen_to_delimiter(path)));
+				w_path_need = std::max(w_path_need, w_path);
+			}
+		}
+		int extra = std::min(std::max(x_size_base - x_size_need, 0),
+			w_path_need - lst_stt->lwd_path);
+		lst_stt->lwd_path += extra;
+	}
+
 	int x_path = x_right - ((lst_stt->is_Find && FindPathColumn)? lst_stt->lwd_path + lst_stt->lwd_half : 0);
 
 	int x_time = x_path - lst_stt->lwd_time - lst_stt->lwd_half;
@@ -10874,6 +10919,12 @@ void __fastcall TNyanFiForm::RecoverFileList(
 	if (lst_stt->is_FTP && FTPBusy) {
 		FTPDisconnectPending = true;
 		return;
+	}
+
+	//名前のあるワークリストは、通常リストを読み直す前に変更を保存する
+	if (lst_stt->is_Work && !WorkListName.IsEmpty() && WorkListChanged && !WorkListFiltered) {
+		SaveWorkListAction->Execute();
+		if (WorkListChanged) return;
 	}
 
 	UnicodeString lst_act_prm = ActionParam;
@@ -16547,13 +16598,6 @@ void __fastcall TNyanFiForm::CompareHashActionExecute(TObject *Sender)
 		}
 		if (c_lst->Count==0) Abort();
 
-		//ファイル名最大幅を取得
-		int w_fn = 0;
-		for (int i=0; i<c_lst->Count; i++) {
-			file_rec *fp = (file_rec*)c_lst->Objects[i];
-			max_len_half(w_fn, LogFullPath? fp->f_name : fp->n_name);
-		}
-
 		//反対側対象リストを作成
 		if (sel_cnt1>0) GetSelList(lst1, o_lst.get(), true, true);
 		if (o_lst->Count==0) {
@@ -16568,7 +16612,6 @@ void __fastcall TNyanFiForm::CompareHashActionExecute(TObject *Sender)
 
 				if (fp1) {
 					o_lst->AddObject(fp1->f_name, (TObject*)fp1);
-					if (LogFullPath) max_len_half(w_fn, fp1->f_name);
 				}
 				else {
 					o_lst->Add(EmptyStr);
@@ -16615,10 +16658,10 @@ void __fastcall TNyanFiForm::CompareHashActionExecute(TObject *Sender)
 
 			UnicodeString hash0 = get_HashStr(fnam0, idstr, false, true);
 			if (GetLastError()==E_ABORT) CancelAbort();
-			msg = make_LogHdr(idstr, fnam0, false, w_fn);
+			msg = make_LogHdr(idstr, fnam0);
 			if (!hash0.IsEmpty()) {
 				fp0->hash = hash0;
-				msg.cat_sprintf(L"  %s", hash0.c_str());
+				msg.Insert(hash0 + L"  ", make_LogHdr(idstr).Length() + 1);
 			}
 			else {
 				set_LogErrMsg(msg);
@@ -16642,10 +16685,10 @@ void __fastcall TNyanFiForm::CompareHashActionExecute(TObject *Sender)
 			if (!fnam1.IsEmpty()) {
 				hash1 = get_HashStr(fnam1, idstr, false, true);
 				if (GetLastError()==E_ABORT) CancelAbort();
-				msg = make_LogHdr(idstr, fnam1, false, w_fn);
+				msg = make_LogHdr(idstr, fnam1);
 				if (!hash1.IsEmpty()) {
 					fp1->hash = hash1;
-					msg.cat_sprintf(L"  %s", hash1.c_str());
+					msg.Insert(hash1 + L"  ", make_LogHdr(idstr).Length() + 1);
 				}
 				else {
 					set_LogErrMsg(msg);
@@ -38692,6 +38735,13 @@ void __fastcall TNyanFiForm::SimilarImageActionExecute(TObject *Sender)
 
 	bool progress_started = false;
 	try {
+		//Toolbar commands may contain spaces around semicolon-separated options.
+		const TStringDynArray params = split_strings_semicolon(ActionParam);
+		UnicodeString normalized_params;
+		for (int i=0; i<params.Length; i++)
+			cat_str_semicolon(normalized_params, Trim(params[i]));
+		ActionParam = normalized_params;
+
 		bool is_CB = TestDelActionParam(L"CB");
 		if (is_CB && !Clipboard()->HasFormat(CF_BITMAP)) UserAbort(USTR_NoObject);
 
@@ -38699,14 +38749,15 @@ void __fastcall TNyanFiForm::SimilarImageActionExecute(TObject *Sender)
 		bool is_DH	 = TestDelActionParam(L"DH");
 		bool is_AH	 = TestDelActionParam(L"AH");
 		bool is_PH	 = TestDelActionParam(L"PH");
+		if ((int)is_DH + (int)is_AH + (int)is_PH>1) UserAbort(USTR_IllegalParam);
 		bool is_hash = is_DH || is_AH || is_PH;
 		bool is_hsv  = (!is_HG && !is_hash);	//デフォルト
 		bool is_CC	 = TestDelActionParam(L"CC");
 
 		int sz = 32;							//デフォルト
 		if (!ActionParam.IsEmpty()) {
-			sz = ActionParam.ToIntDef(sz);
-			if (sz<4 || sz>120) UserAbort(USTR_IllegalParam);	//***
+			if (!TRegEx::IsMatch(ActionParam, L"^[0-9]+$") ||
+				!TryStrToInt(ActionParam, sz) || sz<4 || sz>120) UserAbort(USTR_IllegalParam);	//***
 		}
 		int wd = sz + (is_DH? 1 : 0);
 		int hi = sz;
@@ -38721,87 +38772,141 @@ void __fastcall TNyanFiForm::SimilarImageActionExecute(TObject *Sender)
 		}
 		if (is_CC) tmp += L"C";
 		UnicodeString id_str;
-		id_str.sprintf(L"#%s%u", tmp.c_str(), sz);
+		//Include normalization settings and a feature version in the cache key.
+		const int resize_opt = ThumbScaleOpt;
+		const bool rotate_image = RotViewImg;
+		const unsigned int background = (unsigned int)ColorToRGB(col_bgImage);
+		id_str.sprintf(L"#SI3:%s%u:%d:%d:%08X", tmp.c_str(), sz, resize_opt,
+			rotate_image? 1 : 0, background);
 
 		int idx = ViewFileList->IndexOf(ViewFileName);
-		if (idx==-1) Abort();
+		if (!is_CB && idx==-1) Abort();
 
 		CurWorking = true;
 		CancelWork = false;
+		auto c_bmp = std::make_unique<Graphics::TBitmap>();
+		auto g_bmp = std::make_unique<Graphics::TBitmap>();
+		TStringList *const view_list = ViewFileList;
+		const int v_cnt = view_list->Count;
+		const UnicodeString reference_name = ViewFileName;
+		const int invalid_distance = 100000000;
+		std::vector<UnicodeString> feature_keys(v_cnt), entry_names(v_cnt);
+		std::vector<TObject*> entries(v_cnt);
+		std::vector<int> distances(v_cnt, invalid_distance);
+		for (int i=0; i<v_cnt; i++) {
+			entries[i] = view_list->Objects[i];
+			entry_names[i] = view_list->Strings[i];
+		}
+
+		auto stopped = [&]() -> bool {
+			if (Closing || UnInitializing || ScrMode!=SCMD_IVIEW ||
+				!ViewFileList || ViewFileList!=view_list || ViewFileList->Count!=v_cnt ||
+				!SameStr(reference_name, ViewFileName) || ThumbScaleOpt!=resize_opt ||
+				RotViewImg!=rotate_image || (unsigned int)ColorToRGB(col_bgImage)!=background)
+				CancelWork = true;
+			return CancelWork;
+		};
+		auto entry_changed = [&](int i) -> bool {
+			if (stopped()) return true;
+			//Check identity before dereferencing records after message processing.
+			if (view_list->Objects[i]!=entries[i] || !SameStr(view_list->Strings[i], entry_names[i]))
+				CancelWork = true;
+			return CancelWork;
+		};
+		auto image_hash = [&]() -> UnicodeString {
+			return is_DH? make_dHash(g_bmp.get()) :
+				   is_AH? make_aHash(g_bmp.get()) :
+				   is_PH? make_pHash(g_bmp.get()) : EmptyStr;
+		};
+		auto image_vector = [&]() -> UnicodeString {
+			return is_HG? make_HistVector(c_bmp.get()) :
+				   is_hsv? make_HsvVector(c_bmp.get()) : EmptyStr;
+		};
+		auto file_key = [&](const UnicodeString &fnam) -> UnicodeString {
+			WIN32_FILE_ATTRIBUTE_DATA attr = {};
+			if (!::GetFileAttributesExW(fnam.c_str(), GetFileExInfoStandard, &attr) ||
+				(attr.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return EmptyStr;
+			UnicodeString stamp;
+			stamp.sprintf(L":%08X%08X:%08X%08X",
+				(unsigned int)attr.ftLastWriteTime.dwHighDateTime,
+				(unsigned int)attr.ftLastWriteTime.dwLowDateTime,
+				(unsigned int)attr.nFileSizeHigh, (unsigned int)attr.nFileSizeLow);
+			return id_str + stamp;
+		};
+		auto ensure_features = [&](int i) -> bool {
+			if (entry_changed(i)) return false;
+			file_rec *fp = (file_rec*)ViewFileList->Objects[i];
+			if (!fp || fp->is_up || fp->is_dummy) return false;
+			if (fp->is_virtual && !SetTmpFile(fp)) UserAbort(USTR_FaildTmpUnpack);
+			if (entry_changed(i)) return false;
+			const UnicodeString fnam = fp->is_virtual? fp->tmp_name : fp->f_name;
+			const UnicodeString key = file_key(fnam);
+			if (key.IsEmpty()) return false;
+			const bool cached = SameStr(key, get_pre_tab(fp->hash)) &&
+				(!is_hash || !get_post_tab(fp->hash).IsEmpty()) &&
+				((!is_hsv && !is_HG) || !fp->vctr.IsEmpty());
+			if (!cached) {
+				if (!make_NrmImage(fnam, c_bmp.get(), (is_hash? g_bmp.get() : nullptr), wd, hi, is_CC))
+					return false;
+				if (entry_changed(i)) return false;
+				const UnicodeString hash = image_hash(), vctr = image_vector();
+				//Do not publish features if the file changed during decoding.
+				if (!SameStr(key, file_key(fnam))) return false;
+				fp->vctr = vctr;
+				fp->hash = key + L"\t" + hash;
+			}
+			feature_keys[i] = key;
+			return true;
+		};
+
+		//Capture the clipboard before processing messages or scanning candidates.
+		UnicodeString r_hash, r_vctr;
+		if (is_CB) {
+			if (!make_NrmImage(EmptyStr, c_bmp.get(), (is_hash? g_bmp.get() : nullptr), wd, hi, is_CC))
+				UserAbort(USTR_FaildProc);
+			r_hash = image_hash();
+			r_vctr = image_vector();
+		}
 		BeginWorkProgress(L"類似画像ソート", L"取得中...", ImgMainPanel, true);
 		progress_started = true;
 
-		auto c_bmp = std::make_unique<Graphics::TBitmap>();	//カラー
-		auto g_bmp = std::make_unique<Graphics::TBitmap>();	//グレー
-		const int v_cnt = ViewFileList->Count;
-		for (int i=0; i<v_cnt && !CancelWork; i++) {
-			PosWorkProgress(i, v_cnt*2);
-			if (Closing || UnInitializing) {
-				CancelWork = true;
-				break;
-			}
-
-			file_rec *fp = (file_rec*)ViewFileList->Objects[i];
-			if (!fp || fp->is_up || fp->is_dummy) continue;
-			if (!SameStr(id_str, get_pre_tab(fp->hash))) {
-				if (fp->is_virtual && !SetTmpFile(fp)) UserAbort(USTR_FaildTmpUnpack);
-				UnicodeString fnam = fp->is_virtual? fp->tmp_name : fp->f_name;
-				if (make_NrmImage(fnam, c_bmp.get(), (is_hash? g_bmp.get() : nullptr), wd, hi, is_CC)) {
-					fp->hash = id_str + L"\t" +
-								(is_DH? make_dHash(g_bmp.get()) :
-								 is_AH? make_aHash(g_bmp.get()) :
-								 is_PH? make_pHash(g_bmp.get()) : EmptyStr);
-					fp->vctr =   is_HG? make_HistVector(c_bmp.get()) :
-							    is_hsv? make_HsvVector(c_bmp.get()) : EmptyStr;
-				}
-			}
-		}
-
-		//比較元ハッシュ/ベクトルを設定
-		UnicodeString r_hash, r_vctr;
-		if (!CancelWork && is_CB) {
-			if (make_NrmImage(EmptyStr, c_bmp.get(), (is_hash? g_bmp.get() : nullptr), wd, hi, is_CC)) {
-				r_hash = id_str + L"\t" +
-							(is_DH? make_dHash(g_bmp.get()) :
-							 is_AH? make_aHash(g_bmp.get()) :
-							 is_PH? make_pHash(g_bmp.get()) : EmptyStr);
-				r_vctr =	 is_HG? make_HistVector(c_bmp.get()) :
-						    is_hsv? make_HsvVector(c_bmp.get()) : EmptyStr;
-			}
-		}
-		else if (!CancelWork) {
+		//Validate the reference before spending time on the other images.
+		if (!is_CB && ensure_features(idx)) {
 			file_rec *fp = (file_rec*)ViewFileList->Objects[idx];
-			if (fp && SameStr(id_str, get_pre_tab(fp->hash))) {
-				r_hash = get_post_tab(fp->hash);
-				r_vctr = fp->vctr;
-			}
+			r_hash = get_post_tab(fp->hash);
+			r_vctr = fp->vctr;
 		}
+		if (!stopped() && ((is_hash && r_hash.IsEmpty()) ||
+			((is_hsv || is_HG) && r_vctr.IsEmpty()))) UserAbort(USTR_FaildProc);
 
-		if (!CancelWork && r_hash.IsEmpty() && r_vctr.IsEmpty()) UserAbort(USTR_FaildProc);
+		for (int i=0; i<v_cnt && !stopped(); i++) {
+			PosWorkProgress(i, v_cnt*2);
+			if (stopped()) break;
+			//Keep the reference features fixed for this operation.
+			if (!is_CB && i==idx) continue;
+			ensure_features(i);
+		}
 
 		//比較
 		if (!CancelWork) {
 			BeginWorkProgress(L"類似画像ソート", L"比較中...", ImgMainPanel, true);
 			for (int i=0; i<v_cnt && !CancelWork; i++) {
 				PosWorkProgress(i + v_cnt, v_cnt*2);
-				if (Closing || UnInitializing) {
-					CancelWork = true;
-					break;
-				}
+				if (entry_changed(i)) break;
 
 				file_rec *fp = (file_rec*)ViewFileList->Objects[i];
 				if (!fp || fp->is_up || fp->is_dummy) {
-					if (fp) fp->distance = 100000000;
 					continue;
 				}
 				UnicodeString hash = get_post_tab(fp->hash);
-				const bool has_features = SameStr(id_str, get_pre_tab(fp->hash)) &&
+				const bool has_features = !feature_keys[i].IsEmpty() &&
+					SameStr(feature_keys[i], get_pre_tab(fp->hash)) &&
 					(!is_hash || !hash.IsEmpty()) && ((!is_hsv && !is_HG) || !fp->vctr.IsEmpty());
 				if (!is_CB && i==idx) {
-					fp->distance = -1;
+					distances[i] = -1;
 				}
 				else if (!has_features) {
-					fp->distance = 100000000;
+					distances[i] = invalid_distance;
 				}
 				else {
 					int s = 0;
@@ -38812,22 +38917,51 @@ void __fastcall TNyanFiForm::SimilarImageActionExecute(TObject *Sender)
 						if (is_hash) s += get_HammingDistance(r_hash, hash);
 						if (is_HG)	 s += eval_HistgramVector(r_vctr, fp->vctr);
 					}
-					fp->distance = s;
+					distances[i] = s;
 				}
 			}
 		}
 		//ソート
-		if (!CancelWork) ViewFileList->CustomSort(SortComp_Distance);
+		//Publish distances only after every entry has been checked again.
+		for (int i=0; i<v_cnt && !stopped(); i++) {
+			if (entry_changed(i)) break;
+		}
+		if (!CancelWork) {
+			bool has_candidate = false;
+			for (int i=0; i<v_cnt; i++)
+				if (distances[i]<invalid_distance) { has_candidate = true; break; }
+			if (!has_candidate) UserAbort(USTR_NoObject);
+			for (int i=0; i<v_cnt; i++) {
+				file_rec *fp = (file_rec*)entries[i];
+				if (fp) fp->distance = distances[i];
+			}
+			ViewFileList->CustomSort(SortComp_Distance);
+		}
 
 		CurWorking = false;
 		EndWorkProgress(EmptyStr, EmptyStr, 100);
 		progress_started = false;
 
 		if (!CancelWork) {
-			if (is_CB)
-				TopFileAction->Execute();
-			else
-				SetThumbnailIndex(ViewFileList->IndexOf(ViewFileName), ViewFileList->Count);
+			if (is_CB) {
+				//Use the best successfully compared image, irrespective of stale thumbnail flags.
+				int best_idx = -1;
+				for (int i=0; i<ViewFileList->Count; i++) {
+					file_rec *fp = (file_rec*)ViewFileList->Objects[i];
+					if (fp && !fp->is_up && !fp->is_dummy && fp->distance<invalid_distance) {
+						best_idx = i;
+						break;
+					}
+				}
+				if (best_idx<0 || !OpenImgViewer(best_idx)) SetActionAbort(USTR_FaildProc);
+			}
+			else {
+				const int new_idx = ViewFileList->IndexOf(ViewFileName);
+				SetThumbnailIndex(new_idx, ViewFileList->Count);
+				SetViewFileIdx();
+				if (DoublePage && !OpenImgViewer(new_idx)) SetActionAbort(USTR_FaildProc);
+			}
+			SetViewFileIdx();
 		}
 	}
 	catch (EAbort &e) {

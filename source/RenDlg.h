@@ -248,6 +248,8 @@ __published:	// IDE で管理されるコンポーネント
 
 private:	// ユーザー宣言
 	bool DlgInitialized;
+	bool NameSheetInitialized;
+	bool SerialSheetInitialized;
 	bool Previewing;
 	bool Previewed;
 	int  ChangeCount;
@@ -263,6 +265,7 @@ private:	// ユーザー宣言
 	int LastSelStart;
 	int LastSelLength;
 
+	std::unique_ptr<TStringList> PreviewErrors;
 	std::unique_ptr<TStringList> SerFormatList;	//連番改名書式設定リスト
 
 	std::unique_ptr<SttProgressBar> SttPrgBar;	//プログレスバー
@@ -276,6 +279,11 @@ private:	// ユーザー宣言
 
 	void __fastcall UpdateNewNameList();
 	void __fastcall UpdatePreview();
+	void __fastcall UpdatePreviewStatus(int row);
+	void __fastcall SetStatusMessageWidth(bool message_only);
+	void __fastcall PreviewGridMouseMove(TObject *Sender, TShiftState Shift, int X, int Y);
+	void __fastcall PreviewGridSelectCell(TObject *Sender, System::LongInt ACol,
+		System::LongInt ARow, bool &CanSelect);
 	UnicodeString __fastcall ConvCharType(UnicodeString s, int idx);
 	void __fastcall ChangeTime(TDateTime dt);
 

@@ -1,4 +1,4 @@
-#ifndef ENTER_KEY_FILTER_H
+﻿#ifndef ENTER_KEY_FILTER_H
 #define ENTER_KEY_FILTER_H
 
 #include <cstdint>

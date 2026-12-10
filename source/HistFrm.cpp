@@ -73,14 +73,42 @@ void __fastcall THistForm::FormHide(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 {
-	TCanvas *cv = HistImage->Picture->Bitmap->Canvas;
-	int h_hi = 128;
+	if (UnInitializing || !HistImage) return;
+	const int width = HistImage->ClientWidth, height = HistImage->ClientHeight;
+	if (width<=0 || height<=0) return;
+
+	//Complete the frame before changing the displayed bitmap. This also permits
+	//the displayed bitmap to be passed as the input without erasing its pixels.
+	auto frame = std::make_unique<Graphics::TBitmap>();
+	frame->PixelFormat = pf24bit;
+	frame->SetSize(width, height);
+	TCanvas *cv = frame->Canvas;
+	const int h_hi = 128;
+	cv->Brush->Style = bsSolid;
 	cv->Brush->Color = col_bgImage;
-	cv->FillRect(ClientRect);
+	cv->FillRect(Rect(0, 0, width, height));
 	cv->Brush->Color = clBlack;
 	cv->FillRect(Rect(H_LR_MARGIN, H_TOP_MARGIN, 256 + H_LR_MARGIN, h_hi + H_TOP_MARGIN));
 
-	if (!i_bmp || i_bmp->Empty || isViewIcon) return;
+	//Publish empty frames through the same path so their border stays visible.
+	auto publish = [&]() {
+		if (Floating && col_TlBorder!=col_None) {
+			cv->Pen->Mode = pmCopy;
+			cv->Pen->Style = psSolid;
+			cv->Pen->Width = TlWinBorderWidth;
+			cv->Pen->Color = col_TlBorder;
+			cv->MoveTo(0, 0);
+			cv->LineTo(0, height - 1);
+			cv->LineTo(width - 1, height - 1);
+			cv->LineTo(width - 1, 0);
+			cv->LineTo(0, 0);
+		}
+		HistImage->Picture->Bitmap->Assign(frame.get());
+	};
+	if (!i_bmp || i_bmp->Empty || isViewIcon) {
+		publish();
+		return;
+	}
 
 	Graphics::TBitmap *h_bmp = i_bmp;
 	auto converted_bmp = std::unique_ptr<Graphics::TBitmap>();
@@ -91,12 +119,12 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		h_bmp = converted_bmp.get();
 	}
 
-	int r_buf[256] = {};
-	int g_buf[256] = {};
-	int b_buf[256] = {};
+	unsigned __int64 r_buf[256] = {};
+	unsigned __int64 g_buf[256] = {};
+	unsigned __int64 b_buf[256] = {};
 
 	for (int y=0; y<h_bmp->Height; y++) {
-		TRGBTriple *pYX = reinterpret_cast<TRGBTriple *>(h_bmp->ScanLine[y]);
+		const TRGBTriple *pYX = reinterpret_cast<const TRGBTriple *>(h_bmp->ScanLine[y]);
 		for (int x=0; x<h_bmp->Width; x++,pYX++) {
 			r_buf[pYX->rgbtRed]++;
 			g_buf[pYX->rgbtGreen]++;
@@ -104,34 +132,43 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		}
 	}
 
-	int v_max = 0;
+	unsigned __int64 v_max = 0;
 	for (int i=0; i<256; i++) {
 		if (r_buf[i]>v_max) v_max = r_buf[i];
 		if (g_buf[i]>v_max) v_max = g_buf[i];
 		if (b_buf[i]>v_max) v_max = b_buf[i];
 	}
-	if (v_max<=0) return;
+	if (v_max==0) {
+		publish();
+		return;
+	}
+	//Divide before scaling to avoid overflowing the count, retaining MulDiv's
+	//rounding for the positive bar heights.
+	auto bar_height = [&](unsigned __int64 count) -> int {
+		return (int)(h_hi * (static_cast<double>(count) / v_max) + 0.5);
+	};
 
 	cv->Pen->Width = 1;
+	cv->Pen->Style = psSolid;
 	cv->Pen->Mode  = pmMerge;
 	int y0 = h_hi + H_TOP_MARGIN;
 	//R
 	cv->Pen->Color = TColor(RGB(255, 0, 0));
 	int x = H_LR_MARGIN;
 	for (int i=0; i<256; i++,x++) {
-		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - MulDiv(h_hi, r_buf[i], v_max));
+		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - bar_height(r_buf[i]));
 	}
 	//G
 	cv->Pen->Color = TColor(RGB(0, 255, 0));
 	x = H_LR_MARGIN;
 	for (int i=0; i<256; i++,x++) {
-		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - MulDiv(h_hi, g_buf[i], v_max));
+		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - bar_height(g_buf[i]));
 	}
 	//B
 	cv->Pen->Color = TColor(RGB(0, 0, 255));
 	x = H_LR_MARGIN;
 	for (int i=0; i<256; i++,x++) {
-		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - MulDiv(h_hi, b_buf[i], v_max));
+		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - bar_height(b_buf[i]));
 	}
 
 	//グリッド
@@ -150,16 +187,7 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		cv->LineTo(H_LR_MARGIN + 255, y);
 	}
 
-	//境界線
-	if (Floating && col_TlBorder!=col_None) {
-		cv->Pen->Width = TlWinBorderWidth;
-		cv->Pen->Color = col_TlBorder;
-		cv->MoveTo(0, 0);
-		cv->LineTo(0, ClientHeight -1);
-		cv->LineTo(ClientWidth-1 , ClientHeight-1);
-		cv->LineTo(ClientWidth-1, 0);
-		cv->LineTo(0, 0);
-	}
+	publish();
 }
 //---------------------------------------------------------------------------
 

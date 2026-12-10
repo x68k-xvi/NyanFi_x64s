@@ -583,6 +583,7 @@ void __fastcall TImgViewThread::Execute()
 				__int64	  f_size = get_file_size(fnam);
 				TDateTime f_time = get_file_age(fnam);
 				bool is_prv_buf = false;
+				bool image_unavailable = false;
 
 				//アイコン/フォントのプレビュー
 				if (UseViewBuff) {
@@ -757,17 +758,11 @@ void __fastcall TImgViewThread::Execute()
 					}
 					//MP3
 					else if (test_Mp3Ext(fext)) {
-						if (!ID3_GetImage(Img_f_name, ImgBuff)) {
-							TaskWriteLockGuard lock(TaskRWLock);
-							ReqClear = false;
-						}
+						image_unavailable = !ID3_GetImage(Img_f_name, ImgBuff);
 					}
 					//FLAC
 					else if (test_FlacExt(fext)) {
-						if (!get_FlacImage(Img_f_name, ImgBuff)) {
-							TaskWriteLockGuard lock(TaskRWLock);
-							ReqClear = false;
-						}
+						image_unavailable = !get_FlacImage(Img_f_name, ImgBuff);
 					}
 					//ディレクトリの特大アイコン
 					else if (ends_PathDlmtr(Img_f_name) && ShowDirJumboIco) {
@@ -891,7 +886,18 @@ void __fastcall TImgViewThread::Execute()
 				}
 
 				//表示
-				if (is_prv_buf) {
+				if (image_unavailable) {
+					//画像なし・取得失敗は、ファイルの不正や操作の中断として扱わない
+					if (SameText(FileName, Img_f_name)) FileName = FileName2 = EmptyStr;
+					ImgBuff->Handle = NULL;
+					ViewBuff->Handle = NULL;
+					Synchronize(&ClearImage);
+					ExifOri = 0;
+					MsgStr = L"埋め込み画像がありません";
+					MsgIsErr = false;
+					Synchronize(&DrawMessage);
+				}
+				else if (is_prv_buf) {
 					Synchronize(&DrawViewBuff);
 				}
 				else {

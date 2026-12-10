@@ -1,10 +1,12 @@
-object FileExtensionDlg: TFileExtensionDlg
+﻿object FileExtensionDlg: TFileExtensionDlg
   Left = 0
   Top = 0
   HelpContext = 72
   BorderIcons = [biSystemMenu]
-  ClientHeight = 448
+  ClientHeight = 508
   ClientWidth = 590
+  Constraints.MinHeight = 300
+  Constraints.MinWidth = 500
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -15,14 +17,65 @@ object FileExtensionDlg: TFileExtensionDlg
   Position = poDesigned
   ShowHint = True
   OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnKeyDown = FormKeyDown
   OnResize = FormResize
   OnShow = FormShow
   TextHeight = 15
+  object FilterPanel: TPanel
+    Left = 0
+    Top = 0
+    Width = 590
+    Height = 60
+    Align = alTop
+    BevelOuter = bvNone
+    TabOrder = 0
+    object FilterLabel: TLabel
+      Left = 8
+      Top = 11
+      Width = 74
+      Height = 15
+      Caption = '拡張子(&E):'
+      FocusControl = FilterEdit
+    end
+    object FilterEdit: TEdit
+      Left = 90
+      Top = 7
+      Width = 250
+      Height = 23
+      Anchors = [akLeft, akTop, akRight]
+      Hint = '例: cpp;h;dfm または .cpp。* と ? も使用可能。空欄ですべて表示。Ctrl+F で入力、Esc で解除。'
+      TabOrder = 0
+      TextHint = '例: cpp;h;dfm'
+      OnChange = FilterEditChange
+      OnKeyDown = FilterEditKeyDown
+    end
+    object SubDirCheckBox: TCheckBox
+      Left = 356
+      Top = 9
+      Width = 226
+      Height = 19
+      Anchors = [akTop, akRight]
+      Caption = 'サブフォルダを含めて集計(&S)'
+      Checked = True
+      State = cbChecked
+      TabOrder = 1
+      OnClick = SubDirCheckBoxClick
+    end
+    object SummaryLabel: TLabel
+      Left = 8
+      Top = 37
+      Width = 574
+      Height = 17
+      Anchors = [akLeft, akTop, akRight]
+      AutoSize = False
+      ShowAccelChar = False
+    end
+  end
   object ListSplitter: TSplitter
     Left = 0
-    Top = 299
+    Top = 359
     Width = 590
     Height = 4
     Cursor = crVSplit
@@ -32,12 +85,12 @@ object FileExtensionDlg: TFileExtensionDlg
   end
   object InfoPanel: TPanel
     Left = 0
-    Top = 0
+    Top = 60
     Width = 590
     Height = 299
     Align = alClient
     BevelOuter = bvNone
-    TabOrder = 0
+    TabOrder = 1
     object FextInfHeader: THeaderControl
       Left = 0
       Top = 0
@@ -164,13 +217,13 @@ object FileExtensionDlg: TFileExtensionDlg
   end
   object FilePanel: TPanel
     Left = 0
-    Top = 303
+    Top = 363
     Width = 590
     Height = 145
     Align = alBottom
     BevelOuter = bvNone
     Constraints.MinHeight = 50
-    TabOrder = 1
+    TabOrder = 2
     object FileInfBar: TStatusBar
       Left = 0
       Top = 125

@@ -10277,7 +10277,8 @@ int load_ImageFile(
 				png_img->Transparent = true;
 				o_bmp->SetSize(png_img->Width, png_img->Height);
 				TRect rc = Rect(0, 0, o_bmp->Width, o_bmp->Height);
-				if (png_img->SupportsPartialTransparency && trans_bg!=col_None) {
+				//Honor the requested background for both indexed and alpha transparency.
+				if (trans_bg!=col_None) {
 					o_bmp->Canvas->Brush->Color = trans_bg;
 					o_bmp->Canvas->FillRect(rc);
 				}
@@ -10366,7 +10367,15 @@ bool make_NrmImage(
 {
 	auto i_bmp = std::make_unique<Graphics::TBitmap>();
 	if (!fnam.IsEmpty()) {
-		if (!load_ImageFile(fnam, i_bmp.get())) return false;
+		const int loaded = load_ImageFile(fnam, i_bmp.get(), WICIMG_PREVIEW, col_bgImage);
+		if (!loaded) return false;
+		//Match the viewer: external codecs may already apply orientation.
+		if (RotViewImg && loaded!=LOADED_BY_WIC && test_ExifExt(get_extension(fnam))) {
+			int ori = 0;
+			get_ExifInfStr(fnam, &ori);
+			const int rotation = (ori==6)? 1 : (ori==3)? 2 : (ori==8)? 3 : 0;
+			if (rotation && !WIC_rotate_image(i_bmp.get(), rotation)) return false;
+		}
 	}
 	else {
 		if (!Clipboard()->HasFormat(CF_BITMAP)) return false;
@@ -10426,7 +10435,7 @@ UnicodeString make_HistVector(Graphics::TBitmap *i_bmp)
 	for (int y=0; y<i_bmp->Height; y++) {
 		BYTE *p = (BYTE*)i_bmp->ScanLine[y];
 		for (int x=0; x<i_bmp->Width; x++,p+=3) {
-			int bin = (p[0] / 64 * 16) + (p[1] / 64 * 4) + (p[20] / 64);
+			int bin = (p[0] / 64 * 16) + (p[1] / 64 * 4) + (p[2] / 64);
 			hcnt[bin]++;
 		}
 	}
@@ -10474,37 +10483,52 @@ UnicodeString make_aHash(Graphics::TBitmap *i_bmp)
 //---------------------------------------------------------------------------
 UnicodeString make_pHash(Graphics::TBitmap *i_bmp)
 {
-	UnicodeString ret_str;
+	if (!i_bmp || i_bmp->Empty) return EmptyStr;
 
-	//離散コサイン変換
-	int n = 8, nn = 64;
-	double n2 = 2.0 / n;
-	double c0 = 1 / sqrt(2.0);
-	std::unique_ptr<int[]> data(new int[nn]);
-	int *dp = data.get();
-	for (int v = 0; v<n; v++) {
-		double cv = (v==0)? c0 : 1.0;
-		double pv = v * M_PI / (n*2);
-		for (int u = 0; u<n; u++, dp++) {
-			double cu = (u==0)? c0 : 1.0;
-			double pu = u * M_PI / (n*2);
+	const int wd = i_bmp->Width, hi = i_bmp->Height;
+	const int nx = std::min(8, wd), ny = std::min(8, hi);
+	const int nn = nx * ny;
+	if (nn<2) return EmptyStr;
+
+	//Compute low-frequency DCT coefficients using the input dimensions.
+	//Precompute cosines and use a separable transform to reduce work.
+	std::vector<double> cos_x(nx * wd), cos_y(ny * hi);
+	std::vector<double> rows(hi * nx), data(nn);
+	const double c0 = 1.0 / sqrt(2.0);
+	for (int u=0; u<nx; u++) {
+		const double cu = (u==0)? c0 : 1.0;
+		for (int x=0; x<wd; x++)
+			cos_x[u * wd + x] = cu * cos((2.0 * x + 1) * u * M_PI / (2.0 * wd));
+	}
+	for (int v=0; v<ny; v++) {
+		const double cv = (v==0)? c0 : 1.0;
+		for (int y=0; y<hi; y++)
+			cos_y[v * hi + y] = cv * cos((2.0 * y + 1) * v * M_PI / (2.0 * hi));
+	}
+	for (int y=0; y<hi; y++) {
+		const BYTE *p = (const BYTE*)i_bmp->ScanLine[y];
+		for (int u=0; u<nx; u++) {
 			double sum = 0.0;
-			for (int y = 0; y<i_bmp->Height; y++) {
-				BYTE *p = (BYTE*)i_bmp->ScanLine[y];
-				for (int x=0; x<i_bmp->Width; x++,p+=3) {
-					sum += (p[0] * cos((2 * x + 1) * pu) * cos((2 * y + 1) * pv));
-				}
-			}
-			*dp = (int)(n2 * cu * cv * sum );
+			for (int x=0; x<wd; x++) sum += p[x * 3] * cos_x[u * wd + x];
+			rows[y * nx + u] = sum;
+		}
+	}
+	const double scale = 2.0 / sqrt((double)wd * hi);
+	for (int v=0; v<ny; v++) {
+		for (int u=0; u<nx; u++) {
+			double sum = 0.0;
+			for (int y=0; y<hi; y++) sum += rows[y * nx + u] * cos_y[v * hi + y];
+			data[v * nx + u] = scale * sum;
 		}
 	}
 
-	//ハッシュ作成
-	int ave = 0;
-	for (int i=0; i<nn; i++) ave += data[i];
-	ave /=nn;
-	for (int i=0; i<nn; i++) ret_str.cat_sprintf(L"%u", data[i]>ave? 1 : 0);
-
+	//Exclude average brightness (DC) from the threshold.
+	//Keep the DC bit zero and ignore rounding noise in flat images.
+	double ave = 0.0;
+	for (int i=1; i<nn; i++) ave += data[i];
+	ave /= nn - 1;
+	UnicodeString ret_str = L"0";
+	for (int i=1; i<nn; i++) ret_str += (data[i]>ave + 1.0e-8)? L"1" : L"0";
 	return ret_str;
 }
 
@@ -10534,20 +10558,21 @@ int eval_HsvVector(
 
 	const wchar_t *p0 = r_vct.c_str();
 	const wchar_t *p1 = o_vct.c_str();
-	int s = 0, t = 0;
-	for (int i=0; *p0 && *p1; i++) {
-		int v0 = next_value(p0);
-		int v1 = next_value(p1);
-
-		int d = abs(v1 - v0);
-		if (i%3==0 && d>180) d = 360 - d;
-		t += d*d;
-
-		if (i%3==2) {
-			s += sqrt((double)t);
-			t = 0;
-		}
+	int s = 0;
+	while (*p0 && *p1) {
+		const int h0 = next_value(p0), h1 = next_value(p1);
+		if (!*p0 || !*p1) return 100000000;
+		const int s0 = next_value(p0), s1 = next_value(p1);
+		if (!*p0 || !*p1) return 100000000;
+		const int v0 = next_value(p0), v1 = next_value(p1);
+		int dh = abs(h1 - h0);
+		if (dh>180) dh = 360 - dh;
+		//Hue is unstable near gray; reduce its contribution at low saturation.
+		const double h = dh * (std::min(s0, s1) / 100.0);
+		const int ds = s1 - s0, dv = v1 - v0;
+		s += (int)sqrt(h*h + ds*ds + dv*dv);
 	}
+	if (*p0 || *p1) return 100000000;
 
 	return s;
 }
@@ -10580,6 +10605,7 @@ int eval_HistgramVector(UnicodeString r_vct, UnicodeString o_vct)
 		z += v0;
 	}
 
+	if (z<=0 || *p0 || *p1) return 1000;
 	return (int)(1000 * (1.0 - (1.0 * s / z)));		//0～1000
 }
 //---------------------------------------------------------------------------
@@ -10588,7 +10614,8 @@ int eval_HistgramVector(UnicodeString r_vct, UnicodeString o_vct)
 int get_HammingDistance(UnicodeString vct0, UnicodeString vct1)
 {
 	int s = 0;
-	int sz = std::min(vct0.Length(), vct1.Length());
+	int sz = vct0.Length();
+	if (sz==0 || sz!=vct1.Length()) return 1000;
 	for (int i=1; i<=sz; i++) if (vct0[i]!=vct1[i]) s++;
 	return (1000 * s / sz);							//0～1000
 }

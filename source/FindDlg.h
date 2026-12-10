@@ -184,9 +184,12 @@ private:	// ユーザー宣言
 	};
 
 	bool DlgInitialized;
+	TLabel *ValidationLabel;
+	TWinControl *FirstInvalidControl;
 	RegExValidationCache KeywordRegExCache;
 	RegExValidationCache PropRegExCache;
 	RegExValidationCache TextRegExCache;
+	RegExValidationCache ExifRegExCache;
 
 	void __fastcall WmMenuChar(TMessage &msg)
 	{
