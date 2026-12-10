@@ -36,6 +36,7 @@ void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this);
 
 	TListBox *lp = HostListBox;

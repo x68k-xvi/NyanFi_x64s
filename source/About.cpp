@@ -32,6 +32,7 @@ void __fastcall TAboutBox::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TAboutBox::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	ListNyanBtn->Enabled = ScrMode==SCMD_FLIST;
 	if (OKButton->CanFocus()) OKButton->SetFocus();
 }

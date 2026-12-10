@@ -30,6 +30,7 @@ void __fastcall TPrintImgDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	DlgInitialized = false;

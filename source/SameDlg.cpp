@@ -34,6 +34,7 @@ void __fastcall TSameNameDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	set_ListBoxItemHi(InfoListBox);

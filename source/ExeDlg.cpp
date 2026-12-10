@@ -26,6 +26,7 @@ void __fastcall TExeCmdDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TExeCmdDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	Constraints->MinHeight = SCALED_THIS(220);

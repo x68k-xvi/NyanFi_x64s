@@ -39,6 +39,7 @@ void __fastcall TJoinTextDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	int idx = IniFile->ReadIntGen(L"JoinTextOutCode");

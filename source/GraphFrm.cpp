@@ -39,6 +39,7 @@ void __fastcall TGraphForm::ClearValues()
 //---------------------------------------------------------------------------
 void __fastcall TGraphForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	x_Margin = SCALED_THIS(12);
 
 	IniFile->LoadPosInfo(this, DialogCenter);

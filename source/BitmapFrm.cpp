@@ -65,6 +65,7 @@ void __fastcall TBitmapForm::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	SetToolWinBorder(this);

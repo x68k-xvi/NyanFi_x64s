@@ -32,6 +32,7 @@ void __fastcall TXmlViewer::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this);
 
 	ViewMode			  = IniFile->ReadIntGen(L"XmlViewViewMode",	2);

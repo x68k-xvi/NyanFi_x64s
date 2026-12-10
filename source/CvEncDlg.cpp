@@ -37,6 +37,7 @@ void __fastcall TCvTxtEncDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCvTxtEncDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Caption = L"文字コードの変換" + TitleInf;
 
 	IniFile->LoadPosInfo(this, DialogCenter);

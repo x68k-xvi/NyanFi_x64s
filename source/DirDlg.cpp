@@ -52,6 +52,7 @@ void __fastcall TRegDirDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	InputReady = false;
 	ExecutionProblem = EmptyStr;
 	ValidationLabel->Visible = !IsSpecial;

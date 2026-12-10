@@ -20,6 +20,7 @@ __fastcall TFindKeyDlg::TFindKeyDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	CanInPanel->Color = get_PanelColor();
 	set_BtnTextStyle(CancelBtn, L"キャンセル");
 

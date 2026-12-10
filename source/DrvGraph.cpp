@@ -31,6 +31,7 @@ void __fastcall TDriveGraph::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDriveGraph::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 	SttIndex = -1;
 

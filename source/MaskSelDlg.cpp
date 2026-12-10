@@ -25,6 +25,7 @@ void __fastcall TMaskSelectDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TMaskSelectDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	set_ComboBox_AutoComp(this);

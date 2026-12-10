@@ -32,6 +32,7 @@ void __fastcall TEditItemDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ListBoxItemHi(ItemListBox);
 	UserModule->InitializeListBox(ItemListBox);
 

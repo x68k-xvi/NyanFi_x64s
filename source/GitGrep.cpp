@@ -75,6 +75,7 @@ void __fastcall TGitGrepForm::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Caption = yen_to_delimiter(WorkDir) + (!CommitID.IsEmpty()? L":" + CommitID.SubString(1, 7) : EmptyStr ) + L" - Git GREP";
 
 	IniFile->LoadPosInfo(this, DialogCenter);

@@ -28,6 +28,7 @@ void __fastcall TNewFileDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	IniFile->LoadPosInfo(this, DialogCenter);

@@ -32,6 +32,7 @@ void __fastcall TFileCompDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileCompDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	TimeRadioGroup->ItemIndex = ValidItemIndex(TimeRadioGroup->Items, IniFile->ReadIntGen(L"CompModeT"));

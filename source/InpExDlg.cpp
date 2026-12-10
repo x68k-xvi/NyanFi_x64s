@@ -37,6 +37,7 @@ void __fastcall TInputExDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TInputExDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 	KeyHandled = false;
 

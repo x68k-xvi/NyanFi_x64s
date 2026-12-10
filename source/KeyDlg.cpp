@@ -33,6 +33,7 @@ void __fastcall TKeyListDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	Color = get_PanelColor();

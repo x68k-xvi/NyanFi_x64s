@@ -138,6 +138,7 @@ void __fastcall TFileExtensionDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Scanning = true;
 	FilterEdit->Clear();
 	SubDirCheckBox->Checked = IniFile->ReadBoolGen(L"FileExtSubDir", true);

@@ -57,6 +57,7 @@ void __fastcall TSelDriveDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 	OptPanel->Visible	= IniFile->ReadBoolGen(L"DriveDlgShowOpt",	true);
 	BlankPanel->Visible = !OptPanel->Visible;

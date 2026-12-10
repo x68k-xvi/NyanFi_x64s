@@ -116,6 +116,7 @@ void __fastcall TFindFileDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	DlgInitialized = false;

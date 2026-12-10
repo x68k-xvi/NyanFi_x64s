@@ -33,6 +33,7 @@ void __fastcall TJsonViewer::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	AutoCheckBox->Checked = IniFile->ReadBoolGen(L"JsonViewAutoExp");

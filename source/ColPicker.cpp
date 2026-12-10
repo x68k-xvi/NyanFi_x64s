@@ -41,6 +41,7 @@ void __fastcall TColorPicker::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this);
 
 	int idx = IniFile->ReadIntGen(L"ColorPickerFmt");

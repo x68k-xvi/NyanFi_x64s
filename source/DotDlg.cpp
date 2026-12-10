@@ -46,6 +46,7 @@ void __fastcall TDotNyanDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	SwatchPanel->SetPanelSize16x8(15);
 	SwatchPanel->Left = ColGroupBox->Left + ColGroupBox->Width - SwatchPanel->Width;
 	SwatchPanel->Top  = ColGroupBox->Top + ColGroupBox->Height;

@@ -44,6 +44,7 @@ void __fastcall TFindTextDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	DlgInitialized = false;

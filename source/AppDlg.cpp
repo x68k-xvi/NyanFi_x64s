@@ -141,6 +141,7 @@ void __fastcall TAppListDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	if (OnlyLauncher) {
 		set_FormTitle(this, L"ランチャー");
 		AppPanel->Visible	= false;

@@ -18,6 +18,7 @@ __fastcall TPreSameNemeDlg::TPreSameNemeDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TPreSameNemeDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	PreMode = 0;

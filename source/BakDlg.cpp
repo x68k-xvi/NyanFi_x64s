@@ -43,6 +43,7 @@ void __fastcall TBackupDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	IniFile->LoadPosInfo(this, DialogCenter);

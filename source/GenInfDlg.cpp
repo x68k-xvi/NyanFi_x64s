@@ -110,6 +110,7 @@ void __fastcall TGeneralInfoDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	setup_ToolBar(OpeToolBar, true);
 
 	FilterEdit->Width = IniFile->ReadScaledIntGen(L"GenInfoFilterWidth", 200, this);

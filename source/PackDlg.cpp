@@ -21,6 +21,7 @@ __fastcall TPackArcDlg::TPackArcDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TPackArcDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	usr_ARC->ZipPrm_x	= IniFile->ReadIntGen(L"ZipPrm_x",		5);

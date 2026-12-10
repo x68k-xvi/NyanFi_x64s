@@ -33,6 +33,7 @@ __fastcall TFtpChmodDlg::TFtpChmodDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TFtpChmodDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 	InhChange = false;
 }

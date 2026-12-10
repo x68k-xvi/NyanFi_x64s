@@ -60,6 +60,7 @@ void __fastcall TCvImageDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	if (fromClip) {

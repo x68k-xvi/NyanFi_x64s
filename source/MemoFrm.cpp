@@ -19,6 +19,7 @@ __fastcall TMemoForm::TMemoForm(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_BtnMarkStyle(HideOptBtn, UBMK_BDOWN);
 	set_BtnMarkStyle(ShowOptBtn, UBMK_BUP);
 

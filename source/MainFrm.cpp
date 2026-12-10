@@ -598,6 +598,7 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 	HintFont	= IniFile->ReadFontInf(L"Hint",		defFont.get(), FontList, L"ヒント");
 	SttBarFont	= IniFile->ReadFontInf(L"SttBar",	defFont.get(), FontList, L"ステータスバー");
 	CalcFont	= IniFile->ReadFontInf(L"Calculator",defFont.get(), FontList, L"電卓");
+	DialogFont	= IniFile->ReadFontInf(L"Dialog",	Font,		   FontList, L"ダイアログ");
 	ToolBarFont = IniFile->ReadFontInf(L"ToolBar",	Font,		   FontList, L"ツールボタン");
 	TabBarFont	= IniFile->ReadFontInf(L"TabBar",	Font,		   FontList, L"タブバー");
 
@@ -5282,7 +5283,9 @@ void __fastcall TNyanFiForm::SetSubLayout(
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::SetupFont()
 {
-	Application->DefaultFont->Assign(Font);
+	//大きすぎると配置が崩れるのでサイズを制限
+	if(DialogFont->Size>10) DialogFont->Size = 10;
+	Application->DefaultFont->Assign(DialogFont);
 	Screen->MessageFont->Assign(Application->DefaultFont);
 
 	for (int i=0; i<MAX_FILELIST; i++) set_StdListBox(FileListBox[i]);

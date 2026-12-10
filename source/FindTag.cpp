@@ -30,6 +30,7 @@ void __fastcall TFindTagForm::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 	InfoPanel->Height = IniFile->ReadScaledIntGen(L"FindTagInfHi", 100, this);
 	IsMigemo = usr_Migemo->DictReady && IniFile->ReadBoolGen(L"FindTagMigemo");

@@ -132,6 +132,7 @@ void __fastcall TGitViewer::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Caption = yen_to_delimiter(WorkDir) + L" - Gitビューア";
 
 	IniFile->LoadPosInfo(this, DialogCenter);

@@ -68,6 +68,7 @@ void __fastcall TColorDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	if (!ObjViewer) ObjViewer = TxtViewer;
 
 	SwatchPanel->SetPanelSize16x8(15);

@@ -46,6 +46,7 @@ void __fastcall TDiffDirDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDiffDirDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	IniFile->LoadPosInfo(this, DialogCenter);

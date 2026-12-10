@@ -30,6 +30,7 @@ void __fastcall TInpDirDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	isWebSea = SameText(CommandStr, L"WebSearch");
 
 	ClientHeight = TopPanel->Height + BottomPanel->Height;

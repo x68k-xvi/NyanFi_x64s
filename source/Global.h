@@ -1076,6 +1076,7 @@ extern TFont *CalcFont;			//!< 電卓
 extern TFont *ToolBarFont;		//!< ツールバー
 extern TFont *TabBarFont;		//!< タブバー
 extern TFont *CharInfFont;		//!< 文字情報
+extern TFont *DialogFont;		//!< ダイアログ
 extern TStringList *FontList;	//!< カラー
 
 /** @defgroup GLOBAL_COLORS 配色 */
@@ -2691,6 +2692,9 @@ void InitializeListGrid(TStringGrid *gp, TFont *font = nullptr);
 void InitializeListHeader(THeaderControl *hp, const _TCHAR *hdr, TFont *font = nullptr);
 
 void set_ComboBox_AutoComp(TForm *frm);
+
+/** @brief フォームにダイアログのフォントを適用 */
+void ApplyDialogFont(TForm *fp);
 void set_MigemoCheckBox(TCheckBox *cp, const _TCHAR *key, UnicodeString sct = EmptyStr);
 void set_MigemoAction(TAction *ap, const _TCHAR *key, UnicodeString sct = EmptyStr);
 void change_ComboBoxHistory(TComboBox *cp, const _TCHAR *nrm_sct, const _TCHAR *reg_sct, bool reg_sw);

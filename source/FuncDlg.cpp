@@ -41,6 +41,7 @@ void __fastcall TFuncListDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	DlgInitialized = false;

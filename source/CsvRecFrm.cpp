@@ -32,6 +32,7 @@ void __fastcall TCsvRecForm::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	SetToolWinBorder(this);
 
 	DataList  = NULL;

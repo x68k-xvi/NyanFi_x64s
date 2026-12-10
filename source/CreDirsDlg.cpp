@@ -30,6 +30,7 @@ void __fastcall TCreateDirsDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	StartEdit->Text = IniFile->ReadStrGen(L"CreDirsDlgStart");

@@ -53,6 +53,7 @@ __fastcall TSetGitTagDlg::TSetGitTagDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TSetGitTagDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	NameEdit->Text = EmptyStr;

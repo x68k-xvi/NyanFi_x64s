@@ -89,6 +89,7 @@ void __fastcall TEditHistoryDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 
 	TStringGrid *gp = EditHistGrid;

@@ -36,6 +36,7 @@ void __fastcall TTaskManDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Timer1->Enabled = false;
 
 	IniFile->LoadPosInfo(this, DialogCenter);

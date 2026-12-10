@@ -863,6 +863,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 	cursor_HourGlass();
 
@@ -4509,6 +4510,7 @@ void __fastcall TOptionDlg::AppColorBtnClick(TObject *Sender)
 
 	//メイン画面に通知
 	::SendMessage(MainHandle, WM_NYANFI_APPEAR, 0, 0);
+	ApplyDialogFont(this);
 
 	set_ListBoxItemHi(KeyListBox);
 	InitializeOptListBox();

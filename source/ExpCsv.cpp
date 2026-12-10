@@ -26,6 +26,7 @@ void __fastcall TExpCsvDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TExpCsvDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	if (!Viewer || !Viewer->isCSV || !Viewer->TxtBufList || Viewer->TxtBufList->Count<=0) Abort();
 
 	UnicodeString lbuf = Viewer->TxtBufList->Strings[0];

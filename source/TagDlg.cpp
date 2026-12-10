@@ -36,6 +36,7 @@ void __fastcall TTagManDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 	KeyHandled     = false;
 	IsFolderIcon   = SameText(CmdStr, L"FindFolderIcon");

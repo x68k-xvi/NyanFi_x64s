@@ -31,6 +31,7 @@ void __fastcall TAskRepDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------
 void __fastcall TAskRepDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	set_ListBoxItemHi(RepListBox, GrepResFont);

@@ -45,6 +45,7 @@ void __fastcall TSortModeDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 	InhOk = false;
 

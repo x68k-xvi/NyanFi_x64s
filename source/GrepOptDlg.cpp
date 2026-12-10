@@ -52,6 +52,7 @@ void __fastcall TGrepExOptDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGrepExOptDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	//タグを用いてコントロールに値を設定
 	BringOptionByTag(this);
 

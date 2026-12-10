@@ -25,6 +25,7 @@ void __fastcall TTabSetDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	UnicodeString tit = L"タブの設定";
 	if (!TabGroupName.IsEmpty()) tit += L" - " + ExtractFileName(TabGroupName);
 	Caption = tit;

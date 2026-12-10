@@ -41,6 +41,7 @@ void __fastcall TFindDuplDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFindDuplDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	AlgComboBox->ItemIndex = ValidItemIndex(AlgComboBox->Items, IniFile->ReadIntGen(L"FindDuplAlg"));

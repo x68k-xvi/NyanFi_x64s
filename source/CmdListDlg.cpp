@@ -63,6 +63,7 @@ void __fastcall TCmdFileListDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	KeyHandled = false;
 	IniFile->LoadPosInfo(this, DialogCenter);
 

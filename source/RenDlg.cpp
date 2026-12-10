@@ -78,6 +78,7 @@ void __fastcall TRenameDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 	NameSheetInitialized = SerialSheetInitialized = false;
 

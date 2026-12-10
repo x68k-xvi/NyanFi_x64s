@@ -29,6 +29,7 @@ void __fastcall TDirHistoryDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 	IsMigemo = IniFile->ReadBoolGen(L"DirHistoryMigemo");
 

@@ -96,6 +96,7 @@ void __fastcall TDistributionDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	UnicodeString tit = L"振り分け - ";

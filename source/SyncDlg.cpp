@@ -21,6 +21,7 @@ __fastcall TRegSyncDlg::TRegSyncDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ListBoxItemHi(RegListBox);
 	set_ListBoxItemHi(DirListBox);
 

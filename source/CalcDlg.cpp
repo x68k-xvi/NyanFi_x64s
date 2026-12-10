@@ -55,6 +55,7 @@ void __fastcall TCalculator::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	CloseIME(Handle);

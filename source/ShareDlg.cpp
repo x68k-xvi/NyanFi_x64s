@@ -52,6 +52,7 @@ void __fastcall TNetShareDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	isPC = isUNC = false;
 
 	if (isShare)

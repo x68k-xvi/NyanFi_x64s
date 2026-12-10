@@ -84,6 +84,7 @@ void __fastcall TFileInfoDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	DlgInitialized = false;
 
 	CmdStr = EmptyStr;

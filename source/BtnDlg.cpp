@@ -33,6 +33,7 @@ void __fastcall TToolBtnDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TToolBtnDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	set_ComboBox_AutoComp(this);
 
 	auto cmd_lst = std::make_unique<TStringList>();

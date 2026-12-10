@@ -34,6 +34,7 @@ void __fastcall TInpCmdsDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	Constraints->MinHeight = 0;
 	Constraints->MaxHeight = 0;
 

@@ -745,6 +745,7 @@ TFont *CalcFont;
 TFont *ToolBarFont;
 TFont *TabBarFont;
 TFont *CharInfFont;
+TFont *DialogFont;
 TStringList *FontList;
 TColor col_bgList;
 TColor col_bgList2;
@@ -11253,6 +11254,12 @@ bool register_HotKey(int id, UnicodeString kstr)
 
 //---------------------------------------------------------------------------
 //フォームのタイトルを設定
+//---------------------------------------------------------------------------
+void ApplyDialogFont(TForm *fp)
+{
+	if(fp) AssignScaledFont(fp->Font, Application->DefaultFont, fp);
+}
+
 //---------------------------------------------------------------------------
 void set_FormTitle(TForm *frm, const _TCHAR *s)
 {

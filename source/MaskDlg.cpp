@@ -27,6 +27,7 @@ void __fastcall TPathMaskDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TPathMaskDlg::FormShow(TObject *Sender)
 {
+	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	Caption = L"パスマスク - " + get_LRUD_str();
