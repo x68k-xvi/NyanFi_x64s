@@ -16222,7 +16222,8 @@ int get_GitStatusList(
 		auto o_buf = std::make_unique<TStringList>();
 		auto w_buf = std::make_unique<TStringList>();
 		DWORD exit_code = 0;
-		if (!GitShellExe(L"status --porcelain", pnam, o_buf.get(), &exit_code, w_buf.get()) || exit_code!=0) Abort();
+		//状態取得によるindex.lockの作成がディレクトリ監視の再更新を誘発しないようにする。
+		if (!GitShellExe(L"--no-optional-locks status --porcelain", pnam, o_buf.get(), &exit_code, w_buf.get()) || exit_code!=0) Abort();
 
 		lst->Clear();
 		for (int i=0; i<o_buf->Count; i++) {

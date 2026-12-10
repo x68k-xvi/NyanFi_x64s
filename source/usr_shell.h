@@ -234,11 +234,13 @@ public:
 	 * @param cmdprm
 	 * @param wdir
 	 * @param desc
+	 * @param error パッケージアプリの解決に失敗した理由 (省略可)
 	 * @return true
 	 * @return false
 	 */
 	bool CreateShortCut(UnicodeString fnam, UnicodeString target,
-		UnicodeString cmdprm = EmptyStr, UnicodeString wdir = EmptyStr, UnicodeString desc = EmptyStr);
+		UnicodeString cmdprm = EmptyStr, UnicodeString wdir = EmptyStr, UnicodeString desc = EmptyStr,
+		UnicodeString *error = nullptr);
 
 	UnicodeString get_PropInf(UnicodeString fnam, TStringList *lst = nullptr, UnicodeString idx_str = EmptyStr, bool lst_sw = false);
 	UnicodeString get_PropStr(UnicodeString fnam, UnicodeString prp_nam);

@@ -9,6 +9,7 @@
 #include "usr_file_inf.h"
 #include "UIniFile.h"
 #include "usr_shell.h"
+#include <appxpackaging.h>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -1135,13 +1136,114 @@ bool UserShell::ShowFileRun()
 //---------------------------------------------------------------------------
 //ショートカットの作成
 //---------------------------------------------------------------------------
+//通常ファイルではshell_nameを空にする。判定済みパッケージでは、解決失敗を
+//通常のEXEリンクにフォールバックさせない。
+static bool GetPackagedShortcutTarget(const UnicodeString &target,
+	UnicodeString &shell_name, UnicodeString &error)
+{
+	shell_name = EmptyStr;
+	if (!SameText(ExtractFileExt(target), L".exe")) return true;
+	typedef LONG (WINAPI *TGetPackagePath)(PCWSTR, UINT32*, PWSTR);
+	HMODULE kernel = ::GetModuleHandleW(L"kernel32.dll");
+	//未登録ユーザーからもパッケージを検出し、後段で起動不可を報告する。
+	TGetPackagePath get_package_path = kernel? reinterpret_cast<TGetPackagePath>(
+		::GetProcAddress(kernel, "GetStagedPackagePathByFullName")) : nullptr;
+	if (!get_package_path && kernel) get_package_path = reinterpret_cast<TGetPackagePath>(
+		::GetProcAddress(kernel, "GetPackagePathByFullName"));
+	if (!get_package_path) return true;
+
+	UnicodeString full_target = ExpandFileName(target);
+	UnicodeString root = ExcludeTrailingPathDelimiter(ExtractFilePath(full_target));
+	bool is_package = false;
+	while (!root.IsEmpty()) {
+		UINT32 length = 0;
+		UnicodeString package_name = ExtractFileName(root);
+		LONG status = get_package_path(package_name.c_str(), &length, nullptr);
+		if (status==ERROR_INSUFFICIENT_BUFFER && length>0) {
+			std::unique_ptr<WCHAR[]> path(new WCHAR[length]);
+			if (get_package_path(package_name.c_str(), &length, path.get())==ERROR_SUCCESS
+				&& SameText(root, ExcludeTrailingPathDelimiter(UnicodeString(path.get())))) {
+				is_package = true;
+				break;
+			}
+		}
+		UnicodeString parent = ExtractFileDir(root);
+		if (SameText(parent, root)) break;
+		root = parent;
+	}
+	if (!is_package) return true;
+
+	error = L"パッケージアプリのマニフェストを読み取れません。";
+	TComInterface<IStream> stream;
+	UnicodeString manifest = IncludeTrailingPathDelimiter(root) + L"AppxManifest.xml";
+	if (FAILED(::SHCreateStreamOnFileEx(manifest.c_str(), STGM_READ | STGM_SHARE_DENY_NONE,
+		FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &stream))) return false;
+	TComInterface<IAppxFactory> factory;
+	if (FAILED(::CoCreateInstance(__uuidof(AppxFactory), nullptr, CLSCTX_INPROC_SERVER,
+		__uuidof(IAppxFactory), (void**)&factory))) return false;
+	TComInterface<IAppxManifestReader> reader;
+	if (FAILED(factory->CreateManifestReader(stream, &reader))) return false;
+	TComInterface<IAppxManifestApplicationsEnumerator> apps;
+	if (FAILED(reader->GetApplications(&apps))) return false;
+	BOOL has_current = FALSE;
+	if (FAILED(apps->GetHasCurrent(&has_current))) return false;
+
+	int matches = 0;
+	UnicodeString aumid;
+	while (has_current) {
+		TComInterface<IAppxManifestApplication> app;
+		if (FAILED(apps->GetCurrent(&app))) return false;
+		LPWSTR executable = nullptr;
+		HRESULT hr = app->GetStringValue(L"Executable", &executable);
+		UnicodeString app_exe;
+		try {
+			if (SUCCEEDED(hr) && executable) app_exe = executable;
+		}
+		__finally { ::CoTaskMemFree(executable); }
+		if (FAILED(hr)) return false;
+		if (!app_exe.IsEmpty() && SameText(full_target,
+			ExpandFileName(IncludeTrailingPathDelimiter(root) + app_exe))) {
+			matches++;
+			LPWSTR id = nullptr;
+			hr = app->GetAppUserModelId(&id);
+			try {
+				if (SUCCEEDED(hr) && id) aumid = id;
+			}
+			__finally { ::CoTaskMemFree(id); }
+			if (FAILED(hr)) return false;
+		}
+		if (FAILED(apps->MoveNext(&has_current))) return false;
+	}
+	if (matches!=1 || aumid.IsEmpty()) {
+		error = (matches>1)? L"同じEXEに複数のパッケージアプリが対応しています。"
+			: L"選択したEXEに対応するパッケージアプリの起動項目がありません。";
+		return false;
+	}
+	//Shell名で解決する。パッケージのバージョン番号には依存しない。
+	shell_name = L"shell:AppsFolder\\" + aumid;
+	error = EmptyStr;
+	return true;
+}
+
+//---------------------------------------------------------------------------
 bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, UnicodeString cmdprm,
-	UnicodeString wdir, UnicodeString desc)
+	UnicodeString wdir, UnicodeString desc, UnicodeString *error)
 {
 	bool res;
+	if (error) *error = EmptyStr;
 
 	try {
-		if (wdir.IsEmpty() && !::PathIsDirectory(target.c_str())) wdir = ExtractFilePath(target);
+		UnicodeString shell_name, package_error;
+		if (!GetPackagedShortcutTarget(target, shell_name, package_error)) {
+			if (error) *error = package_error;
+			return false;
+		}
+		if (!shell_name.IsEmpty() && (!cmdprm.IsEmpty() || !wdir.IsEmpty())) {
+			if (error) *error = L"パッケージアプリのリンクには引数・作業場所を指定できません。";
+			return false;
+		}
+		if (shell_name.IsEmpty() && wdir.IsEmpty() && !::PathIsDirectory(target.c_str()))
+			wdir = ExtractFilePath(target);
 		if (desc.IsEmpty()) desc = ExtractFileName(target) + L"へのショートカット";
 
 		TComInterface<IShellLink>   psl;
@@ -1151,7 +1253,21 @@ bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, Unicode
 				Abort();
 		if (FAILED(psl->QueryInterface(IID_IPersistFile, (void **)&ppf))) Abort();
 
-		if (FAILED(psl->SetPath(target.c_str()))) Abort();
+		if (shell_name.IsEmpty()) {
+			if (FAILED(psl->SetPath(target.c_str()))) Abort();
+		}
+		else {
+			PIDLIST_ABSOLUTE pidl = nullptr;
+			HRESULT hr = ::SHParseDisplayName(shell_name.c_str(), nullptr, &pidl, 0, nullptr);
+			try {
+				if (SUCCEEDED(hr)) hr = psl->SetIDList(pidl);
+			}
+			__finally { ::CoTaskMemFree(pidl); }
+			if (FAILED(hr)) {
+				if (error) *error = L"現在のユーザーのAppsFolderでアプリのリンク先を設定できません。";
+				return false;
+			}
+		}
 		if (FAILED(psl->SetArguments(cmdprm.c_str()))) Abort();
 		if (!wdir.IsEmpty() && FAILED(psl->SetWorkingDirectory(wdir.c_str()))) Abort();
 		if (FAILED(psl->SetDescription(desc.c_str()))) Abort();
@@ -1605,6 +1721,7 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 		if (*bp & 0x01) l_key = KeyStr_Shift + l_key;
 
 		UnicodeString pnam, l_nam;
+		bool is_app_link = false;
 		//LinkTargetIDList
 		int id_len = 0;
 		if (has_id_list) {
@@ -1625,7 +1742,27 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 				if (len<2 || len>id_end - verify_p) Abort();
 				verify_p += len;
 			}
-			for (int i=0; id_p<id_end; i++) {
+			//AppsFolderの子かをShellで確認する。解析名がAUMIDだけで返る
+			//場合もあるため、ファイルパスと区別して絶対Shell名にする。
+			PIDLIST_ABSOLUTE apps_folder = nullptr;
+			PWSTR parsing_name = nullptr;
+			HRESULT parse_hr = ::SHParseDisplayName(L"shell:AppsFolder", nullptr,
+				&apps_folder, 0, nullptr);
+			try {
+				PCIDLIST_ABSOLUTE full_pidl = (PCIDLIST_ABSOLUTE)((BYTE*)msp->Memory + id_p);
+				if (SUCCEEDED(parse_hr) && ::ILIsParent(apps_folder, full_pidl, TRUE)) {
+					parse_hr = ::SHGetNameFromIDList(full_pidl, SIGDN_PARENTRELATIVEPARSING, &parsing_name);
+					if (SUCCEEDED(parse_hr) && parsing_name && *parsing_name) {
+						pnam = L"::{4234D49B-0245-4DF3-B780-3893943456E1}\\" + UnicodeString(parsing_name);
+						is_app_link = true;
+					}
+				}
+			}
+			__finally {
+				::CoTaskMemFree(parsing_name);
+				::CoTaskMemFree(apps_folder);
+			}
+			for (int i=0; pnam.IsEmpty() && id_p<id_end; i++) {
 				int len = msRead_ushort(msp, id_p);
 				if (len==0) break;
 				if (len<2 || len>id_end - id_p) Abort();
@@ -1747,6 +1884,8 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 			}
 		}
 
+		//古いEXEパスが併記されていても、アプリの起動情報を優先する。
+		if (is_app_link) l_nam = pnam;
 		UnicodeString l_fnam = cv_env_var(l_nam);
 
 		if (lst) {

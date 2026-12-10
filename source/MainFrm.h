@@ -7,6 +7,7 @@
 #define MainFrmH
 
 //---------------------------------------------------------------------------
+#include <array>
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <System.ImageList.hpp>
@@ -2021,6 +2022,10 @@ private:	// ユーザー宣言
 	int  InhDirHist;					//ディレクトリ履歴追加の抑止
 	int  InhUpdBgImg;					//背景画像更新の抑止
 	bool HideBgImg[MAX_FILELIST];
+	bool BgImageCacheValid;			//表示バッファの再利用可否
+	bool BgImageUpdatePending;		//サイズ変更後の更新要求を送信済み
+	//共通の描画条件9項目と、リストごとの寸法・相対位置・合成色5項目
+	std::array<__int64, 9 + MAX_FILELIST * 5> BgImageCacheKey;
 	int  DrawOppCsr;					//反対側カーソルの描画
 	int  KeepCurCsr;					//カレント側カーソル表示を維持
 	bool KeepModalScr;					//モーダル表示効果を維持
@@ -2316,8 +2321,12 @@ private:	// ユーザー宣言
 
 	void __fastcall UpdateBusyCore(bool Value);
 
+	bool __fastcall LoadBgImageFile(UnicodeString fnam, Graphics::TBitmap *bitmap);
+	bool __fastcall SetBgImage(UnicodeString fnam, int tag, bool repaint_sw = false);
 	bool __fastcall UpdateBgImage(bool repaint_sw = false, bool reload_sw = false);
 	void __fastcall RestoreBgImg();
+	void __fastcall RequestBgImageUpdate();
+	void __fastcall WmUpdateBgImage(TMessage &msg);
 
 	void __fastcall SetupFont();
 	void __fastcall SetSubLayout(bool initial = false);
@@ -2754,6 +2763,7 @@ public:		// ユーザー宣言
 		VCL_MESSAGE_HANDLER(WM_MOVING,			TMessage,			WmFormMoving)
 		VCL_MESSAGE_HANDLER(WM_SIZING,			TMessage,			WmFormMoving)
 		VCL_MESSAGE_HANDLER(WM_ENTERSIZEMOVE,	TMessage,			WmEnterSizeMove)
+		VCL_MESSAGE_HANDLER(WM_NYANFI_BGIMAGE_UPDATE, TMessage, WmUpdateBgImage)
 		VCL_MESSAGE_HANDLER(WM_EXITSIZEMOVE,	TMessage,			WmExitSizeMove)		//!< サイズ変更/移動終了
 		VCL_MESSAGE_HANDLER(WM_GETMINMAXINFO,	TWMGetMinMaxInfo,	WmGetMinMaxInfo)
 		VCL_MESSAGE_HANDLER(WM_COPYDATA,		TMessage,			WmCopyData)

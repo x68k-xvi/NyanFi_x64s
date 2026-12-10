@@ -50,6 +50,7 @@
 #define WM_NYANFI_CLSEDITM	(WM_APP + 106)	//!< 設定項目の編集ダイアログを閉じた
 #define WM_NYANFI_GREP_END	(WM_APP + 110)	//!< GREP完了
 #define WM_NYANFI_DEFERRED_INIT (WM_APP + 111)	//!< 起動後の遅延初期化
+#define WM_NYANFI_BGIMAGE_UPDATE (WM_APP + 112) //!< 背景画像の遅延更新
 
 //---------------------------------------------------------------------------
 //WM_COPYDATA メッセージの識別番号

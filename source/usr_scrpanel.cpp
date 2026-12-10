@@ -574,14 +574,34 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 					bp_l->Canvas->Brush->Color = HitLineColor;
 					bp_l->Canvas->FillRect(TRect(0, 0, w, 1));
 
-					int lst_y = -1;
+					const int h = pp->ClientHeight;
+					const int mark_hi = std::min(h, std::max(ScaledInt(2, ParentPanel), 1));
+					int band_top = -1;
+					int band_bottom = -1;
+					// HitLines is sorted by line index; merge markers before blending.
 					for (int i=1; i<HitLines->Count; i++) {
-						double r = 1.0 * (int)(NativeInt)HitLines->Objects[i]/max_n;
-						int y = (int)(pp->ClientHeight * r);
-						if (y>lst_y && y<pp->ClientHeight) {
-							::AlphaBlend(cv->Handle, 0, y, w, 1, bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
-							lst_y = y;
+						const int n = (int)(NativeInt)HitLines->Objects[i];
+						if (n<0 || n>=max_n) continue;
+						const int y = (int)((__int64)n * h / max_n);
+						const int top = std::max(0, std::min(y - mark_hi/2, h-mark_hi));
+						const int bottom = top + mark_hi;
+						if (band_top<0) {
+							band_top = top;
+							band_bottom = bottom;
 						}
+						else if (top<=band_bottom) {
+							band_bottom = std::max(band_bottom, bottom);
+						}
+						else {
+							::AlphaBlend(cv->Handle, 0, band_top, w, band_bottom-band_top,
+								bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
+							band_top = top;
+							band_bottom = bottom;
+						}
+					}
+					if (band_top>=0) {
+						::AlphaBlend(cv->Handle, 0, band_top, w, band_bottom-band_top,
+							bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
 					}
 				}
 			}
@@ -593,14 +613,39 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 					bp_l->Canvas->Brush->Color = SelLineColor;
 					bp_l->Canvas->FillRect(TRect(0, 0, w, 1));
 
-					int lst_y = -1;
+					const int h = pp->ClientHeight;
+					const int min_hi = std::min(h, std::max(ScaledInt(2, ParentPanel), 1));
+					int band_top = -1;
+					int band_bottom = -1;
+					// SelLines is sorted by item index; blend overlapping bands only once.
 					for (int i=1; i<SelLines->Count; i++) {
-						double r = 1.0 * (int)(NativeInt)SelLines->Objects[i]/max_n;
-						int y = (int)(pp->ClientHeight * r);
-						if (y>lst_y && y<pp->ClientHeight) {
-							::AlphaBlend(cv->Handle, 0, y, w, 1, bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
-							lst_y = y;
+						const int n = (int)(NativeInt)SelLines->Objects[i];
+						if (n<0 || n>=max_n) continue;
+						int top = (int)((__int64)n * h / max_n);
+						int bottom = (int)(((__int64)n + 1) * h / max_n);
+						// Show the item range, with a DPI-scaled minimum height.
+						if (bottom-top<min_hi) {
+							top -= (min_hi - (bottom-top)) / 2;
+							top = std::max(0, std::min(top, h-min_hi));
+							bottom = top + min_hi;
 						}
+						if (band_top<0) {
+							band_top = top;
+							band_bottom = bottom;
+						}
+						else if (top<=band_bottom) {
+							band_bottom = std::max(band_bottom, bottom);
+						}
+						else {
+							::AlphaBlend(cv->Handle, 0, band_top, w, band_bottom-band_top,
+								bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
+							band_top = top;
+							band_bottom = bottom;
+						}
+					}
+					if (band_top>=0) {
+						::AlphaBlend(cv->Handle, 0, band_top, w, band_bottom-band_top,
+							bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
 					}
 				}
 			}
