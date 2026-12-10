@@ -469,47 +469,73 @@ int __fastcall TTaskThread::GetFiles(
 	TStrings *lst,			//結果を格納リスト
 	bool empSW,				//空のサブディレクトリも取得 (default = false)
 	bool symSW,				//シンボリックリンク内も	 (default = false)
-	bool dateSW)			//日付条件を利用			 (default = true)
+	bool dateSW,			//日付条件を利用			 (default = true)
+	bool is_sub)			//再帰呼び出し				 (default = false)
 {
 	int fcnt = 0;
-	if (!dir_exists(pnam) || (!symSW && is_SymLink(pnam))) return fcnt;
+	//サブディレクトリは、呼び出し元の列挙で存在とリンクを確認済み
+	if(!is_sub && (!dir_exists(pnam) || (!symSW && is_SymLink(pnam)))) return fcnt;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
-	if (mask.IsEmpty()) mask = L"*.*";
+	if(mask.IsEmpty()) mask = L"*.*";
+
+	//すべてのファイルが対象なら、サブディレクトリの列挙でファイルも取得する
+	const bool all_files = (SameStr(mask, L"*") || SameStr(mask, L"*.*"));
+	bool listed   = false;
+	bool has_file = false;
+	auto f_lst = std::make_unique<TStringList>();
 
 	//サブディレクトリを検索
-	UnicodeString sea_str;
 	TSearchRec sr;
-	sea_str = cv_ex_filename(pnam + L"*");
-	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(!TaskCancel && find_first_large(cv_ex_filename(pnam + L"*"), sr)==0) {
 		SearchRecGuard search_guard(sr);
+		listed = true;
 		do {
 			WaitIfPause();
-			if ((sr.Attr & faDirectory)==0) continue;
+			if((sr.Attr & faDirectory)==0) {
+				has_file = true;
+				//タイムスタンプによるフィルタリング
+				if(all_files
+					&& !(dateSW && Config->FilterMode>0 && !test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)))
+				{
+					f_lst->Add(pnam + sr.Name);
+					PreCount = lst->Count + f_lst->Count;
+				}
+				continue;
+			}
 
 			UnicodeString dnam = sr.Name;
-			if (IsDotDirectory(dnam)) continue;
-			if (!symSW && is_SymLink(pnam + dnam)) continue;
-			int scnt = GetFiles(pnam + dnam, mask, lst, empSW, symSW, dateSW);
+			if(IsDotDirectory(dnam)) continue;
+			//リンクかどうかは列挙結果の属性で分かる
+			if(!symSW && (sr.Attr & faSymLink)) continue;
+			int scnt = GetFiles(pnam + dnam, mask, lst, empSW, symSW, dateSW, true);
 			fcnt += scnt;
-			if (empSW && scnt==0) {
+			if(empSW && scnt==0) {
 				//空のサブディレクトリ
 				lst->Add(IncludeTrailingPathDelimiter(pnam + dnam));
 				PreCount = lst->Count;
 			}
 		} while(!TaskCancel && FindNext(sr)==0);
 	}
+	if(TaskCancel) return fcnt;
+
+	//取得済みか、対象になるファイルがなければ、もう一度列挙しない
+	if(listed && (all_files || !has_file)) {
+		lst->AddStrings(f_lst.get());
+		fcnt += f_lst->Count;
+		PreCount = lst->Count;
+		return fcnt;
+	}
 
 	//ファイルを検索
-	sea_str = cv_ex_filename(pnam + mask);
-	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+	if(find_first_large(cv_ex_filename(pnam + mask), sr)==0) {
 		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
-			if (sr.Attr & faDirectory) continue;
+			if(sr.Attr & faDirectory) continue;
 
 			//タイムスタンプによるフィルタリング
-			if (dateSW && Config->FilterMode>0 && !test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)) continue;
+			if(dateSW && Config->FilterMode>0 && !test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)) continue;
 
 			lst->Add(pnam + sr.Name);
 			fcnt++;

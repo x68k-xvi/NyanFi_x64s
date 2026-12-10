@@ -128,7 +128,7 @@ private:
 	void __fastcall FinishTask();
 	void __fastcall Execute();
 
-	int  __fastcall GetFiles(UnicodeString pnam, UnicodeString mask, TStrings *lst, bool empSW = false, bool symSW = false, bool dateSW = true);
+	int  __fastcall GetFiles(UnicodeString pnam, UnicodeString mask, TStrings *lst, bool empSW = false, bool symSW = false, bool dateSW = true, bool is_sub = false);
 
 	int  __fastcall GetFilesEx(UnicodeString pnam, UnicodeString inc_mask, UnicodeString exc_mask,
 						TStrings *lst, bool subSW = false, UnicodeString skip_dir = EmptyStr, TStringList *d_lst = nullptr,
