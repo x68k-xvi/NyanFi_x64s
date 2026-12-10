@@ -154,6 +154,7 @@ bool StoreTaskTray;
 bool ShowDirType;
 bool ShowSpace;
 bool UseIndIcon;
+bool NoDesktopIni;
 bool ShowHideAtr;
 bool ShowSystemAtr;
 bool DispRegName;
@@ -1677,6 +1678,7 @@ void InitializeGlobal()
 		{L"ShowDirType=false",	 		(TObject*)&ShowDirType},
 		{L"ShowSpace=false",		 	(TObject*)&ShowSpace},
 		{L"UseIndIcon=true",		 	(TObject*)&UseIndIcon},
+		{L"NoDesktopIni=false",			(TObject*)&NoDesktopIni},
 		{L"ShowHideAtr=false",	 		(TObject*)&ShowHideAtr},
 		{L"ShowSystemAtr=false",		(TObject*)&ShowSystemAtr},
 		{L"DispRegName=false",			(TObject*)&DispRegName},
@@ -7435,8 +7437,10 @@ void clr_DesktopIniCache()
 
 //---------------------------------------------------------------------------
 //フォルダアイコンを取得
+//  desktop.ini はエクスプローラーと同じく、読み取り専用かシステム属性のあるフォルダだけ確認する
 //---------------------------------------------------------------------------
-HICON get_folder_icon(UnicodeString dnam)
+HICON get_folder_icon(UnicodeString dnam,
+	int attr)	//フォルダの属性 (default = faInvalid : ここで取得)
 {
 	HICON hIcon = nullptr;
 	UnicodeString fnam;
@@ -7450,7 +7454,12 @@ HICON get_folder_icon(UnicodeString dnam)
 
 	//desktop.ini からの取得を試みる
 	bool verified = false;	//アイコンの存在を確認済み
-	if(idx==-1 && !StartsStr(L"\\\\", dnam)) {
+	bool use_ini = (idx==-1 && !NoDesktopIni && !StartsStr(L"\\\\", dnam));
+	if(use_ini) {
+		if(attr==faInvalid) attr = file_GetAttr(ExcludeTrailingPathDelimiter(dnam));
+		use_ini = (attr!=faInvalid && (attr & (faReadOnly|faSysFile)));
+	}
+	if(use_ini) {
 		drive_info *dp = get_DriveInfo(dnam);
 		//ネットワークドライブは通信が遅いので、最初の1回だけ読み込む
 		if(dp && dp->drv_type==DRIVE_REMOTE) {
@@ -7533,7 +7542,7 @@ bool draw_SmallIcon(
 
 	//ディレクトリ
 	if (fp->is_dir) {
-		hIcon = get_folder_icon(fp->f_name);
+		hIcon = get_folder_icon(fp->f_name, fp->f_attr);
 	}
 	//ファイル
 	else {

@@ -382,6 +382,7 @@ extern bool StoreTaskTray;			//!< 最小化時にタスクトレイに格納
 extern bool ShowDirType;			//!< DIR種別を表示
 extern bool ShowSpace;				//!< 空白を表示
 extern bool UseIndIcon;				//!< ファイル固有のアイコンを使用
+extern bool NoDesktopIni;			//!< フォルダアイコンに desktop.ini を使わない
 extern bool ShowHideAtr;			//!< 隠しファイルを表示
 extern bool ShowSystemAtr;			//!< システムファイルを表示
 extern bool DispRegName;			//!< パスの表示に登録名を用いる
@@ -2259,7 +2260,7 @@ void  clr_DesktopIniCache();
 
 HICON get_file_SmallIcon(UnicodeString fnam);
 HICON get_fext_SmallIcon(UnicodeString fext = EmptyStr);
-HICON get_folder_icon(UnicodeString dnam = EmptyStr);
+HICON get_folder_icon(UnicodeString dnam = EmptyStr, int attr = faInvalid);
 
 bool draw_SmallIcon(file_rec *fp, TCanvas *cv, int x, int y, bool force_cache = false, TControl *cp = nullptr);
 bool draw_SmallIconF(UnicodeString fnam, TCanvas *cv, int x, int y, TControl *cp = nullptr);

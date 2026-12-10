@@ -607,6 +607,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 	TabGrInTitleBarCheckBox->Tag= (NativeInt)&TabGrInTitleBar;
 	PathInTitleBarCheckBox->Tag = (NativeInt)&PathInTitleBar;
 	UseIndIconCheckBox->Tag 	= (NativeInt)&UseIndIcon;
+	NoDesktopIniCheckBox->Tag	= (NativeInt)&NoDesktopIni;
 	OmitEndOfNameCheckBox->Tag	= (NativeInt)&OmitEndOfName;
 	ShowAdsInfCheckBox->Tag		= (NativeInt)&ShowAdsInf;
 	ShowProcInfCheckBox->Tag	= (NativeInt)&ShowUseProcInf;

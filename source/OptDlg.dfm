@@ -317,12 +317,12 @@ object OptionDlg: TOptionDlg
         Left = 10
         Top = 87
         Width = 434
-        Height = 190
+        Height = 212
         Caption = #34920#31034
         TabOrder = 4
         object TLabel
           Left = 10
-          Top = 134
+          Top = 156
           Width = 63
           Height = 15
           Caption = #12479#12452#12488#12523#12496#12540':'
@@ -361,11 +361,11 @@ object OptionDlg: TOptionDlg
         end
         object PathInTitleBarCheckBox: TCheckBox
           Left = 297
-          Top = 133
+          Top = 155
           Width = 105
           Height = 17
           Caption = #12459#12524#12531#12488#12497#12473
-          TabOrder = 10
+          TabOrder = 11
         end
         object IconCacheEdit: TLabeledEdit
           Left = 313
@@ -389,6 +389,14 @@ object OptionDlg: TOptionDlg
           Caption = #12501#12449#12452#12523#22266#26377#12398#12450#12452#12467#12531#12434#34920#31034
           TabOrder = 5
         end
+        object NoDesktopIniCheckBox: TCheckBox
+          Left = 10
+          Top = 95
+          Width = 400
+          Height = 17
+          Caption = #12501#12457#12523#12480#12398#12450#12452#12467#12531#12395' desktop.ini '#12434#20351#12431#12394#12356
+          TabOrder = 7
+        end
         object DirDelimiterEdit: TLabeledEdit
           Left = 387
           Top = 18
@@ -403,7 +411,7 @@ object OptionDlg: TOptionDlg
         end
         object GetFaviUrlEdit: TLabeledEdit
           Left = 110
-          Top = 99
+          Top = 121
           Width = 313
           Height = 23
           Hint = ' \D : '#12489#12513#12452#12531#21517
@@ -411,40 +419,40 @@ object OptionDlg: TOptionDlg
           EditLabel.Height = 23
           EditLabel.Caption = 'favicon '#21462#24471'API'
           LabelPosition = lpLeft
-          TabOrder = 7
+          TabOrder = 8
           Text = ''
         end
         object CompInTitleBarCheckBox: TCheckBox
           Left = 83
-          Top = 133
+          Top = 155
           Width = 105
           Height = 17
           Caption = #12467#12531#12500#12517#12540#12479#21517
-          TabOrder = 8
+          TabOrder = 9
         end
         object TabGrInTitleBarCheckBox: TCheckBox
           Left = 190
-          Top = 133
+          Top = 155
           Width = 105
           Height = 17
           Caption = #12479#12502#12464#12523#12540#12503
-          TabOrder = 9
+          TabOrder = 10
         end
         object DlgCenterCheckBox: TCheckBox
           Left = 10
-          Top = 164
+          Top = 186
           Width = 223
           Height = 17
           Caption = #12480#12452#12450#12525#12464#12434#12513#12452#12531#30011#38754#12398#20013#22830#12395#34920#31034
-          TabOrder = 11
+          TabOrder = 12
         end
         object NoRoundWinCheckBox: TCheckBox
           Left = 241
-          Top = 164
+          Top = 186
           Width = 182
           Height = 17
           Caption = #35282#20024#12454#12451#12531#12489#12454#12398#28961#21177#21270
-          TabOrder = 12
+          TabOrder = 13
         end
       end
       object MigemoDirEdit: TLabeledEdit
@@ -461,7 +469,7 @@ object OptionDlg: TOptionDlg
       end
       object OpeGroupBox: TGroupBox
         Left = 10
-        Top = 287
+        Top = 309
         Width = 434
         Height = 72
         Caption = #25805#20316
@@ -543,7 +551,7 @@ object OptionDlg: TOptionDlg
       end
       object TaskGroupBox: TGroupBox
         Left = 10
-        Top = 523
+        Top = 545
         Width = 213
         Height = 50
         Caption = #12479#12473#12463
@@ -579,7 +587,7 @@ object OptionDlg: TOptionDlg
       end
       object TimeGroupBox: TGroupBox
         Left = 231
-        Top = 523
+        Top = 545
         Width = 213
         Height = 50
         Caption = #12479#12452#12512#12473#12479#12531#12503#12398#35377#23481#35492#24046
@@ -601,7 +609,7 @@ object OptionDlg: TOptionDlg
       end
       object WatchGroupBox: TGroupBox
         Left = 10
-        Top = 369
+        Top = 391
         Width = 434
         Height = 145
         Caption = #30435#35222'/'#26356#26032
