@@ -2255,6 +2255,7 @@ __int64 get_ArcDirSize(UnicodeString anam, UnicodeString dnam, int *f_cnt, int *
 
 void  del_CachedIcon(UnicodeString fnam);
 void  clr_all_CachedIcon();
+void  clr_DesktopIniCache();
 
 HICON get_file_SmallIcon(UnicodeString fnam);
 HICON get_fext_SmallIcon(UnicodeString fext = EmptyStr);

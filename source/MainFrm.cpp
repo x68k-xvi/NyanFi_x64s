@@ -26707,6 +26707,7 @@ void __fastcall TNyanFiForm::ReloadListActionExecute(TObject *Sender)
 
 		WatchDirTimer->Enabled = false;
 		ChkHardLink = TestActionParam(L"HL");
+		clr_DesktopIniCache();	//手動更新では desktop.ini を読み直す
 		ReloadList(cur_only? CurListTag : -1);
 		ChkHardLink = false;
 		WatchDirTimer->Enabled = true;

@@ -6,6 +6,7 @@
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
 #include <vector>
+#include <map>
 #include <System.Character.hpp>
 #include <IdURI.hpp>
 #include "usr_wic.h"
@@ -7395,6 +7396,44 @@ HICON get_fext_SmallIcon(
 }
 
 //---------------------------------------------------------------------------
+//desktop.ini で指定されたフォルダアイコン名を取得
+//---------------------------------------------------------------------------
+static UnicodeString get_desktop_ini_icon(UnicodeString dnam)
+{
+	UnicodeString fnam;
+	UnicodeString dt_nam = IncludeTrailingPathDelimiter(dnam) + L"desktop.ini";
+	if(file_exists(dt_nam)) {
+		auto dt_ini = std::make_unique<UsrIniFile>(dt_nam);
+		UnicodeString ires = dt_ini->ReadString(L".ShellClassInfo", L"IconResource");
+		if(ires.IsEmpty()) {
+			ires = dt_ini->ReadString(L".ShellClassInfo", L"IconFile");
+			if(!ires.IsEmpty()) {
+				if(test_FileExt(get_extension(ires), L".exe.dll")) {
+					ires.cat_sprintf(L",%d", dt_ini->ReadInteger(L".ShellClassInfo", L"IconIndex", 0));
+				}
+			}
+		}
+		if(!ires.IsEmpty()) fnam = cv_env_var(ires);
+	}
+	else if(is_same_dir(L"%OneDrive%", dnam)) {
+		fnam = cv_env_var(L"%SystemRoot%\\system32\\imageres.dll,220");
+	}
+	return fnam;
+}
+
+//---------------------------------------------------------------------------
+//ネットワークドライブの desktop.ini 取得結果のキャッシュ (UIスレッド専用)
+//  キー: 小文字化したフォルダ名
+//  値  : 存在を確認したアイコン名 (指定が無ければ EmptyStr)
+//---------------------------------------------------------------------------
+static std::map<UnicodeString, UnicodeString> DesktopIniCache;
+
+void clr_DesktopIniCache()
+{
+	DesktopIniCache.clear();
+}
+
+//---------------------------------------------------------------------------
 //フォルダアイコンを取得
 //---------------------------------------------------------------------------
 HICON get_folder_icon(UnicodeString dnam)
@@ -7410,29 +7449,31 @@ HICON get_folder_icon(UnicodeString dnam)
 	FldIcoRWLock->EndWrite();
 
 	//desktop.ini からの取得を試みる
-	if (idx==-1 && !StartsStr(L"\\\\", dnam)) {
-		UnicodeString dt_nam = IncludeTrailingPathDelimiter(dnam) + L"desktop.ini";
-		if (file_exists(dt_nam)) {
-			auto dt_ini = std::make_unique<UsrIniFile>(dt_nam);
-			UnicodeString ires = dt_ini->ReadString(L".ShellClassInfo", L"IconResource");
-			if (ires.IsEmpty()) {
-				ires = dt_ini->ReadString(L".ShellClassInfo", L"IconFile");
-				if (!ires.IsEmpty()) {
-					if (test_FileExt(get_extension(ires), L".exe.dll")) {
-						ires.cat_sprintf(L",%d", dt_ini->ReadInteger(L".ShellClassInfo", L"IconIndex", 0));
-					}
-				}
+	bool verified = false;	//アイコンの存在を確認済み
+	if(idx==-1 && !StartsStr(L"\\\\", dnam)) {
+		drive_info *dp = get_DriveInfo(dnam);
+		//ネットワークドライブは通信が遅いので、最初の1回だけ読み込む
+		if(dp && dp->drv_type==DRIVE_REMOTE) {
+			UnicodeString key = ExcludeTrailingPathDelimiter(dnam).LowerCase();
+			auto it = DesktopIniCache.find(key);
+			if(it!=DesktopIniCache.end()) {
+				fnam = it->second;
 			}
-			if (!ires.IsEmpty()) fnam = cv_env_var(ires);
+			else {
+				fnam = get_desktop_ini_icon(dnam);
+				if(!file_exists_ico(fnam)) fnam = EmptyStr;
+				DesktopIniCache[key] = fnam;
+			}
+			verified = !fnam.IsEmpty();
 		}
-		else if (is_same_dir(L"%OneDrive%", dnam)) {
-			fnam = cv_env_var(L"%SystemRoot%\\system32\\imageres.dll,220");
+		else {
+			fnam = get_desktop_ini_icon(dnam);
 		}
 	}
 
-	if (fnam.IsEmpty()) fnam = to_absolute_name(get_actual_name(DefFldIcoName));
+	if(fnam.IsEmpty()) fnam = to_absolute_name(get_actual_name(DefFldIcoName));
 
-	if (file_exists_ico(fnam)) {
+	if(verified || file_exists_ico(fnam)) {
 		IconRWLock->BeginWrite();
 		{
 			int idx = CachedIcoList->IndexOf(fnam);
