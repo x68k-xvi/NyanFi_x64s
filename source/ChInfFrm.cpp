@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  •¶šî•ñ															//
+//  æ–‡å­—æƒ…å ±															//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,6 +11,27 @@
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TCharInfoForm *CharInfoForm;
+
+namespace
+{
+const wchar_t *GetUnicodeControlCharName(const unsigned int codePoint)
+{
+	struct ControlCharName {
+		unsigned int CodePoint;
+		const wchar_t *Name;
+	};
+	static const ControlCharName names[] = {
+		{0x200e, L"LRM"},  {0x200f, L"RLM"},  {0x200d, L"ZWJ"},  {0x200c, L"ZWNJ"},
+		{0x202a, L"LRE"},  {0x202b, L"RLE"},  {0x202d, L"LRO"},  {0x202e, L"RLO"},
+		{0x202c, L"PDF"},  {0x206e, L"NADS"}, {0x206f, L"NODS"}, {0x206b, L"ASS"},
+		{0x206a, L"ISS"},  {0x206d, L"AAFS"}, {0x206c, L"IAFS"}
+	};
+	for (int i=0; i<static_cast<int>(sizeof(names)/sizeof(names[0])); i++) {
+		if (codePoint==names[i].CodePoint) return names[i].Name;
+	}
+	return nullptr;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TCharInfoForm::TCharInfoForm(TComponent* Owner)
@@ -23,11 +44,11 @@ void __fastcall TCharInfoForm::FormShow(TObject *Sender)
 	IniFile->LoadPosInfo(this);
 
 	setup_Panel(FontNamePanel, Font);
-	FontNamePanel->Visible = IniFile->ReadBoolGen(_T("CharInfoShowFontName"), true);
+	FontNamePanel->Visible = IniFile->ReadBoolGen(L"CharInfoShowFontName", true);
 	Splitter1->MinSize = FontNamePanel->Height * 2;
 
 	SetToolWinBorder(this);
-	SamplePanel->Height  = std::max(IniFile->ReadScaledIntGen(_T("CharInfoCharHeight"), 180, this), Splitter1->MinSize);
+	SamplePanel->Height  = std::max(IniFile->ReadScaledIntGen(L"CharInfoCharHeight", 180, this), Splitter1->MinSize);
 
 	TListBox *lp = InfoListBox;
 	lp->Color = get_InfBgCol();
@@ -46,8 +67,8 @@ void __fastcall TCharInfoForm::FormHide(TObject *Sender)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteScaledIntGen(_T("CharInfoCharHeight"), SamplePanel->Height, this);
-	IniFile->WriteBoolGen(_T("CharInfoShowFontName"),	 FontNamePanel->Visible);
+	IniFile->WriteScaledIntGen(L"CharInfoCharHeight", SamplePanel->Height, this);
+	IniFile->WriteBoolGen(L"CharInfoShowFontName",	 FontNamePanel->Visible);
 }
 
 //---------------------------------------------------------------------------
@@ -76,28 +97,30 @@ void __fastcall TCharInfoForm::SetCharFont()
 }
 
 //---------------------------------------------------------------------------
-//•\¦‚ğXV
+//è¡¨ç¤ºã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::UpdateChar(
-	UnicodeString c,		//‘ÎÛ•¶š(ƒTƒƒQ[ƒgƒyƒA‘Î‰)
-	UnicodeString inf)		//•t‰Áî•ñ	(default = EmptyStr)
+	UnicodeString c,		//å¯¾è±¡æ–‡å­—(ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢å¯¾å¿œ)
+	UnicodeString inf)		//ä»˜åŠ æƒ…å ±	(default = EmptyStr)
 {
 	UniCharName = NumRefHex = NumRefDec = RefInfo = EmptyStr;
 
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	auto i_lst = std::make_unique<TStringList>();
 	if (!inf.IsEmpty()) {
 		RefInfo = inf;
-		i_lst->AddObject(RefInfo, (TObject*)(LBFLG_STD_FINF));
+		i_lst->AddObject(RefInfo, (TObject*)(NativeInt)LBFLG_STD_FINF);
 	}
 
 	if (!c.IsEmpty()) {
-		CharPanel->Caption = SameStr(c, "&")? _T("&&") : c.c_str();
+		CharPanel->Caption = SameStr(c, L"&")? L"&&" : c.c_str();
+		const bool is_surrogate_pair =
+			c.Length()==2 && c.IsLeadSurrogate(1) && c.IsTrailSurrogate(2);
 
-		//Œ‡‘¹A‰üs‚Ìƒ`ƒFƒbƒN
+		//æ¬ æã€æ”¹è¡Œã®ãƒã‚§ãƒƒã‚¯
 		bool nc, is_cr;
 		if (c.Length()==1) {
 			nc    = !SameStr(c, UnicodeString(AnsiString(c)));
-			is_cr = (c[1]=='\n');
+			is_cr = (c[1]==L'\n');
 		}
 		else {
 			nc	  = true;
@@ -106,118 +129,112 @@ void __fastcall TCharInfoForm::UpdateChar(
 
 		//ShiftJIS
 		UnicodeString cd_str, kt_str, tp_str;
-		cd_str = " Shift_JIS: ";
+		cd_str = L" Shift_JIS: ";
 		if (!nc && !is_cr) {
 			std::unique_ptr<TEncoding> enc_sjis(TEncoding::GetEncoding(932));
 			DynamicArray<System::Byte> buf_sj = enc_sjis->GetBytes(c);
-			for (int i=0; i<buf_sj.Length; i++) cd_str.cat_sprintf(_T("%02X"), buf_sj[i]);
+			for (int i=0; i<buf_sj.Length; i++) cd_str.cat_sprintf(L"%02X", buf_sj[i]);
 		}
 		i_lst->Add(cd_str);
 
 		//JIS
-		cd_str = "       JIS: ";
-		kt_str = "      ‹æ“_: ";
-		tp_str = "      í—Ş: ";
+		cd_str = L"       JIS: ";
+		kt_str = L"      åŒºç‚¹: ";
+		tp_str = L"      ç¨®é¡: ";
 
 		if (!nc && !is_cr) {
 			std::unique_ptr<TEncoding> enc_jis(TEncoding::GetEncoding(50220));
 			DynamicArray<System::Byte> byt_jis = enc_jis->GetBytes(c);
-			//‘SŠp
+			//å…¨è§’
 			if (byt_jis.Length==8) {
-				cd_str.cat_sprintf(_T("%02X%02X"), byt_jis[3], byt_jis[4]);
-				int k = byt_jis[3] - 32;	//‹æ
-				int t = byt_jis[4] - 32;	//“_
-				kt_str.cat_sprintf(_T("%02u-%02u "), k, t);
-				if		(k>=16 && k<=47) tp_str += "‘æˆê…€Š¿š";
-				else if (k>=48 && k<=84) tp_str += "‘æ“ñ…€Š¿š";
+				cd_str.cat_sprintf(L"%02X%02X", byt_jis[3], byt_jis[4]);
+				int k = byt_jis[3] - 32;	//åŒº
+				int t = byt_jis[4] - 32;	//ç‚¹
+				kt_str.cat_sprintf(L"%02u-%02u ", k, t);
+				if		(k>=16 && k<=47) tp_str += L"ç¬¬ä¸€æ°´æº–æ¼¢å­—";
+				else if (k>=48 && k<=84) tp_str += L"ç¬¬äºŒæ°´æº–æ¼¢å­—";
 				else tp_str += get_word_i_idx(
-						"|‹L†|‹L†|‰p”š|‚Ğ‚ç‚ª‚È|ƒJƒ^ƒJƒi|ƒMƒŠƒVƒA•¶š|ƒLƒŠƒ‹•¶š|Œrü‘f•Ğ", k);
+						L"|è¨˜å·|è¨˜å·|è‹±æ•°å­—|ã²ã‚‰ãŒãª|ã‚«ã‚¿ã‚«ãƒŠ|ã‚®ãƒªã‚·ã‚¢æ–‡å­—|ã‚­ãƒªãƒ«æ–‡å­—|ç½«ç·šç´ ç‰‡", k);
 			}
 			else if (byt_jis.Length==9 && byt_jis[3]=='D') {
-				cd_str.cat_sprintf(_T("%02X%02X (X0212)"), byt_jis[4], byt_jis[5]);
-				tp_str += "•â•Š¿š";
+				cd_str.cat_sprintf(L"%02X%02X (X0212)", byt_jis[4], byt_jis[5]);
+				tp_str += L"è£œåŠ©æ¼¢å­—";
 			}
-			//”¼Šp
+			//åŠè§’
 			else if (byt_jis.Length==1) {
 				unsigned char c1 = byt_jis[0];
-				cd_str.cat_sprintf(_T("%02X"), c1);
+				cd_str.cat_sprintf(L"%02X", c1);
 				if (c1<=0x1f) {
-					tp_str += "§Œä•¶š";
-					if		(c1=='\t') tp_str += "  TAB";
-					else if (c1=='\a') tp_str += "  BEL";
-					else if (c1=='\f') tp_str += "  FF";
+					tp_str += L"åˆ¶å¾¡æ–‡å­—";
+					if		(c1=='\t') tp_str += L"  TAB";
+					else if (c1=='\a') tp_str += L"  BEL";
+					else if (c1=='\f') tp_str += L"  FF";
 				}
 				else if (c1==0x20) {
-					tp_str += "”¼Šp‹ó”’";
+					tp_str += L"åŠè§’ç©ºç™½";
 				}
 				else if (c1>=0x21 && c1<=0x7e) {
-					tp_str.cat_sprintf(_T("%s"), isalnum(c1)? _T("”¼Šp‰p”š") : _T("”¼Šp‹L†"));
+					tp_str.cat_sprintf(L"%s", isalnum(c1)? L"åŠè§’è‹±æ•°å­—" : L"åŠè§’è¨˜å·");
 				}
 			}
 		}
-		//‰üs
+		//æ”¹è¡Œ
 		else if (is_cr) {
-			tp_str += "‰üs";
+			tp_str += L"æ”¹è¡Œ";
 		}
-		//Unicode §Œä•¶š
+		//Unicode åˆ¶å¾¡æ–‡å­—
 		else {
-			UnicodeString chx;
-			DynamicArray<System::Byte> cbt = WideBytesOf(c);
-			for (int i=cbt.Length-1; i>=0; i--) chx.cat_sprintf(_T("%02x"), cbt[i]);
-			std::unique_ptr<TStringList> clst(new TStringList());
-			clst->Text = "200e=LRM\n200f=RLM\n200d=ZWJ\n200c=ZWNJ\n202a=LRE\n"
-						 "202b=RLE\n202d=LRO\n202e=RLO\n202c=PDF\n206e=NADS\n"
-						 "206f=NODS\n206b=ASS\n206a=ISS\n206d=AAFS\n206c=IAFS\n";
-			UnicodeString s = clst->Values[chx];
-			if (!s.IsEmpty()) tp_str.cat_sprintf(_T("§Œä•¶š %s"), s.c_str());
+			const wchar_t *name = GetUnicodeControlCharName(static_cast<unsigned int>(c[1]));
+			if (name) tp_str.cat_sprintf(L"åˆ¶å¾¡æ–‡å­— %s", name);
 		}
 
-		if (c.Length()==2) tp_str += "ƒTƒƒQ[ƒgƒyƒA";
+		if (is_surrogate_pair) tp_str += L"ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢";
 
 		i_lst->Add(cd_str);
 		i_lst->Add(kt_str);
 		i_lst->Add(tp_str);
 
 		//EUC-JP
-		cd_str = "    EUC-JP: ";
+		cd_str = L"    EUC-JP: ";
 		if (!nc && !is_cr) {
 			std::unique_ptr<TEncoding> enc_euc(TEncoding::GetEncoding(20932));
 			DynamicArray<System::Byte> buf_euc = enc_euc->GetBytes(c);
-			for (int i=0; i<buf_euc.Length; i++) cd_str.cat_sprintf(_T("%02X"), buf_euc[i]);
+			for (int i=0; i<buf_euc.Length; i++) cd_str.cat_sprintf(L"%02X", buf_euc[i]);
 		}
 		i_lst->Add(cd_str);
 
 		//Unicode
-		cd_str = "   Unicode: ";
-		int uc;
+		cd_str = L"   Unicode: ";
+		int uc = 0;
 		if (!is_cr) {
-			if (c.Length()==2) {
-				//ƒTƒƒQ[ƒgƒyƒA
+			if (is_surrogate_pair) {
+				//ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢
 				uc = SurrogateToUnicodePoint(c);
-				cd_str.cat_sprintf(_T("U+%05X (%04X %04X)"), uc, c[1], c[2]);
-				UniCharName.sprintf(_T("\\U%08X"), uc);
+				cd_str.cat_sprintf(L"U+%05X (%04X %04X)", uc, c[1], c[2]);
+				UniCharName.sprintf(L"\\U%08X", uc);
 			}
 			else {
 				uc = (unsigned int)c[1];
-				cd_str.cat_sprintf(_T("U+%04X"), uc);
-				UniCharName.sprintf(_T("\\u%04X"), uc);
+				cd_str.cat_sprintf(L"U+%04X", uc);
+				UniCharName.sprintf(L"\\u%04X", uc);
 			}
-			NumRefHex.sprintf(_T("&#x%X;"), uc);
-			NumRefDec.sprintf(_T("&#%u;"), uc);
+			NumRefHex.sprintf(L"&#x%X;", uc);
+			NumRefDec.sprintf(L"&#%u;", uc);
 		}
 		i_lst->Add(cd_str);
 
 		//UTF-8
-		cd_str = "     UTF-8: ";
+		cd_str = L"     UTF-8: ";
 		if (!is_cr) {
 			std::unique_ptr<TEncoding> enc_u8(TEncoding::GetEncoding(CP_UTF8));
 			DynamicArray<System::Byte> buf_u8 = enc_u8->GetBytes(c);
-			for (int i=0; i<buf_u8.Length; i++) cd_str.cat_sprintf(_T("%02X "), buf_u8[i]);
+			for (int i=0; i<buf_u8.Length; i++) cd_str.cat_sprintf(L"%02X ", buf_u8[i]);
 		}
 		i_lst->Add(cd_str);
 
-		//ƒuƒƒbƒN–¼
-		cd_str = "  ƒuƒƒbƒN: " + get_UnicodeBlockName(uc);
+		//ãƒ–ãƒ­ãƒƒã‚¯å
+		cd_str = L"  ãƒ–ãƒ­ãƒƒã‚¯: ";
+		if (!is_cr) cd_str += get_UnicodeBlockName(uc);
 		i_lst->Add(cd_str);
 	}
 	else {
@@ -227,22 +244,24 @@ void __fastcall TCharInfoForm::UpdateChar(
 	SetInfoHeight();
 	assign_InfListBox(InfoListBox, i_lst.get());
 
-	Application->MainForm->SetFocus();
+	if (Application->MainForm && Application->MainForm->CanFocus())
+		Application->MainForm->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//î•ñ‚Ì•`‰æ
+//æƒ…å ±ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::InfoListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Items->Count) return;
 	draw_InfListBox(lp, Rect, Index, State);
-	if (Index==0 && ((int)lp->Items->Objects[Index] & LBFLG_STD_FINF)) draw_separateLine(lp->Canvas, Rect, 2);
+	if (Index==0 && ((NativeInt)lp->Items->Objects[Index] & LBFLG_STD_FINF)) draw_separateLine(lp->Canvas, Rect, 2);
 }
 
 //---------------------------------------------------------------------------
-//‰EƒNƒŠƒbƒNƒƒjƒ…[
+//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::PopupMenu1Popup(TObject *Sender)
 {
@@ -253,31 +272,31 @@ void __fastcall TCharInfoForm::PopupMenu1Popup(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//î•ñ‚ğƒRƒs[
+//æƒ…å ±ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::CopyItemClick(TObject *Sender)
 {
-	std::unique_ptr<TStringList> i_lst(new TStringList());
-	i_lst->Add(CharPanel->Caption);
+	auto i_lst = std::make_unique<TStringList>();
+	i_lst->Add(SameStr(CharPanel->Caption, L"&&")? L"&" : CharPanel->Caption);
 	i_lst->AddStrings(InfoListBox->Items);
 	copy_to_Clipboard(i_lst->Text);
 }
 //---------------------------------------------------------------------------
-//ƒ†ƒjƒo[ƒTƒ‹•¶š–¼‚ğƒRƒs[
+//ãƒ¦ãƒ‹ãƒãƒ¼ã‚µãƒ«æ–‡å­—åã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::CopyUniChNameItemClick(TObject *Sender)
 {
 	copy_to_Clipboard(UniCharName);
 }
 //---------------------------------------------------------------------------
-//”’l•¶šQÆ(10i”)‚ğƒRƒs[
+//æ•°å€¤æ–‡å­—å‚ç…§(10é€²æ•°)ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::NumRefDecItemClick(TObject *Sender)
 {
 	copy_to_Clipboard(NumRefDec);
 }
 //---------------------------------------------------------------------------
-//”’l•¶šQÆ(16i”)‚ğƒRƒs[
+//æ•°å€¤æ–‡å­—å‚ç…§(16é€²æ•°)ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::NumRefHexItemClick(TObject *Sender)
 {
@@ -285,7 +304,7 @@ void __fastcall TCharInfoForm::NumRefHexItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg‚Ì•ÏX
+//ãƒ•ã‚©ãƒ³ãƒˆã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::ChgFontItemClick(TObject *Sender)
 {
@@ -294,7 +313,7 @@ void __fastcall TCharInfoForm::ChgFontItemClick(TObject *Sender)
 	if (UserModule->FontDlgToFont(CharInfFont)) SetCharFont();
 }
 //---------------------------------------------------------------------------
-//ƒTƒ“ƒvƒ‹‚Ì”zF‚ğİ’è
+//ã‚µãƒ³ãƒ—ãƒ«ã®é…è‰²ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::SetColItemClick(TObject *Sender)
 {
@@ -303,12 +322,12 @@ void __fastcall TCharInfoForm::SetColItemClick(TObject *Sender)
 	if (UserModule->ColorDlg->Execute()) {
 		TColor col = UserModule->ColorDlg->Color;
 		((tag==0)? col_bgChInf : col_fgChInf) = col;
-		ColorList->Values[(tag==0)? "bgChInf" : "fgChInf"] = IntToStr((int)col);
+		ColorList->Values[(tag==0)? L"bgChInf" : L"fgChInf"] = IntToStr((int)col);
 		SetCharFont();
 	}
 }
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg–¼‚ğ•\¦
+//ãƒ•ã‚©ãƒ³ãƒˆåã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TCharInfoForm::FontNameItemClick(TObject *Sender)
 {

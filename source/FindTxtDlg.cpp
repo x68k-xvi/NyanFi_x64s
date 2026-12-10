@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  •¶š—ñŒŸõ(ƒeƒLƒXƒgƒrƒ…[ƒA)										//
+//  æ–‡å­—åˆ—æ¤œç´¢(ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢)										//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -18,7 +18,8 @@ TFindTextDlg *FindTextDlg;
 
 //---------------------------------------------------------------------------
 __fastcall TFindTextDlg::TFindTextDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), Viewer(nullptr), DlgInitialized(false), KeyHandled(false),
+	  fromTV(false), ExTViewer(nullptr)
 {
 }
 //---------------------------------------------------------------------------
@@ -29,17 +30,15 @@ void __fastcall TFindTextDlg::FormCreate(TObject *Sender)
 	FindComboBox->Tag = CBTAG_HISTORY;
 
 	set_ComboBoxText(CodePageComboBox,
-		_T("Shift_JIS\n")
-		_T("ISO-8859-1\n")
-		_T("UTF-16\n")
-		_T("UTF-16BE\n")
-		_T("US-ASCII\n")
-		_T("EUC-JP\n")
-		_T("UTF-7\n")
-		_T("UTF-8\n"));
+		L"Shift_JIS\n"
+		L"ISO-8859-1\n"
+		L"UTF-16\n"
+		L"UTF-16BE\n"
+		L"US-ASCII\n"
+		L"EUC-JP\n"
+		L"UTF-7\n"
+		L"UTF-8\n");
 
-	fromTV = false;
-	KeyHandled= false;
 }
 
 //---------------------------------------------------------------------------
@@ -48,17 +47,18 @@ void __fastcall TFindTextDlg::FormShow(TObject *Sender)
 	set_ComboBox_AutoComp(this);
 
 	DlgInitialized = false;
+	KeyHandled = false;
 
-	Viewer = ExTViewer? ExTViewer->ExViewer : fromTV? TxtViewer : NULL;
+	Viewer = ExTViewer? ExTViewer->ExViewer : fromTV? TxtViewer : nullptr;
 
-	IniFile->LoadPosInfo(this, DialogCenter, (ExTViewer? _T("ExFindText"): null_TCHAR));
+	IniFile->LoadPosInfo(this, DialogCenter, (ExTViewer? L"ExFindText": L""));
 
-	CaseCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindTxtDlgCase"));
-	WordCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindTxtDlgWord"));
-	RegExCheckBox->Checked = IniFile->ReadBoolGen(_T("FindTxtDlgRegEx"));
-	set_MigemoCheckBox(MigemoCheckBox, _T("FindTxtDlgMigemo"));
+	CaseCheckBox->Checked  = IniFile->ReadBoolGen(L"FindTxtDlgCase");
+	WordCheckBox->Checked  = IniFile->ReadBoolGen(L"FindTxtDlgWord");
+	RegExCheckBox->Checked = IniFile->ReadBoolGen(L"FindTxtDlgRegEx");
+	set_MigemoCheckBox(MigemoCheckBox, L"FindTxtDlgMigemo");
 
-	IniFile->LoadComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("FindPtnHistory") : _T("FindTxtHistory"));
+	IniFile->LoadComboBoxItems(FindComboBox, RegExCheckBox->Checked? L"FindPtnHistory" : L"FindTxtHistory");
 
 	if (Viewer) {
 		FindComboBox->Text = Viewer->get_SelText();
@@ -68,14 +68,17 @@ void __fastcall TFindTextDlg::FormShow(TObject *Sender)
 		FindComboBox->Text = GeneralInfoDlg->FindWord;
 	}
 
-	((IniFile->ReadIntGen(_T("FindTxtDlgUpDown"), 1)==1)? DownRadioBtn : UpRadioBtn)->Checked = true;
+	int up_down = IniFile->ReadIntGen(L"FindTxtDlgUpDown", 1);
+	if (up_down!=0 && up_down!=1) up_down = 1;
+	((up_down==1)? DownRadioBtn : UpRadioBtn)->Checked = true;
 
-	BytesCheckBox->Checked		= IniFile->ReadBoolGen(_T("FindTxtDlgBytes"));
-	HighlightCheckBox->Checked	= IniFile->ReadBoolGen(_T("FindTxtDlgHighlight"));
-	CloseCheckBox->Checked		= IniFile->ReadBoolGen(_T("FindTxtDlgClose"));
-	CodePageComboBox->ItemIndex = IniFile->ReadIntGen(_T("FindTxtDlgCodePage"));
+	BytesCheckBox->Checked		= IniFile->ReadBoolGen(L"FindTxtDlgBytes");
+	HighlightCheckBox->Checked	= IniFile->ReadBoolGen(L"FindTxtDlgHighlight");
+	CloseCheckBox->Checked		= IniFile->ReadBoolGen(L"FindTxtDlgClose");
+	int idx = IniFile->ReadIntGen(L"FindTxtDlgCodePage");
+	CodePageComboBox->ItemIndex = (idx>=0 && idx<CodePageComboBox->Items->Count)? idx : 0;
 
-	HighlightCheckBox->Visible  = (Viewer!=NULL);
+	HighlightCheckBox->Visible  = (Viewer!=nullptr);
 
 	DlgInitialized = true;
 	FindOptChangedClick(NULL);
@@ -84,24 +87,28 @@ void __fastcall TFindTextDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	DlgInitialized = false;
 	if (Viewer) Viewer->Highlight = HighlightCheckBox->Checked;
 
-	IniFile->SavePosInfo(this, (ExTViewer? _T("ExFindText"): null_TCHAR));
+	IniFile->SavePosInfo(this, (ExTViewer? L"ExFindText" : null_TCHAR));
 
 	IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("FindPtnHistory") : _T("FindTxtHistory"));
 
-	IniFile->WriteIntGen(_T("FindTxtDlgUpDown"),		DownRadioBtn->Checked? 1 : 0);
-	IniFile->WriteBoolGen(_T("FindTxtDlgCase"),			CaseCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgWord"),			WordCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgRegEx"),		RegExCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgMigemo"),		MigemoCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgBytes"),		BytesCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgHighlight"),	HighlightCheckBox);
-	IniFile->WriteBoolGen(_T("FindTxtDlgClose"),		CloseCheckBox);
-	IniFile->WriteIntGen(_T("FindTxtDlgCodePage"),		CodePageComboBox);
+	IniFile->WriteIntGen(L"FindTxtDlgUpDown",		DownRadioBtn->Checked? 1 : 0);
+	IniFile->WriteBoolGen(L"FindTxtDlgCase",		CaseCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgWord",		WordCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgRegEx",		RegExCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgMigemo",		MigemoCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgBytes",		BytesCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgHighlight",	HighlightCheckBox);
+	IniFile->WriteBoolGen(L"FindTxtDlgClose",		CloseCheckBox);
+	IniFile->WriteIntGen(L"FindTxtDlgCodePage",		CodePageComboBox);
 
-	fromTV	  = false;
-	ExTViewer = NULL;
+	fromTV	   = false;
+	ExTViewer  = nullptr;
+	Viewer     = nullptr;
+	KeyHandled = false;
+	RegExPtn   = EmptyStr;
 }
 
 //---------------------------------------------------------------------------
@@ -111,7 +118,7 @@ void __fastcall TFindTextDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 }
 
 //---------------------------------------------------------------------------
-//ƒIƒvƒVƒ‡ƒ“‚Ì•ÏX
+//ã‚ªãƒ—ã‚·ãƒ§ãƒ³ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FindOptChangedClick(TObject *Sender)
 {
@@ -123,9 +130,9 @@ void __fastcall TFindTextDlg::FindOptChangedClick(TObject *Sender)
 	MigemoCheckBox->Enabled = not_bytes;
 	RegExCheckBox->Enabled  = not_bytes;
 
-	set_FormTitle(this, not_bytes? _T("•¶š—ñŒŸõ") : _T("ƒoƒCƒg—ñŒŸõ"));
+	set_FormTitle(this, not_bytes? L"æ–‡å­—åˆ—æ¤œç´¢" : L"ãƒã‚¤ãƒˆåˆ—æ¤œç´¢");
 	HighlightCheckBox->Enabled = not_bytes;
-	if (Viewer) Viewer->Highlight = not_bytes;
+	if (Viewer) Viewer->Highlight = not_bytes && HighlightCheckBox->Checked;
 	CodePageComboBox->Enabled  = !not_bytes;
 	SetFindFocus();
 	FindComboBoxChange(FindComboBox);
@@ -148,7 +155,7 @@ void __fastcall TFindTextDlg::MigemoCheckBoxClick(TObject *Sender)
 void __fastcall TFindTextDlg::RegExCheckBoxClick(TObject *Sender)
 {
 	if (DlgInitialized) {
-		change_ComboBoxHistory(FindComboBox, _T("FindTxtHistory"), _T("FindPtnHistory"), RegExCheckBox->Checked);
+		change_ComboBoxHistory(FindComboBox, L"FindTxtHistory", L"FindPtnHistory", RegExCheckBox->Checked);
 		FindComboBox->SetFocus();
 		FindComboBoxChange(FindComboBox);
 	}
@@ -160,7 +167,7 @@ void __fastcall TFindTextDlg::SubOptClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõ•¶š—ñ‚ª•Ï‰»‚µ‚½‚çƒrƒ…[ƒA‚Ì•\¦‚ğXV
+//æ¤œç´¢æ–‡å­—åˆ—ãŒå¤‰åŒ–ã—ãŸã‚‰ãƒ“ãƒ¥ãƒ¼ã‚¢ã®è¡¨ç¤ºã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FindComboBoxChange(TObject *Sender)
 {
@@ -173,22 +180,32 @@ void __fastcall TFindTextDlg::FindComboBoxChange(TObject *Sender)
 		Viewer->isMigemo	= MigemoCheckBox->Enabled && MigemoCheckBox->Checked;
 		Viewer->isBytes 	= BinPanel->Visible && BytesCheckBox->Checked;
 		Viewer->FindWord	= FindComboBox->Text;
-		Viewer->BinCodePage = get_CodePageOfName(CodePageComboBox->Text);
+		if (Viewer->isBytes)
+			Viewer->BinCodePage = get_CodePageOfName(CodePageComboBox->Text);
 
 		UnicodeString ptn;
 		if (!Viewer->FindWord.IsEmpty()) {
-			//ƒoƒCƒg—ñ
+			//ãƒã‚¤ãƒˆåˆ—
 			if (Viewer->isBytes) {
 				ptn = Viewer->FindWord;
-				if (!StartsStr('\"', ptn) && !StartsStr('\'', ptn)) {
-					//”’lƒ`ƒFƒbƒN
-					TStringDynArray b_lst = SplitString(Trim(ptn), " ");
+				if (is_quot(ptn)) {
+					if (exclude_quot(ptn).IsEmpty()) ptn = EmptyStr;
+				}
+				else {
+					//æ•°å€¤ãƒã‚§ãƒƒã‚¯
+					TStringDynArray b_lst = SplitString(Trim(ptn), L" ");
 					try {
 						for (int i=0; i<b_lst.Length; i++) {
 							UnicodeString s = b_lst[i];
-							s = ReplaceStr(s, "?", "0");
-							if		(s.Length()==2) ("0x" + s).ToInt();
-							else if (s.Length()==8) s.ToInt();
+							if (s.Length()==2) {
+								UnicodeString hex = L"0x" + ReplaceStr(s, L"?", L"0");
+								hex.ToInt();
+							}
+							else if (s.Length()==8) {
+								for (int j=1; j<=s.Length(); j++) {
+									if (s[j]!=L'0' && s[j]!=L'1' && s[j]!=L'?') Abort();
+								}
+							}
 							else Abort();
 						}
 					}
@@ -197,14 +214,14 @@ void __fastcall TFindTextDlg::FindComboBoxChange(TObject *Sender)
 					}
 				}
 			}
-			//•¶š—ñ
+			//æ–‡å­—åˆ—
 			else {
 				if (Viewer->isRegEx && !Viewer->isMigemo)
 					ptn = Viewer->FindWord;
 				else
 					ptn = usr_Migemo->GetRegExPtn(Viewer->isMigemo, Viewer->FindWord, 1);
 
-				//³‹K•\Œ»ƒpƒ^[ƒ“‚Ìƒ`ƒFƒbƒN
+				//æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ã®ãƒã‚§ãƒƒã‚¯
 				if (!chk_RegExPtn(ptn)) {
 					regex_ng = true;
 					ptn = EmptyStr;
@@ -222,7 +239,7 @@ void __fastcall TFindTextDlg::FindComboBoxChange(TObject *Sender)
 				ptn = FindComboBox->Text;
 			else
 				ptn = usr_Migemo->GetRegExPtn(MigemoCheckBox->Enabled && MigemoCheckBox->Checked, FindComboBox->Text, 1);
-			//³‹K•\Œ»ƒpƒ^[ƒ“‚Ìƒ`ƒFƒbƒN
+			//æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ã®ãƒã‚§ãƒƒã‚¯
 			if (!chk_RegExPtn(ptn)) {
 				regex_ng = true;
 				ptn = EmptyStr;
@@ -234,11 +251,12 @@ void __fastcall TFindTextDlg::FindComboBoxChange(TObject *Sender)
 	ErrMarkList->SetErrFrame(this, FindComboBox, regex_ng);
 }
 //---------------------------------------------------------------------------
-//ŒŸõ•¶š—ñ—“‚Å‚ÌƒL[‘€ì
+//æ¤œç´¢æ–‡å­—åˆ—æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FindComboBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	switch (idx_of_word_i("Ctrl+N|Ctrl+D|Ctrl+P|Ctrl+U|Ctrl+M|Ctrl+R|Ctrl+W|Ctrl+B", get_KeyStr(Key, Shift))) {
+	KeyHandled = false;
+	switch (idx_of_word_i(L"Ctrl+N|Ctrl+D|Ctrl+P|Ctrl+U|Ctrl+M|Ctrl+R|Ctrl+W|Ctrl+B", get_KeyStr(Key, Shift))) {
 	case 0: case 1:
 		DownRadioBtn->Checked = true;
 		Repaint();
@@ -253,10 +271,10 @@ void __fastcall TFindTextDlg::FindComboBoxKeyDown(TObject *Sender, WORD &Key, TS
 		if (MigemoCheckBox->Enabled) MigemoCheckBox->Checked = !MigemoCheckBox->Checked;
 		break;
 	case 5:
-		RegExCheckBox->Checked = !RegExCheckBox->Checked;
+		if (RegExCheckBox->Enabled) RegExCheckBox->Checked = !RegExCheckBox->Checked;
 		break;
 	case 6:
-		WordCheckBox->Checked = !WordCheckBox->Checked;
+		if (WordCheckBox->Enabled) WordCheckBox->Checked = !WordCheckBox->Checked;
 		break;
 	case 7:
 		if (BinPanel->Visible) BytesCheckBox->Checked = !BytesCheckBox->Checked;
@@ -278,7 +296,7 @@ void __fastcall TFindTextDlg::FindComboBoxKeyPress(TObject *Sender, System::Wide
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõ
+//æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TFindTextDlg::FindNextActionExecute(TObject *Sender)
 {
@@ -287,7 +305,7 @@ void __fastcall TFindTextDlg::FindNextActionExecute(TObject *Sender)
 	if (Viewer) {
 		if (fromTV && !NyanFiForm->TxtScrollPanel->Visible) return;
 
-		Viewer->ExeCommand(DownRadioBtn->Checked? _T("FindDown") : _T("FindUp"));
+		Viewer->ExeCommand(DownRadioBtn->Checked? L"FindDown" : L"FindUp");
 		if (Viewer->LastFound && !Viewer->isMigemo) {
 			add_ComboBox_history(FindComboBox, Viewer->FindWord);
 			to_save = true;
@@ -302,7 +320,7 @@ void __fastcall TFindTextDlg::FindNextActionExecute(TObject *Sender)
 		}
 	}
 
-	if (to_save) IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("FindPtnHistory") : _T("FindTxtHistory"));
+	if (to_save) IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? L"FindPtnHistory" : L"FindTxtHistory");
 
 	if (CloseCheckBox->Checked)
 		Close();

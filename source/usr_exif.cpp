@@ -1,15 +1,61 @@
-//----------------------------------------------------------------------//
-// Exif î•ñ‚Ìˆ—														//
+ï»¿//----------------------------------------------------------------------//
+// Exif æƒ…å ±ã®å‡¦ç†														//
 //																		//
 //----------------------------------------------------------------------//
 #include <time.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <limits>
 #include "usr_str.h"
 #include "usr_file_ex.h"
 #include "usr_exif.h"
 
+namespace {
+
+constexpr std::uint32_t MAX_EXIF_VALUE_COUNT = 1024U * 1024U;
+
+bool stream_range_is_valid(TStream *stream, __int64 offset, unsigned __int64 size)
+{
+	if (!stream || offset<0) return false;
+	unsigned __int64 stream_size = static_cast<unsigned __int64>(stream->Size);
+	unsigned __int64 start = static_cast<unsigned __int64>(offset);
+	return start<=stream_size && size<=stream_size - start;
+}
+
+__int64 checked_tiff_offset(TFileStream *fs, int top, std::uint32_t offset,
+	unsigned __int64 size)
+{
+	if (top<0) Abort();
+	unsigned __int64 absolute = static_cast<unsigned __int64>(top) + offset;
+	if (absolute>static_cast<unsigned __int64>(std::numeric_limits<__int64>::max())
+		|| !stream_range_is_valid(fs, static_cast<__int64>(absolute), size))
+		Abort();
+	return static_cast<__int64>(absolute);
+}
+
+std::uint32_t read_uint32(const unsigned char *buf, bool big_endian)
+{
+	if (big_endian) {
+		return (static_cast<std::uint32_t>(buf[0]) << 24)
+			| (static_cast<std::uint32_t>(buf[1]) << 16)
+			| (static_cast<std::uint32_t>(buf[2]) << 8)
+			| static_cast<std::uint32_t>(buf[3]);
+	}
+	return static_cast<std::uint32_t>(buf[0])
+		| (static_cast<std::uint32_t>(buf[1]) << 8)
+		| (static_cast<std::uint32_t>(buf[2]) << 16)
+		| (static_cast<std::uint32_t>(buf[3]) << 24);
+}
+
+}
+
 //---------------------------------------------------------------------------
 float CIFF_ev(int v)
 {
+	if (v==std::numeric_limits<int>::min()) return 0.0f;
+
 	float sig = (v<0)? -1.0 : 1.0;
 	if (v<0) v = -v;
 
@@ -21,26 +67,46 @@ float CIFF_ev(int v)
 }
 
 //---------------------------------------------------------------------------
-//IƒGƒ‰[‚É EReadError —áŠO‘—o
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã« EReadError ä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
-void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw)
+void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw,
+	int depth = 0)
 {
+	if (!fs || !lst || depth>32 || ofs<0 || length<4
+		|| length>std::numeric_limits<int>::max() - ofs
+		|| !stream_range_is_valid(fs, ofs, static_cast<unsigned int>(length)))
+		Abort();
+
 	UnicodeString itmbuf;
 
 	fs->Seek(ofs + length - 4, soFromBeginning);
-	int tb_ofs = fsRead_int4(fs, bsw) + ofs;
+	std::uint32_t table_offset = static_cast<std::uint32_t>(fsRead_int4(fs, bsw));
+	if (table_offset>static_cast<std::uint32_t>(length - 2)) Abort();
+	int tb_ofs = ofs + static_cast<int>(table_offset);
 	fs->Seek(tb_ofs, soFromBeginning);
 	int recn = fsRead_int2(fs, bsw);
+	if (recn<0 || static_cast<unsigned __int64>(recn)>
+		(static_cast<unsigned __int64>(ofs + length - tb_ofs - 2)/10))
+		Abort();
 	for (int i=0; i<recn; i++) {
 		int tag  = fsRead_int2(fs, bsw);
-		int len  = fsRead_int4(fs, bsw);
-		int aoff = ofs + fsRead_int4(fs, bsw);
+		std::uint32_t len = static_cast<std::uint32_t>(fsRead_int4(fs, bsw));
+		std::uint32_t relative_offset = static_cast<std::uint32_t>(fsRead_int4(fs, bsw));
 		bool in_dir = (tag & 0x4000);
+		int aoff = 0;
+		if (!in_dir) {
+			__int64 absolute_offset = static_cast<__int64>(ofs) + relative_offset;
+			if (absolute_offset>std::numeric_limits<int>::max()
+				|| !stream_range_is_valid(fs, absolute_offset, len))
+				Abort();
+			aoff = static_cast<int>(absolute_offset);
+		}
 
 		int p = fs->Seek(0, soFromCurrent);
 		if (((tag >> 8)==0x28 || (tag >> 8)==0x30) && !in_dir) {
 			//Subdirectory
-			CIFF_parse(fs, lst, aoff, len, bsw);
+			if (len>static_cast<std::uint32_t>(std::numeric_limits<int>::max())) Abort();
+			CIFF_parse(fs, lst, aoff, static_cast<int>(len), bsw, depth + 1);
 		}
 		else {
 			int tagID = tag & 0x3fff;
@@ -49,51 +115,61 @@ void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw
 				//FocalLength
 				if (tagID==0x1029) {
 					fs->Seek(2, soFromCurrent);
-					lst->Add(itmbuf.sprintf(_T("37386=%umm"), fsRead_int2(fs, bsw)));
+					lst->Add(itmbuf.sprintf(L"37386=%umm", fsRead_int2(fs, bsw)));
 				}
 			}
 			else {
 				fs->Seek(aoff, soFromBeginning);
 				//Camera Name
 				if (tagID==0x080a) {
-					std::unique_ptr<BYTE[]> buf(new BYTE[len + 2]);
-					if (fs->Read(buf.get(), len)==len) {
+					if (len>static_cast<std::uint32_t>(std::numeric_limits<int>::max() - 2)) Abort();
+					auto buf = std::make_unique<BYTE[]>(static_cast<size_t>(len) + 2);
+					if (fs->Read(buf.get(), static_cast<int>(len))==static_cast<int>(len)) {
 						UnicodeString s;
-						int cp = 0;
-						while (cp<len && buf[cp]!='\0') s.cat_sprintf(_T("%c"), buf[cp++]);
-						lst->Add("271=" + s);
+						std::uint32_t cp = 0;
+						while (cp<len && buf[cp]!='\0') s.cat_sprintf(L"%c", buf[cp++]);
+						lst->Add(L"271=" + s);
 						cp++; s = EmptyStr;
-						while (cp<len && buf[cp]!='\0') s.cat_sprintf(_T("%c"), buf[cp++]);
-						lst->Add("272=" + s);
+						while (cp<len && buf[cp]!='\0') s.cat_sprintf(L"%c", buf[cp++]);
+						lst->Add(L"272=" + s);
 					}
 				}
 				//ImageSpec
 				else if (tagID==0x1810) {
-					//ƒTƒCƒY
-					lst->Add(itmbuf.sprintf(_T("256=%u"), fsRead_int4(fs, bsw)));
-					lst->Add(itmbuf.sprintf(_T("257=%u"), fsRead_int4(fs, bsw)));
+					if (len<16) Abort();
+					//ã‚µã‚¤ã‚º
+					lst->Add(itmbuf.sprintf(L"256=%u", fsRead_int4(fs, bsw)));
+					lst->Add(itmbuf.sprintf(L"257=%u", fsRead_int4(fs, bsw)));
 					fs->Seek(4, soFromCurrent);
-					//•ûŒü
+					//æ–¹å‘
 					int a = fsRead_int4(fs, bsw);
 					a = (a==90)? 6 : (a==180)? 3 : (a==270)? 8 : 1;
-					lst->Add(itmbuf.sprintf(_T("274=%u"), a));
+					lst->Add(itmbuf.sprintf(L"274=%u", a));
 				}
 				//CapturedTime
 				else if (tagID==0x180e) {
+					if (len<4) Abort();
 					TDateTime dt = fsRead_int4(fs, bsw)/(24.0 * 60 * 60);
 					dt += (TDateTime(1970, 1, 1) - TDateTime(0));
-					lst->Add("36867=" + FormatDateTime("yyyy'/'mm'/'dd hh:nn:ss", dt));
+					lst->Add(L"36867=" + FormatDateTime(L"yyyy'/'mm'/'dd hh:nn:ss", dt));
 				}
 				//ShotInfo
 				else if (tagID==0x102a) {
+					if (len<16) Abort();
 					//index=1..
 					fs->Seek(aoff + 1*2, soFromBeginning);
 					int a_iso = fsRead_int2(fs, bsw);
 					int b_iso = fsRead_int2(fs, bsw);
-					a_iso = exp(a_iso/32.0*log(2.0))*100.0;
-					b_iso = exp(b_iso/32.0*log(2.0))*100/32.0 + 0.5;
-					lst->Add(itmbuf.sprintf(_T("AutoISO=%u"), a_iso));
-					lst->Add(itmbuf.sprintf(_T("BaseISO=%u"), b_iso));
+					double a_iso_value = exp(a_iso/32.0*log(2.0))*100.0;
+					double b_iso_value = exp(b_iso/32.0*log(2.0))*100/32.0 + 0.5;
+					a_iso = (std::isfinite(a_iso_value)
+						&& a_iso_value<=std::numeric_limits<int>::max())?
+						static_cast<int>(a_iso_value) : 0;
+					b_iso = (std::isfinite(b_iso_value)
+						&& b_iso_value<=std::numeric_limits<int>::max())?
+						static_cast<int>(b_iso_value) : 0;
+					lst->Add(itmbuf.sprintf(L"AutoISO=%u", a_iso));
+					lst->Add(itmbuf.sprintf(L"BaseISO=%u", b_iso));
 					//index=4..
 					fs->Seek(aoff + 4*2, soFromBeginning);
 					int f  = fsRead_int2(fs, bsw);
@@ -102,24 +178,29 @@ void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw
 					int wb = fsRead_int2(fs, bsw);
 					// 4:F
 					float ff = exp(CIFF_ev(f)*log(2.0)/2);
-					lst->Add(itmbuf.sprintf(_T("33437=%.1f"), ff));
+					lst->Add(itmbuf.sprintf(L"33437=%.1f", ff));
 					// 5:ET
 					float ss = exp(-CIFF_ev(s)*log(2.0));
 					if (ss>0 && ss<0.25001) {
-						int r = (int)(0.5 + 1/ss); if (r>50) r -= (r%10);
-						lst->Add(itmbuf.sprintf(_T("33434=1/%u"), r));
+						double reciprocal = 0.5 + 1.0/ss;
+						if (reciprocal<=std::numeric_limits<int>::max()) {
+							int r = static_cast<int>(reciprocal);
+							if (r>50) r -= (r%10);
+							lst->Add(itmbuf.sprintf(L"33434=1/%u", r));
+						}
 					}
 					else {
-						lst->Add(itmbuf.sprintf(_T("33434=%.1f"), ss));
+						lst->Add(itmbuf.sprintf(L"33434=%.1f", ss));
 					}
 					// 6:EV
 					float ev = CIFF_ev(e);
-					lst->Add(itmbuf.sprintf(_T("37380=%s%.1f"), (ev>0)? _T("+") : null_TCHAR, ev));
+					lst->Add(itmbuf.sprintf(L"37380=%s%.1f", (ev>0)? L"+" : null_TCHAR, ev));
 					// 7:WB
-					lst->Add(itmbuf.sprintf(_T("CN:4.7=%u"), wb));
+					lst->Add(itmbuf.sprintf(L"CN:4.7=%u", wb));
 				}
 				//CameraSettings
 				else if (tagID==0x102d) {
+					if (len<52) Abort();
 					//Index=16 ISO
 					fs->Seek(aoff + 16*2, soFromBeginning);
 					int v = fsRead_int2(fs, bsw);
@@ -133,20 +214,20 @@ void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw
 							//case  0: vstr = "n/a";       break;
 							//case 14: vstr = "Auto High"; break;
 							//case 15: vstr = "Auto";      break;
-							case 16: vstr = "50";  break;
-							case 17: vstr = "100"; break;
-							case 18: vstr = "200"; break;
-							case 19: vstr = "400"; break;
-							case 20: vstr = "800"; break;
+							case 16: vstr = L"50";  break;
+							case 17: vstr = L"100"; break;
+							case 18: vstr = L"200"; break;
+							case 19: vstr = L"400"; break;
+							case 20: vstr = L"800"; break;
 							}
 						}
 					}
-					if (!vstr.IsEmpty()) lst->Add("CameraISO=" + vstr);
-					//Index=23 ƒŒƒ“ƒY
+					if (!vstr.IsEmpty()) lst->Add(L"CameraISO=" + vstr);
+					//Index=23 ãƒ¬ãƒ³ã‚º
 					fs->Seek(aoff + 23*2, soFromBeginning);
-					lst->Add(itmbuf.sprintf(_T("CN:1.23=%u"), fsRead_int2(fs, bsw)));
-					lst->Add(itmbuf.sprintf(_T("CN:1.24=%u"), fsRead_int2(fs, bsw)));
-					lst->Add(itmbuf.sprintf(_T("CN:1.25=%u"), fsRead_int2(fs, bsw)));
+					lst->Add(itmbuf.sprintf(L"CN:1.23=%u", fsRead_int2(fs, bsw)));
+					lst->Add(itmbuf.sprintf(L"CN:1.24=%u", fsRead_int2(fs, bsw)));
+					lst->Add(itmbuf.sprintf(L"CN:1.25=%u", fsRead_int2(fs, bsw)));
 				}
 			}
 		}
@@ -155,18 +236,21 @@ void CIFF_parse(TFileStream *fs, TStringList *lst, int ofs, int length, bool bsw
 }
 
 //---------------------------------------------------------------------------
-// w’èƒtƒ@ƒCƒ‹‚Ì CIFF î•ñ‚ğæ“¾‚µ‚Ä Exif ˆê——‚É•ÏŠ·
+// æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ã® CIFF æƒ…å ±ã‚’å–å¾—ã—ã¦ Exif ä¸€è¦§ã«å¤‰æ›
 //---------------------------------------------------------------------------
 bool CIFF_GetInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//Œ‹‰ÊŠi”[ƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//çµæœæ ¼ç´ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return false;
 	lst->Clear();
+	if (fnam.IsEmpty()) return false;
 	if (!file_exists(fnam)) return false;
 
 	bool ok;
 	try {
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
+		if (fs->Size>std::numeric_limits<int>::max()) Abort();
 		unsigned char xbuf[16];
 		bool BigEndian;
 		fs->ReadBuffer(xbuf, 2);
@@ -174,6 +258,7 @@ bool CIFF_GetInf(
 		else if (xbuf[0]==0x49 && xbuf[1]==0x49) BigEndian = false;
 		else Abort();
 		int hlen = fsRead_int4(fs.get(), BigEndian);
+		if (hlen<0 || hlen>fs->Size) Abort();
 
 		if (!fsRead_check_char(fs.get(), "HEAPCCDR")) Abort();
 
@@ -181,12 +266,16 @@ bool CIFF_GetInf(
 		CIFF_parse(fs.get(), lst, hlen, p - hlen, BigEndian);
 
 		//ISO
-		int iso   = get_ListIntVal(lst, "CameraISO");
-		int a_iso = get_ListIntVal(lst, "AutoISO");
-		int b_iso = get_ListIntVal(lst, "BaseISO");
-		if (iso==0) iso = b_iso * a_iso / 100;
+		int iso   = get_ListIntVal(lst, L"CameraISO");
+		int a_iso = get_ListIntVal(lst, L"AutoISO");
+		int b_iso = get_ListIntVal(lst, L"BaseISO");
+		if (iso==0 && a_iso>0 && b_iso>0) {
+			__int64 calculated_iso = static_cast<__int64>(b_iso) * a_iso / 100;
+			if (calculated_iso<=std::numeric_limits<int>::max())
+				iso = static_cast<int>(calculated_iso);
+		}
 		if (iso==0) iso = b_iso;
-		if (iso>0) lst->Add(UnicodeString().sprintf(_T("34855=%u"), iso));
+		if (iso>0) lst->Add(UnicodeString().sprintf(L"34855=%u", iso));
 
 		ok = true;
 	}
@@ -198,132 +287,147 @@ bool CIFF_GetInf(
 }
 
 //---------------------------------------------------------------------------
-//IFD‚©‚çî•ñ‚ğæ“¾
-//IƒGƒ‰[‚É EReadError —áŠO‘—o
+//IFDã‹ã‚‰æƒ…å ±ã‚’å–å¾—
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã« EReadError ä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 void EXIF_get_idf_inf(
 	TFileStream *fs,
 	int  top,
-	bool bsw,			//BigEndian ‚©H
-	TStringList *lst,	//Œ‹‰ÊŠi”[ƒŠƒXƒg
-	UnicodeString id)	//’Ç‰ÁID	(default=EmptyStr)
+	bool bsw,			//BigEndian ã‹ï¼Ÿ
+	TStringList *lst,	//çµæœæ ¼ç´ãƒªã‚¹ãƒˆ
+	UnicodeString id)	//è¿½åŠ ID	(default=EmptyStr)
 {
-	unsigned char vbuf[8];
+	if (!fs || !lst || top<0 || !stream_range_is_valid(fs, fs->Position, 2)) Abort();
+
+	unsigned char vbuf[8] = {};
 	UnicodeString tmp;
 
 	unsigned short entn = fsRead_int2(fs, bsw);
+	if (!stream_range_is_valid(fs, fs->Position,
+		static_cast<unsigned __int64>(entn) * 12)) Abort();
 	for (unsigned short i=0; i<entn; i++) {
-		int tag   = fsRead_int2(fs, bsw);	//ƒ^ƒO
-		int dtype = fsRead_int2(fs, bsw);	//’l‚Ìƒ^ƒCƒv
-		int count = fsRead_int4(fs, bsw);	//’l‚Ì”
-		fs->ReadBuffer(vbuf, 4);			//’l‚Ü‚½‚Í’l‚Ö‚ÌƒIƒtƒZƒbƒg
+		std::memset(vbuf, 0, sizeof(vbuf));
+		int tag   = fsRead_int2(fs, bsw);	//ã‚¿ã‚°
+		int dtype = fsRead_int2(fs, bsw);	//å€¤ã®ã‚¿ã‚¤ãƒ—
+		std::uint32_t count = static_cast<std::uint32_t>(fsRead_int4(fs, bsw));	//å€¤ã®æ•°
+		if (count>MAX_EXIF_VALUE_COUNT) Abort();
+		fs->ReadBuffer(vbuf, 4);			//å€¤ã¾ãŸã¯å€¤ã¸ã®ã‚ªãƒ•ã‚»ãƒƒãƒˆ
 
 		unsigned short v_s0 = bsw ? (unsigned short)((vbuf[0] << 8)|vbuf[1])
 								  : (unsigned short)((vbuf[1] << 8)|vbuf[0]);
 		unsigned short v_s1 = bsw ? (unsigned short)((vbuf[2] << 8)|vbuf[3])
 								  : (unsigned short)((vbuf[3] << 8)|vbuf[2]);
 
-		int v_ui = bsw ? (unsigned int)((vbuf[0] << 24) | (vbuf[1] << 16) | (vbuf[2] << 8) | vbuf[3])
-					   : (unsigned int)(vbuf[0] | (vbuf[1] << 8) | (vbuf[2] << 16) | (vbuf[3] << 24));
-		int v_si = bsw ? (int)((vbuf[0] << 24) | (vbuf[1] << 16) | (vbuf[2] << 8) | vbuf[3])
-					   : (int)(vbuf[0] | (vbuf[1] << 8) | (vbuf[2] << 16) | (vbuf[3] << 24));
+		std::uint32_t v_ui = read_uint32(vbuf, bsw);
+		std::int32_t v_si = static_cast<std::int32_t>(v_ui);
 
 		UnicodeString val_str;
-		int p;
+		__int64 p;
 
-		if (tag==37500) {	//ƒ[ƒJ[ƒm[ƒg
+		if (tag==37500) {	//ãƒ¡ãƒ¼ã‚«ãƒ¼ãƒãƒ¼ãƒˆ
 			val_str = v_ui;
 		}
 		else {
 			switch (dtype) {
 			case  1:	//BYTE
 				for (int i=0; i<count && i<4; i++) {
-					if (i>0) val_str += ",";
-					val_str.cat_sprintf(_T("%u"), vbuf[i]);
+					if (i>0) val_str += L",";
+					val_str.cat_sprintf(L"%u", vbuf[i]);
 				}
 				break;
 			case  3:	//SHORT
 				if (count>2) {
-					p = fs->Seek(0, soFromCurrent);  fs->Seek((int)(top + v_ui), soFromBeginning);
-					for (int i=0; i<count; i++) {
-						if (i>0) val_str += ",";
-						val_str.cat_sprintf(_T("%u"), fsRead_int2(fs, bsw));
+					p = fs->Position;
+					fs->Seek(checked_tiff_offset(fs, top, v_ui,
+						static_cast<unsigned __int64>(count) * 2), soFromBeginning);
+					for (std::uint32_t i=0; i<count; i++) {
+						if (i>0) val_str += L",";
+						val_str.cat_sprintf(L"%u", fsRead_int2(fs, bsw));
 					}
 					fs->Seek(p, soFromBeginning);
 				}
-				else {
+				else if (count>0) {
 					val_str = v_s0;
-					if (count==2) val_str.cat_sprintf(_T(",%u"), v_s1);
+					if (count==2) val_str.cat_sprintf(L",%u", v_s1);
 				}
 				break;
 			case  4:	//LONG
 				if (count>1) {
-					p = fs->Seek(0, soFromCurrent);  fs->Seek((int)(top + v_ui), soFromBeginning);
-					for (int i=0; i<count; i++) {
-						if (i>0) val_str += ",";
-						val_str.cat_sprintf(_T("%u"), fsRead_int4(fs, bsw));
+					p = fs->Position;
+					fs->Seek(checked_tiff_offset(fs, top, v_ui,
+						static_cast<unsigned __int64>(count) * 4), soFromBeginning);
+					for (std::uint32_t i=0; i<count; i++) {
+						if (i>0) val_str += L",";
+						val_str.cat_sprintf(L"%u", fsRead_int4(fs, bsw));
 					}
 					fs->Seek(p, soFromBeginning);
 				}
-				else {
+				else if (count>0) {
 					val_str = v_ui;
 				}
 				break;
 			case  9:	//SLONG
 				if (count>1) {
-					p = fs->Seek(0, soFromCurrent);  fs->Seek((int)(top + v_ui), soFromBeginning);
-					for (int i=0; i<count; i++) {
-						if (i>0) val_str += ",";
-						val_str.cat_sprintf(_T("%d"), fsRead_int4(fs, bsw));
+					p = fs->Position;
+					fs->Seek(checked_tiff_offset(fs, top, v_ui,
+						static_cast<unsigned __int64>(count) * 4), soFromBeginning);
+					for (std::uint32_t i=0; i<count; i++) {
+						if (i>0) val_str += L",";
+						val_str.cat_sprintf(L"%d", fsRead_int4(fs, bsw));
 					}
 					fs->Seek(p, soFromBeginning);
 				}
-				else {
+				else if (count>0) {
 					val_str = v_si;
 				}
 				break;
 
 			case  2:	//ASCII
 				if (count<=4) {
-					val_str = (char*)vbuf;
+					char inline_value[5] = {};
+					std::memcpy(inline_value, vbuf, count);
+					val_str = inline_value;
 				}
 				else {
-					std::unique_ptr<char[]> sbuf(new char[count + 4]);
-					p = fs->Seek(0, soFromCurrent);
-					fs->Seek((int)(top + v_ui), soFromBeginning);
-					fs->ReadBuffer((void*)sbuf.get(), count);
+					auto sbuf = std::make_unique<char[]>(static_cast<size_t>(count) + 1);
+					p = fs->Position;
+					fs->Seek(checked_tiff_offset(fs, top, v_ui, count), soFromBeginning);
+					fs->ReadBuffer(sbuf.get(), static_cast<int>(count));
+					sbuf[count] = '\0';
 					fs->Seek(p, soFromBeginning);
 					val_str = sbuf.get();
 				}
-				if (tag==36867 && val_str.Length()==19) {	// B‰e“ú
-					val_str[5] = '/';  val_str[8] = '/';
+				if (tag==36867 && val_str.Length()==19) {	// æ’®å½±æ—¥æ™‚
+					val_str[5] = L'/';  val_str[8] = L'/';
 				}
 				break;
 
 			case  5:	//RATIONAL
-				p = fs->Seek(0, soFromCurrent);  fs->Seek((int)(top + v_ui), soFromBeginning);
-				for (int i=0; i<count; i++) {
-					if (i>0) val_str += ",";
+				p = fs->Position;
+				fs->Seek(checked_tiff_offset(fs, top, v_ui,
+					static_cast<unsigned __int64>(count) * 8), soFromBeginning);
+				for (std::uint32_t i=0; i<count; i++) {
+					if (i>0) val_str += L",";
 					unsigned int n0 = (unsigned int)fsRead_int4(fs, bsw);
 					unsigned int n1 = (unsigned int)fsRead_int4(fs, bsw);
-					if (SameStr(id, "GPS:"))	//GPS
-						val_str.cat_sprintf(_T("%.8f"), (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);
+					if (SameStr(id, L"GPS:"))	//GPS
+						val_str.cat_sprintf(L"%.8f", (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);
 					else if (tag==33437)		//F
-						val_str.cat_sprintf(_T("%.1f"), (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);
-					else if (tag==37386)		//Å“_‹——£
-						val_str.cat_sprintf(_T("%umm"), (n0>0 && n1>0)? (int)((1.0*n0/n1) + 0.5) : 0);
-					else if (SameStr(id, "NK:") && tag==132) {	//ƒŒƒ“ƒY
+						val_str.cat_sprintf(L"%.1f", (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);
+					else if (tag==37386)		//ç„¦ç‚¹è·é›¢
+						val_str.cat_sprintf(L"%umm", (n0>0 && n1>0)? (int)((1.0*n0/n1) + 0.5) : 0);
+					else if (SameStr(id, L"NK:") && tag==132) {	//ãƒ¬ãƒ³ã‚º
 						if (n0>0 && n1>0) {
 							if (i<2)
-								val_str.cat_sprintf(_T("%u"), (n0>0 && n1>0)? (int)((1.0*n0/n1)+0.5) : 0);	//Å“_‹——£
+								val_str.cat_sprintf(L"%u", (n0>0 && n1>0)? (int)((1.0*n0/n1)+0.5) : 0);	//ç„¦ç‚¹è·é›¢
 							else
-								val_str.cat_sprintf(_T("%.1f"), (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);			//F
+								val_str.cat_sprintf(L"%.1f", (n0>0 && n1>0)? 1.0*n0/n1 : 0.0);			//F
 						}
 						if (i==3) {
 							TStringDynArray ibuf = get_csv_array(val_str, 4, true);
-							val_str = (ibuf[0]==ibuf[1])? ibuf[0] : tmp.sprintf(_T("%s-%s"), ibuf[0].c_str(), ibuf[1].c_str());
-							val_str += "mm F/";
-							val_str += (ibuf[2]==ibuf[3])? ibuf[2] : tmp.sprintf(_T("%s-%s"), ibuf[2].c_str(), ibuf[3].c_str());
+							val_str = (ibuf[0]==ibuf[1])? ibuf[0] : tmp.sprintf(L"%s-%s", ibuf[0].c_str(), ibuf[1].c_str());
+							val_str += L"mm F/";
+							val_str += (ibuf[2]==ibuf[3])? ibuf[2] : tmp.sprintf(L"%s-%s", ibuf[2].c_str(), ibuf[3].c_str());
 						}
 					}
 					else {
@@ -342,18 +446,24 @@ void EXIF_get_idf_inf(
 								}
 							}
 							if (n0>=n1 && n0%n1==0) {
-								val_str.cat_sprintf(_T("%u"), n0/n1);
+								val_str.cat_sprintf(L"%u", n0/n1);
 							}
 							else {
 								float r = 1.0*n0/n1;
-								if (r>0 && r<0.25001)
-									val_str.cat_sprintf(_T("1/%u"), (unsigned int)(0.5 + 1/r));
-								else
-									val_str.cat_sprintf(_T("%u/%u"), n0, n1);
+								if (r>0 && r<0.25001) {
+									double reciprocal = 0.5 + 1.0/r;
+									if (reciprocal<=std::numeric_limits<unsigned int>::max())
+										val_str.cat_sprintf(L"1/%u", static_cast<unsigned int>(reciprocal));
+									else
+										val_str.cat_sprintf(L"%u/%u", n0, n1);
+								}
+								else {
+									val_str.cat_sprintf(L"%u/%u", n0, n1);
+								}
 							}
 						}
 						else {
-							val_str += "0";
+							val_str += L"0";
 						}
 					}
 				}
@@ -361,9 +471,11 @@ void EXIF_get_idf_inf(
 				break;
 
 			case 10:	//SRATIONAL
-				p = fs->Seek(0, soFromCurrent);  fs->Seek((int)(top + v_ui), soFromBeginning);
-				for (int i=0; i<count; i++) {
-					if (i>0) val_str += ",";
+				p = fs->Position;
+				fs->Seek(checked_tiff_offset(fs, top, v_ui,
+					static_cast<unsigned __int64>(count) * 8), soFromBeginning);
+				for (std::uint32_t i=0; i<count; i++) {
+					if (i>0) val_str += L",";
 
 					int n0 = fsRead_int4(fs, bsw);
 					int n1 = fsRead_int4(fs, bsw);
@@ -382,24 +494,32 @@ void EXIF_get_idf_inf(
 						}
 					}
 
-					if (tag==37380) {	//˜IŒõ•â³
+					if (tag==37380) {	//éœ²å…‰è£œæ­£
 						if (n0==0 || n1==0)
-							val_str += "0.0";
+							val_str += L"0.0";
 						else
-							val_str.cat_sprintf(_T("%+.1f"), 1.0*n0/n1);
+							val_str.cat_sprintf(L"%+.1f", 1.0*n0/n1);
 					}
 					else if (n0==0 || n1==0) {
-						val_str += "0";
+						val_str += L"0";
 					}
-					else if (abs(n0)>=abs(n1) && n0%n1==0) {
-						val_str.cat_sprintf(_T("%d"), n0/n1);
+					else if (n0!=std::numeric_limits<int>::min()
+						&& n1!=std::numeric_limits<int>::min()
+						&& abs(n0)>=abs(n1) && n0%n1==0) {
+						val_str.cat_sprintf(L"%d", n0/n1);
 					}
 					else {
 						float r = 1.0*n0/n1;
-						if (r>0 && r<0.25001)
-							val_str.cat_sprintf(_T("1/%d"), (int)(0.5 + 1/r));
-						else
-							val_str.cat_sprintf(_T("%d/%d"), n0, n1);
+						if (r>0 && r<0.25001) {
+							double reciprocal = 0.5 + 1.0/r;
+							if (reciprocal<=std::numeric_limits<int>::max())
+								val_str.cat_sprintf(L"1/%d", static_cast<int>(reciprocal));
+							else
+								val_str.cat_sprintf(L"%d/%d", n0, n1);
+						}
+						else {
+							val_str.cat_sprintf(L"%d/%d", n0, n1);
+						}
 					}
 				}
 				fs->Seek(p, soFromBeginning);
@@ -413,7 +533,7 @@ void EXIF_get_idf_inf(
 					val_str = (char*)vbuf;
 					break;
 				case 37121:	//ComponentsConfiguration
-					val_str.sprintf(_T("%u,%u,%u,%u"), vbuf[0], vbuf[1], vbuf[2], vbuf[3]);
+					val_str.sprintf(L"%u,%u,%u,%u", vbuf[0], vbuf[1], vbuf[2], vbuf[3]);
 					break;
 				default:
 					val_str = v_ui;
@@ -423,129 +543,131 @@ void EXIF_get_idf_inf(
 		}
 
 		val_str = val_str.Trim();
-		if (!val_str.IsEmpty()) lst->Add(tmp.sprintf(_T("%s%u=%s"), id.c_str(), tag, val_str.c_str()));
+		if (!val_str.IsEmpty()) lst->Add(tmp.sprintf(L"%s%u=%s", id.c_str(), tag, val_str.c_str()));
 	}
 }
 
 //---------------------------------------------------------------------------
-//€–Ú“à—e‚Ì‘®‚ğ®‚¦‚é
+//é …ç›®å†…å®¹ã®æ›¸å¼ã‚’æ•´ãˆã‚‹
 //---------------------------------------------------------------------------
 void EXIF_format_inf(UnicodeString fext, TStringList *lst)
 {
+	if (!lst) return;
+
 	UnicodeString vnam, vstr, tmp;
 
-	vnam = "274";
+	vnam = L"274";
 	int idx  = lst->IndexOfName(vnam);
 	if (idx!=-1) {
 		vstr = lst->Values[vnam];
 		if (!vstr.IsEmpty()) {
-			vstr = get_word_i_idx("0 ?|1 ‰¡(‚»‚Ì‚Ü‚Ü)|2 ‰¡(¶‰E”½“])|3 ‰¡(180“x‰ñ“])|4 ‰¡(ã‰º”½“])|5 c(¶‰E”½“] + 270“x‰ñ“])|6 c(90“x‰ñ“])|7 c(¶‰E”½“] + 90“x‰ñ“])|8 c(270“x‰ñ“])", vstr.ToIntDef(0));
-			lst->Add(tmp.sprintf(_T("%sL=%s"), vnam.c_str(), vstr.c_str()));
+			vstr = get_word_i_idx(L"0 ?|1 æ¨ª(ãã®ã¾ã¾)|2 æ¨ª(å·¦å³åè»¢)|3 æ¨ª(180åº¦å›è»¢)|4 æ¨ª(ä¸Šä¸‹åè»¢)|5 ç¸¦(å·¦å³åè»¢ + 270åº¦å›è»¢)|6 ç¸¦(90åº¦å›è»¢)|7 ç¸¦(å·¦å³åè»¢ + 90åº¦å›è»¢)|8 ç¸¦(270åº¦å›è»¢)", vstr.ToIntDef(0));
+			lst->Add(tmp.sprintf(L"%sL=%s", vnam.c_str(), vstr.c_str()));
 		}
 	}
 
 	//ISO
-	vnam = "34855";
+	vnam = L"34855";
 	vstr = EmptyStr;
 	idx  = lst->IndexOfName(vnam);
-	if (test_FileExt(fext, ".rw2")) vstr = lst->Values["23"];
+	if (test_FileExt(fext, L".rw2")) vstr = lst->Values[L"23"];
 	if (vstr.IsEmpty()) vstr = lst->Values[vnam];
-	if (vstr.IsEmpty() || SameStr(vstr, "0")) vstr = get_tkn_r(lst->Values["NK:2"], ',');
+	if (vstr.IsEmpty() || SameStr(vstr, L"0")) vstr = get_tkn_r(lst->Values[L"NK:2"], L',');
 	if (!vstr.IsEmpty()) {
 		if (idx!=-1) lst->ValueFromIndex[idx] = vstr;
-		else		 lst->Add(tmp.sprintf(_T("%s=%s"), vnam.c_str(), vstr.c_str()));
+		else		 lst->Add(tmp.sprintf(L"%s=%s", vnam.c_str(), vstr.c_str()));
 	}
 
-	//˜IoŠÔ
-	vnam = "33434";
+	//éœ²å‡ºæ™‚é–“
+	vnam = L"33434";
 	vstr = lst->Values[vnam];
-	if (!vstr.IsEmpty()) lst->Add(tmp.sprintf(_T("%sU=%s•b"), vnam.c_str(), vstr.c_str()));
+	if (!vstr.IsEmpty()) lst->Add(tmp.sprintf(L"%sU=%sç§’", vnam.c_str(), vstr.c_str()));
 
-	//˜IoƒvƒƒOƒ‰ƒ€
-	vnam = "34850";
+	//éœ²å‡ºãƒ—ãƒ­ã‚°ãƒ©ãƒ 
+	vnam = L"34850";
 	idx  = lst->IndexOfName(vnam);
 	if (idx!=-1) {
 		vstr = lst->Values[vnam];
 		if (!vstr.IsEmpty()) {
 			int n = vstr.ToIntDef(0);
 			vstr = get_word_i_idx(
-				"•s–¾|ƒ}ƒjƒ…ƒAƒ‹|ƒm[ƒ}ƒ‹|i‚è—Dæ|ƒVƒƒƒbƒ^[—Dæ|Creative|Action|ƒ|[ƒgƒŒ[ƒg|ƒ‰ƒ“ƒhƒXƒP[ƒv", n);
-			if (vstr.IsEmpty()) vstr = "•s–¾";
-			lst->Add(tmp.sprintf(_T("%sL=%s"), vnam.c_str(), vstr.c_str()));
+				L"ä¸æ˜|ãƒãƒ‹ãƒ¥ã‚¢ãƒ«|ãƒãƒ¼ãƒãƒ«|çµã‚Šå„ªå…ˆ|ã‚·ãƒ£ãƒƒã‚¿ãƒ¼å„ªå…ˆ|Creative|Action|ãƒãƒ¼ãƒˆãƒ¬ãƒ¼ãƒˆ|ãƒ©ãƒ³ãƒ‰ã‚¹ã‚±ãƒ¼ãƒ—", n);
+			if (vstr.IsEmpty()) vstr = L"ä¸æ˜";
+			lst->Add(tmp.sprintf(L"%sL=%s", vnam.c_str(), vstr.c_str()));
 		}
 	}
 
-	//‘ªŒõ•û®
-	vnam = "37383";
+	//æ¸¬å…‰æ–¹å¼
+	vnam = L"37383";
 	idx  = lst->IndexOfName(vnam);
 	if (idx!=-1) {
 		vstr = lst->ValueFromIndex[idx];
 		if (!vstr.IsEmpty()) {
 			int n = vstr.ToIntDef(0);
 			if (n==255) {
-				vstr = "‚»‚Ì‘¼";
+				vstr = L"ãã®ä»–";
 			}
 			else {
-				vstr = get_word_i_idx("•s–¾|•½‹Ï|’†‰›d‹|ƒXƒ|ƒbƒg|ƒ}ƒ‹ƒ`ƒXƒ|ƒbƒg|•ªŠ„‘ªŒõ|•”•ª‘ªŒõ", n);
-				if (vstr.IsEmpty()) vstr = "•s–¾";
+				vstr = get_word_i_idx(L"ä¸æ˜|å¹³å‡|ä¸­å¤®é‡è¦–|ã‚¹ãƒãƒƒãƒˆ|ãƒãƒ«ãƒã‚¹ãƒãƒƒãƒˆ|åˆ†å‰²æ¸¬å…‰|éƒ¨åˆ†æ¸¬å…‰", n);
+				if (vstr.IsEmpty()) vstr = L"ä¸æ˜";
 			}
 			lst->ValueFromIndex[idx] = vstr;
 		}
 	}
 
-	//ƒtƒ‰ƒbƒVƒ…
-	vnam = "37385";
+	//ãƒ•ãƒ©ãƒƒã‚·ãƒ¥
+	vnam = L"37385";
 	idx  = lst->IndexOfName(vnam);
 	if (idx!=-1) {
 		vstr = lst->ValueFromIndex[idx];
 		if (!vstr.IsEmpty()) {
-			vstr.sprintf(_T("%s"), ((vstr.ToIntDef(0) & 1)==1)? _T("ON") : _T("OFF"));
+			vstr.sprintf(L"%s", ((vstr.ToIntDef(0) & 1)==1)? L"ON" : L"OFF");
 			lst->ValueFromIndex[idx] = vstr;
 		}
 	}
 
 	//WB
-	vnam = "CN:4.7";
+	vnam = L"CN:4.7";
 	idx  = lst->IndexOfName(vnam);
 	if (idx!=-1) {
 		vstr = lst->ValueFromIndex[idx];
 		if (!vstr.IsEmpty()) {
 			vstr = get_word_i_idx(
-				"Auto|Sunny|Cloudy|Tungsten|Fluorescent|Flash|Custom|Black & White|Shade|Manual", vstr.ToIntDef(-1));
+				L"Auto|Sunny|Cloudy|Tungsten|Fluorescent|Flash|Custom|Black & White|Shade|Manual", vstr.ToIntDef(-1));
 			lst->ValueFromIndex[idx] = vstr;
 		}
 	}
 
 	//LensModel
-	vstr = lst->Values["42036"];
+	vstr = lst->Values[L"42036"];
 	if (vstr.IsEmpty()) {
 		//Nikon
-		vstr = lst->Values["NK:132"];
+		vstr = lst->Values[L"NK:132"];
 		if (vstr.IsEmpty()) {
-			//Canon (Å“_‹——£‚Ì‚İ)
-			vstr = lst->Values["CN:1.23"];
+			//Canon (ç„¦ç‚¹è·é›¢ã®ã¿)
+			vstr = lst->Values[L"CN:1.23"];
 			if (!vstr.IsEmpty()) {
-				int t = vstr.ToIntDef(0);				//T’[
-				int w = get_ListIntVal(lst, "CN:1.24");	//W’[
-				int u = get_ListIntVal(lst, "CN:1.25");	//Š·Z’PˆÊ
+				int t = vstr.ToIntDef(0);				//Tç«¯
+				int w = get_ListIntVal(lst, L"CN:1.24");	//Wç«¯
+				int u = get_ListIntVal(lst, L"CN:1.25");	//æ›ç®—å˜ä½
 				if (t>0 && w>0 && u>0) {
 					t /=u; w /= u;
 					vstr = w;
-					if (w!=t) vstr.cat_sprintf(_T("-%u"), t);
-					vstr += "mm";
+					if (w!=t) vstr.cat_sprintf(L"-%u", t);
+					vstr += L"mm";
 				}
 			}
 		}
-		if (!vstr.IsEmpty()) lst->Add(tmp.sprintf(_T("42036=%s"), vstr.c_str()));
+		if (!vstr.IsEmpty()) lst->Add(tmp.sprintf(L"42036=%s", vstr.c_str()));
 	}
 
 	//GPS
 	for (int i=0; i<2; i++) {
-		UnicodeString ref  = lst->Values[(i==0)? "GPS:1" : "GPS:3"];
+		UnicodeString ref  = lst->Values[(i==0)? L"GPS:1" : L"GPS:3"];
 		if (ref.Length()!=1) continue;
 
 		UnicodeString vnam;
-		vnam.sprintf(_T("%s"), (i==0)? _T("GPS:2") : _T("GPS:4"));
+		vnam.sprintf(L"%s", (i==0)? L"GPS:2" : L"GPS:4");
 		idx  = lst->IndexOfName(vnam);	if (idx==-1) continue;
 		vstr = lst->Values[vnam];		if (vstr.IsEmpty()) continue;
 		TStringDynArray ibuf = get_csv_array(vstr, 3, true);
@@ -556,39 +678,41 @@ void EXIF_format_inf(UnicodeString fext, TStringList *lst)
 			double s = ibuf[2].ToDouble();
 			//DEG
 			double deg = d + m/60.0 + s/3600.0;
-			vstr = (contained_wd_i(_T("S|W"), ref))? "-" : "";
-			vstr.cat_sprintf(_T("%.8f ("), deg);
+			vstr = (contained_wd_i(L"S|W", ref))? L"-" : L"";
+			vstr.cat_sprintf(L"%.8f (", deg);
 			//DMS
 			m += modf(d, &d) * 60;
 			s += modf(m, &m) * 60;
-			vstr.cat_sprintf(_T("%s%.0f‹%.0fŒ%.2f)"), ref.c_str(), d, m, s);
+			vstr.cat_sprintf(L"%s%.0fÂ°%.0fâ€²%.2fâ€³)", ref.c_str(), d, m, s);
 		}
 		catch (...) {
 			vstr = EmptyStr;
 		}
 
-		lst->Strings[idx] = tmp.sprintf(_T("%s=%s"), vnam.c_str(), vstr.c_str());
+		lst->Strings[idx] = tmp.sprintf(L"%s=%s", vnam.c_str(), vstr.c_str());
 	}
 }
 
 //---------------------------------------------------------------------------
-// w’èƒtƒ@ƒCƒ‹‚Ì Exif î•ñˆê——‚ğæ“¾
+// æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ã® Exif æƒ…å ±ä¸€è¦§ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool EXIF_GetInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//Œ‹‰ÊŠi”[ƒŠƒXƒg(ƒ^ƒONo.=•¶š—ñ Œ`®)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//çµæœæ ¼ç´ãƒªã‚¹ãƒˆ(ã‚¿ã‚°No.=æ–‡å­—åˆ— å½¢å¼)
 {
+	if (!lst) return false;
 	lst->Clear();
+	if (fnam.IsEmpty()) return false;
 	if (!file_exists(fnam)) return false;
 
 	UnicodeString fext = get_extension(fnam);
-	bool isJpeg  = test_FileExt(fext, ".jpg.jpeg.jpe");
-	bool isHeic	 = test_FileExt(fext, ".heic");
-	bool isNikon = test_FileExt(fext, ".nef.nrw");
-	bool isCR2	 = test_FileExt(fext, ".cr2");
-	bool isCRW	 = test_FileExt(fext, ".crw");
-	bool isRaf	 = test_FileExt(fext, ".raf");
-	bool isX3f	 = test_FileExt(fext, ".x3f");
+	bool isJpeg  = test_FileExt(fext, L".jpg.jpeg.jpe");
+	bool isHeic	 = test_FileExt(fext, L".heic");
+	bool isNikon = test_FileExt(fext, L".nef.nrw");
+	bool isCR2	 = test_FileExt(fext, L".cr2");
+	bool isCRW	 = test_FileExt(fext, L".crw");
+	bool isRaf	 = test_FileExt(fext, L".raf");
+	bool isX3f	 = test_FileExt(fext, L".x3f");
 
 	unsigned char xbuf[16];
 	UnicodeString itmbuf;
@@ -598,15 +722,16 @@ bool EXIF_GetInf(
 			if (!CIFF_GetInf(fnam, lst)) Abort();
 		}
 		else {
-			std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+			auto fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
 			TFileStream *fsp = fs.get();
+			if (fs->Size<=0 || fs->Size>std::numeric_limits<int>::max()) Abort();
 
 			int cfa_ofs = 0;
 			int top = 0;
 			if (isRaf) {
 				if (!fsRead_check_char(fsp, "FUJIFILMCCD-RAW")) Abort();
 				if (fs->Seek(84, soFromBeginning)!=84) Abort();
-				top = fsRead_int4(fsp, true);		if (top==0) Abort();
+				top = fsRead_int4(fsp, true);		if (top<=0) Abort();
 				fs->Seek(4, soFromCurrent);
 				cfa_ofs = fsRead_int4(fsp, true);
 			}
@@ -616,7 +741,7 @@ bool EXIF_GetInf(
 				int vj = fsRead_int2(fsp, false);
 				int v = vj*10 + vi;
 				top = (v>=40)? 0x300 : (v>22)? 104 + 160 : 72 + 160;
-				lst->Add(itmbuf.sprintf(_T("FOVbVer=%u.%u"), vj, vi));
+				lst->Add(itmbuf.sprintf(L"FOVbVer=%u.%u", vj, vi));
 				if (fs->Seek(top, soFromBeginning)!=top) Abort();
 				fs->Seek((v>=40)? 40 : 28, soFromBeginning);
 				int w = fsRead_int4(fsp, false);
@@ -624,8 +749,8 @@ bool EXIF_GetInf(
 				int r = fsRead_int4(fsp, false);
 				if (r==90 || r==270) std::swap(w, h);
 				if (w>0 && h>0) {
-					lst->Add(itmbuf.sprintf(_T("X3F:256=%u"), w));
-					lst->Add(itmbuf.sprintf(_T("X3F:257=%u"), h));
+					lst->Add(itmbuf.sprintf(L"X3F:256=%u", w));
+					lst->Add(itmbuf.sprintf(L"X3F:257=%u", h));
 				}
 				if (fs->Seek(top, soFromBeginning)!=top) Abort();
 				if (!fsRead_check_char(fsp, "SECi")) Abort();
@@ -646,16 +771,22 @@ bool EXIF_GetInf(
 			else if (isJpeg) {
 				if (fs->Read(xbuf, 4)<4) Abort();
 				if (xbuf[0]!=0xff || xbuf[1]!=0xd8 || xbuf[2]!=0xff) Abort();
-				//æ“ª‚ªAPP0
+				//å…ˆé ­ãŒAPP0
 				if (xbuf[3]==0xe0) {
-					//APP0‚ğƒXƒLƒbƒv
+					//APP0ã‚’ã‚¹ã‚­ãƒƒãƒ—
 					int len = fsRead_int2(fsp, true);
+					if (len<2 || !stream_range_is_valid(fsp, fs->Position,
+						static_cast<unsigned int>(len - 2))) Abort();
 					fs->Seek(len - 2, soFromCurrent);
 					//APP1
 					if (fs->Read(xbuf, 2)<2) Abort();
 					if (xbuf[0]!=0xff || xbuf[1]!=0xe1) Abort();
+					fs->Seek(2, soFromCurrent);
+					if (!fsRead_check_char(fsp, "Exif")) Abort();
+					fs->Seek(2, soFromCurrent);
+					top = fs->Position;
 				}
-				//æ“ª‚ªAPP1
+				//å…ˆé ­ãŒAPP1
 				else if (xbuf[3]==0xe1) {
 					fs->Seek(2, soFromCurrent);
 					if (!fsRead_check_char(fsp, "Exif")) Abort();
@@ -665,20 +796,23 @@ bool EXIF_GetInf(
 				else Abort();
 			}
 			else if (isHeic) {
-				int bsz = fsRead_int4(fsp, true);	//BoxƒTƒCƒY
+				int bsz = fsRead_int4(fsp, true);	//Boxã‚µã‚¤ã‚º
 				if (bsz!=24) Abort();
 				if (!fsRead_check_char(fsp, "ftyp")) Abort();
 				//meta
 				fs->Seek(24, soFromBeginning);
 				bsz = fsRead_int4(fsp, true);
+				if (bsz<8 || !stream_range_is_valid(fsp, 24, static_cast<unsigned int>(bsz))) Abort();
 				if (!fsRead_check_char(fsp, "meta")) Abort();
 				//mdat
-				fs->Seek(24 + bsz, soFromBeginning);
+				fs->Seek(static_cast<__int64>(24) + bsz, soFromBeginning);
 				fs->Seek(4, soFromCurrent);
 				if (!fsRead_check_char(fsp, "mdat")) Abort();
 				fs->Seek(8, soFromCurrent);
 				bsz = fsRead_int4(fsp, true);
 				if (bsz>6) {
+					if (!stream_range_is_valid(fsp, fs->Position,
+						static_cast<unsigned __int64>(bsz) + 4)) Abort();
 					fs->Seek(bsz, soFromCurrent);
 					bsz = fsRead_int4(fsp, true);
 				}
@@ -699,59 +833,68 @@ bool EXIF_GetInf(
 
 			//Magic Number
 			int magic_no = fsRead_int2(fsp, BigEndian);
-			if (test_FileExt(fext, ".rw2.raw")) {
+			if (test_FileExt(fext, L".rw2.raw")) {
 				if (magic_no!=0x0055) Abort();
 			}
-			else if (test_FileExt(fext, ".orf")) {
+			else if (test_FileExt(fext, L".orf")) {
 				if (magic_no!=0x4f52 && magic_no!=0x5352) Abort();
 			}
 			else if (magic_no!=0x002a) Abort();
 
 			//0th IFD
 			int idf_ofs = fsRead_int4(fsp, BigEndian);
-			fs->Seek(top + idf_ofs, soFromBeginning);
+			if (idf_ofs<0) Abort();
+			fs->Seek(checked_tiff_offset(fsp, top, static_cast<std::uint32_t>(idf_ofs), 2),
+				soFromBeginning);
 			EXIF_get_idf_inf(fsp, top,  BigEndian, lst);
 
 			//Exif IFD
-			UnicodeString tmpstr = lst->Values["34665"];
+			UnicodeString tmpstr = lst->Values[L"34665"];
 			if (!tmpstr.IsEmpty()) {
 				idf_ofs = tmpstr.ToIntDef(0);
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
 					EXIF_get_idf_inf(fsp, top, BigEndian, lst);
 				}
 			}
 
 			//SubIFD
-			tmpstr = lst->Values["330"];
+			tmpstr = lst->Values[L"330"];
 			if (!tmpstr.IsEmpty()) {
-				TStringDynArray t_lst = SplitString(tmpstr, ",");
+				TStringDynArray t_lst = SplitString(tmpstr, L",");
 				//Sub-0
 				idf_ofs = (t_lst.Length>0)? t_lst[0].ToIntDef(0) : 0;
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
-					EXIF_get_idf_inf(fsp, top, BigEndian, lst, "S0:");
-					//ƒvƒŒƒrƒ…[‰æ‘œî•ñ
-					int typ  = get_ListIntVal(lst, "S0:259");
-					int ptr  = get_ListIntVal(lst, "S0:513");
-					int size = get_ListIntVal(lst, "S0:514");
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
+					EXIF_get_idf_inf(fsp, top, BigEndian, lst, L"S0:");
+					//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ç”»åƒæƒ…å ±
+					int typ  = get_ListIntVal(lst, L"S0:259");
+					int ptr  = get_ListIntVal(lst, L"S0:513");
+					int size = get_ListIntVal(lst, L"S0:514");
 					if (typ==6 && ptr>0 && size>0) {
+						if (!stream_range_is_valid(fsp, ptr, static_cast<unsigned int>(size))) Abort();
 						fs->Seek(ptr, soFromBeginning);
+						__int64 preview_end = static_cast<__int64>(ptr) + size;
 						for (;;) {
+							if (fs->Position>=preview_end) break;
 							if (fs->Read(xbuf, 1)<1) break;
 							if (xbuf[0]!=0xff) continue;
 							if (fs->Read(xbuf, 1)<1) break;
 							int mark = xbuf[0];
-							if (mark>=0xd0 && mark<=0xd9) continue;	//SOI,EOI,RSTn‚ÍƒXƒLƒbƒv
+							if (mark>=0xd0 && mark<=0xd9) continue;	//SOI,EOI,RSTnã¯ã‚¹ã‚­ãƒƒãƒ—
 							int seglen = fsRead_int2(fsp, true);
+							if (seglen<2 || fs->Position + seglen - 2>preview_end) break;
 							if (mark>=0xc0 && mark<=0xcf && mark!=0xc4 && mark!=0xc8) {
 								//SOF
+								if (seglen<7) break;
 								fs->Seek(1, soFromCurrent);
 								int h = fsRead_int2(fsp, true);
 								int w = fsRead_int2(fsp, true);
 								if (h>0 && w>0) {
-									lst->Add(itmbuf.sprintf(_T("SOF:256="), w));
-									lst->Add(itmbuf.sprintf(_T("SOF:257="), h));
+									lst->Add(itmbuf.sprintf(L"SOF:256=%u", w));
+									lst->Add(itmbuf.sprintf(L"SOF:257=%u", h));
 								}
 								break;
 							}
@@ -763,28 +906,33 @@ bool EXIF_GetInf(
 				//Sub-1
 				idf_ofs = (t_lst.Length>1)? t_lst[1].ToIntDef(0) : 0;
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
-					EXIF_get_idf_inf(fsp, top, BigEndian, lst, "S1:");
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
+					EXIF_get_idf_inf(fsp, top, BigEndian, lst, L"S1:");
 				}
 
 				//Sub-2
 				idf_ofs = (t_lst.Length>2)? t_lst[2].ToIntDef(0) : 0;
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
-					EXIF_get_idf_inf(fsp, top, BigEndian, lst, "S2:");
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
+					EXIF_get_idf_inf(fsp, top, BigEndian, lst, L"S2:");
 				}
 			}
 
-			//ƒ[ƒJ[ƒm[ƒg
-			tmpstr = lst->Values["37500"];
+			//ãƒ¡ãƒ¼ã‚«ãƒ¼ãƒãƒ¼ãƒˆ
+			tmpstr = lst->Values[L"37500"];
 			if (!tmpstr.IsEmpty()) {
 				idf_ofs = tmpstr.ToIntDef(0);
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
 					//Nikon Type-3
 					if (isNikon && fsRead_check_char(fsp, "Nikon") && fsRead_int2(fsp, true)==0x02) {
 						fs->Seek(3 + 8, soFromCurrent);
-						EXIF_get_idf_inf(fsp, top + idf_ofs + 10, BigEndian, lst, "NK:");
+						__int64 maker_top = static_cast<__int64>(top) + idf_ofs + 10;
+						if (maker_top>std::numeric_limits<int>::max()) Abort();
+						EXIF_get_idf_inf(fsp, static_cast<int>(maker_top), BigEndian, lst, L"NK:");
 					}
 					//Canon
 					else if (isCR2) {
@@ -795,11 +943,13 @@ bool EXIF_GetInf(
 							int cnt = fsRead_int4(fsp, false);
 							int ofs = fsRead_int4(fsp, false);
 							if ((tag==1 || tag==4) && typ==3) {
-								lst->Add(itmbuf.sprintf(_T("CN:%u=%u,%u,%u"),tag, typ, cnt, ofs));
+								if (cnt<0 || ofs<0 || !stream_range_is_valid(fsp, ofs,
+									static_cast<unsigned __int64>(cnt) * 2)) Abort();
+								lst->Add(itmbuf.sprintf(L"CN:%u=%u,%u,%u",tag, typ, cnt, ofs));
 								int p = fs->Seek(0, soFromCurrent);
 								fs->Seek(ofs, soFromBeginning);
 								for (int j=0; j<cnt; j++)
-									lst->Add(itmbuf.sprintf(_T("CN:%u.%u=%u"),
+									lst->Add(itmbuf.sprintf(L"CN:%u.%u=%u",
 												tag, j, fsRead_int2(fsp, false)));
 								fs->Seek(p, soFromBeginning);
 							}
@@ -816,10 +966,10 @@ bool EXIF_GetInf(
 				for (int i=0; i<n; i++) {
 					int tag = fsRead_int2(fsp, true);	if (tag==0) break;
 					int siz = fsRead_int2(fsp, true);	if (siz==0) break;
-					if (tag==0x111) {	//ŒöÌRAW‰æ‘œƒTƒCƒY
+					if (tag==0x111) {	//å…¬ç§°RAWç”»åƒã‚µã‚¤ã‚º
 						if (siz==4) {
-							lst->Add(itmbuf.sprintf(_T("CFA:257=%u"), fsRead_int2(fsp, true)));
-							lst->Add(itmbuf.sprintf(_T("CFA:256=%u"), fsRead_int2(fsp, true)));
+							lst->Add(itmbuf.sprintf(L"CFA:257=%u", fsRead_int2(fsp, true)));
+							lst->Add(itmbuf.sprintf(L"CFA:256=%u", fsRead_int2(fsp, true)));
 						}
 						break;
 					}
@@ -828,12 +978,13 @@ bool EXIF_GetInf(
 			}
 
 			//GPS
-			tmpstr = lst->Values["34853"];
+			tmpstr = lst->Values[L"34853"];
 			if (!tmpstr.IsEmpty()) {
 				idf_ofs = tmpstr.ToIntDef(0);
 				if (idf_ofs>0) {
-					fs->Seek(top + idf_ofs, soFromBeginning);
-					EXIF_get_idf_inf(fsp, top, BigEndian, lst, "GPS:");
+					fs->Seek(checked_tiff_offset(fsp, top,
+						static_cast<std::uint32_t>(idf_ofs), 2), soFromBeginning);
+					EXIF_get_idf_inf(fsp, top, BigEndian, lst, L"GPS:");
 				}
 			}
 		}
@@ -848,51 +999,55 @@ bool EXIF_GetInf(
 }
 
 //---------------------------------------------------------------------------
-//ExifƒŠƒXƒg‚©‚ç‰æ‘œƒTƒCƒY‚ğæ“¾
+//Exifãƒªã‚¹ãƒˆã‹ã‚‰ç”»åƒã‚µã‚¤ã‚ºã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool Exif_GetImgSize(TStringList *lst, UnicodeString fext, unsigned int *w, unsigned int *h)
 {
+	if (!lst || !w || !h) return false;
+	*w = 0;
+	*h = 0;
+
 	UnicodeString w_str, h_str;
 
 	//RW2
-	if (test_FileExt(fext, ".rw2.raw") && !lst->Values["4"].IsEmpty()) {
-		w_str = lst->Values["2"]; h_str = lst->Values["3"];
-		int s_w = get_ListIntVal(lst, "7") - get_ListIntVal(lst, "5");
+	if (test_FileExt(fext, L".rw2.raw") && !lst->Values[L"4"].IsEmpty()) {
+		w_str = lst->Values[L"2"]; h_str = lst->Values[L"3"];
+		int s_w = get_ListIntVal(lst, L"7") - get_ListIntVal(lst, L"5");
 		if (s_w>0) w_str = s_w;
-		int s_h = get_ListIntVal(lst, "6") - get_ListIntVal(lst, "4");
+		int s_h = get_ListIntVal(lst, L"6") - get_ListIntVal(lst, L"4");
 		if (s_h>0) h_str = s_h;
 	}
 	//X3F
-	else if (test_FileExt(fext, ".x3f") && !lst->Values["X3F:256"].IsEmpty()) {
-		w_str = lst->Values["X3F:256"]; h_str = lst->Values["X3F:257"];
+	else if (test_FileExt(fext, L".x3f") && !lst->Values[L"X3F:256"].IsEmpty()) {
+		w_str = lst->Values[L"X3F:256"]; h_str = lst->Values[L"X3F:257"];
 	}
 	//RAF (CFA)
-	else if (!lst->Values["CFA:256"].IsEmpty()) {
-		w_str = lst->Values["CFA:256"]; h_str = lst->Values["CFA:257"];
+	else if (!lst->Values[L"CFA:256"].IsEmpty()) {
+		w_str = lst->Values[L"CFA:256"]; h_str = lst->Values[L"CFA:257"];
 	}
 	else {
 		int wd = 0, hi = 0;
-		if (!ListVal_is_empty(lst, "40962")) {
-			wd = get_ListIntVal(lst, "40962");
-			hi = get_ListIntVal(lst, "40963");
+		if (!ListVal_is_empty(lst, L"40962")) {
+			wd = get_ListIntVal(lst, L"40962");
+			hi = get_ListIntVal(lst, L"40963");
 		}
 
-		if (!test_FileExt(fext, ".jpg.jpeg.jpe") || wd==0 || hi==0) {
-			if (!ListVal_is_empty(lst, "S2:256")) {
-				wd = std::max(get_ListIntVal(lst, "S2:256"), wd);
-				hi = std::max(get_ListIntVal(lst, "S2:257"), hi);
+		if (!test_FileExt(fext, L".jpg.jpeg.jpe") || wd==0 || hi==0) {
+			if (!ListVal_is_empty(lst, L"S2:256")) {
+				wd = std::max(get_ListIntVal(lst, L"S2:256"), wd);
+				hi = std::max(get_ListIntVal(lst, L"S2:257"), hi);
 			}
-			if (!ListVal_is_empty(lst, "S1:256")) {
-				wd = std::max(get_ListIntVal(lst, "S1:256"), wd);
-				hi = std::max(get_ListIntVal(lst, "S1:257"), hi);
+			if (!ListVal_is_empty(lst, L"S1:256")) {
+				wd = std::max(get_ListIntVal(lst, L"S1:256"), wd);
+				hi = std::max(get_ListIntVal(lst, L"S1:257"), hi);
 			}
-			if (!ListVal_is_empty(lst, "S0:256")) {
-				wd = std::max(get_ListIntVal(lst, "S0:256"), wd);
-				hi = std::max(get_ListIntVal(lst, "S0:257"), hi);
+			if (!ListVal_is_empty(lst, L"S0:256")) {
+				wd = std::max(get_ListIntVal(lst, L"S0:256"), wd);
+				hi = std::max(get_ListIntVal(lst, L"S0:257"), hi);
 			}
-			if (!ListVal_is_empty(lst, "256")) {
-				wd = std::max(get_ListIntVal(lst, "256"), wd);
-				hi = std::max(get_ListIntVal(lst, "257"), hi);
+			if (!ListVal_is_empty(lst, L"256")) {
+				wd = std::max(get_ListIntVal(lst, L"256"), wd);
+				hi = std::max(get_ListIntVal(lst, L"257"), hi);
 			}
 		}
 
@@ -905,36 +1060,40 @@ bool Exif_GetImgSize(TStringList *lst, UnicodeString fext, unsigned int *w, unsi
 	if (w_str.IsEmpty() || h_str.IsEmpty()) return false;
 
 	//NEF,NRW
-	//ÀŒøƒTƒCƒY‚ÆƒTƒ€ƒlƒCƒ‹ƒTƒCƒY‚ğ”äŠr‚µ‚Ä‰æ‘œƒTƒCƒY‚ğİ’è
-	if (test_FileExt(fext, ".nef.nrw") && !ListVal_is_empty(lst, "SOF:256")) {
-		float s0 = w_str.ToIntDef(0) * h_str.ToIntDef(0);
-		float s1 = get_ListIntVal(lst, "SOF:256") * get_ListIntVal(lst, "SOF:257");
-		if (fabs(s0/s1 - 1.0)<0.05) {	//***
-			w_str = lst->Values["SOF:256"];
-			h_str = lst->Values["SOF:257"];
+	//å®ŸåŠ¹ã‚µã‚¤ã‚ºã¨ã‚µãƒ ãƒã‚¤ãƒ«ã‚µã‚¤ã‚ºã‚’æ¯”è¼ƒã—ã¦ç”»åƒã‚µã‚¤ã‚ºã‚’è¨­å®š
+	if (test_FileExt(fext, L".nef.nrw") && !ListVal_is_empty(lst, L"SOF:256")) {
+		double s0 = static_cast<double>(w_str.ToIntDef(0)) * h_str.ToIntDef(0);
+		double s1 = static_cast<double>(get_ListIntVal(lst, L"SOF:256"))
+			* get_ListIntVal(lst, L"SOF:257");
+		if (s1>0.0 && fabs(s0/s1 - 1.0)<0.05) {	//***
+			w_str = lst->Values[L"SOF:256"];
+			h_str = lst->Values[L"SOF:257"];
 		}
 	}
 
-	//•ûŒü
-	if (!test_FileExt(fext, ".3fr")) {
-		int ori = get_ListIntVal(lst, "274");
+	//æ–¹å‘
+	if (!test_FileExt(fext, L".3fr")) {
+		int ori = get_ListIntVal(lst, L"274");
 		if (ori==6 || ori==8) std::swap(w_str, h_str);
 	}
 
-	*w = w_str.ToIntDef(0);
-	*h = h_str.ToIntDef(0);
+	int width = w_str.ToIntDef(0);
+	int height = h_str.ToIntDef(0);
+	if (width<=0 || height<=0) return false;
+	*w = static_cast<unsigned int>(width);
+	*h = static_cast<unsigned int>(height);
 	return true;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌExifB‰e“ú‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®Exifæ’®å½±æ—¥æ™‚ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool EXIF_GetExifTime(UnicodeString fnam, TDateTime &dt)
 {
 	bool res = false;
-	std::unique_ptr<TStringList> taglst(new TStringList());
+	auto taglst = std::make_unique<TStringList>();
 	if (EXIF_GetInf(fnam, taglst.get())) {
-		UnicodeString tstr = taglst->Values["36867"];	// = B‰e“ú
+		UnicodeString tstr = taglst->Values[L"36867"];	// = æ’®å½±æ—¥æ™‚
 		if (tstr.Length()==19) {
 			try {
 				dt	= str_to_DateTime(tstr);
@@ -949,7 +1108,7 @@ bool EXIF_GetExifTime(UnicodeString fnam, TDateTime &dt)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌExifB‰e“ú‚ğw’è‘®‚Åæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®Exifæ’®å½±æ—¥æ™‚ã‚’æŒ‡å®šæ›¸å¼ã§å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString EXIF_GetExifTimeStr(UnicodeString fnam, UnicodeString format)
 {
@@ -960,14 +1119,14 @@ UnicodeString EXIF_GetExifTimeStr(UnicodeString fnam, UnicodeString format)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ìƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğ Exif B‰e“ú‚É
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’ Exif æ’®å½±æ—¥æ™‚ã«
 //---------------------------------------------------------------------------
 bool EXIF_SetExifTime(UnicodeString fnam)
 {
 	bool ret = false;
-	std::unique_ptr<TStringList> taglst(new TStringList());
+	auto taglst = std::make_unique<TStringList>();
 	if (EXIF_GetInf(fnam, taglst.get())) {
-		UnicodeString tstr = taglst->Values["36867"];	// = B‰e“ú
+		UnicodeString tstr = taglst->Values[L"36867"];	// = æ’®å½±æ—¥æ™‚
 		if (tstr.Length()==19) {
 			TDateTime dt;
 			try {
@@ -983,37 +1142,39 @@ bool EXIF_SetExifTime(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//Jpegƒtƒ@ƒCƒ‹‚©‚çExifî•ñ‚ğíœ
-//  –ß‚è’l:  0=¬Œ÷ -1=¸”s 1=Exif‚È‚µ
+//Jpegãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰Exifæƒ…å ±ã‚’å‰Šé™¤
+//  æˆ»ã‚Šå€¤:  0=æˆåŠŸ -1=å¤±æ•— 1=Exifãªã—
 //---------------------------------------------------------------------------
 int EXIF_DelJpgExif(
-	UnicodeString fnam,		//‘ÎÛƒtƒ@ƒCƒ‹–¼
-	UnicodeString onam,		//o—Íƒtƒ@ƒCƒ‹–¼
-	bool keep_time)			//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğˆÛ
+	UnicodeString fnam,		//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString onam,		//å‡ºåŠ›ãƒ•ã‚¡ã‚¤ãƒ«å
+	bool keep_time)			//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’ç¶­æŒ
 {
 	try {
-		if (!file_exists(fnam)) Abort();
+		if (fnam.IsEmpty() || onam.IsEmpty() || !file_exists(fnam)) Abort();
 
-		//ˆ—‘O‚Éƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğæ‚Á‚Ä‚¨‚­
+		//å‡¦ç†å‰ã«ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’å–ã£ã¦ãŠã
 		TDateTime ft;
 		if (keep_time) ft = get_file_age(fnam);
 
-		std::unique_ptr<TFileStream> i_fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto i_fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
 		TFileStream *isp = i_fs.get();
 
-		std::unique_ptr<BYTE[]> xbuf(new BYTE[32]);
+		BYTE xbuf[32] = {};
 		//APP1
-		if (i_fs->Read(xbuf.get(), 4)<4) Abort();
-		if (xbuf[0]!=0xff || xbuf[1]!=0xd8 || xbuf[2]!=0xff || xbuf[3]!=0xe1) throw EAbort("NoExif");
+		if (i_fs->Read(xbuf, 4)<4) Abort();
+		if (xbuf[0]!=0xff || xbuf[1]!=0xd8 || xbuf[2]!=0xff || xbuf[3]!=0xe1) throw EAbort(L"NoExif");
 		int app1_len = fsRead_int2(isp, true);
+		if (app1_len<8) Abort();
 		if (!fsRead_check_char(isp, "Exif")) Abort();
 		i_fs->Seek(2, soFromCurrent);
-		int app1_ofs = app1_len + 4;
-		int img_size = i_fs->Size - app1_ofs;
+		__int64 app1_ofs = static_cast<__int64>(app1_len) + 4;
+		if (!stream_range_is_valid(isp, app1_ofs, 0)) Abort();
+		__int64 img_size = i_fs->Size - app1_ofs;
 
 		//Byte Order
 		bool BigEndian;
-		if (i_fs->Read(xbuf.get(), 2)<2) Abort();
+		if (i_fs->Read(xbuf, 2)<2) Abort();
 		if (xbuf[0]==0x4d) {
 			if (xbuf[1]!=0x4d) Abort();
 			BigEndian = true;
@@ -1030,59 +1191,58 @@ int EXIF_DelJpgExif(
 		//0th IFD
 		int top = 12;
 		int idf_ofs = fsRead_int4(isp, BigEndian);
-		i_fs->Seek(top + idf_ofs, soFromBeginning);
-		std::unique_ptr<TStringList> i_lst(new TStringList());
+		if (idf_ofs<0) Abort();
+		i_fs->Seek(checked_tiff_offset(isp, top, static_cast<std::uint32_t>(idf_ofs), 2),
+			soFromBeginning);
+		auto i_lst = std::make_unique<TStringList>();
 		EXIF_get_idf_inf(isp, top, BigEndian, i_lst.get());
 
-		//‰ğ‘œ“x‚ğæ“¾
-		int rm = 2, rx = 72, ry = 72;	//ƒfƒtƒHƒ‹ƒg 72dpi
-		if (!ListVal_is_empty(i_lst.get(), "296")) {
-			rm = get_ListIntVal(i_lst.get(), "296", 2);	//dpi
-			rx = get_ListIntVal(i_lst.get(), "282", 72);
-			ry = get_ListIntVal(i_lst.get(), "283", 72);
+		//è§£åƒåº¦ã‚’å–å¾—
+		int rm = 2, rx = 72, ry = 72;	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ 72dpi
+		if (!ListVal_is_empty(i_lst.get(), L"296")) {
+			rm = get_ListIntVal(i_lst.get(), L"296", 2);	//dpi
+			rx = get_ListIntVal(i_lst.get(), L"282", 72);
+			ry = get_ListIntVal(i_lst.get(), L"283", 72);
 		}
-		if (rm==3) rm = 2; else rm = 1;	//APP1—p‚É•ÏŠ·
+		rx = std::min(std::max(rx, 1), 65535);
+		ry = std::min(std::max(ry, 1), 65535);
+		if (rm==3) rm = 2; else rm = 1;	//APP1ç”¨ã«å¤‰æ›
 
-		//APP1‚ğƒXƒLƒbƒv
+		//APP1ã‚’ã‚¹ã‚­ãƒƒãƒ—
 		i_fs->Seek(app1_ofs, soFromBeginning);
-		//ƒƒ‚ƒŠƒXƒgƒŠ[ƒ€‚ÉƒCƒ[ƒW‚ğƒRƒs[
-		std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+		//ãƒ¡ãƒ¢ãƒªã‚¹ãƒˆãƒªãƒ¼ãƒ ã«ã‚¤ãƒ¡ãƒ¼ã‚¸ã‚’ã‚³ãƒ”ãƒ¼
+		auto ms = std::make_unique<TMemoryStream>();
 		if (ms->CopyFrom(isp, img_size)<img_size) Abort();
-		//“ü—ÍƒXƒgƒŠ[ƒ€‚ğ”jŠü
-		TFileStream *sp = i_fs.release();
-		delete sp;
+		//å…¥åŠ›ã‚¹ãƒˆãƒªãƒ¼ãƒ ã‚’ç ´æ£„
+		i_fs.reset();
 
-		//APP0‚ğì¬‚µ‚Ä‘‚«‚İ
-		if (!file_exists(onam)) {
-			if (!create_EmptyFile(onam)) Abort();
-		}
-		std::unique_ptr<TFileStream> o_fs(new TFileStream(onam, fmCreate));
+		//APP0ã‚’ä½œæˆã—ã¦æ›¸ãè¾¼ã¿
+		auto o_fs = std::make_unique<TFileStream>(cv_ex_filename(onam), fmCreate);
 		xbuf[0]  = 0xff; xbuf[1] = 0xd8;		//SOI
-		xbuf[2]  = 0xff; xbuf[3] = 0xe0;		//APP0ƒ}[ƒJ
+		xbuf[2]  = 0xff; xbuf[3] = 0xe0;		//APP0ãƒãƒ¼ã‚«
 		xbuf[4]  = 0x00; xbuf[5] = 0x10;
 		xbuf[6]  = 'J'; xbuf[7] = 'F'; xbuf[8] = 'I'; xbuf[9] = 'F'; xbuf[10] = 0x00;
-		xbuf[11] = 0x01; xbuf[12] = 0x01;		//ƒo[ƒWƒ‡ƒ“1.01
-		xbuf[13] = rm;							//‰ğ‘œ“x
+		xbuf[11] = 0x01; xbuf[12] = 0x01;		//ãƒãƒ¼ã‚¸ãƒ§ãƒ³1.01
+		xbuf[13] = rm;							//è§£åƒåº¦
 		xbuf[14] = rx/256; xbuf[15] = rx%256;
 		xbuf[16] = ry/256; xbuf[17] = ry%256;
-		xbuf[18] = 0x00; xbuf[19] = 0x00;		//ƒTƒ€ƒlƒCƒ‹‚È‚µ
-		o_fs->Write(xbuf.get(), 20);
-		//ƒCƒ[ƒW‚ğ‘‚«‚İ
-		o_fs->Write(ms->Memory, ms->Size);
-		//o—ÍƒXƒgƒŠ[ƒ€‚ğ”jŠü
-		sp = o_fs.release();
-		delete sp;
+		xbuf[18] = 0x00; xbuf[19] = 0x00;		//ã‚µãƒ ãƒã‚¤ãƒ«ãªã—
+		o_fs->WriteBuffer(xbuf, 20);
+		//ã‚¤ãƒ¡ãƒ¼ã‚¸ã‚’æ›¸ãè¾¼ã¿
+		o_fs->WriteBuffer(ms->Memory, ms->Size);
+		//å‡ºåŠ›ã‚¹ãƒˆãƒªãƒ¼ãƒ ã‚’ç ´æ£„
+		o_fs.reset();
 
-		//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğİ’è
+		//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’è¨­å®š
 		if (keep_time && (int)ft>0) set_file_age(onam, ft);
 
 		return 0;
 	}
 	catch (EAbort &e) {
-		return SameText(e.Message, "NoExif")? 1 : -1;
+		return SameText(e.Message, L"NoExif")? 1 : -1;
 	}
 	catch (...) {
-		//ƒGƒ‰[
+		//ã‚¨ãƒ©ãƒ¼
 		return -1;
 	}
 }

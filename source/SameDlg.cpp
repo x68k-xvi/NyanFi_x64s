@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  “¯–¼ƒtƒ@ƒCƒ‹‚Ìˆ—ƒ_ƒCƒAƒƒO										//
+//  åŒåãƒ•ã‚¡ã‚¤ãƒ«ã®å‡¦ç†ãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,24 +10,26 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TSameNameDlg *SameNameDlg;
+TSameNameDlg *SameNameDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TSameNameDlg::TSameNameDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  InhAllChk(false),
+	  KeyHandled(false),
+	  CopyAll(false),
+	  CopyMode(0),
+	  IsSamePath(false),
+	  TaskNo(-1),
+	  CurSrcSize(0),
+	  CurDstSize(0),
+	  CurSrcTime(0.0),
+	  CurDstTime(0.0)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::FormCreate(TObject *Sender)
 {
-	CopyAll    = false;
-	CopyMode   = 0;
-	IsSamePath = false;
-	TaskNo	   = -1;
-	InhAllChk  = false;
-
-	CurSrcName = CurDstName = EmptyStr;
-	KeyHandled = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::FormShow(TObject *Sender)
@@ -40,7 +42,7 @@ void __fastcall TSameNameDlg::FormShow(TObject *Sender)
 	UnicodeString tmp;
 	InhAllChk = true;
 	if (CopyMode!=CPYMD_MAN_REN) {
-		tmp.sprintf(_T("SameDlgCopyAll%u"), TaskNo + 1);
+		tmp.sprintf(L"SameDlgCopyAll%u", TaskNo + 1);
 		AllCheckBox->Checked = CopyAll = IniFile->ReadBoolGen(tmp.c_str(), true);
 	}
 	else {
@@ -62,31 +64,31 @@ void __fastcall TSameNameDlg::FormShow(TObject *Sender)
 	case CPYMD_MAN_REN:	Mode4Btn->Checked = true; break;
 	}
 
-	ModeBtnClick(NULL);
+	ModeBtnClick(nullptr);
 
 	InfoListBox->Clear();
 	InfoListBox->Items->Add(ExtractFileName(CurSrcName));
 
-	InfoListBox->Items->Add("Œ³: " + ExtractFileDir(CurSrcName));
+	InfoListBox->Items->Add(L"å…ƒ: " + ExtractFileDir(CurSrcName));
 	InfoListBox->Items->Add(EmptyStr);
 
-	InfoListBox->Items->Add("æ: " + ExtractFileDir(CurDstName));
+	InfoListBox->Items->Add(L"å…ˆ: " + ExtractFileDir(CurDstName));
 	InfoListBox->Items->Add(EmptyStr);
 
-	tmp = "ƒTƒCƒY: ";
+	tmp = L"ã‚µã‚¤ã‚º: ";
 	if (CurSrcSize == CurDstSize)
-		tmp += "“¯‚¶";
+		tmp += L"åŒã˜";
 	else
-		tmp.cat_sprintf(_T("“]‘—æ‚Ì•û‚ª%s"), (CurSrcSize<CurDstSize)? _T("‘å‚«‚¢") : _T("¬‚³‚¢"));
+		tmp.cat_sprintf(L"è»¢é€å…ˆã®æ–¹ãŒ%s", (CurSrcSize<CurDstSize)? L"å¤§ãã„" : L"å°ã•ã„");
 	InfoListBox->Items->Add(tmp);
 
-	tmp = "ƒ^ƒCƒ€: ";
+	tmp = L"ã‚¿ã‚¤ãƒ : ";
 	if (WithinPastMilliSeconds(CurSrcTime, CurDstTime, TimeTolerance)) {
-		tmp += "“¯‚¶";
-		if (CurSrcTime!=CurDstTime) tmp += " (‹–—eŒë·“à)";
+		tmp += L"åŒã˜";
+		if (CurSrcTime!=CurDstTime) tmp += L" (è¨±å®¹èª¤å·®å†…)";
 	}
 	else {
-		tmp.cat_sprintf(_T("“]‘—æ‚Ì•û‚ª%s"), (CurSrcTime<CurDstTime)? _T("V‚µ‚¢") : _T("ŒÃ‚¢"));
+		tmp.cat_sprintf(L"è»¢é€å…ˆã®æ–¹ãŒ%s", (CurSrcTime<CurDstTime)? L"æ–°ã—ã„" : L"å¤ã„");
 	}
 	InfoListBox->Items->Add(tmp);
 }
@@ -97,13 +99,13 @@ void __fastcall TSameNameDlg::FormClose(TObject *Sender, TCloseAction &Action)
 
 	if (CopyMode!=CPYMD_MAN_REN) {
 		UnicodeString key;
-		key.sprintf(_T("SameDlgCopyAll%u"), TaskNo + 1);
+		key.sprintf(L"SameDlgCopyAll%u", TaskNo + 1);
 		IniFile->WriteBoolGen(key.c_str(), CopyAll);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒ‚[ƒh•ÏX
+//ãƒ¢ãƒ¼ãƒ‰å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::ModeBtnClick(TObject *Sender)
 {
@@ -111,26 +113,26 @@ void __fastcall TSameNameDlg::ModeBtnClick(TObject *Sender)
 
 	if (Mode0Btn->Checked) {
 		CopyMode = CPYMD_OW;
-		Mode0Btn->SetFocus();
+		if (Mode0Btn->CanFocus()) Mode0Btn->SetFocus();
 	}
 	else if (Mode1Btn->Checked) {
 		CopyMode = CPYMD_NEW;
-		Mode1Btn->SetFocus();
+		if (Mode1Btn->CanFocus()) Mode1Btn->SetFocus();
 	}
 	else if (Mode2Btn->Checked) {
 		CopyMode = CPYMD_SKIP;
-		Mode2Btn->SetFocus();
+		if (Mode2Btn->CanFocus()) Mode2Btn->SetFocus();
 	}
 	else if (Mode3Btn->Checked) {
 		CopyMode = CPYMD_AUT_REN;
-		Mode3Btn->SetFocus();
+		if (Mode3Btn->CanFocus()) Mode3Btn->SetFocus();
 	}
 	else if (Mode4Btn->Checked) {
 		CopyMode = CPYMD_MAN_REN;
-		SameNameDlg->AllCheckBox->Checked = CopyAll = false;
+		AllCheckBox->Checked = CopyAll = false;
 		RenameEdit->Enabled = true;
-		RenameEdit->SetFocus();
-		int p = pos_r(".", RenameEdit->Text) - 1;
+		if (RenameEdit->CanFocus()) RenameEdit->SetFocus();
+		int p = pos_r(L".", RenameEdit->Text) - 1;
 		if (p<0) p = RenameEdit->Text.Length();
 		RenameEdit->SelStart = p;
 	}
@@ -140,7 +142,7 @@ void __fastcall TSameNameDlg::AllCheckBoxClick(TObject *Sender)
 {
 	if (InhAllChk) return;
 
-	CopyAll = SameNameDlg->AllCheckBox->Checked;
+	CopyAll = AllCheckBox->Checked;
 	Mode4Btn->Enabled = !CopyAll;
 
 	if (CopyAll && Mode4Btn->Checked) Mode3Btn->Checked = true;
@@ -148,25 +150,27 @@ void __fastcall TSameNameDlg::AllCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//î•ñ—“‚Ì•`‰æ
+//æƒ…å ±æ¬„ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::InfoListBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
 {
-	TListBox *lp = (TListBox*)Control;
+	TListBox *lp = static_cast<TListBox*>(Control);
+	if (!lp || Index<0 || Index>=lp->Items->Count) return;
 	TCanvas  *cv = lp->Canvas;
+	cv->Font->Assign(lp->Font);
 	cv->Brush->Color = get_ListBgCol();
 	cv->FillRect(Rect);
 	int xp = Rect.Left + SCALED_THIS(4);
 	int yp = Rect.Top  + get_TopMargin(cv);
 
 	if (Index==2 || Index==4) {
-		//ƒTƒCƒY
-		UnicodeString lbuf = "    " + get_FileSizeStr((Index==2)? CurSrcSize : CurDstSize) + " ";
+		//ã‚µã‚¤ã‚º
+		UnicodeString lbuf = L"    " + get_FileSizeStr((Index==2)? CurSrcSize : CurDstSize) + L" ";
 		cv->Font->Color = get_ListFgCol();
 		cv->TextOut(xp, yp, lbuf);
 		xp += cv->TextWidth(lbuf);
-		//ƒ^ƒCƒ€
+		//ã‚¿ã‚¤ãƒ 
 		TDateTime dt = (Index==2)? CurSrcTime : CurDstTime;
 		cv->Font->Color = get_TimeColor(dt, get_ListFgCol());
 		cv->TextOut(xp, yp, format_DateTime(dt));
@@ -188,7 +192,7 @@ void __fastcall TSameNameDlg::InfoListBoxDrawItem(TWinControl *Control, int Inde
 }
 
 //---------------------------------------------------------------------------
-//–¼‘O—“‚Å‚ÌƒL[‘€ì
+//åå‰æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TSameNameDlg::RenameEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {

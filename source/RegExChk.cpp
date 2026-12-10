@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ³‹K•\Œ»ƒ`ƒFƒbƒJ[													//
+//  æ­£è¦è¡¨ç¾ãƒã‚§ãƒƒã‚«ãƒ¼													//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,11 +10,20 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TRegExChecker *RegExChecker = NULL;
+TRegExChecker *RegExChecker = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TRegExChecker::TRegExChecker(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  PtnSelStart(0),
+	  PtnSelLength(0),
+	  with_Slash(false),
+	  ResultList(std::make_unique<TStringList>()),
+	  DetailList(std::make_unique<TStringList>()),
+	  MatchCount(0),
+	  MatchLines(0),
+	  ObjComboBox(nullptr),
+	  ObjCustomEdit(nullptr)
 {
 }
 //---------------------------------------------------------------------------
@@ -22,20 +31,15 @@ void __fastcall TRegExChecker::FormCreate(TObject *Sender)
 {
 	UserModule->SetUsrPopupMenu(this);
 
-	ResultList = new TStringList();
-	DetailList = new TStringList();
-
-	//³‹K•\Œ»‚Ìà–¾‚ğİ’è
+	//æ­£è¦è¡¨ç¾ã®èª¬æ˜ã‚’è¨­å®š
 	TStringList *lst = UserModule->RefRegExList;
 	for (int i=0; i<lst->Count; i++) {
 		UnicodeString lbuf = lst->Strings[i];
-		if (!lbuf.IsEmpty()) ReferListBox->Items->Add((lbuf[1]=='-')? EmptyStr : lbuf);
+		if (!lbuf.IsEmpty()) ReferListBox->Items->Add((lbuf[1]==L'-')? EmptyStr : lbuf);
 	}
 	
 	PtnComboBox->Tag = CBTAG_HISTORY;
 
-	ObjComboBox   = NULL;
-	ObjCustomEdit = NULL;
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::FormShow(TObject *Sender)
@@ -44,17 +48,17 @@ void __fastcall TRegExChecker::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	int mp_wd = IniFile->ReadScaledIntGen( _T("RegExMainWidth"), 380, this);
+	int mp_wd = IniFile->ReadScaledIntGen( L"RegExMainWidth", 380, this);
 	ReferPanel->Width       = ClientWidth - mp_wd - Splitter1->Width;
-	OpePanel->Height        = IniFile->ReadScaledIntGen( _T("RegExOpeHeight"), 240, this);
-	ReferListBox->Height	= IniFile->ReadScaledIntGen( _T("RegExRefHeight"), 320, this);
-	ReplaceEdit->Text       = IniFile->ReadStrGen( _T("RegExChkRepStr"));
-	CaseCheckBox->Checked   = IniFile->ReadBoolGen(_T("RegExChkCase"),		false);
-	UpdtCheckBox->Checked   = IniFile->ReadBoolGen(_T("RegExChkUpdate"),	false);
-	DetailCheckBox->Checked = IniFile->ReadBoolGen(_T("RegExChkDetail"),	false);
+	OpePanel->Height        = IniFile->ReadScaledIntGen( L"RegExOpeHeight", 240, this);
+	ReferListBox->Height	= IniFile->ReadScaledIntGen( L"RegExRefHeight", 320, this);
+	ReplaceEdit->Text       = IniFile->ReadStrGen( L"RegExChkRepStr");
+	CaseCheckBox->Checked   = IniFile->ReadBoolGen(L"RegExChkCase",		false);
+	UpdtCheckBox->Checked   = IniFile->ReadBoolGen(L"RegExChkUpdate",	false);
+	DetailCheckBox->Checked = IniFile->ReadBoolGen(L"RegExChkDetail",	false);
 
-	//ƒtƒHƒ“ƒg‚Ìİ’è
-	std::unique_ptr<TFont> ttFont(new TFont());
+	//ãƒ•ã‚©ãƒ³ãƒˆã®è¨­å®š
+	auto ttFont = std::make_unique<TFont>();
 	ttFont->Assign(ViewerFont);
 	ttFont->Size  = Font->Size;
 	ttFont->Color = get_TextColor();
@@ -73,13 +77,13 @@ void __fastcall TRegExChecker::FormShow(TObject *Sender)
 
 	StxPaintBox->Top = PtnComboBox->Top + PtnComboBox->Height;
 
-	//ŒŸõ‘ÎÛ‚Ìİ’è
+	//æ¤œç´¢å¯¾è±¡ã®è¨­å®š
 	ObjMemo->Clear();
 	bool ok = false;
-	FileEdit->Text = IniFile->ReadStrGen(_T("RegExChkFile"));
+	FileEdit->Text = IniFile->ReadStrGen(L"RegExChkFile");
 	UnicodeString fnam = to_absolute_name(FileEdit->Text);
 	if (file_exists(fnam)) {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		if (load_text_ex(fnam, fbuf.get())) {
 			ObjMemo->Text = fbuf->Text;
 			ok = true;
@@ -89,30 +93,30 @@ void __fastcall TRegExChecker::FormShow(TObject *Sender)
 		}
 	}
 	if (!ok) {
-		TStringDynArray ibuf = get_csv_array(IniFile->ReadStrGen(_T("RegExChkText"), EmptyStr, false), 20);
+		TStringDynArray ibuf = get_csv_array(IniFile->ReadStrGen(L"RegExChkText", EmptyStr, false), 20);
 		for (int i=0; i<ibuf.Length; i++) ObjMemo->Lines->Add(ibuf[i]);
 	}
 
-	//ƒTƒ“ƒvƒ‹‚Ìİ’è
-	std::unique_ptr<TStringList> s_lst(new TStringList());
-	SampleFile = to_absolute_name(IniFile->ReadStrGen(_T("RegExChkSample")));
+	//ã‚µãƒ³ãƒ—ãƒ«ã®è¨­å®š
+	auto s_lst = std::make_unique<TStringList>();
+	SampleFile = to_absolute_name(IniFile->ReadStrGen(L"RegExChkSample"));
 	if (load_text_ex(SampleFile, s_lst.get())) {
 		SampleTime = get_file_age(SampleFile);
 	}
 	if (Trim(s_lst->Text).IsEmpty()) {
 		s_lst->Text =
-			"y ƒTƒ“ƒvƒ‹ z\n"
-			"“ú•t\t[12]\\d{3}/(0?[1-9]|1[0-2])/([12][0-9]|3[01]|0?[1-9])\n"
-			"\t([01]?[0-9]|2[0-3])(:[0-5][0-9]){1,2}\n"
-			"URL\thttps?://[\\w/:%#$&?()~.=+-]+\n"
-			"‹ô”\t\\d*[02468]\n"
-			"Šï”\t\\d*[13579]\n"
-			"‘SŠp\t[^ -~¡-ß\\t]+\n"
-			"”¼Šp¶Å\t[¡-ß]+\n";
+			L"ã€ ã‚µãƒ³ãƒ—ãƒ« ã€‘\n"
+			L"æ—¥ä»˜\t[12]\\d{3}/(0?[1-9]|1[0-2])/([12][0-9]|3[01]|0?[1-9])\n"
+			L"æ™‚åˆ»\t([01]?[0-9]|2[0-3])(:[0-5][0-9]){1,2}\n"
+			L"URL\thttps?://[\\w/:%#$&?()~.=+-]+\n"
+			L"å¶æ•°\t\\d*[02468]\n"
+			L"å¥‡æ•°\t\\d*[13579]\n"
+			L"å…¨è§’\t[^ -~ï½¡-ï¾Ÿ\\t]+\n"
+			L"åŠè§’ï½¶ï¾…\t[ï½¡-ï¾Ÿ]+\n";
 	}
 	AssignSample(s_lst.get());
 
-	IniFile->LoadComboBoxItems(PtnComboBox, _T("RegExChkHistory"));
+	IniFile->LoadComboBoxItems(PtnComboBox, L"RegExChkHistory");
 	if (PtnComboBox->Items->Count>0) PtnComboBox->ItemIndex = 0;
 
 	with_Slash = is_regex_slash(PatternStr);
@@ -124,11 +128,13 @@ void __fastcall TRegExChecker::FormShow(TObject *Sender)
 	PtnSelStart  = PtnComboBox->SelStart;
 	PtnSelLength = PtnComboBox->SelLength;
 
-	ResultLabel->Caption = "Œ‹‰Ê";
+	ResultLabel->Caption = L"çµæœ";
 	ResListBox->Clear();
 	ResultList->Clear();
 	DetailList->Clear();
 	MatchCount = MatchLines = 0;
+	// åˆæœŸè¡¨ç¤ºæ™‚ã«èª­ã¿è¾¼ã‚“ã å†…å®¹ã¯ã€ãƒ¦ãƒ¼ã‚¶ãƒ¼ã«ã‚ˆã‚‹ç·¨é›†ã¨ã—ã¦æ‰±ã‚ãªã„ã€‚
+	ObjMemo->Modified = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::FormClose(TObject *Sender, TCloseAction &Action)
@@ -139,40 +145,39 @@ void __fastcall TRegExChecker::FormClose(TObject *Sender, TCloseAction &Action)
 
 	IniFile->SavePosInfo(this);
 
-	//ŒŸõ‘ÎÛ‚Ì•Û‘¶
+	//æ¤œç´¢å¯¾è±¡ã®ä¿å­˜
 	UnicodeString lbuf;
 	for (int i=0; i<ObjMemo->Lines->Count && i<20; i++) {
-		if (i>0) lbuf += ",";
+		if (i>0) lbuf += L",";
 		lbuf += make_csv_str(ObjMemo->Lines->Strings[i]);
 	}
-	IniFile->WriteStrGen( _T("RegExChkText"),	lbuf);
-	//ŒŸõ‘ÎÛƒtƒ@ƒCƒ‹‚ÌXV
-	IniFile->WriteStrGen( _T("RegExChkFile"),	FileEdit->Text);
+	IniFile->WriteStrGen( L"RegExChkText",	lbuf);
+	//æ¤œç´¢å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®æ›´æ–°
+	IniFile->WriteStrGen( L"RegExChkFile",	FileEdit->Text);
 	if (!FileEdit->Text.IsEmpty() && UpdtCheckBox->Checked && ObjMemo->Modified) {
 		UnicodeString fnam = to_absolute_name(FileEdit->Text);
 		if (!saveto_TextFile(fnam, ObjMemo->Lines)) msgbox_ERR(USTR_FaildSave);
 	}
 
-	IniFile->WriteStrGen( _T("RegExChkSample"), to_relative_name(SampleFile));
+	IniFile->WriteStrGen( L"RegExChkSample", to_relative_name(SampleFile));
 
-	IniFile->WriteScaledIntGen(_T("RegExMainWidth"), MainPanel->Width, 		this);
-	IniFile->WriteScaledIntGen(_T("RegExOpeHeight"), OpePanel->Height, 		this);
-	IniFile->WriteScaledIntGen(_T("RegExRefHeight"), ReferListBox->Height,	this);
+	IniFile->WriteScaledIntGen(L"RegExMainWidth", MainPanel->Width, 		this);
+	IniFile->WriteScaledIntGen(L"RegExOpeHeight", OpePanel->Height, 		this);
+	IniFile->WriteScaledIntGen(L"RegExRefHeight", ReferListBox->Height,	this);
 
-	IniFile->WriteStrGen( _T("RegExChkRepStr"),	ReplaceEdit->Text);
-	IniFile->WriteBoolGen(_T("RegExChkCase"),	CaseCheckBox->Checked);
+	IniFile->WriteStrGen( L"RegExChkRepStr",	ReplaceEdit->Text);
+	IniFile->WriteBoolGen(L"RegExChkCase",	CaseCheckBox->Checked);
 
-	IniFile->WriteBoolGen(_T("RegExChkUpdate"),	UpdtCheckBox->Checked);
-	IniFile->WriteBoolGen(_T("RegExChkDetail"),	DetailCheckBox->Checked);
+	IniFile->WriteBoolGen(L"RegExChkUpdate",	UpdtCheckBox->Checked);
+	IniFile->WriteBoolGen(L"RegExChkDetail",	DetailCheckBox->Checked);
 
-	IniFile->SaveComboBoxItems(PtnComboBox, _T("RegExChkHistory"));
+	IniFile->SaveComboBoxItems(PtnComboBox, L"RegExChkHistory");
 
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::FormDestroy(TObject *Sender)
 {
-	delete ResultList;
-	delete DetailList;
+	if (RegExChecker==this) RegExChecker = nullptr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -181,7 +186,7 @@ void __fastcall TRegExChecker::FormKeyDown(TObject *Sender, WORD &Key, TShiftSta
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒXƒg
+//ãƒ†ã‚¹ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::TestActionExecute(TObject *Sender)
 {
@@ -194,63 +199,66 @@ void __fastcall TRegExChecker::TestActionExecute(TObject *Sender)
 
 		UnicodeString ptnstr = PtnComboBox->Text;
 		TRegExOptions opt;
-		if (!CaseCheckBox->Checked) opt<<roIgnoreCase;
-		std::unique_ptr<TStringList> slst(new TStringList());
+		if (!CaseCheckBox->Checked) opt << roIgnoreCase;
+		opt << roCompiled;
+		TRegEx regex(ptnstr, opt);
+		auto slst = std::make_unique<TStringList>();
 		slst->Text = ObjMemo->Lines->Text;
 		int max_wd = 0;
 		for (int i=0; i<slst->Count; i++) {
 			UnicodeString lbuf = slst->Strings[i];
-			TMatchCollection mts = TRegEx::Matches(lbuf, ptnstr, opt);
+			TMatchCollection mts = regex.Matches(lbuf);
 			if (mts.Count>0) {
 				MatchLines++;
 				UnicodeString mbuf;
 				for (int j=0; j<mts.Count; j++) {
 					if (mts.Item[j].Success) {
-						if (j>0) mbuf += "\t";
-						mbuf.cat_sprintf(_T("%u,%u"), mts.Item[j].Index, mts.Item[j].Length);
+						if (j>0) mbuf += L"\t";
+						mbuf.cat_sprintf(L"%u,%u", mts.Item[j].Index, mts.Item[j].Length);
 						MatchCount++;
 					}
 				}
 				max_wd = std::max(max_wd, get_TabTextWidth(lbuf, ResListBox->Canvas, 8));
-				lbuf += ("\f" + mbuf);
+				lbuf += (L"\f" + mbuf);
 				ResultList->AddObject(lbuf, (TObject*)0);
 				DetailList->AddObject(lbuf, (TObject*)0);
-				//Ú×
+				//è©³ç´°
 				for (int j=0; j<mts.Count; j++) {
 					if (mts.Item[j].Success) {
 						//Match
-						DetailList->AddObject("Match " + IntToStr(j + 1) + ":" + mts.Item[j].Value, (TObject*)1);
+						DetailList->AddObject(L"Match " + IntToStr(j + 1) + L":" + mts.Item[j].Value, (TObject*)1);
 						//Group
 						if (mts.Item[j].Groups.Count>1) {
 							for (int k=1; k<mts.Item[j].Groups.Count; k++) {
 								DetailList->AddObject(
-									"Group " + IntToStr(k) + ":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
+									L"Group " + IntToStr(k) + L":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
 							}
 						}
 					}
 				}
-				DetailList->AddObject("-", (TObject*)9);
+				DetailList->AddObject(L"-", (TObject*)9);
 			}
 		}
-		ResListBox->Items->Assign(DetailCheckBox->Checked? DetailList : ResultList);
+		TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
+		ResListBox->Items->Assign(result_list);
 		ResListBox->ScrollWidth = max_wd + ResListBox->Font->Size * 2;
 		cursor_Default();
 
-		//Œ‹‰Ê
+		//çµæœ
 		if (ResListBox->Count>0) {
 			add_ComboBox_history(PtnComboBox);
-			ResultLabel->Caption = UnicodeString().sprintf(_T("%usA%u‰ÓŠ‚Åƒ}ƒbƒ`‚µ‚Ü‚µ‚½"), MatchLines, MatchCount);
+			ResultLabel->Caption = UnicodeString().sprintf(L"%uè¡Œã€%uç®‡æ‰€ã§ãƒãƒƒãƒã—ã¾ã—ãŸ", MatchLines, MatchCount);
 			ResultLabel->Font->Color = get_TextColor();
 		}
 		else {
-			ResultLabel->Caption = "ƒ}ƒbƒ`‚µ‚Ü‚¹‚ñ";
+			ResultLabel->Caption = L"ãƒãƒƒãƒã—ã¾ã›ã‚“";
 			ResultLabel->Font->Color = col_Error;
 			beep_Warn();
 		}
 	}
 	catch (...) {
 		cursor_Default();
-		ResultLabel->Caption = "¸”s‚µ‚Ü‚µ‚½";
+		ResultLabel->Caption = L"å¤±æ•—ã—ã¾ã—ãŸ";
 		ResultLabel->Font->Color = col_Error;
 		beep_Warn();
 	}
@@ -269,7 +277,7 @@ void __fastcall TRegExChecker::TestActionUpdate(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//’uŠ·
+//ç½®æ›
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::ReplaceActionExecute(TObject *Sender)
 {
@@ -282,13 +290,15 @@ void __fastcall TRegExChecker::ReplaceActionExecute(TObject *Sender)
 
 		UnicodeString ptnstr = PtnComboBox->Text;
 		TRegExOptions opt;
-		if (!CaseCheckBox->Checked) opt<<roIgnoreCase;
-		std::unique_ptr<TStringList> slst(new TStringList());
+		if (!CaseCheckBox->Checked) opt << roIgnoreCase;
+		opt << roCompiled;
+		TRegEx regex(ptnstr, opt);
+		auto slst = std::make_unique<TStringList>();
 		slst->Text = ObjMemo->Lines->Text;
 		int max_wd = 0;
 		for (int i=0; i<slst->Count; i++) {
 			UnicodeString lbuf = slst->Strings[i];
-			TMatchCollection mts = TRegEx::Matches(lbuf, ptnstr, opt);
+			TMatchCollection mts = regex.Matches(lbuf);
 			if (mts.Count>0) {
 				MatchLines++;
 				UnicodeString rbuf = replace_regex_2(lbuf, ptnstr, ReplaceEdit->Text, opt);
@@ -296,57 +306,57 @@ void __fastcall TRegExChecker::ReplaceActionExecute(TObject *Sender)
 				int ofs = 0;
 				for (int j=0; j<mts.Count; j++) {
 					if (mts.Item[j].Success) {
-						if (j>0) mbuf += "\t";
+						if (j>0) mbuf += L"\t";
 						UnicodeString rwd = TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt);
 						int p = mts.Item[j].Index + ofs;
 						int n = rwd.Length();
 						ofs += n - mts.Item[j].Value.Length();
-						mbuf.cat_sprintf(_T("%u,%u"), p, n);
+						mbuf.cat_sprintf(L"%u,%u", p, n);
 						MatchCount++;
 					}
 				}
 				max_wd = std::max(max_wd, get_TabTextWidth(rbuf, ResListBox->Canvas, 8));
-				rbuf += ("\f" + mbuf);
+				rbuf += (L"\f" + mbuf);
 				ResultList->AddObject(rbuf, (TObject*)0);
 				DetailList->AddObject(rbuf, (TObject*)0);
-				//Ú×
+				//è©³ç´°
 				for (int j=0; j<mts.Count; j++) {
 					if (mts.Item[j].Success) {
 						//Replace
-						DetailList->AddObject("Replace " + IntToStr(j + 1) + ":" + mts.Item[j].Value, (TObject*)1);
-						UnicodeString rwd = TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt);
+						DetailList->AddObject(L"Replace " + IntToStr(j + 1) + L":" + mts.Item[j].Value, (TObject*)1);
 						DetailList->AddObject(
-							"¨:" + TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt), (TObject*)2);
+							L"â†’:" + TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt), (TObject*)2);
 						//Group
 						if (mts.Item[j].Groups.Count>1) {
 							for (int k=1; k<mts.Item[j].Groups.Count; k++) {
 								DetailList->AddObject(
-									"Group " + IntToStr(k) + ":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
+									L"Group " + IntToStr(k) + L":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
 							}
 						}
 					}
 				}
-				DetailList->AddObject("-", (TObject*)9);
+				DetailList->AddObject(L"-", (TObject*)9);
 			}
 		}
-		ResListBox->Items->Assign(DetailCheckBox->Checked? DetailList : ResultList);
+		TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
+		ResListBox->Items->Assign(result_list);
 		ResListBox->ScrollWidth = max_wd + ResListBox->Font->Size * 2;
 		cursor_Default();
 
-		//Œ‹‰Ê
+		//çµæœ
 		if (ResListBox->Count>0) {
-			ResultLabel->Caption	 = UnicodeString().sprintf(_T("%usA%u‰ÓŠ‚ğ’uŠ·‚µ‚Ü‚µ‚½"), MatchLines, MatchCount);
+			ResultLabel->Caption	 = UnicodeString().sprintf(L"%uè¡Œã€%uç®‡æ‰€ã‚’ç½®æ›ã—ã¾ã—ãŸ", MatchLines, MatchCount);
 			ResultLabel->Font->Color = get_TextColor();
 		}
 		else {
-			ResultLabel->Caption	 = "ƒ}ƒbƒ`‚µ‚Ü‚¹‚ñ";
+			ResultLabel->Caption	 = L"ãƒãƒƒãƒã—ã¾ã›ã‚“";
 			ResultLabel->Font->Color = col_Error;
 			beep_Warn();
 		}
 	}
 	catch (...) {
 		cursor_Default();
-		ResultLabel->Caption	 = "¸”s‚µ‚Ü‚µ‚½";
+		ResultLabel->Caption	 = L"å¤±æ•—ã—ã¾ã—ãŸ";
 		ResultLabel->Font->Color = col_Error;
 		beep_Warn();
 	}
@@ -358,12 +368,12 @@ void __fastcall TRegExChecker::ReplaceActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“\‚è•t‚¯
+//è²¼ã‚Šä»˜ã‘
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::PasteActionExecute(TObject *Sender)
 {
 	UnicodeString s = PtnComboBox->Text;
-	if (with_Slash) s = "/" + s + "/";
+	if (with_Slash) s = L"/" + s + L"/";
 
 	if (ObjComboBox) {
 		ObjComboBox->Text = s;
@@ -381,15 +391,15 @@ void __fastcall TRegExChecker::PasteActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::CopyActionExecute(TObject *Sender)
 {
 	UnicodeString ptn = PtnComboBox->Text;
 	if (((TAction*)Sender)->Tag==1) {
-		ptn = ReplaceStr(ptn, "\\", "\\\\");
-		ptn = ReplaceStr(ptn, "\"", "\\\"");
-		ptn = "\"" + ptn + "\"";
+		ptn = ReplaceStr(ptn, L"\\", L"\\\\");
+		ptn = ReplaceStr(ptn, L"\"", L"\\\"");
+		ptn = L"\"" + ptn + L"\"";
 	}
 	copy_to_Clipboard(ptn);
 }
@@ -406,7 +416,7 @@ void __fastcall TRegExChecker::ReferListBoxDblClick(TObject *Sender)
 	int idx = lp->ItemIndex;
 	if (idx!=-1) {
 		UnicodeString s = lp->Items->Strings[idx];
-		if (s.Pos('\t')) {
+		if (s.Pos(L'\t')) {
 			s = (lp->Tag==0)? get_pre_tab(s) : get_post_tab(s);
 			PtnComboBox->SetFocus();
 			PtnComboBox->SelStart  = PtnSelStart;
@@ -417,17 +427,19 @@ void __fastcall TRegExChecker::ReferListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõ‘ÎÛƒtƒ@ƒCƒ‹‚Ìw’è
+//æ¤œç´¢å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®æŒ‡å®š
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::RefFileBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ŒŸõ‘ÎÛ‚Ìw’è"), F_FILTER_TXT, _T("*.txt"));
+	UserModule->PrepareOpenDlg(L"æ¤œç´¢å¯¾è±¡ã®æŒ‡å®š", F_FILTER_TXT, L"*.txt");
 	if (UserModule->OpenDlgToEdit(FileEdit, true)) {
 		UnicodeString fnam = to_absolute_name(FileEdit->Text);
 		if (file_exists(fnam)) {
-			std::unique_ptr<TStringList> fbuf(new TStringList());
-			if (load_text_ex(fnam, fbuf.get()))
+			auto fbuf = std::make_unique<TStringList>();
+			if (load_text_ex(fnam, fbuf.get())) {
 				ObjMemo->Text = fbuf->Text;
+				ObjMemo->Modified = false;
+			}
 			else
 				msgbox_ERR(USTR_FileNotOpen);
 		}
@@ -435,12 +447,13 @@ void __fastcall TRegExChecker::RefFileBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Œ‹‰Ê‚Ì•`‰æ
+//çµæœã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	TListBox *lp = (TListBox*)Control;
+	TListBox *lp = static_cast<TListBox*>(Control);
+	if (!lp || Index<0 || Index>=lp->Items->Count) return;
 	TCanvas *cv  = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 
@@ -449,18 +462,18 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 	cv->FillRect(rc);
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	int	flag  = (int)lp->Items->Objects[Index];
+	int	flag  = static_cast<int>(reinterpret_cast<NativeInt>(lp->Items->Objects[Index]));
 
-	//ƒZƒpƒŒ[ƒ^
+	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 	if (flag==9) {
 		draw_Separator(cv, Rect);
 		return;
 	}
 
-	//ƒ}ƒbƒ`s
+	//ãƒãƒƒãƒè¡Œ
 	if (flag==0) {
-		TStringDynArray mbuf = split_strings_tab(get_tkn_r(lbuf, "\f"));
-		lbuf = get_tkn(lbuf, "\f");
+		TStringDynArray mbuf = split_strings_tab(get_tkn_r(lbuf, L"\f"));
+		lbuf = get_tkn(lbuf, L"\f");
 		int l_len = lbuf.Length();
 
 		std::unique_ptr<TColor[]> FgCol(new TColor[l_len + 1]);
@@ -472,27 +485,30 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 
 		for (int i=0; i<mbuf.Length; i++) {
 			UnicodeString ibuf = mbuf[i];
-			int p = split_tkn(ibuf, ',').ToIntDef(0);
+			int p = split_tkn(ibuf, L',').ToIntDef(0);
 			int n = ibuf.ToIntDef(0);
-			if (p>0 && n>0) {
-				for (int j=0; j<n; j++) {
-					FgCol[p + j] = clHighlightText;
-					BgCol[p + j] = (i%2==0)? clHighlight : ComplementaryCol(clHighlight);
+			if (p>=0 && n>0 && p<l_len) {
+				const int first = p + 1;
+				const int count = std::min(n, l_len - p);
+				for (int j=0; j<count; j++) {
+					FgCol[first + j] = clHighlightText;
+					BgCol[first + j] = (i%2==0)? clHighlight : ComplementaryCol(clHighlight);
 				}
 			}
 		}
 
-		//•`‰æ
-		cv->Font->Color  = FgCol[1];
-		cv->Brush->Color = BgCol[1];
+		//æç”»
 		rc.Left += SCALED_THIS(4);
 		rc.Top  += 1; rc.Bottom -= 1;
+		if (l_len==0) return;
+		cv->Font->Color  = FgCol[1];
+		cv->Brush->Color = BgCol[1];
 		int cp = 0;
 		for (int i=1; i<=l_len; i++) {
 			UnicodeString sbuf;
-			if (lbuf[i]=='\t') {
+			if (lbuf[i]==L'\t') {
 				int n = 8 - cp%8;
-				sbuf = StringOfChar(_T(' '), n);
+				sbuf = StringOfChar(L' ', n);
 				cp += n;
 			}
 			else {
@@ -504,26 +520,26 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 		}
 	}
 	else {
-		//Ú×
-		if (lbuf.Pos(":")) {
-			UnicodeString t = get_tkn(lbuf, ":");
-			if (!SameStr(t, "¨")) t += ":";
-			UnicodeString s = get_tkn_r(lbuf, ":");
-			//€–Ú–¼
+		//è©³ç´°
+		if (lbuf.Pos(L":")) {
+			UnicodeString t = get_tkn(lbuf, L":");
+			if (!SameStr(t, L"â†’")) t += L":";
+			UnicodeString s = get_tkn_r(lbuf, L":");
+			//é …ç›®å
 			rc.Left += SCALED_THIS(8);
-			int wd = cv->TextWidth("WWWWWWWWWW");
+			int wd = cv->TextWidth(L"WWWWWWWWWW");
 			cv->Font->Color = (flag==1)? col_Headline : col_Reserved;
 			cv->TextRect(rc, rc.Left + wd - cv->TextWidth(t), rc.Top, t);
 			rc.Left += (wd + SCALED_THIS(8));
-			//•¶š—ñ
-			out_TextRect(cv, rc, "\"", col_Symbol); 
-			if (s.Pos("\t")) {
+			//æ–‡å­—åˆ—
+			out_TextRect(cv, rc, L"\"", col_Symbol);
+			if (s.Pos(L"\t")) {
 				int ofs = 1;
 				for (;;) {
-					int p = PosEx("\t", s, ofs);
+					int p = PosEx(L"\t", s, ofs);
 					if (p>0) {
 						out_TextRect(cv, rc, s.SubString(ofs, p - ofs), col_Strings); 
-						out_TextRect(cv, rc, "\\t", col_TAB); 
+						out_TextRect(cv, rc, L"\\t", col_TAB);
 						ofs = p + 1;
 					}
 					else {
@@ -535,9 +551,9 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 			else {
 				out_TextRect(cv, rc, s, col_Strings); 
 			}
-			out_TextRect(cv, rc, "\"", col_Symbol); 
+			out_TextRect(cv, rc, L"\"", col_Symbol);
 		}
-		//‚»‚Ì‘¼
+		//ãã®ä»–
 		else {
 			out_TextRect(cv, rc, lbuf, get_ViewFgCol()); 
 		}
@@ -545,7 +561,7 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 }
 
 //---------------------------------------------------------------------------
-//\•¶ƒJƒ‰[ƒo[‚Ì•`‰æ
+//æ§‹æ–‡ã‚«ãƒ©ãƒ¼ãƒãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::PtnComboBoxChange(TObject *Sender)
 {
@@ -580,45 +596,45 @@ void __fastcall TRegExChecker::StxPaintBoxPaint(TObject *Sender)
 		TColor col = col_None;
 		bool grp_f = false;
 		wd = cv->TextWidth(c);
-		if (c=='\\') {
+		if (c==L'\\') {
 			cc = ptn.SubString(cp, 1);
 			col = is_cls? col_Strings :
-					(cc=="r" || cc=="n")? col_CR : (cc=="t")? col_TAB :
-					UnicodeString("wWsSdDbB").Pos(cc)? col_Reserved : get_ViewFgCol();
+					(cc==L"r" || cc==L"n")? col_CR : (cc==L"t")? col_TAB :
+					UnicodeString(L"wWsSdDbB").Pos(cc)? col_Reserved : get_ViewFgCol();
 			wd += cv->TextWidth(cc);
 			cp++;
 		}
-		else if (!is_cls && c=='[') {
+		else if (!is_cls && c==L'[') {
 			is_cls = true;
 			col = col_Strings;
 		}
-		else if (is_cls && c==']') {
+		else if (is_cls && c==L']') {
 			is_cls = false;
 			col = col_Strings;
 		}
-		else if (!is_cls && c=='(') {
+		else if (!is_cls && c==L'(') {
 			grp_l++;
 			grp_f = true;
-			if (ptn.SubString(cp, 2)=="?:") {
-				grp_s += " ";
-				wd += cv->TextWidth("?:");
+			if (ptn.SubString(cp, 2)==L"?:") {
+				grp_s += L" ";
+				wd += cv->TextWidth(L"?:");
 				col = grp_col[0];
 				cp+=2;
 			}
 			else {
 				grp_n++;
 				if (grp_n<10) {
-					s.sprintf(_T("%1d"), grp_n);
+					s.sprintf(L"%1d", grp_n);
 					grp_s += s;
 					col = grp_col[grp_n];
 				}
 				else {
-					grp_s += " ";
+					grp_s += L" ";
 					col = grp_col[0];
 				}
 			}
 		}
-		else if (!is_cls && c==')') {
+		else if (!is_cls && c==L')') {
 			grp_f = true;
 			if (grp_s.Length()>=1) {
 				s = grp_s.SubString(grp_s.Length(), 1);
@@ -630,14 +646,14 @@ void __fastcall TRegExChecker::StxPaintBoxPaint(TObject *Sender)
 			}
 			grp_l--;
 		}
-		else if (!is_cls && (c=='{' || c=='}')) {
-			is_brk = (c=='{');
+		else if (!is_cls && (c==L'{' || c==L'}')) {
+			is_brk = (c==L'{');
 			col = col_Numeric;
 		}
-		else if (!is_cls && (c=='*' || c=='+' || c=='?')) {
+		else if (!is_cls && (c==L'*' || c==L'+' || c==L'?')) {
 			col = col_Numeric;
 		}
-		else if (!is_cls && (c=='^' || c=='$' || c=='|')) {
+		else if (!is_cls && (c==L'^' || c==L'$' || c==L'|')) {
 			col = col_Symbol;
 		}
 		else {
@@ -679,7 +695,8 @@ void __fastcall TRegExChecker::StxPaintBoxPaint(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::DetailCheckBoxClick(TObject *Sender)
 {
-	ResListBox->Items->Assign(DetailCheckBox->Checked? DetailList : ResultList);
+	TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
+	ResListBox->Items->Assign(result_list);
 }
 
 //---------------------------------------------------------------------------
@@ -689,7 +706,7 @@ void __fastcall TRegExChecker::AssignSample(TStringList *lst)
 	int tw = 9;
 	for (int i=0; i<SampleListBox->Count; i++) {
 		UnicodeString s = SampleListBox->Items->Strings[i];
-		if (s.Pos('\t')) tw = std::max(tw, str_len_half(get_pre_tab(s)) + 2);
+		if (s.Pos(L'\t')) tw = std::max(tw, str_len_half(get_pre_tab(s)) + 2);
 	}
 	SampleListBox->TabWidth = tw * 4;
 }
@@ -699,8 +716,8 @@ void __fastcall TRegExChecker::ReloadSample()
 	if (file_exists(SampleFile)) {
 		TDateTime dt = get_file_age(SampleFile);
 		if (dt!=SampleTime) {
-			std::unique_ptr<TStringList> s_lst(new TStringList());
-			if (load_text_ex(RegExChecker->SampleFile, s_lst.get())) {
+			auto s_lst = std::make_unique<TStringList>();
+			if (load_text_ex(SampleFile, s_lst.get())) {
 				SampleTime = dt;
 				AssignSample(s_lst.get());
 			}
@@ -709,14 +726,14 @@ void __fastcall TRegExChecker::ReloadSample()
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚©‚çƒTƒ“ƒvƒ‹‚ğ“Ç‚İ‚Ş
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰ã‚µãƒ³ãƒ—ãƒ«ã‚’èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::LoadSamplActionExecute(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒTƒ“ƒvƒ‹‚ğŠJ‚­"), F_FILTER_TXT, _T("*.txt"), ExtractFilePath(SampleFile));
+	UserModule->PrepareOpenDlg(L"ã‚µãƒ³ãƒ—ãƒ«ã‚’é–‹ã", F_FILTER_TXT, L"*.txt", ExtractFilePath(SampleFile));
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) {
-		std::unique_ptr<TStringList> s_lst(new TStringList());
+		auto s_lst = std::make_unique<TStringList>();
 		if (load_text_ex(fnam, s_lst.get())) {
 			SampleFile = fnam;
 			SampleTime = get_file_age(SampleFile);
@@ -725,7 +742,7 @@ void __fastcall TRegExChecker::LoadSamplActionExecute(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//•ÒW
+//ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::EditSampleActionExecute(TObject *Sender)
 {

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉeÉLÉXÉgÉrÉÖÅ[ÉAÇÃîzêF												//
+//  „ÉÜ„Ç≠„Çπ„Éà„Éì„É•„Éº„Ç¢„ÅÆÈÖçËâ≤												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,58 +10,57 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TColorDlg *ColorDlg = NULL;
+TColorDlg *ColorDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TColorDlg::TColorDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ColBufList(std::make_unique<TStringList>()),
+	  SwatchPanel(nullptr),
+	  ObjViewer(nullptr)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::FormCreate(TObject *Sender)
 {
-	ObjViewer = NULL;
-
-	ColBufList = new TStringList();
-
 	ColorListBox->Items->Text =
-		"bgView=îwåiêF\n"
-		"fgView=ï∂éöêF\n"
-		"Margin=ó]îíîí\n"
-		"bgRuler=ÉãÅ[ÉâÇÃîwåiêF\n"
-		"fgRuler=ÉãÅ[ÉâÇÃñ⁄ê∑êF\n"
-		"Cursor=ÉâÉCÉìÉJÅ[É\ÉãÇÃêF\n"
-		"selItem=ëIëçÄñ⁄ÇÃîwåiêF\n"
-		"fgSelItem=ëIëçÄñ⁄ÇÃï∂éöêF\n"
-		"bgLineNo=çsî‘çÜîwåiêF\n"
-		"LineNo=çsî‘çÜï∂éöêF\n"
-		"Mark=çsÉ}Å[ÉN\n"
-		"bdrLine=çsî‘çÜã´äEê¸\n"
-		"Indent=ÉCÉìÉfÉìÉgÉKÉCÉh\n"
-		"Indent2=ÉCÉìÉfÉìÉgÉKÉCÉh(åå›)\n"
-		"bdrFold=ê‹ÇËï‘Çµã´äEê¸\n"
-		"bdrFixed=å≈íËí∑ï\é¶ÇÃècårê¸\n"
-		"Comment=|ÉRÉÅÉìÉgÇÃï∂éöêF\n"
-		"Strings=ï∂éöóÒÇÃï∂éöêF\n"
-		"Reserved=ó\ñÒåÍÇÃï∂éöêF\n"
-		"Symbol=ÉVÉìÉ{ÉãÇÃï∂éöêF\n"
-		"Numeric=êîílÇÃï∂éöêF\n"
-		"fgEmpBin1=ÉoÉCÉiÉäã≠í≤ï∂éöêF1\n"
-		"fgEmpBin2=ÉoÉCÉiÉäã≠í≤ï∂éöêF2\n"
-		"fgEmpBin3=ÉoÉCÉiÉäã≠í≤ï∂éöêF3\n"
-		"Headline=å©èoÇµÇÃï∂éöêF\n"
-		"Ruby=ÉãÉr\n"
-		"URL=URLÇÃï∂éöêF\n"
-		"LocalLink=ÉçÅ[ÉJÉãÉtÉ@ÉCÉãÇ÷ÇÃÉäÉìÉN\n"
-		"fgEmp=ã≠í≤ï∂éöêF\n"
-		"bgEmp=ã≠í≤îwåiêF\n"
-		"TAB=É^Éuï\é¶êF\n"
-		"CR=â¸çsï\é¶êF\n"
-		"HR=â°årê¸ÇÃêF\n"
-		"Ctrl=ÉRÉìÉgÉçÅ[ÉãÉRÅ[Éh\n"
-		"fgPair=ëŒâûÇ∑ÇÈäáå ÇÃï∂éöêF\n"
-		"Folder=ÉfÉBÉåÉNÉgÉäÇÃï∂éöêF\n"
-		"Error=ÉGÉâÅ[ÇÃï∂éöêF\n";
+		L"bgView=ËÉåÊôØËâ≤\n"
+		L"fgView=ÊñáÂ≠óËâ≤\n"
+		L"Margin=‰ΩôÁôΩÁôΩ\n"
+		L"bgRuler=„É´„Éº„É©„ÅÆËÉåÊôØËâ≤\n"
+		L"fgRuler=„É´„Éº„É©„ÅÆÁõÆÁõõËâ≤\n"
+		L"Cursor=„É©„Ç§„É≥„Ç´„Éº„ÇΩ„É´„ÅÆËâ≤\n"
+		L"selItem=ÈÅ∏ÊäûÈ†ÖÁõÆ„ÅÆËÉåÊôØËâ≤\n"
+		L"fgSelItem=ÈÅ∏ÊäûÈ†ÖÁõÆ„ÅÆÊñáÂ≠óËâ≤\n"
+		L"bgLineNo=Ë°åÁï™Âè∑ËÉåÊôØËâ≤\n"
+		L"LineNo=Ë°åÁï™Âè∑ÊñáÂ≠óËâ≤\n"
+		L"Mark=Ë°å„Éû„Éº„ÇØ\n"
+		L"bdrLine=Ë°åÁï™Âè∑Â¢ÉÁïåÁ∑ö\n"
+		L"Indent=„Ç§„É≥„Éá„É≥„Éà„Ç¨„Ç§„Éâ\n"
+		L"Indent2=„Ç§„É≥„Éá„É≥„Éà„Ç¨„Ç§„Éâ(‰∫§‰∫í)\n"
+		L"bdrFold=Êäò„ÇäËøî„ÅóÂ¢ÉÁïåÁ∑ö\n"
+		L"bdrFixed=Âõ∫ÂÆöÈï∑Ë°®Á§∫„ÅÆÁ∏¶ÁΩ´Á∑ö\n"
+		L"Comment=|„Ç≥„É°„É≥„Éà„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Strings=ÊñáÂ≠óÂàó„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Reserved=‰∫àÁ¥ÑË™û„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Symbol=„Ç∑„É≥„Éú„É´„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Numeric=Êï∞ÂÄ§„ÅÆÊñáÂ≠óËâ≤\n"
+		L"fgEmpBin1=„Éê„Ç§„Éä„É™Âº∑Ë™øÊñáÂ≠óËâ≤1\n"
+		L"fgEmpBin2=„Éê„Ç§„Éä„É™Âº∑Ë™øÊñáÂ≠óËâ≤2\n"
+		L"fgEmpBin3=„Éê„Ç§„Éä„É™Âº∑Ë™øÊñáÂ≠óËâ≤3\n"
+		L"Headline=Ë¶ãÂá∫„Åó„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Ruby=„É´„Éì\n"
+		L"URL=URL„ÅÆÊñáÂ≠óËâ≤\n"
+		L"LocalLink=„É≠„Éº„Ç´„É´„Éï„Ç°„Ç§„É´„Å∏„ÅÆ„É™„É≥„ÇØ\n"
+		L"fgEmp=Âº∑Ë™øÊñáÂ≠óËâ≤\n"
+		L"bgEmp=Âº∑Ë™øËÉåÊôØËâ≤\n"
+		L"TAB=„Çø„ÉñË°®Á§∫Ëâ≤\n"
+		L"CR=ÊîπË°åË°®Á§∫Ëâ≤\n"
+		L"HR=Ê®™ÁΩ´Á∑ö„ÅÆËâ≤\n"
+		L"Ctrl=„Ç≥„É≥„Éà„É≠„Éº„É´„Ç≥„Éº„Éâ\n"
+		L"fgPair=ÂØæÂøú„Åô„ÇãÊã¨Âºß„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Folder=„Éá„Ç£„É¨„ÇØ„Éà„É™„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Error=„Ç®„É©„Éº„ÅÆÊñáÂ≠óËâ≤\n";
 
 	SwatchPanel = new UsrSwatchPanel(this);
 	SwatchPanel->Parent = this;
@@ -77,42 +76,41 @@ void __fastcall TColorDlg::FormShow(TObject *Sender)
 
 	set_ListBoxItemHi(ColorListBox);
 
-	ColBufList->Assign(ObjViewer->ColBufList);
+	ColBufList->Assign(ObjViewer->ColBufList.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	if (UserModule->SpuitEnabled()) {
+		SwatchPanel->Visible = false;
+		UserModule->EndSpuit();
+	}
+
 	ObjViewer = NULL;
 	FileName  = EmptyStr;
 }
 //---------------------------------------------------------------------------
-void __fastcall TColorDlg::FormDestroy(TObject *Sender)
-{
-	delete ColBufList;
-}
-
-//---------------------------------------------------------------------------
-//ÉwÉãÉv
+//„Éò„É´„Éó
 //---------------------------------------------------------------------------
 bool __fastcall TColorDlg::FormHelp(WORD Command, THelpEventData Data, bool &CallHelp)
 {
 	if (Command==HELP_CONTEXT || Command==HELP_CONTEXTPOPUP) {
-		HtmlHelpTopic(_T(HELPTOPIC_TV) _T("#SetColor"));
+		HtmlHelpTopic(_T(HELPTOPIC_TV) L"#SetColor");
 		CallHelp = false;
 	}
 	return true;
 }
 //---------------------------------------------------------------------------
-//àÍóóÇÃï`âÊ
+//‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::ColorListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
 {
-	draw_ColorListBox((TListBox*)Control, Rect, Index, State, ColBufList);
+	draw_ColorListBox((TListBox*)Control, Rect, Index, State, ColBufList.get());
 }
 
 //---------------------------------------------------------------------------
-//êFÇÃéQè∆
+//Ëâ≤„ÅÆÂèÇÁÖß
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::RefColBtnClick(TObject *Sender)
 {
@@ -128,7 +126,7 @@ void __fastcall TColorDlg::RefColBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉXÉ|ÉCÉg
+//„Çπ„Éù„Ç§„Éà
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
@@ -136,7 +134,7 @@ void __fastcall TColorDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton But
 	TListBox *lp = ColorListBox;
 	if (Button!=mbLeft || lp->ItemIndex==-1) return;
 
-	//ÉXÉEÉHÉbÉ`ÉuÉbÉN
+	//„Çπ„Ç¶„Ç©„ÉÉ„ÉÅ„Éñ„ÉÉ„ÇØ
 	SetCustomColToSwatch(UserModule->ColorDlg->CustomColors);
 	SwatchPanel->Visible = true;
 	SwatchPanel->BringToFront();
@@ -161,59 +159,65 @@ void __fastcall TColorDlg::SpuitImageMouseUp(TObject *Sender, TMouseButton Butto
 }
 
 //---------------------------------------------------------------------------
-//ÉCÉìÉ|Å[Ég
+//„Ç§„É≥„Éù„Éº„Éà
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::InportBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("îzêFÇÃÉCÉìÉ|Å[Ég"), F_FILTER_INI, _T("*.INI"));
+	UserModule->PrepareOpenDlg(L"ÈÖçËâ≤„ÅÆ„Ç§„É≥„Éù„Éº„Éà", F_FILTER_INI, L"*.INI");
 	UnicodeString fnam = UserModule->OpenDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<UsrIniFile> inp_file(new UsrIniFile(fnam));
-		inp_file->ReadSection("Color", ColBufList);
+		auto inp_file = std::make_unique<UsrIniFile>(fnam);
+		auto inp_list = std::make_unique<TStringList>();
+		inp_file->ReadSection(L"Color", inp_list.get());
+		for (int i=0; i<ColorListBox->Items->Count; i++) {
+			UnicodeString col_nam = ColorListBox->Items->Names[i];
+			int idx = inp_list->IndexOfName(col_nam);
+			if (idx!=-1) ColBufList->Values[col_nam] = inp_list->ValueFromIndex[idx];
+		}
 		ColorListBox->Repaint();
 	}
 	SetFocus();
 }
 //---------------------------------------------------------------------------
-//ÉGÉNÉXÉ|Å[Ég
+//„Ç®„ÇØ„Çπ„Éù„Éº„Éà
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::ExportBtnClick(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("îzêFÇÃÉGÉNÉXÉ|Å[Ég"), F_FILTER_INI, FileName.c_str());
+	UserModule->PrepareSaveDlg(L"ÈÖçËâ≤„ÅÆ„Ç®„ÇØ„Çπ„Éù„Éº„Éà", F_FILTER_INI, FileName.c_str());
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<UsrIniFile> exp_file(new UsrIniFile(fnam));
-		exp_file->AssignSection("Color", ColBufList);
+		auto exp_file = std::make_unique<UsrIniFile>(fnam);
+		exp_file->AssignSection(L"Color", ColBufList.get());
 		if (!exp_file->UpdateFile(true)) msgbox_ERR(USTR_FaildSave);
 	}
 	SetFocus();
 }
 //---------------------------------------------------------------------------
-//ëSëÃÇ…îΩâf
+//ÂÖ®‰Ωì„Å´ÂèçÊò†
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::OptApplyBtnClick(TObject *Sender)
 {
-	if (msgbox_Sure(_T("ëSëÃÇÃÉIÉvÉVÉáÉìê›íËÇ…îΩâfÇ≥ÇπÇ‹Ç∑Ç©ÅH"))) {
-		ObjViewer->SetColor(ColBufList);
+	if (msgbox_Sure(L"ÂÖ®‰Ωì„ÅÆ„Ç™„Éó„Ç∑„Éß„É≥Ë®≠ÂÆö„Å´ÂèçÊò†„Åï„Åõ„Åæ„Åô„ÅãÔºü")) {
+		ObjViewer->SetColor(ColBufList.get());
 		ObjViewer->SetOptColor();
 		ObjViewer->Repaint(true);
 	}
 }
 //---------------------------------------------------------------------------
-//ìKóp
+//ÈÅ©Áî®
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::ApplyBtnClick(TObject *Sender)
 {
-	ObjViewer->SetColor(ColBufList);
+	ObjViewer->SetColor(ColBufList.get());
 	ObjViewer->Repaint(true);
 }
 
 //---------------------------------------------------------------------------
-//ämíË
+//Á¢∫ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::OkActionExecute(TObject *Sender)
 {
-	ObjViewer->SetColor(ColBufList);
+	ObjViewer->SetColor(ColBufList.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::OkActionUpdate(TObject *Sender)
@@ -222,24 +226,24 @@ void __fastcall TColorDlg::OkActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉLÉÉÉìÉZÉã
+//„Ç≠„É£„É≥„Çª„É´
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::CancelBtnClick(TObject *Sender)
 {
-	//ÉXÉ|ÉCÉgÇÃÉLÉÉÉìÉZÉã
+	//„Çπ„Éù„Ç§„Éà„ÅÆ„Ç≠„É£„É≥„Çª„É´
 	if (UserModule->SpuitEnabled()) {
 		SwatchPanel->Visible = false;
 		UserModule->EndSpuit();
 		SpuitImage->Visible = true;
 	}
-	//ï¬Ç∂ÇÈ
+	//Èñâ„Åò„Çã
 	else {
 		ModalResult = mrCancel;
 	}
 }
 
 //---------------------------------------------------------------------------
-//îzêFÇÃñ≥å¯âª
+//ÈÖçËâ≤„ÅÆÁÑ°ÂäπÂåñ
 //---------------------------------------------------------------------------
 void __fastcall TColorDlg::DisableColActionExecute(TObject *Sender)
 {
@@ -254,6 +258,6 @@ void __fastcall TColorDlg::DisableColActionUpdate(TObject *Sender)
 {
 	TListBox *lp = ColorListBox;
 	UnicodeString col_id = (lp->ItemIndex!=-1)? lp->Items->Names[lp->ItemIndex] : EmptyStr;
-	((TAction*)Sender)->Enabled = contained_wd_i("fgSelItem|bdrLine|Indent2|bdrFold|bdrFixed|fgPair", col_id);
+	((TAction*)Sender)->Enabled = contained_wd_i(L"fgSelItem|bdrLine|Indent2|bdrFold|bdrFixed|fgPair", col_id);
 }
 //---------------------------------------------------------------------------

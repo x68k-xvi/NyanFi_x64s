@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file Splash.h
- * @brief ƒXƒvƒ‰ƒbƒVƒ…EƒtƒH[ƒ€
+ * @brief ã‚¹ãƒ—ãƒ©ãƒƒã‚·ãƒ¥ãƒ»ãƒ•ã‚©ãƒ¼ãƒ 
  */
 //---------------------------------------------------------------------------
 #ifndef SplashH
@@ -8,6 +8,7 @@
 
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
+#include <Winapi.Windows.hpp>
 #include <Vcl.Controls.hpp>
 #include <Vcl.StdCtrls.hpp>
 #include <Vcl.ExtCtrls.hpp>
@@ -16,11 +17,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒXƒvƒ‰ƒbƒVƒ…EƒtƒH[ƒ€
+ * @brief ã‚¹ãƒ—ãƒ©ãƒƒã‚·ãƒ¥ãƒ»ãƒ•ã‚©ãƒ¼ãƒ 
  */
 class TSplashForm : public TForm
 {
-__published:	// IDE ŠÇ—‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ç®¡ç†ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TLabel *MsgLabel;
 	TLabel *TitleLabel;
 	TLabel *VerLabel;
@@ -28,9 +29,10 @@ __published:	// IDE ŠÇ—‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormPaint(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	HICON SplashIcon;
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	void __fastcall SetMsgLabel(const _TCHAR *msg);
 
 	__fastcall TSplashForm(TComponent* Owner);

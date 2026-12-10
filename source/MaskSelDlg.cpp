@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒ}ƒXƒN/ƒ}ƒbƒ`‘I‘ðƒ_ƒCƒAƒƒO											//
+//  ãƒžã‚¹ã‚¯/ãƒžãƒƒãƒé¸æŠžãƒ€ã‚¤ã‚¢ãƒ­ã‚°											//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,11 +10,11 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TMaskSelectDlg *MaskSelectDlg = NULL;
+TMaskSelectDlg *MaskSelectDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TMaskSelectDlg::TMaskSelectDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), IsMask(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -29,14 +29,24 @@ void __fastcall TMaskSelectDlg::FormShow(TObject *Sender)
 
 	set_ComboBox_AutoComp(this);
 
-	Caption = get_word_i_idx("ƒpƒXƒ}ƒXƒN|ƒ}ƒXƒN‘I‘ð|ƒ}ƒbƒ`‘I‘ð",
-				idx_of_word_i("InputPathMask|MaskSelect|MatchSelect", CmdName));
+	int cmd_idx = 1;
+	if (SameText(CmdName, L"InputPathMask")) {
+		cmd_idx = 0;
+	}
+	else if (SameText(CmdName, L"MatchSelect")) {
+		cmd_idx = 2;
+	}
+	else if (!SameText(CmdName, L"MaskSelect")) {
+		CmdName = L"MaskSelect";
+	}
+	Caption = get_word_i_idx(L"ãƒ‘ã‚¹ãƒžã‚¹ã‚¯|ãƒžã‚¹ã‚¯é¸æŠž|ãƒžãƒƒãƒé¸æŠž", cmd_idx);
 
-	IsMask = !SameText(CmdName, "MatchSelect");
-	IniFile->LoadComboBoxItems(MaskSelComboBox, IsMask? _T("MaskSelHistory") : _T("MatchSelHistory"));
-	MaskSelComboBox->Tag  = CBTAG_HISTORY | (!IsMask? CBTAG_RGEX_V|CBTAG_RGEX_E : 0);
-	MaskSelComboBox->Hint = IsMask? "; ‚Å‹æØ‚Á‚Ä•¡”Žw’è‰Â”\" : "; ‚Å‹æØ‚Á‚Ä•¡”Žw’è‰Â”\A/`/ ‚Í³‹K•\Œ»";
-	MaskSelComboBox->SetFocus();
+	IsMask = (cmd_idx!=2);
+	const _TCHAR *history_key = IsMask? L"MaskSelHistory" : L"MatchSelHistory";
+	IniFile->LoadComboBoxItems(MaskSelComboBox, history_key);
+	MaskSelComboBox->Tag  = CBTAG_HISTORY | (!IsMask? (CBTAG_RGEX_V | CBTAG_RGEX_E) : 0);
+	MaskSelComboBox->Hint = IsMask? L"; ã§åŒºåˆ‡ã£ã¦è¤‡æ•°æŒ‡å®šå¯èƒ½" : L"; ã§åŒºåˆ‡ã£ã¦è¤‡æ•°æŒ‡å®šå¯èƒ½ã€/ï½ž/ ã¯æ­£è¦è¡¨ç¾";
+	if (MaskSelComboBox->CanFocus()) MaskSelComboBox->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TMaskSelectDlg::FormClose(TObject *Sender, TCloseAction &Action)
@@ -44,14 +54,15 @@ void __fastcall TMaskSelectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SavePosInfo(this);
 
 	if (ModalResult==mrOk) add_ComboBox_history(MaskSelComboBox);
-	IniFile->SaveComboBoxItems(MaskSelComboBox, IsMask? _T("MaskSelHistory") : _T("MatchSelHistory"));
+	const _TCHAR *history_key = IsMask? L"MaskSelHistory" : L"MatchSelHistory";
+	IniFile->SaveComboBoxItems(MaskSelComboBox, history_key);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TMaskSelectDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString topic = HELPTOPIC_FL;
-	if (!CmdName.IsEmpty()) topic.cat_sprintf(_T("#%s"), CmdName.c_str());
+	if (!CmdName.IsEmpty()) topic.cat_sprintf(L"#%s", CmdName.c_str());
 	SpecialKeyProc(this, Key, Shift, topic.c_str());
 }
 //---------------------------------------------------------------------------

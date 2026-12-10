@@ -1,7 +1,7 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  Å‹ß•ÒW/‰{——‚µ‚½/g‚Á‚½ƒtƒ@ƒCƒ‹ˆê——								//
-//  xƒ}[ƒNˆê——/ ƒŠƒ|ƒWƒgƒŠˆê——/ ƒ_ƒCƒŒƒNƒgƒ^ƒOƒWƒƒƒ“ƒv				//
+//  æœ€è¿‘ç·¨é›†/é–²è¦§ã—ãŸ/ä½¿ã£ãŸãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§								//
+//  æ ãƒãƒ¼ã‚¯ä¸€è¦§/ ãƒªãƒã‚¸ãƒˆãƒªä¸€è¦§/ ãƒ€ã‚¤ãƒ¬ã‚¯ãƒˆã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ—				//
 //----------------------------------------------------------------------//
 #include "usr_excmd.h"
 #include "UserFunc.h"
@@ -17,23 +17,74 @@
 #pragma resource "*.dfm"
 TEditHistoryDlg *EditHistoryDlg;
 
+namespace {
+struct FileRecDeleter
+{
+	void operator()(file_rec *fp) const
+	{
+		if (fp) del_file_rec(fp);
+	}
+};
+
+using FileRecPtr = std::unique_ptr<file_rec, FileRecDeleter>;
+
+struct CursorRestorer
+{
+	~CursorRestorer()
+	{
+		cursor_Default();
+	}
+};
+
+struct EnabledRestorer
+{
+	explicit EnabledRestorer(TControl *control) : Control(control) {}
+
+	~EnabledRestorer()
+	{
+		if (Control) Control->Enabled = true;
+	}
+
+	TControl *Control;
+};
+}
+
 //---------------------------------------------------------------------------
 __fastcall TEditHistoryDlg::TEditHistoryDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  KeyHandled(false),
+	  HistoryList(nullptr),
+	  HistBufList(std::make_unique<TStringList>()),
+	  MaxFextWd(0),
+	  ListSortMode(0),
+	  isView(false),
+	  isRecent(false),
+	  isMark(false),
+	  isRepo(false),
+	  isTags(false),
+	  isTagPtn(false),
+	  ToFilter(false),
+	  TagJumpList(std::make_unique<TStringList>())
 {
+	for (int i=0; i<6; i++) ListSortOdr[i] = (i==2 || i==5)? -1 : 1;
+}
+//---------------------------------------------------------------------------
+__fastcall TEditHistoryDlg::~TEditHistoryDlg()
+{
+	clear_FileList(HistBufList.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FormCreate(TObject *Sender)
 {
-	GridScrPanel = new UsrScrollPanel(GridPanel, EditHistGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	GridScrPanel = std::make_unique<UsrScrollPanel>(GridPanel, EditHistGrid,
+		USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 
 	isView = isRecent = isMark = isRepo = isTags = isTagPtn = false;
 	ToFilter   = false;
 	KeyHandled = false;
 
 	HistoryList = NULL;
-	HistBufList = new TStringList();
-	TagJumpList = new TStringList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
@@ -44,9 +95,9 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 	InitializeListGrid(gp);
 
 	IniFile->LoadPosInfo(this, DialogCenter,
-		isRecent? "RecentListDlg" : isMark? "MarkListDlg" : isRepo? "RepoListDlg" : isTags? "TagJumpDlg" : "");
+		isRecent? L"RecentListDlg" : isMark? L"MarkListDlg" : isRepo? L"RepoListDlg" : isTags? L"TagJumpDlg" : L"");
 
-	FilterEdit->Width = IniFile->ReadScaledIntGen(_T("EditHistFilterWidth"), 200, this);
+	FilterEdit->Width = IniFile->ReadScaledIntGen(L"EditHistFilterWidth", 200, this);
 
 	AssignScaledFont(StatusBar1, SttBarFont);
 	StatusBar1->Panels->Items[0]->Width = StatusBar1->ClientWidth;
@@ -66,53 +117,62 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 	MemoAction->Visible = isMark;
 
 	if (isRecent) {
-		gp->Name = "RecentListGrid";
+		gp->Name = L"RecentListGrid";
 		gp->ColCount = 5;
 		IniFile->LoadGridColWidth(gp, 5, 24,200,50,120,200);
-		ListSortMode   = IniFile->ReadIntGen(_T("RecentListSortMode"));
-		ListSortOdr[0] = IniFile->ReadIntGen(_T("RecentListSortOdr0"),  1);
-		ListSortOdr[1] = IniFile->ReadIntGen(_T("RecentListSortOdr1"),  1);
-		ListSortOdr[2] = IniFile->ReadIntGen(_T("RecentListSortOdr2"), -1);
-		ListSortOdr[3] = IniFile->ReadIntGen(_T("RecentListSortOdr3"),  1);
-		ShowUsedTimeAction->Checked  = IniFile->ReadBoolGen(_T("RecentListUsedTime"), true);
-		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(_T("RecentListSttBar"),	  true);
+		ListSortMode   = IniFile->ReadIntGen(L"RecentListSortMode");
+		ListSortOdr[0] = IniFile->ReadIntGen(L"RecentListSortOdr0",  1);
+		ListSortOdr[1] = IniFile->ReadIntGen(L"RecentListSortOdr1",  1);
+		ListSortOdr[2] = IniFile->ReadIntGen(L"RecentListSortOdr2", -1);
+		ListSortOdr[3] = IniFile->ReadIntGen(L"RecentListSortOdr3",  1);
+		ShowUsedTimeAction->Checked  = IniFile->ReadBoolGen(L"RecentListUsedTime", true);
+		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(L"RecentListSttBar",	  true);
 	}
 	else if (isMark) {
-		gp->Name = "MarkListGrid";
+		gp->Name = L"MarkListGrid";
 		gp->ColCount = 7;
 		IniFile->LoadGridColWidth(gp, 7, 24,200,50,120,200,100,100);
-		ListSortMode   = IniFile->ReadIntGen(_T("MarkListSortMode"));
-		ListSortOdr[0] = IniFile->ReadIntGen(_T("MarkListSortOdr0"),  1);
-		ListSortOdr[1] = IniFile->ReadIntGen(_T("MarkListSortOdr1"),  1);
-		ListSortOdr[2] = IniFile->ReadIntGen(_T("MarkListSortOdr2"), -1);
-		ListSortOdr[3] = IniFile->ReadIntGen(_T("MarkListSortOdr3"),  1);
-		ListSortOdr[4] = IniFile->ReadIntGen(_T("MarkListSortOdr4"),  1);
-		ListSortOdr[5] = IniFile->ReadIntGen(_T("MarkListSortOdr5"), -1);
-		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(_T("MarkListSttBar"),	true);
+		ListSortMode   = IniFile->ReadIntGen(L"MarkListSortMode");
+		ListSortOdr[0] = IniFile->ReadIntGen(L"MarkListSortOdr0",  1);
+		ListSortOdr[1] = IniFile->ReadIntGen(L"MarkListSortOdr1",  1);
+		ListSortOdr[2] = IniFile->ReadIntGen(L"MarkListSortOdr2", -1);
+		ListSortOdr[3] = IniFile->ReadIntGen(L"MarkListSortOdr3",  1);
+		ListSortOdr[4] = IniFile->ReadIntGen(L"MarkListSortOdr4",  1);
+		ListSortOdr[5] = IniFile->ReadIntGen(L"MarkListSortOdr5", -1);
+		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(L"MarkListSttBar",	true);
 	}
 	else if (isRepo) {
-		gp->Name = "RepoListGrid";
+		gp->Name = L"RepoListGrid";
 		gp->ColCount = 6;
 		IniFile->LoadGridColWidth(gp, 6, 24,100,120,200,100,80);
-		ListSortMode   = IniFile->ReadIntGen(_T("RepoListSortMode"));
-		ListSortOdr[0] = IniFile->ReadIntGen(_T("RepoListSortOdr0"),  1);
-		ListSortOdr[1] = IniFile->ReadIntGen(_T("RepoListSortOdr1"),  1);
-		ListSortOdr[2] = IniFile->ReadIntGen(_T("RepoListSortOdr2"), -1);
-		ListSortOdr[3] = IniFile->ReadIntGen(_T("RepoListSortOdr3"),  1);
-		ListSortOdr[4] = IniFile->ReadIntGen(_T("RepoListSortOdr4"),  1);
-		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(_T("RepoListSttBar"),	true);
+		ListSortMode   = IniFile->ReadIntGen(L"RepoListSortMode");
+		ListSortOdr[0] = IniFile->ReadIntGen(L"RepoListSortOdr0",  1);
+		ListSortOdr[1] = IniFile->ReadIntGen(L"RepoListSortOdr1",  1);
+		ListSortOdr[2] = IniFile->ReadIntGen(L"RepoListSortOdr2", -1);
+		ListSortOdr[3] = IniFile->ReadIntGen(L"RepoListSortOdr3",  1);
+		ListSortOdr[4] = IniFile->ReadIntGen(L"RepoListSortOdr4",  1);
+		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(L"RepoListSttBar",	true);
 	}
 	else if (isTags) {
-		gp->Name = "TagJumpGrid";
+		gp->Name = L"TagJumpGrid";
 		gp->ColCount = 6;
 		IniFile->LoadGridColWidth(gp, 6, 24,200,120,200,100,100);
 	}
 	else {
 		gp->ColCount = 4;
 		IniFile->LoadGridColWidth(gp, 4, 24,200,120,200);
-		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(_T("EditHistSttBar"),	 true);
+		ShowStatusBarAction->Checked = IniFile->ReadBoolGen(L"EditHistSttBar",	 true);
 	}
-	gp->Name = "EditHistGrid";
+
+	if (isRecent || isMark || isRepo) {
+		int max_sort_mode = isRecent? 3 : isMark? 5 : 4;
+		if (ListSortMode<0 || ListSortMode>max_sort_mode) ListSortMode = 0;
+		for (int i=0; i<=max_sort_mode; i++) {
+			if (ListSortOdr[i]!=-1 && ListSortOdr[i]!=1)
+				ListSortOdr[i] = (i==2 || i==5)? -1 : 1;
+		}
+	}
+	gp->Name = L"EditHistGrid";
 
 	StatusBar1->Visible = ShowStatusBarAction->Checked;
 	OpeToolBar->Visible = (!isRecent && !isTags);
@@ -127,9 +187,9 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 	HelpContext = isTags? 83 : isMark? 70 : isRepo? 90 : 58;
 
 	EditHistHeader->Style = (isRecent || isMark || isRepo)? hsButtons : hsFlat;
-	OpenAction->Checked   = IniFile->ReadBoolGen(_T("MarkListCnfOpen"));
+	OpenAction->Checked   = IniFile->ReadBoolGen(L"MarkListCnfOpen");
 
-	int opt_mode = IniFile->ReadIntGen(_T("EditHistOptMode"));
+	int opt_mode = IniFile->ReadIntGen(L"EditHistOptMode");
 	if		(opt_mode==2)	OptMode2Action->Checked = true;
 	else if (opt_mode==1)	OptMode1Action->Checked = true;
 	else					OptMode0Action->Checked = true;
@@ -137,41 +197,41 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 	UnicodeString tit;
 	EditHistHeader->Sections->Clear();
 	if (isRecent) {
-		tit = "Å‹ßg‚Á‚½ƒtƒ@ƒCƒ‹ˆê——";
+		tit = L"æœ€è¿‘ä½¿ã£ãŸãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§";
 		for (int i=0; i<gp->ColCount+1; i++) EditHistHeader->Sections->Add();
-		InitializeListHeader(EditHistHeader, _T(" |–¼‘O|í—Ş|XV“ú|êŠ"));
+		InitializeListHeader(EditHistHeader, L" |åå‰|ç¨®é¡|æ›´æ–°æ—¥æ™‚|å ´æ‰€");
 		EditHistGrid->PopupMenu = RecentPopupMenu;
 	}
 	else if (isMark) {
-		tit = "xƒ}[ƒNˆê——";
+		tit = L"æ ãƒãƒ¼ã‚¯ä¸€è¦§";
 		for (int i=0; i<gp->ColCount+1; i++) EditHistHeader->Sections->Add();
-		InitializeListHeader(EditHistHeader, _T(" |–¼‘O|í—Ş|XV“ú|êŠ|ƒƒ‚|İ’è“ú"));
+		InitializeListHeader(EditHistHeader, L" |åå‰|ç¨®é¡|æ›´æ–°æ—¥æ™‚|å ´æ‰€|ãƒ¡ãƒ¢|è¨­å®šæ—¥æ™‚");
 		EditHistGrid->PopupMenu = MarkPopupMenu;
 	}
 	else if (isRepo) {
-		tit = "ƒŠƒ|ƒWƒgƒŠˆê——";
+		tit = L"ãƒªãƒã‚¸ãƒˆãƒªä¸€è¦§";
 		for (int i=0; i<gp->ColCount+1; i++) EditHistHeader->Sections->Add();
-		InitializeListHeader(EditHistHeader, _T(" |–¼‘O|.git/index “ú|êŠ|ƒRƒ~ƒbƒg|ó‘Ô"));
+		InitializeListHeader(EditHistHeader, L" |åå‰|.git/index æ—¥æ™‚|å ´æ‰€|ã‚³ãƒŸãƒƒãƒˆ|çŠ¶æ…‹");
 		EditHistGrid->PopupMenu = RepoPopupMenu;
 	}
 	else if (isTags) {
-		tit.sprintf(_T("ƒ_ƒCƒŒƒNƒgƒ^ƒOƒWƒƒƒ“ƒv [%s] - %s"), TagName.c_str(), (isView? _T("‰{——") : _T("•ÒW")));
+		tit.sprintf(L"ãƒ€ã‚¤ãƒ¬ã‚¯ãƒˆã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ— [%s] - %s", TagName.c_str(), (isView? L"é–²è¦§" : L"ç·¨é›†"));
 		for (int i=0; i<gp->ColCount+1; i++) EditHistHeader->Sections->Add();
 		UnicodeString inam;
 		if (TagJumpList->Count>0) {
 			UnicodeString nptn = get_post_tab(get_post_tab(TagJumpList->Strings[0]));
-			isTagPtn = (StartsStr('/', nptn) || StartsStr('?', nptn));
-			inam = isTagPtn? "ƒpƒ^[ƒ“" : "s”Ô†";
+			isTagPtn = (StartsStr(L'/', nptn) || StartsStr(L'?', nptn));
+			inam = isTagPtn? L"ãƒ‘ã‚¿ãƒ¼ãƒ³" : L"è¡Œç•ªå·";
 		}
 		UnicodeString hdr;
-		hdr.sprintf(_T(" |–¼‘O|XV“ú|êŠ|%s|”õl"), inam.c_str());
+		hdr.sprintf(L" |åå‰|æ›´æ–°æ—¥æ™‚|å ´æ‰€|%s|å‚™è€ƒ", inam.c_str());
 		InitializeListHeader(EditHistHeader, hdr.c_str());
 		EditHistGrid->PopupMenu = NULL;
 	}
 	else {
-		tit.sprintf(_T("Å‹ß%s‚µ‚½ƒtƒ@ƒCƒ‹ˆê——"), isView? _T("‰{——") : _T("•ÒW"));
+		tit.sprintf(L"æœ€è¿‘%sã—ãŸãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§", isView? L"é–²è¦§" : L"ç·¨é›†");
 		for (int i=0; i<gp->ColCount+1; i++) EditHistHeader->Sections->Add();
-		InitializeListHeader(EditHistHeader, _T(" |–¼‘O|XV“ú|êŠ"));
+		InitializeListHeader(EditHistHeader, L" |åå‰|æ›´æ–°æ—¥æ™‚|å ´æ‰€");
 		EditHistGrid->PopupMenu = HistPopupMenu;
 	}
 
@@ -179,30 +239,29 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 		EditHistHeader->Sections->Items[i]->Style = hsOwnerDraw;
 
 	set_HeaderFromGrid(gp, EditHistHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
 	Caption = tit;
 
-	set_MigemoAction(MigemoAction, _T("EditHistMigemo"));
+	set_MigemoAction(MigemoAction, L"EditHistMigemo");
 
-	HistoryList = (isRecent || isMark || isRepo || isTags)? NULL : isView? TextViewHistory : TextEditHistory;
-	//‘¶İ‚µ‚È‚¢ƒtƒ@ƒCƒ‹‚Ì—š—ğ‚ğíœ
+	HistoryList = (isRecent || isMark || isRepo || isTags)? nullptr : isView? TextViewHistory : TextEditHistory;
+	//å­˜åœ¨ã—ãªã„ãƒ•ã‚¡ã‚¤ãƒ«ã®å±¥æ­´ã‚’å‰Šé™¤
 	if (HistoryList) {
 		int i = 0;
 		while (i<HistoryList->Count)
 			if (!file_exists(get_csv_item(HistoryList->Strings[i], 0))) HistoryList->Delete(i); else i++;
 	}
-	//‘¶İ‚µ‚È‚¢xƒ}[ƒN€–Ú‚ğíœ
-	else if (isMark) {
-		IniFile->CheckMarkItems();
-	}
-
 	DlgInitialized = true;
 	UpdateActions();
 
 	UpdateList();
-	gp->Row = isMark? std::min(IniFile->ReadIntGen(_T("MarkListLastIdx")), gp->RowCount - 1) : 0;
+	int row = isMark? IniFile->ReadIntGen(L"MarkListLastIdx") : 0;
+	if (row<0) row = 0;
+	if (row>=gp->RowCount) row = gp->RowCount - 1;
+	gp->Row = row;
 	GridScrPanel->UpdateKnob();
+	SetSttBar();
 
 	EditFileName = EmptyStr;
 	CmdStr		 = EmptyStr;
@@ -215,76 +274,68 @@ void __fastcall TEditHistoryDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	DlgInitialized = false;
+
 	TStringGrid *gp = EditHistGrid;
 
 	IniFile->SavePosInfo(this,
-		isRecent? "RecentListDlg" : isMark? "MarkListDlg" : isRepo? "RepoListDlg" : isTags? "TagJumpDlg" : "");
+		isRecent? L"RecentListDlg" : isMark? L"MarkListDlg" : isRepo? L"RepoListDlg" : isTags? L"TagJumpDlg" : L"");
 
-	if		(isRecent) gp->Name = "RecentListGrid";
-	else if (isMark)   gp->Name = "MarkListGrid";
-	else if (isRepo)   gp->Name = "RepoListGrid";
-	else if (isTags)   gp->Name = "TagJumpGrid";
+	if		(isRecent) gp->Name = L"RecentListGrid";
+	else if (isMark)   gp->Name = L"MarkListGrid";
+	else if (isRepo)   gp->Name = L"RepoListGrid";
+	else if (isTags)   gp->Name = L"TagJumpGrid";
 	IniFile->SaveGridColWidth(gp);
-	gp->Name = "EditHistGrid";
+	gp->Name = L"EditHistGrid";
 
-	if (isMark) IniFile->WriteIntGen(_T("MarkListLastIdx"),	gp->Row);
+	if (isMark) IniFile->WriteIntGen(L"MarkListLastIdx",	gp->Row);
 
-	IniFile->WriteBoolGen(_T("EditHistMigemo"),		MigemoAction);
-	IniFile->WriteBoolGen(_T("MarkListCnfOpen"),	OpenAction);
+	IniFile->WriteBoolGen(L"EditHistMigemo",	MigemoAction);
+	IniFile->WriteBoolGen(L"MarkListCnfOpen",	OpenAction);
 
-	IniFile->WriteIntGen(_T("EditHistOptMode"),
+	IniFile->WriteIntGen(L"EditHistOptMode",
 							(OptMode2Action->Checked? 2 : OptMode1Action->Checked? 1 : 0));
 
-	IniFile->WriteScaledIntGen(_T("EditHistFilterWidth"), FilterEdit->Width, this);
+	IniFile->WriteScaledIntGen(L"EditHistFilterWidth", FilterEdit->Width, this);
 
 	if (isRecent) {
-		IniFile->WriteIntGen(_T("RecentListSortMode"),	ListSortMode);
-		IniFile->WriteIntGen(_T("RecentListSortOdr0"),	ListSortOdr[0]);
-		IniFile->WriteIntGen(_T("RecentListSortOdr1"),	ListSortOdr[1]);
-		IniFile->WriteIntGen(_T("RecentListSortOdr2"),	ListSortOdr[2]);
-		IniFile->WriteIntGen(_T("RecentListSortOdr3"),	ListSortOdr[3]);
-		IniFile->WriteBoolGen(_T("RecentListUsedTime"),	ShowUsedTimeAction);
-		IniFile->WriteBoolGen(_T("RecentListSttBar"),	ShowStatusBarAction);
+		IniFile->WriteIntGen(L"RecentListSortMode",	ListSortMode);
+		IniFile->WriteIntGen(L"RecentListSortOdr0",	ListSortOdr[0]);
+		IniFile->WriteIntGen(L"RecentListSortOdr1",	ListSortOdr[1]);
+		IniFile->WriteIntGen(L"RecentListSortOdr2",	ListSortOdr[2]);
+		IniFile->WriteIntGen(L"RecentListSortOdr3",	ListSortOdr[3]);
+		IniFile->WriteBoolGen(L"RecentListUsedTime",ShowUsedTimeAction);
+		IniFile->WriteBoolGen(L"RecentListSttBar",	ShowStatusBarAction);
 	}
 	else if (isMark) {
-		IniFile->WriteIntGen(_T("MarkListSortMode"),	ListSortMode);
-		IniFile->WriteIntGen(_T("MarkListSortOdr0"),	ListSortOdr[0]);
-		IniFile->WriteIntGen(_T("MarkListSortOdr1"),	ListSortOdr[1]);
-		IniFile->WriteIntGen(_T("MarkListSortOdr2"),	ListSortOdr[2]);
-		IniFile->WriteIntGen(_T("MarkListSortOdr3"),	ListSortOdr[3]);
-		IniFile->WriteIntGen(_T("MarkListSortOdr4"),	ListSortOdr[4]);
-		IniFile->WriteIntGen(_T("MarkListSortOdr5"),	ListSortOdr[5]);
-		IniFile->WriteBoolGen(_T("MarkListSttBar"),		ShowStatusBarAction);
+		IniFile->WriteIntGen(L"MarkListSortMode",	ListSortMode);
+		IniFile->WriteIntGen(L"MarkListSortOdr0",	ListSortOdr[0]);
+		IniFile->WriteIntGen(L"MarkListSortOdr1",	ListSortOdr[1]);
+		IniFile->WriteIntGen(L"MarkListSortOdr2",	ListSortOdr[2]);
+		IniFile->WriteIntGen(L"MarkListSortOdr3",	ListSortOdr[3]);
+		IniFile->WriteIntGen(L"MarkListSortOdr4",	ListSortOdr[4]);
+		IniFile->WriteIntGen(L"MarkListSortOdr5",	ListSortOdr[5]);
+		IniFile->WriteBoolGen(L"MarkListSttBar",	ShowStatusBarAction);
 	}
 	else if (isRepo) {
-		IniFile->WriteIntGen(_T("RepoListSortMode"),	ListSortMode);
-		IniFile->WriteIntGen(_T("RepoListSortOdr0"),	ListSortOdr[0]);
-		IniFile->WriteIntGen(_T("RepoListSortOdr1"),	ListSortOdr[1]);
-		IniFile->WriteIntGen(_T("RepoListSortOdr2"),	ListSortOdr[2]);
-		IniFile->WriteIntGen(_T("RepoListSortOdr3"),	ListSortOdr[3]);
-		IniFile->WriteIntGen(_T("RepoListSortOdr4"),	ListSortOdr[4]);
-		IniFile->WriteBoolGen(_T("RepoListSttBar"),		ShowStatusBarAction);
+		IniFile->WriteIntGen(L"RepoListSortMode",	ListSortMode);
+		IniFile->WriteIntGen(L"RepoListSortOdr0",	ListSortOdr[0]);
+		IniFile->WriteIntGen(L"RepoListSortOdr1",	ListSortOdr[1]);
+		IniFile->WriteIntGen(L"RepoListSortOdr2",	ListSortOdr[2]);
+		IniFile->WriteIntGen(L"RepoListSortOdr3",	ListSortOdr[3]);
+		IniFile->WriteIntGen(L"RepoListSortOdr4",	ListSortOdr[4]);
+		IniFile->WriteBoolGen(L"RepoListSttBar",	ShowStatusBarAction);
 	}
 	else if (!isTags) {
-		IniFile->WriteBoolGen(_T("EditHistSttBar"),		ShowStatusBarAction);
+		IniFile->WriteBoolGen(L"EditHistSttBar",	ShowStatusBarAction);
 	}
 
-	clear_FileList(HistBufList);
+	clear_FileList(HistBufList.get());
 	TagJumpList->Clear();
 	isView = isRecent = isMark = isRepo = isTags = isTagPtn = false;
 	ToFilter = false;
+	HistoryList = NULL;
 }
-//---------------------------------------------------------------------------
-void __fastcall TEditHistoryDlg::FormDestroy(TObject *Sender)
-{
-	clear_FileList(HistBufList);
-	delete HistBufList;
-
-	delete TagJumpList;
-
-	delete GridScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FormResize(TObject *Sender)
 {
@@ -297,13 +348,15 @@ void __fastcall TEditHistoryDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftS
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ƒwƒbƒ_‚Ì•`‰æ
+//ãƒ˜ãƒƒãƒ€ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::EditHistHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
 {
 	int mk_mode = 0;
-	if ((isRecent || isMark || isRepo) && Section->Index>0) {
+	if ((isRecent || isMark || isRepo)
+		&& Section->Index>0 && Section->Index<EditHistGrid->ColCount)
+	{
 		int idx = Section->Index - 1;
 		if (idx==ListSortMode) mk_mode = ListSortOdr[idx];
 	}
@@ -324,7 +377,7 @@ void __fastcall TEditHistoryDlg::EditHistHeaderSectionResize(THeaderControl *Hea
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚Ì•`‰æ
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel, const TRect &Rect)
 {
@@ -344,13 +397,13 @@ void __fastcall TEditHistoryDlg::SetSttBar()
 {
 	if (!StatusBar1->Visible || !Enabled) return;
 
+	UnicodeString stt_str;
 	file_rec *cfp = get_CurFileRec();
 	if (cfp) {
 		if (cfp->inf_list->Count==0) GetFileInfList(cfp);
-		UnicodeString stt_str;
 		NyanFiForm->SetSttBarInf(cfp, &stt_str);
-		StatusBar1->Panels->Items[0]->Text = stt_str;
 	}
+	StatusBar1->Panels->Items[0]->Text = stt_str;
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ShowStatusBarActionExecute(TObject *Sender)
@@ -365,6 +418,7 @@ void __fastcall TEditHistoryDlg::ShowStatusBarActionExecute(TObject *Sender)
 	}
 
 	ShowStatusBarAction->Checked = StatusBar1->Visible;
+	if (StatusBar1->Visible) SetSttBar();
 }
 
 //---------------------------------------------------------------------------
@@ -379,41 +433,46 @@ file_rec * __fastcall TEditHistoryDlg::get_CurFileRec()
 {
 	TStringGrid *gp = EditHistGrid;
 	int idx = gp->Row;
-	return (idx>=0 && idx<HistBufList->Count)? (file_rec *) HistBufList->Objects[idx] : NULL;
+	return (idx>=0 && idx<HistBufList->Count)? (file_rec *) HistBufList->Objects[idx] : nullptr;
 }
 
 //---------------------------------------------------------------------------
-//ˆê——“à—e‚ÌXV
+//ä¸€è¦§å†…å®¹ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::UpdateList()
 {
 	if (!DlgInitialized) return;
 
 	cursor_HourGlass();
+	CursorRestorer cursor_restorer;
 
 	UnicodeString cur_fnam = get_CurFileName();
 
-	clear_FileList(HistBufList);
+	clear_FileList(HistBufList.get());
 
 	UnicodeString ptn = OpeToolBar->Visible ? usr_Migemo->GetRegExPtn(MigemoAction->Checked, FilterEdit->Text)
 										    : EmptyStr;
 	TRegExOptions opt; opt << roIgnoreCase;
 
-	//Å‹ßg‚Á‚½ƒtƒ@ƒCƒ‹
+	//æœ€è¿‘ä½¿ã£ãŸãƒ•ã‚¡ã‚¤ãƒ«
 	if (isRecent) {
-		EditHistHeader->Sections->Items[3]->Text = ShowUsedTimeAction->Checked? "g—p“ú" : "XV“ú";
+		EditHistHeader->Sections->Items[3]->Text = ShowUsedTimeAction->Checked? L"ä½¿ç”¨æ—¥æ™‚" : L"æ›´æ–°æ—¥æ™‚";
 
 		UnicodeString dnam = usr_SH->KnownGuidToPath(FOLDERID_Recent);
 		if (!dnam.IsEmpty()) {
-			std::unique_ptr<TStringList> lnk_lst(new TStringList());
-			get_files(dnam, "*.lnk", lnk_lst.get());
+			auto lnk_lst = std::make_unique<TStringList>();
+			auto unc_cache = std::make_unique<TStringList>();
+			unc_cache->CaseSensitive = false;
+			unc_cache->Sorted = true;
+			unc_cache->Duplicates = System::Classes::dupIgnore;
+			get_files(dnam, L"*.lnk", lnk_lst.get());
 			for (int i=0; i<lnk_lst->Count; i++) {
 				UnicodeString fnam = lnk_lst->Strings[i];
 				UnicodeString lnam = usr_SH->get_LnkName(fnam);
 				if (lnam.IsEmpty()) continue;
-				if (StartsStr("::{", lnam)) continue;
+				if (StartsStr(L"::{", lnam)) continue;
 
-				file_rec *fp = cre_new_file_rec();
+				FileRecPtr fp(cre_new_file_rec());
 				fp->f_name = lnam;
 				fp->r_name = fnam;
 				fp->p_name = ExtractFilePath(lnam);
@@ -421,66 +480,98 @@ void __fastcall TEditHistoryDlg::UpdateList()
 				fp->b_name = get_base_name(lnam);
 				fp->f_ext  = get_extension(lnam);
 
-				if (!NoCheckRecentUnc || !StartsStr("\\\\", fp->p_name)) {
-					if (is_InvalidUnc(fp->p_name) || !NyanFiForm->CheckUncPath(fp->p_name)
-						|| !file_exists(lnam) || dir_exists(lnam))
+				if (!NoCheckRecentUnc || !StartsStr(L"\\\\", fp->p_name)) {
+					bool unc_ok = true;
+					if (StartsStr(L"\\\\", fp->p_name)) {
+						int idx = unc_cache->IndexOf(fp->p_name);
+						if (idx!=-1) {
+							unc_ok = (unc_cache->Objects[idx] != nullptr);
+						}
+						else {
+							unc_ok = !is_InvalidUnc(fp->p_name) && NyanFiForm->CheckUncPath(fp->p_name);
+							unc_cache->AddObject(fp->p_name,
+								reinterpret_cast<TObject*>(static_cast<NativeInt>(unc_ok? 1 : 0)));
+						}
+					}
+
+					WIN32_FILE_ATTRIBUTE_DATA fad = {};
+					if (!unc_ok || !::GetFileAttributesEx(cv_ex_filename(lnam).c_str(),
+						GetFileExInfoStandard, &fad) || (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
 					{
-						del_file_rec(fp);
-						fp = NULL;
+						fp.reset();
 					}
 					else {
-						fp->f_time	 = get_file_age(ShowUsedTimeAction->Checked? fnam : lnam);
-						fp->f_attr	 = file_GetAttr(lnam);
+						FILETIME ft = fad.ftLastWriteTime;
+						if (ShowUsedTimeAction->Checked) {
+							WIN32_FILE_ATTRIBUTE_DATA lnk_fad = {};
+							if (::GetFileAttributesEx(cv_ex_filename(fnam).c_str(),
+								GetFileExInfoStandard, &lnk_fad)) ft = lnk_fad.ftLastWriteTime;
+						}
+						fp->f_time	 = utc_to_DateTime(&ft);
+						fp->f_attr	 = fad.dwFileAttributes;
 						fp->is_sym	 = (fp->f_attr & faSymLink);
 						fp->attr_str = get_file_attr_str(fp->f_attr);
-						fp->f_size	 = get_file_size(lnam);
+						fp->f_size	 = (static_cast<__int64>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
 					}
 				}
 				else {		//NoCheckRecentUnc && StartsStr("\\\\", fp->p_name)
 					if (fp->f_ext.IsEmpty()) {
-						del_file_rec(fp);
-						fp = NULL;
+						fp.reset();
 					}
 				}
 
-				if (fp) HistBufList->AddObject(fp->f_name, (TObject*)fp);
+				if (fp) {
+					HistBufList->AddObject(fp->f_name, (TObject*)fp.get());
+					fp.release();
+				}
 			}
 		}
 
 		SortItemList();
 	}
-	//xƒ}[ƒN
+	//æ ãƒãƒ¼ã‚¯
 	else if (isMark) {
-		std::unique_ptr<TStringList> del_lst(new TStringList());	//•sİ€–ÚƒŠƒXƒg
-
+		auto del_lst = std::make_unique<TStringList>();	//ä¸åœ¨é …ç›®ãƒªã‚¹ãƒˆ
 		for (int i=0; i<IniFile->MarkIdxList->Count; i++) {
 			UnicodeString dnam = IniFile->MarkIdxList->Strings[i];
-			if (!is_drive_accessible(dnam)) continue;
-			bool is_arc = !ends_PathDlmtr(dnam);	//ƒA[ƒJƒCƒu
+			if (!is_drive_accessible(dnam)) {
+				//ã‚¢ã‚¯ã‚»ã‚¹ã§ããªã„UNCãƒ‘ã‚¹ã¯å¾“æ¥ã©ãŠã‚Šå‰Šé™¤å¯¾è±¡ã¨ã™ã‚‹
+				if (StartsStr(L"\\\\", dnam)) {
+					TStringList *klist = (TStringList*)(IniFile->MarkIdxList->Objects[i]);
+					for (int k=0; k<klist->Count; k++) {
+						UnicodeString fnam = get_pre_tab(klist->Strings[k]);
+						del_lst->Add(ends_PathDlmtr(dnam)? dnam + fnam : dnam + L"/" + fnam);
+					}
+				}
+				continue;
+			}
+			bool is_arc = !ends_PathDlmtr(dnam);	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
 			TStringList *klist = (TStringList*)(IniFile->MarkIdxList->Objects[i]);
+			int arc_exists = -1;	//ãƒ•ã‚£ãƒ«ã‚¿é€šéé …ç›®ãŒã‚ã‚‹å ´åˆã ã‘ç¢ºèª
 			for (int k=0; k<klist->Count; k++) {
 				TStringDynArray sbuf = split_strings_tab(klist->Strings[k]);
 				if (sbuf.Length==0) continue;
 				UnicodeString fnam = sbuf[0];
-				UnicodeString memo = get_array_item(sbuf, 1);	//ƒƒ‚
-				UnicodeString stim = get_array_item(sbuf, 2);	//İ’è“ú
+				UnicodeString memo = get_array_item(sbuf, 1);	//ãƒ¡ãƒ¢
+				UnicodeString stim = get_array_item(sbuf, 2);	//è¨­å®šæ—¥æ™‚
 
-				//i‚è‚İ
+				//çµã‚Šè¾¼ã¿
 				if (!ptn.IsEmpty()) {
 					UnicodeString s = fnam;
-					if (!memo.IsEmpty()) s.cat_sprintf(_T("\t%s"), memo.c_str());
+				if (!memo.IsEmpty()) s.cat_sprintf(L"\t%s", memo.c_str());
 					if (!TRegEx::IsMatch(s, ptn, opt)) continue;
 				}
 
-				file_rec *fp = NULL;
-				//ƒA[ƒJƒCƒu
+				FileRecPtr fp;
+				//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
 				if (is_arc) {
+					if (arc_exists<0) arc_exists = file_exists(dnam)? 1 : 0;
 					arc_find_inf inf;
-					if (usr_ARC->GetFileInf(dnam, fnam, &inf)) {
-						fp = cre_new_file_rec();
+					if (arc_exists && usr_ARC->GetFileInf(dnam, fnam, &inf)) {
+						fp.reset(cre_new_file_rec());
 						fp->is_virtual = true;
 						fp->arc_name   = dnam;
-						fp->f_name.sprintf(_T("%s/%s"), fp->arc_name.c_str(), fnam.c_str());
+				fp->f_name.sprintf(L"%s/%s", fp->arc_name.c_str(), fnam.c_str());
 						fp->is_dir	   = inf.is_dir;
 						if (fp->is_dir) {
 							fp->b_name = ExtractFileName(fnam);
@@ -489,39 +580,50 @@ void __fastcall TEditHistoryDlg::UpdateList()
 							fp->f_ext  = get_extension(fp->f_name);
 							fp->b_name = get_base_name(fnam);
 						}
-						fp->p_name.sprintf(_T("%s/%s"), fp->arc_name.c_str(), ExtractFilePath(fnam).c_str());
+				fp->p_name.sprintf(L"%s/%s", fp->arc_name.c_str(), ExtractFilePath(fnam).c_str());
 						fp->f_time = inf.f_time;
 					}
 					else {
-						del_lst->Add(dnam + "/" + fnam);
+				del_lst->Add(dnam + L"/" + fnam);
 					}
 				}
-				//’Êí
+				//é€šå¸¸
 				else {
 					UnicodeString pnam = dnam + fnam;
-					if (dir_exists(pnam)) pnam = IncludeTrailingPathDelimiter(pnam);
-					fp = cre_new_file_rec(pnam);
+					fp.reset(cre_new_file_rec(pnam));
+					if (fp->f_attr==faInvalid) {
+						fp.reset();
+						del_lst->Add(pnam);
+					}
+					else if (fp->is_dir) {
+						//æœ«å°¾åŒºåˆ‡ã‚Šãªã—ã§å–å¾—ã—ãŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®è¡¨ç¤ºåã‚’è£œæ­£
+						fp->b_name = fp->n_name;
+						fp->f_ext  = EmptyStr;
+					}
 				}
 
 				if (fp) {
-					fp->memo = memo.cat_sprintf(_T("\t%s"), stim.c_str());	//ƒƒ‚ \t İ’è“ú
-					HistBufList->AddObject(fp->f_name, (TObject*)fp);
+				fp->memo = memo.cat_sprintf(L"\t%s", stim.c_str());	//ãƒ¡ãƒ¢ \t è¨­å®šæ—¥æ™‚
+					HistBufList->AddObject(fp->f_name, (TObject*)fp.get());
+					fp.release();
 				}
 			}
 		}
 
-		//•sİ€–Ú‚ğíœ
+		//ä¸åœ¨é …ç›®ã‚’å‰Šé™¤
 		for (int i=0; i<del_lst->Count; i++) IniFile->FileMark(del_lst->Strings[i], 0);
 
 		SortItemList();
 	}
-	//ƒŠƒ|ƒWƒgƒŠˆê——
+	//ãƒªãƒã‚¸ãƒˆãƒªä¸€è¦§
 	else if (isRepo) {
 		int i = 0;
 		while (i<GitInfList->Count) {
 			UnicodeString dnam = IncludeTrailingPathDelimiter(GitInfList->Names[i]);
-			if ((!NoCheckRecentUnc || !StartsStr("\\\\", dnam))
-				&& (is_InvalidUnc(dnam) || !NyanFiForm->CheckUncPath(dnam) || !dir_exists(dnam + ".git")))
+			const bool is_unc = StartsStr(L"\\\\", dnam);
+			// UNC ã®æ¥ç¶šç¢ºèªã¯æ™‚é–“ã‚’è¦ã™ã‚‹ãŸã‚ã€ã‚­ãƒ£ãƒƒã‚·ãƒ¥ä¸€è¦§ã®è¡¨ç¤ºä¸­ã«ã¯è¡Œã‚ãªã„ã€‚
+			// æ—¢çŸ¥ã®ç„¡åŠ¹ UNC ã¨ãƒ­ãƒ¼ã‚«ãƒ«ã§å‰Šé™¤æ¸ˆã¿ã®ãƒªãƒã‚¸ãƒˆãƒªã ã‘ã‚’é™¤å¤–ã™ã‚‹ã€‚
+			if (is_InvalidUnc(dnam) || (!is_unc && !dir_exists(dnam + L".git")))
 			{
 				GitInfList->Delete(i);
 			}
@@ -531,27 +633,39 @@ void __fastcall TEditHistoryDlg::UpdateList()
 				bool ok = !match_path_list(dnam, NoRepoListPath);
 				if (ok && !ptn.IsEmpty()) {
 					UnicodeString s = dnam;
-					for (int j=1; j<ibuf.Length; j++) s.cat_sprintf(_T(" %s"), ibuf[j].c_str());
+					for (int j=1; j<ibuf.Length; j++) s.cat_sprintf(L" %s", ibuf[j].c_str());
 					ok = TRegEx::IsMatch(s, ptn, opt);
-				}
+			}
 
-				if (ok) {
-					file_rec *fp = cre_new_file_rec(dnam);
-					UnicodeString cmt_s, stt_s;
+			if (ok) {
+				FileRecPtr fp(is_unc? cre_new_file_rec() : cre_new_file_rec(dnam));
+				if (!fp) {
+					i++;
+					continue;
+				}
+				if (is_unc) {
+					UnicodeString pnam = ExcludeTrailingPathDelimiter(dnam);
+					fp->is_dir = true;
+					fp->f_name = fp->r_name = pnam;
+					fp->p_name = ExtractFilePath(pnam);
+					fp->n_name = fp->b_name = ExtractFileName(pnam);
+				}
+				UnicodeString cmt_s, stt_s;
 					for (int j=0; j<ibuf.Length; j++) {
 						if (j==0) {
 							TDateTime dt;
 							if (ToDateTime(ibuf[0], &dt)) fp->f_time = dt;
 						}
 						else {
-							UnicodeString inam = get_tkn(ibuf[j], ": ");
-							UnicodeString ival = get_tkn_r(ibuf[j], ": ");
-							if		(SameText(inam, "Git-Commit")) cmt_s = ival;
-							else if (SameText(inam, "Git-Status")) stt_s = ival;
+					UnicodeString inam = get_tkn(ibuf[j], L": ");
+					UnicodeString ival = get_tkn_r(ibuf[j], L": ");
+					if		(SameText(inam, L"Git-Commit")) cmt_s = ival;
+					else if (SameText(inam, L"Git-Status")) stt_s = ival;
 						}
 					}
-					fp->memo.sprintf(_T("%s\t%s"), cmt_s.c_str(), stt_s.c_str());
-					HistBufList->AddObject(fp->f_name, (TObject*)fp);
+				fp->memo.sprintf(L"%s\t%s", cmt_s.c_str(), stt_s.c_str());
+					HistBufList->AddObject(fp->f_name, (TObject*)fp.get());
+					fp.release();
 				}
 
 				i++;
@@ -559,22 +673,23 @@ void __fastcall TEditHistoryDlg::UpdateList()
 		}
 		SortItemList();
 	}
-	//ƒ_ƒCƒŒƒNƒgƒ^ƒOƒWƒƒƒ“ƒv
+	//ãƒ€ã‚¤ãƒ¬ã‚¯ãƒˆã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ—
 	else if (isTags) {
 		for (int i=0; i<TagJumpList->Count; i++) {
 			UnicodeString lbuf = TagJumpList->Strings[i];
 			UnicodeString fnam = get_post_tab(lbuf);
 			UnicodeString nptn = get_post_tab(fnam);
 			fnam = TagPath + get_pre_tab(fnam);
-			file_rec *fp = cre_new_file_rec(fnam);
+			FileRecPtr fp(cre_new_file_rec(fnam));
 			if (fp) {
-				fp->alias = get_tkn(lbuf, ";\"");
-				fp->memo  = Trim(get_tkn_r(lbuf, ";\""));
-				HistBufList->AddObject(fp->f_name, (TObject*)fp);
+				fp->alias = get_tkn(lbuf, L";\"");
+				fp->memo  = Trim(get_tkn_r(lbuf, L";\""));
+				HistBufList->AddObject(fp->f_name, (TObject*)fp.get());
+				fp.release();
 			}
 		}
 	}
-	//—š—ğ
+	//å±¥æ­´
 	else if (HistoryList) {
 		for (int i=0; i<HistoryList->Count; i++) {
 			UnicodeString fnam = get_csv_item(HistoryList->Strings[i], 0);
@@ -583,23 +698,32 @@ void __fastcall TEditHistoryDlg::UpdateList()
 			   (OptMode2Action->Checked && SameText(CurPathName, ExtractFilePath(fnam))))
 			{
 				if (!ptn.IsEmpty() && !TRegEx::IsMatch(ExtractFileName(fnam), ptn, opt)) continue;
-				file_rec *fp = cre_new_file_rec(fnam);
-				if (fp) HistBufList->AddObject(fp->f_name, (TObject*)fp);
+				FileRecPtr fp(cre_new_file_rec(fnam));
+				if (fp) {
+					HistBufList->AddObject(fp->f_name, (TObject*)fp.get());
+					fp.release();
+				}
 			}
 		}
 	}
 
-	UpdateGrid();
-	SetSttBar();
+	if (!isMark) {
+		for (int i=0; i<HistBufList->Count; i++) {
+			file_rec *fp = (file_rec*)HistBufList->Objects[i];
+			fp->selected = IniFile->IsMarked(fp->f_name);
+		}
+	}
 
-	//ƒJ[ƒ\ƒ‹ˆÊ’u‚ğ•œŒ³
+	UpdateGrid();
+
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã‚’å¾©å…ƒ
 	TStringGrid *gp = EditHistGrid;
 	int idx = std::max(HistBufList->IndexOf(cur_fnam), 0);
 	if (idx<gp->RowCount) gp->Row = idx;
 
 	GridScrPanel->UpdateKnob();
+	SetSttBar();
 
-	cursor_Default();
 }
 
 //---------------------------------------------------------------------------
@@ -609,8 +733,10 @@ void __fastcall TEditHistoryDlg::UpdateGrid()
 	TCanvas *cv = gp->Canvas;
 	cv->Font->Assign(gp->Font);
 
+	gp->LockDrawing();
+	try {
 	if (HistBufList->Count>0) {
-		//Šg’£q‚ÌÅ‘å•‚ğæ“¾
+		//æ‹¡å¼µå­ã®æœ€å¤§å¹…ã‚’å–å¾—
 		MaxFextWd = 0;
 		if (!isRecent && !isMark) {
 			for (int i=0; i<HistBufList->Count; i++) {
@@ -625,8 +751,8 @@ void __fastcall TEditHistoryDlg::UpdateGrid()
 		for (int i=0; i<HistBufList->Count; i++) {
 			file_rec *fp = (file_rec*)HistBufList->Objects[i];
 			int col = 0;
-			gp->Cells[col++][i] = (i<10)? UnicodeString().sprintf(_T("%u"), (i + 1)%10) : EmptyStr;
-			//–¼‘O
+				gp->Cells[col++][i] = (i<10)? UnicodeString().sprintf(L"%u", (i + 1)%10) : EmptyStr;
+			//åå‰
 			if (isRecent || isMark) {
 				gp->Cells[col++][i] = fp->b_name;
 				gp->Cells[col++][i] = fp->f_ext;
@@ -637,14 +763,14 @@ void __fastcall TEditHistoryDlg::UpdateGrid()
 			else {
 				gp->Cells[col++][i] = fp->b_name + fp->f_ext;
 			}
-			//XV“ú
-			gp->Cells[col++][i] = (isRecent && NoCheckRecentUnc && StartsStr("\\\\", fp->p_name))?
+			//æ›´æ–°æ—¥æ™‚
+				gp->Cells[col++][i] = (isRecent && NoCheckRecentUnc && StartsStr(L"\\\\", fp->p_name))?
 									EmptyStr : get_TimeStampStr(fp->f_time);
-			//êŠ
+			//å ´æ‰€
 			UnicodeString lbuf = fp->p_name;
 			if (isTags) {
 				remove_top_text(lbuf, TagPath);
-				if (lbuf.IsEmpty()) lbuf = ".\\";
+				if (lbuf.IsEmpty()) lbuf = L".\\";
 			}
 			else {
 				if (UncToNetDrive) lbuf = UNC_to_NetDriveName(lbuf);
@@ -652,23 +778,23 @@ void __fastcall TEditHistoryDlg::UpdateGrid()
 			}
 			gp->Cells[col++][i] = lbuf;
 
-			//ƒƒ‚,İ’è“ú
+			//ãƒ¡ãƒ¢,è¨­å®šæ—¥æ™‚
 			if (isMark) {
 				gp->Cells[col++][i] = get_pre_tab(fp->memo);
 				TDateTime dt;
 				if (!ToDateTime(get_post_tab(fp->memo), &dt)) dt = fp->f_time;
 				gp->Cells[col][i] = get_TimeStampStr(dt);
 			}
-			//ƒRƒ~ƒbƒg,ó‘Ô
+			//ã‚³ãƒŸãƒƒãƒˆ,çŠ¶æ…‹
 			else if (isRepo) {
 				gp->Cells[col++][i] = get_pre_tab(fp->memo);
 				gp->Cells[col][i]	= get_post_tab(fp->memo);
 			}
-			//s”Ô†/ƒpƒ^[ƒ“, ”õl
+			//è¡Œç•ªå·/ãƒ‘ã‚¿ãƒ¼ãƒ³, å‚™è€ƒ
 			else if (isTags) {
 				lbuf = get_post_tab(get_post_tab(fp->alias));
-				gp->Cells[col++][i] = ReplaceStr(lbuf, "\t", " ");
-				gp->Cells[col][i]	= ReplaceStr(fp->memo, "\t", " ");
+				gp->Cells[col++][i] = ReplaceStr(lbuf, L"\t", L" ");
+				gp->Cells[col][i]	= ReplaceStr(fp->memo, L"\t", L" ");
 			}
 		}
 	}
@@ -676,11 +802,15 @@ void __fastcall TEditHistoryDlg::UpdateGrid()
 		gp->RowCount = 1;
 		clear_GridRow(gp, 0);
 	}
+	}
+	__finally {
+		gp->UnlockDrawing();
+	}
 	gp->Invalidate();
 }
 
 //---------------------------------------------------------------------------
-//w’èƒCƒ“ƒfƒbƒNƒX‚Ì—š—ğ€–Ú‚ğíœ/ƒ}[ƒN‰ğœ
+//æŒ‡å®šã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®å±¥æ­´é …ç›®ã‚’å‰Šé™¤/ãƒãƒ¼ã‚¯è§£é™¤
 //---------------------------------------------------------------------------
 bool __fastcall TEditHistoryDlg::del_HistItem()
 {
@@ -707,8 +837,10 @@ bool __fastcall TEditHistoryDlg::del_HistItem()
 				if (SameText(fp->f_name, get_csv_item(HistoryList->Strings[i], 0))) HistoryList->Delete(i); else i++;
 		}
 
-		del_FileListItem(HistBufList, idx);
+		del_FileListItem(HistBufList.get(), idx);
 		UpdateGrid();
+		SetSttBar();
+		GridScrPanel->UpdateKnob();
 		return true;
 	}
 	catch (...) {
@@ -718,20 +850,22 @@ bool __fastcall TEditHistoryDlg::del_HistItem()
 //---------------------------------------------------------------------------
 bool __fastcall TEditHistoryDlg::set_FileName(int idx)
 {
+	EditFileName = EmptyStr;
+	if (isTags) TagJumpInf = EmptyStr;
+
 	if (idx>=0 && idx<HistBufList->Count) {
 		file_rec *fp = (file_rec*)HistBufList->Objects[idx];
-		EditFileName = fp->f_name;
-		if (isTags) TagJumpInf = fp->alias;
-	}
-	else {
-		EditFileName = EmptyStr;
+		if (fp) {
+			EditFileName = fp->f_name;
+			if (isTags) TagJumpInf = fp->alias;
+		}
 	}
 
 	return !EditFileName.IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//ƒZƒ‹‚Ì•`‰æ
+//ã‚»ãƒ«ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 	TRect &Rect, TGridDrawState State)
@@ -744,16 +878,16 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 	if (idx<HistBufList->Count) {
 		file_rec *fp = (file_rec*)HistBufList->Objects[ARow];
 
-		//”wŒi
+		//èƒŒæ™¯
 		cv->Brush->Color = fp->is_virtual? col_bgArc :
-				(!isMark && (ACol==1 ||(isRecent && ACol==2)) && IniFile->IsMarked(fp->f_name))? col_bgMark
-																							   : get_AltBgCol(ARow);
+				(!isMark && (ACol==1 ||(isRecent && ACol==2)) && fp->selected)? col_bgMark
+																						   : get_AltBgCol(ARow);
 		cv->FillRect(Rect);
 
 		UnicodeString lbuf = gp->Cells[ACol][ARow];
 		TColor col_fg = get_ListFgCol();
 
-		//Å‹ßg‚Á‚½ƒtƒ@ƒCƒ‹ˆê——/xƒ}[ƒNˆê——
+		//æœ€è¿‘ä½¿ã£ãŸãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§/æ ãƒãƒ¼ã‚¯ä¸€è¦§
 		if (isRecent || isMark) {
 			switch (ACol) {
 			case 0: cv->Font->Style = cv->Font->Style << fsUnderline;		break;
@@ -767,13 +901,13 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 				break;
 			}
 		}
-		//‚»‚Ì‘¼‚Ìˆê——
+		//ãã®ä»–ã®ä¸€è¦§
 		else {
 			switch (ACol) {
 			case 0: cv->Font->Style = cv->Font->Style << fsUnderline;		break;
 			case 2: col_fg = get_TimeColor(fp->f_time, get_ListFgCol());	break;
 			case 3: col_fg = col_Folder;									break;
-			case 5: if (isRepo && SameText(lbuf, "Clean")) col_fg = AdjustColor(col_fg, ADJCOL_FGLIST);	break;
+			case 5: if (isRepo && SameText(lbuf, L"Clean")) col_fg = AdjustColor(col_fg, ADJCOL_FGLIST);	break;
 			}
 		}
 		cv->Font->Color = col_fg;
@@ -784,40 +918,40 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 		TColor col_x = get_ExtColor(fp->f_ext);
 		TColor col_f = (fp->is_sym && SymColorToName)? col_SymLink : get_FileColor(fp, col_x);
 
-		//ƒtƒ@ƒCƒ‹–¼‚Ì‹¤’Êˆ—
+		//ãƒ•ã‚¡ã‚¤ãƒ«åã®å…±é€šå‡¦ç†
 		if (ACol==1) {
-			//ƒAƒCƒRƒ“
+			//ã‚¢ã‚¤ã‚³ãƒ³
 			if (IconMode==1 || (isRepo && IconMode>0)) {
-				draw_SmallIcon(fp, cv, xp, std::max(yp + (cv->TextHeight("Q") - SCALED_THIS(16))/2, 0), false, this);
+		draw_SmallIcon(fp, cv, xp, std::max(yp + (cv->TextHeight(L"Q") - SCALED_THIS(16))/2, 0), false, this);
 				xp += SCALED_THIS(20);
 			}
 		}
 
-		//Å‹ßg‚Á‚½ƒtƒ@ƒCƒ‹ˆê——/xƒ}[ƒNˆê——
+		//æœ€è¿‘ä½¿ã£ãŸãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§/æ ãƒãƒ¼ã‚¯ä¸€è¦§
 		if (isRecent || isMark) {
 			int mgn = SCALED_THIS(4);
-			//ƒtƒ@ƒCƒ‹–¼
+			//ãƒ•ã‚¡ã‚¤ãƒ«å
 			if (ACol==1) {
 				cv->Font->Color = col_f;
-				//ƒfƒBƒŒƒNƒgƒŠ
+				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 				UnicodeString bnam;
 				if (fp->is_dir) {
 					bnam = (fp->is_dir && IconMode==0)? (DirBraStr + fp->b_name + DirKetStr) : fp->b_name;
 					bnam = minimize_str(bnam, cv, Rect.Right - xp - mgn, OmitEndOfName);
 					cv->TextOut(xp, yp, bnam);
 				}
-				//ƒtƒ@ƒCƒ‹
+				//ãƒ•ã‚¡ã‚¤ãƒ«
 				else {
 					bnam = minimize_str(fp->b_name, cv, Rect.Right - xp - mgn, OmitEndOfName);
 					cv->TextOut(xp, yp, bnam);
 				}
 			}
-			//Šg’£q
+			//æ‹¡å¼µå­
 			else if (ACol==2) {
 				cv->Font->Color = col_x;
 				if (!fp->is_dir) cv->TextOut(xp, yp, minimize_str(lbuf, cv, Rect.Width() - mgn, true));
 			}
-			//êŠ
+			//å ´æ‰€
 			else if (ACol==4) {
 				PathNameOut(lbuf, cv, xp, yp, gp->ColWidths[ACol] - SCALED_THIS(8));
 			}
@@ -825,26 +959,26 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 				cv->TextRect(Rect, xp, yp, lbuf);
 			}
 		}
-		//ƒŠƒ|ƒWƒgƒŠˆê——
+		//ãƒªãƒã‚¸ãƒˆãƒªä¸€è¦§
 		else if	(isRepo) {
 			if (ACol==1) {
 				cv->Font->Color = col_f;
 				UnicodeString bnam = minimize_str(fp->b_name, cv, Rect.Right - xp - SCALED_THIS(4), OmitEndOfName);
 				cv->TextOut(xp, yp, bnam);
 			}
-			//êŠ
+			//å ´æ‰€
 			else if (ACol==3) {
 				PathNameOut(lbuf, cv, xp, yp, gp->ColWidths[ACol] - SCALED_THIS(8));
 			}
-			//ƒRƒ~ƒbƒg
+			//ã‚³ãƒŸãƒƒãƒˆ
 			else if (ACol==4) {
 				UnicodeString s = get_in_paren(lbuf);
 				if (!s.IsEmpty()) {
-					lbuf = Trim(get_tkn_r(lbuf, ')'));
-					TStringDynArray b_buf = SplitString(s, ',');
+			lbuf = Trim(get_tkn_r(lbuf, L')'));
+			TStringDynArray b_buf = SplitString(s, L',');
 					for (int i=0; i<b_buf.Length; i++) {
 						UnicodeString ss = Trim(b_buf[i]);
-						if (remove_top_text(ss, "tag: ")) {
+				if (remove_top_text(ss, L"tag: ")) {
 							draw_GitTag(cv, xp, yp, ss, SCALED_THIS(4));
 						}
 						else {
@@ -860,12 +994,12 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 				cv->TextRect(Rect, xp, yp, lbuf);
 			}
 		}
-		//‚»‚Ì‘¼‚Ìˆê——
+		//ãã®ä»–ã®ä¸€è¦§
 		else {
 			int mgn = get_CharWidth(cv, 1);
-			//ƒtƒ@ƒCƒ‹–¼
+			//ãƒ•ã‚¡ã‚¤ãƒ«å
 			if (ACol==1) {
-				//ƒfƒBƒŒƒNƒgƒŠ or Šg’£q”ñ•ª—£
+				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª or æ‹¡å¼µå­éåˆ†é›¢
 				cv->Font->Color = col_f;
 				UnicodeString bnam;
 				if (NoSpaceFExt || fp->is_dir) {
@@ -874,7 +1008,7 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 					cv->TextOut(xp, yp, bnam);
 					xp += cv->TextWidth(bnam);
 				}
-				//Šg’£q•ª—£
+				//æ‹¡å¼µå­åˆ†é›¢
 				else {
 					int x_fx = Rect.Right - MaxFextWd - mgn;
 					bnam = minimize_str(fp->b_name, cv, x_fx - xp, OmitEndOfName);
@@ -882,13 +1016,13 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 					xp = x_fx;
 				}
 
-				//Šg’£q
+				//æ‹¡å¼µå­
 				if (!fp->is_dir) {
 					if (PriorFExtCol) cv->Font->Color = col_x;
 					cv->TextOut(xp, yp, minimize_str(fp->f_ext, cv, Rect.Right - xp - mgn, true));
 				}
 			}
-			//êŠ
+			//å ´æ‰€
 			else if (ACol==3) {
 				PathNameOut(lbuf, cv, xp, yp, Rect.Width() - mgn);
 			}
@@ -903,11 +1037,11 @@ void __fastcall TEditHistoryDlg::EditHistGridDrawCell(TObject *Sender, System::L
 		cv->FillRect(Rect);
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_GridCursor(gp, Rect, ARow, State);
 }
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::EditHistGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -917,82 +1051,82 @@ void __fastcall TEditHistoryDlg::EditHistGridKeyDown(TObject *Sender, WORD &Key,
 	CmdStr = Key_to_CmdF(KeyStr);
 
 	try {
-		//”šƒL[‚É‚æ‚éƒAƒNƒZƒX
+		//æ•°å­—ã‚­ãƒ¼ã«ã‚ˆã‚‹ã‚¢ã‚¯ã‚»ã‚¹
 		if (is_Num0to9(KeyStr)) {
 			if (!set_FileName((KeyStr.ToIntDef(0) + 9)%10)) Abort();
 			if (isRecent || isRepo) {
 				CmdStr = EmptyStr;
-				ModalResult = mrClose;	//ˆÚ“®
+				ModalResult = mrClose;	//ç§»å‹•
 			}
 			else {
 				if (isMark)
-					CmdStr.sprintf(_T("%s"), OpenAction->Checked? _T("OpenStandard") : null_TCHAR);
+					CmdStr.sprintf(L"%s", OpenAction->Checked? L"OpenStandard" : null_TCHAR);
 				else
-					CmdStr.sprintf(_T("%s"), isView? _T("TextViewer") : _T("FileEdit"));
+					CmdStr.sprintf(L"%s", isView? L"TextViewer" : L"FileEdit");
 				ModalResult = mrOk;
 			}
 		}
 		else if (equal_ENTER(KeyStr)) {
 			if (!set_FileName(gp->Row)) Abort();
-			CmdStr.sprintf(_T("%s"), (isMark && OpenAction->Checked)? _T("OpenStandard") : null_TCHAR);
-			ModalResult = mrClose;	//ˆÚ“®
+			CmdStr.sprintf(L"%s", (isMark && OpenAction->Checked)? L"OpenStandard" : null_TCHAR);
+			ModalResult = mrClose;	//ç§»å‹•
 		}
-		//ƒtƒBƒ‹ƒ^‚Ö
-		else if (StartsText("IncSearch", CmdStr) && OpeToolBar->Visible) {
+		//ãƒ•ã‚£ãƒ«ã‚¿ã¸
+		else if (StartsText(L"IncSearch", CmdStr) && OpeToolBar->Visible) {
 			FilterEdit->SetFocus();
 		}
-		//•Â‚¶‚é
-		else if (SameText(CmdStr, "ReturnList")) {
+		//é–‰ã˜ã‚‹
+		else if (SameText(CmdStr, L"ReturnList")) {
 			ModalResult = mrCancel;
 		}
-		//ƒJ[ƒ\ƒ‹ˆÚ“®
+		//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
 		else if (GridCursorMove(CmdStr, gp)) {
 			;
 		}
-		//€–Úíœ/ƒ}[ƒN‰ğœ
-		else if (equal_DEL(KeyStr) || SameText(CmdStr, "Delete")) {
+		//é …ç›®å‰Šé™¤/ãƒãƒ¼ã‚¯è§£é™¤
+		else if (equal_DEL(KeyStr) || SameText(CmdStr, L"Delete")) {
 			if (!del_HistItem()) Abort();
 		}
-		//ƒƒ‚“ü—Í
-		else if (isMark && SameText(CmdStr, "Mark_IM")) {
+		//ãƒ¡ãƒ¢å…¥åŠ›
+		else if (isMark && SameText(CmdStr, L"Mark_IM")) {
 			MemoAction->Execute();
 		}
-		//ƒRƒ}ƒ“ƒh
-		else if (isRepo && contained_wd_i("GitViewer|TextViewer", CmdStr)) {
+		//ã‚³ãƒãƒ³ãƒ‰
+		else if (isRepo && contained_wd_i(L"GitViewer|TextViewer", CmdStr)) {
 			if (!set_FileName(gp->Row)) Abort();
-			CmdStr = "GitViewer";
+			CmdStr = L"GitViewer";
 			ModalResult = mrOk;
 		}
 		else if (!isTags && !isRepo
-			&& contained_wd_i("FileEdit|TextViewer|ImageViewer|OpenByApp|OpenByWin|OpenByExp", CmdStr))
+			&& contained_wd_i(L"FileEdit|TextViewer|ImageViewer|OpenByApp|OpenByWin|OpenByExp", CmdStr))
 		{
 			if (!set_FileName(gp->Row)) Abort();
 			ModalResult = mrOk;
 		}
-		//ƒtƒ@ƒCƒ‹î•ñ
-		else if (!isTags && StartsText("ShowFileInfo", CmdStr)) {
+		//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
+		else if (!isTags && StartsText(L"ShowFileInfo", CmdStr)) {
 			ShowFileInfoAction->Execute();
 		}
-		//ƒvƒƒpƒeƒB
-		else if (!isTags && SameText(CmdStr, "PropertyDlg")) {
+		//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+		else if (!isTags && SameText(CmdStr, L"PropertyDlg")) {
 			ShowPropertyAction->Execute();
 		}
-		//ƒXƒe[ƒ^ƒXƒo[
-		else if (!isTags && SameText(CmdStr, "ShowStatusBar")) {
+		//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼
+		else if (!isTags && SameText(CmdStr, L"ShowStatusBar")) {
 			ShowStatusBarAction->Execute();
 		}
-		//‰EƒNƒŠƒbƒNƒƒjƒ…[
-		else if (StartsText("ContextMenu", CmdStr)) {
+		//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
+		else if (StartsText(L"ContextMenu", CmdStr)) {
 			show_PopupMenu(gp);
 		}
-		//“ª•¶šƒT[ƒ`
-		else if (is_IniSeaKey(KeyStr)) {	//KeyStr ‚É³‹K•\Œ»ƒpƒ^[ƒ“‚ª•Ô‚é
+		//é ­æ–‡å­—ã‚µãƒ¼ãƒ
+		else if (is_IniSeaKey(KeyStr)) {	//KeyStr ã«æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ãŒè¿”ã‚‹
 			TRegExOptions opt; opt << roIgnoreCase;
 			int idx0 = -1, idx1 = -1;
 			for (int i=0; i<HistBufList->Count && idx1==-1; i++) {
 				if (i<=gp->Row && idx0!=-1) continue;
 				UnicodeString fnam = HistBufList->Strings[i];
-				if (contains_Slash(fnam)) fnam = get_tkn_r(fnam, '/');
+				if (contains_Slash(fnam)) fnam = get_tkn_r(fnam, L'/');
 				fnam = ExtractFileName(fnam);
 				if (TRegEx::IsMatch(fnam, KeyStr, opt)) ((i<=gp->Row)? idx0 : idx1) = i;
 			}
@@ -1024,7 +1158,7 @@ void __fastcall TEditHistoryDlg::EditHistGridDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ\[ƒg
+//ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::SortItemList()
 {
@@ -1073,7 +1207,8 @@ void __fastcall TEditHistoryDlg::SortItemList()
 void __fastcall TEditHistoryDlg::EditHistHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
-	if ((!isRecent && !isMark && !isRepo) || Section->Index<1) return;
+	if ((!isRecent && !isMark && !isRepo)
+		|| Section->Index<1 || Section->Index>=EditHistGrid->ColCount) return;
 
 	int idx = Section->Index - 1;
 
@@ -1092,11 +1227,13 @@ void __fastcall TEditHistoryDlg::EditHistHeaderSectionClick(THeaderControl *Head
 	idx = std::max(HistBufList->IndexOf(fnam), 0);
 	if (idx<gp->RowCount) gp->Row = idx;
 	gp->Invalidate();
+	SetSttBar();
+	GridScrPanel->UpdateKnob();
 	gp->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ‚‚Ìíœ
+//ãƒ¡ãƒ¢ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ClrMemoItemClick(TObject *Sender)
 {
@@ -1104,20 +1241,21 @@ void __fastcall TEditHistoryDlg::ClrMemoItemClick(TObject *Sender)
 	if (idx<0 || idx>=HistBufList->Count) return;
 
 	file_rec *cfp = (file_rec*)HistBufList->Objects[idx];
+	if (!cfp) return;
 	UnicodeString fnam = HistBufList->Strings[idx];
 	IniFile->FileMark(fnam, 1, EmptyStr);
 	cfp->memo = IniFile->GetMarkMemo(fnam);
 	UpdateList();
 }
 //---------------------------------------------------------------------------
-//xƒ}[ƒN‰ğœ
+//æ ãƒãƒ¼ã‚¯è§£é™¤
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::DelMarkItemClick(TObject *Sender)
 {
 	if (!del_HistItem()) beep_Warn();
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‚Ìxƒ}[ƒN‚ğ‰ğœ
+//ã™ã¹ã¦ã®æ ãƒãƒ¼ã‚¯ã‚’è§£é™¤
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ClrAllMarkItemClick(TObject *Sender)
 {
@@ -1128,7 +1266,7 @@ void __fastcall TEditHistoryDlg::ClrAllMarkItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^‚É‚æ‚éˆê——‚ÌXV
+//ãƒ•ã‚£ãƒ«ã‚¿ã«ã‚ˆã‚‹ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FilterEditChange(TObject *Sender)
 {
@@ -1147,7 +1285,7 @@ void __fastcall TEditHistoryDlg::FilterEditExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^—“‚Å‚ÌƒL[‘€ì
+//ãƒ•ã‚£ãƒ«ã‚¿æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -1170,8 +1308,8 @@ void __fastcall TEditHistoryDlg::FilterEditKeyPress(TObject *Sender, System::Wid
 	}
 	else if (Key==VK_RETURN) {
 		if (set_FileName(EditHistGrid->Row)) {
-			CmdStr.sprintf(_T("%s"), (isMark && OpenAction->Checked)? _T("OpenStandard") : null_TCHAR);
-			ModalResult = mrClose;	//ˆÚ“®
+			CmdStr.sprintf(L"%s", (isMark && OpenAction->Checked)? L"OpenStandard" : null_TCHAR);
+			ModalResult = mrClose;	//ç§»å‹•
 		}
 		Key = 0;
 	}
@@ -1183,7 +1321,7 @@ void __fastcall TEditHistoryDlg::FilterBtnClick(TObject *Sender)
 	FilterEdit->SetFocus();
 }
 //---------------------------------------------------------------------------
-//—š—ğ‚ğ‚·‚×‚Äíœ
+//å±¥æ­´ã‚’ã™ã¹ã¦å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ClearAllItemClick(TObject *Sender)
 {
@@ -1193,13 +1331,15 @@ void __fastcall TEditHistoryDlg::ClearAllItemClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//—š—ğ‚É“ü‚ê‚È‚¢ƒpƒX‚Ìİ’è
+//å±¥æ­´ã«å…¥ã‚Œãªã„ãƒ‘ã‚¹ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::NoHistItemClick(TObject *Sender)
 {
+	if (!HistoryList) return;
+
 	UnicodeString *p = isView? &NoViewHistPath : &NoEditHistPath;
 
-	if (input_query_ex(_T("•\¦‚µ‚È‚¢ƒpƒX‚Ìİ’è (•”•ªˆê’v)"),
+	if (input_query_ex(L"è¡¨ç¤ºã—ãªã„ãƒ‘ã‚¹ã®è¨­å®š (éƒ¨åˆ†ä¸€è‡´)",
 			null_TCHAR, p, 0, false, LoadUsrMsg(USTR_HintMltSepSC)))
 	{
 		if (!(*p).IsEmpty()) {
@@ -1220,11 +1360,11 @@ void __fastcall TEditHistoryDlg::NoHistItemClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//Å‹ßg‚Á‚½‚·‚×‚Ä‚Ì€–Ú‚ğíœ
+//æœ€è¿‘ä½¿ã£ãŸã™ã¹ã¦ã®é …ç›®ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ClrAllRecentActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, _T("‚·‚×‚Ä‚Ì€–Ú")))) {
+	if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, L"ã™ã¹ã¦ã®é …ç›®"))) {
 		SHAddToRecentDocs(SHARD_PATHA, NULL);
 		UpdateList();
 	}
@@ -1235,49 +1375,50 @@ void __fastcall TEditHistoryDlg::ClrAllRecentActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = (HistBufList->Count>0);
 }
 //---------------------------------------------------------------------------
-//ƒŠƒ“ƒNØ‚ê€–Ú‚ğ®—
+//ãƒªãƒ³ã‚¯åˆ‡ã‚Œé …ç›®ã‚’æ•´ç†
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ClrBrkRecentActionExecute(TObject *Sender)
 {
 	UnicodeString dnam = usr_SH->KnownGuidToPath(FOLDERID_Recent);
 	if (!dnam.IsEmpty()) {
-		std::unique_ptr<TStringList> lnk_lst(new TStringList());
-		std::unique_ptr<TStringList> brk_lst(new TStringList());
-		get_files(dnam, "*.lnk", lnk_lst.get());
+		auto lnk_lst = std::make_unique<TStringList>();
+		auto brk_lst = std::make_unique<TStringList>();
+		get_files(dnam, L"*.lnk", lnk_lst.get());
 		for (int i=0; i<lnk_lst->Count; i++) {
 			UnicodeString fnam = lnk_lst->Strings[i];
 			UnicodeString lnam = usr_SH->get_LnkName(fnam);
 			if (lnam.IsEmpty()) continue;
-			if (StartsStr("::{", lnam)) continue;
+			if (StartsStr(L"::{", lnam)) continue;
 
-			if (!NoCheckRecentUnc || !StartsStr("\\\\", lnam)) {
+			if (!NoCheckRecentUnc || !StartsStr(L"\\\\", lnam)) {
 				if (is_InvalidUnc(ExtractFilePath(lnam)) || !file_exists(lnam)) brk_lst->Add(fnam);
 			}
 		}
 
 		if (brk_lst->Count>0) {
 			UnicodeString msg;
-			if (msgbox_Sure(msg.sprintf(_T("%uŒÂ‚ÌƒŠƒ“ƒNØ‚ê€–Ú‚ğíœ‚µ‚Ü‚·‚©?"), brk_lst->Count),
+			if (msgbox_Sure(msg.sprintf(L"%uå€‹ã®ãƒªãƒ³ã‚¯åˆ‡ã‚Œé …ç›®ã‚’å‰Šé™¤ã—ã¾ã™ã‹?", brk_lst->Count),
 				!(NyanFiForm->ExeCmdsBusy && XCMD_MsgOff)))
 			{
 				cursor_HourGlass();
 				for (int i=0; i<brk_lst->Count; i++) {
 					UnicodeString fnam = brk_lst->Strings[i];
-					UnicodeString msg  = make_LogHdr(_T("DELETE"), fnam);
+					UnicodeString msg  = make_LogHdr(L"DELETE", fnam);
 					if (!delete_File(brk_lst->Strings[i])) set_LogErrMsg(msg);
 					AddLog(msg);
 				}
 				Sleep(250);
 				cursor_Default();
+				UpdateList();
 			}
 		}
 		else if (!(NyanFiForm->ExeCmdsBusy && XCMD_MsgOff)) {
-			msgbox_OK("ƒŠƒ“ƒNØ‚ê‚Í‚ ‚è‚Ü‚¹‚ñB");
+			msgbox_OK(L"ãƒªãƒ³ã‚¯åˆ‡ã‚Œã¯ã‚ã‚Šã¾ã›ã‚“ã€‚");
 		}
 	}
 }
 //---------------------------------------------------------------------------
-//g—p“ú‚ğ•\¦
+//ä½¿ç”¨æ—¥æ™‚ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ShowUsedTimeActionExecute(TObject *Sender)
 {
@@ -1286,11 +1427,12 @@ void __fastcall TEditHistoryDlg::ShowUsedTimeActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹î•ñ
+//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ShowFileInfoActionExecute(TObject *Sender)
 {
-	FileInfoDlg->ShowModalEx(get_CurFileName());
+	UnicodeString fnam = get_CurFileName();
+	if (!fnam.IsEmpty()) FileInfoDlg->ShowModalEx(fnam);
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ShowFileInfoActionUpdate(TObject *Sender)
@@ -1298,19 +1440,22 @@ void __fastcall TEditHistoryDlg::ShowFileInfoActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = !get_CurFileName().IsEmpty();
 }
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::ShowPropertyActionExecute(TObject *Sender)
 {
+	UnicodeString fnam = get_CurFileName();
+	if (fnam.IsEmpty()) return;
+
 	TStringGrid *gp = EditHistGrid;
 	TRect rc = gp->CellRect(1, gp->Row);
 	Mouse->CursorPos = gp->ClientToScreen(Point(rc.Left + rc.Width()/2, rc.Top + rc.Height()));
 
-	ShowPropertyDialog(get_CurFileName());
+	ShowPropertyDialog(fnam);
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ‚
+//ãƒ¡ãƒ¢
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::MemoActionExecute(TObject *Sender)
 {
@@ -1318,9 +1463,10 @@ void __fastcall TEditHistoryDlg::MemoActionExecute(TObject *Sender)
 	if (idx<0 || idx>=HistBufList->Count) return;
 
 	file_rec *cfp = (file_rec*)HistBufList->Objects[idx];
+	if (!cfp) return;
 	UnicodeString mstr = get_pre_tab(cfp->memo);
 	UnicodeString fnam = HistBufList->Strings[idx];
-	if (input_query_ex(ExtractFileName(fnam).c_str(), _T("ƒƒ‚"), &mstr, 480)) {
+	if (input_query_ex(ExtractFileName(fnam).c_str(), L"ãƒ¡ãƒ¢", &mstr, 480)) {
 		IniFile->FileMark(fnam, 1, mstr);
 		cfp->memo = IniFile->GetMarkMemo(fnam);
 		UpdateList();
@@ -1337,6 +1483,7 @@ void __fastcall TEditHistoryDlg::OptModeActionExecute(TObject *Sender)
 
 	TStringGrid *gp = EditHistGrid;
 	gp->Row = 0;
+	SetSttBar();
 	gp->SetFocus();
 }
 //---------------------------------------------------------------------------
@@ -1349,21 +1496,30 @@ void __fastcall TEditHistoryDlg::ToggleActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÅV‚Ìî•ñ‚ÉXV
+//æœ€æ–°ã®æƒ…å ±ã«æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::UpdateGitInfActionExecute(TObject *Sender)
 {
-	StatusBar1->Panels->Items[0]->Text = "ÅV‚Ìî•ñ‚ÉXV’†...";
+	StatusBar1->Panels->Items[0]->Text = L"æœ€æ–°ã®æƒ…å ±ã«æ›´æ–°ä¸­...";
 	TStringGrid *gp = EditHistGrid;
 	gp->Row = 0;
-	Enabled = false;
-	for (int i=0; i<HistBufList->Count; i++) {
-		gp->Row = i;
-		get_GitInf(HistBufList->Strings[i], NULL, true);
+	{
+		Enabled = false;
+		EnabledRestorer enabled_restorer(this);
+		gp->LockDrawing();
+		try {
+			for (int i=0; i<HistBufList->Count; i++) {
+				gp->Row = i;
+				get_GitInf(HistBufList->Strings[i], NULL, true);
+			}
+		}
+		__finally {
+			gp->UnlockDrawing();
+		}
 		gp->Invalidate();
 	}
-	Enabled = true;
 	gp->Row = 0;
+	UpdateList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::UpdateGitInfActionUpdate(TObject *Sender)
@@ -1371,23 +1527,23 @@ void __fastcall TEditHistoryDlg::UpdateGitInfActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = (HistBufList->Count>0);
 }
 //---------------------------------------------------------------------------
-//ˆê——‚É•\¦‚µ‚È‚¢ƒpƒX‚Ìİ’è
+//ä¸€è¦§ã«è¡¨ç¤ºã—ãªã„ãƒ‘ã‚¹ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::NoRepoItemClick(TObject *Sender)
 {
-	if (input_query_ex(_T("ˆê——‚É•\¦‚µ‚È‚¢ƒpƒX‚Ìİ’è (•”•ªˆê’v)"),
+	if (input_query_ex(L"ä¸€è¦§ã«è¡¨ç¤ºã—ãªã„ãƒ‘ã‚¹ã®è¨­å®š (éƒ¨åˆ†ä¸€è‡´)",
 		null_TCHAR, &NoRepoListPath, 0, false, LoadUsrMsg(USTR_HintMltSepSC)))
 	{
 		UpdateList();
 	}
 }
 //---------------------------------------------------------------------------
-//Gitƒrƒ…[ƒA‚ğŠJ‚­
+//Gitãƒ“ãƒ¥ãƒ¼ã‚¢ã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TEditHistoryDlg::GitViewerActionExecute(TObject *Sender)
 {
 	if (set_FileName(EditHistGrid->Row)) {
-		CmdStr = "GitViewer";
+		CmdStr = L"GitViewer";
 		ModalResult = mrClose;
 	}
 }

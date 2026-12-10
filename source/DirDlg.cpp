@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  “o˜^ƒfƒBƒŒƒNƒgƒŠ/“ÁêƒtƒHƒ‹ƒ_ˆê——/QÆ								//
+//  ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª/ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§/å‚ç…§								//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -12,11 +12,11 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TRegDirDlg *RegDirDlg = NULL;
+TRegDirDlg *RegDirDlg = nullptr;
 
 //---------------------------------------------------------------------------
-#define SPITM_EXE  100	//€–Ú‚ÍÀsƒtƒ@ƒCƒ‹
-#define SPITM_PATH 200	//€–Ú‚ÍPATH
+#define SPITM_EXE  100	//é …ç›®ã¯å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«
+#define SPITM_PATH 200	//é …ç›®ã¯PATH
 
 //---------------------------------------------------------------------------
 __fastcall TRegDirDlg::TRegDirDlg(TComponent* Owner)
@@ -26,22 +26,26 @@ __fastcall TRegDirDlg::TRegDirDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormCreate(TObject *Sender)
 {
-	ListScrPanel = new UsrScrollPanel(ListPanel, RegDirListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	EnvVarList	 = new TStringList();
-	SpDirList	 = new TStringList();
-	SpDirBuff	 = new TStringList();
+	ListScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, RegDirListBox,
+		USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	EnvVarList = std::make_unique<TStringList>();
+	SpDirList  = std::make_unique<TStringList>();
+	SpDirBuff  = std::make_unique<TStringList>();
 
 	IsSpecial  = false;
 	ToFilter   = false;
 	KeyHandled = false;
+	SpDirColumnInitialized = false;
 	IsAddMode  = IsSelect = false;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 {
-	Caption = IsSpecial? "“ÁêƒtƒHƒ‹ƒ_ˆê——" : "“o˜^ƒfƒBƒŒƒNƒgƒŠ";
+	Caption = IsSpecial? L"ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§" : L"ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª";
 	CmdStr	= EmptyStr;
+	KeyHandled = false;
+	SpDirColumnInitialized = false;
 
 	OpeToolBar->Visible      = IsSpecial;
 	ShowIconAction->Visible  = IsSpecial;
@@ -50,45 +54,53 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 
 	if (IsSpecial) {
 		setup_ToolBar(OpeToolBar);
-		FilterEdit->Width = IniFile->ReadScaledIntGen(_T("SpecialDirFilterWidth"), 200, this);
+		FilterEdit->Width = IniFile->ReadScaledIntGen(L"SpecialDirFilterWidth", 200, this);
 
-		set_MigemoAction(MigemoAction, _T("SpecialDirMigemo"));
-		AndOrAction->Checked	= IniFile->ReadBoolGen(_T("SpecialDirFltAndOr"));
-		ShowIconAction->Checked = IniFile->ReadBoolGen(_T("SpecialDirShowIcon"), true);
+		set_MigemoAction(MigemoAction, L"SpecialDirMigemo");
+		AndOrAction->Checked	= IniFile->ReadBoolGen(L"SpecialDirFltAndOr");
+		ShowIconAction->Checked = IniFile->ReadBoolGen(L"SpecialDirShowIcon", true);
 	}
 
-	IniFile->LoadPosInfo(this, DialogCenter, (IsSpecial? (IsSelect? "SelSpecialDir" : "SpecialDirList") : ""));
+	IniFile->LoadPosInfo(this, DialogCenter, (IsSpecial? (IsSelect? L"SelSpecialDir" : L"SpecialDirList") : L""));
 
-	//ƒwƒbƒ_
-	InitializeListHeader(RegDirHeader, _T("ƒL[|–¼‘O|êŠ"));
+	//ãƒ˜ãƒƒãƒ€
+	InitializeListHeader(RegDirHeader, L"ã‚­ãƒ¼|åå‰|å ´æ‰€");
 	THeaderSections *sp = RegDirHeader->Sections;
 	sp->Items[0]->MaxWidth	 = IsSpecial? 0 : 1000;
-	sp->Items[1]->FixedWidth = IsSpecial;
+	sp->Items[1]->FixedWidth = false;
+	sp->Items[1]->MinWidth = IsSpecial? SCALED_THIS(60) : 0;
+	sp->Items[1]->MaxWidth = IsSpecial?
+		std::max(SCALED_THIS(60), RegDirHeader->ClientWidth - SCALED_THIS(120)) : 10000;
 
 	TListBox *lp = RegDirListBox;
 	lp->Clear();
 	set_StdListBox(lp, LBTAG_OPT_FOCS);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 
-	//“ÁêƒtƒHƒ‹ƒ_
+	//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€
 	if (IsSpecial) {
 		UseEnvVarAction->Visible = true;
-		UseEnvVarAction->Checked = IniFile->ReadBoolGen(_T("SpecialDirUseEnv"));
+		UseEnvVarAction->Checked = IniFile->ReadBoolGen(L"SpecialDirUseEnv");
 		if (UseEnvVarAction->Checked) lp->Tag |= LBTAG_OPT_SDIR;
-		AddNyanFiAction->Checked = IniFile->ReadBoolGen(_T("SpecialDirAddNyanFi"));
-		AddPathAction->Checked   = IniFile->ReadBoolGen(_T("SpecialDirAddPath"));
+		AddNyanFiAction->Checked = IniFile->ReadBoolGen(L"SpecialDirAddNyanFi");
+		AddPathAction->Checked   = IniFile->ReadBoolGen(L"SpecialDirAddPath");
 
-		//ŠÂ‹«•Ï”•ÏŠ·ƒŠƒXƒg‚ğì¬
+		//ç’°å¢ƒå¤‰æ•°å¤‰æ›ãƒªã‚¹ãƒˆã‚’ä½œæˆ
 		EnvVarList->Clear();
-		EnvVarList->Add(cv_env_var("%APPDATA%")		 	  + "\t%APPDATA%");
-		EnvVarList->Add(cv_env_var("%LOCALAPPDATA%")	  + "\t%LOCALAPPDATA%");
-		EnvVarList->Add(cv_env_var("%PUBLIC%")			  + "\t%PUBLIC%");
-		EnvVarList->Add(cv_env_var("%PROGRAMDATA%")		  + "\t%PROGRAMDATA%");
-		EnvVarList->Add(cv_env_var("%USERPROFILE%")		  + "\t%USERPROFILE%");
-		EnvVarList->Add(cv_env_var("%WINDIR%")			  + "\t%WINDIR%");
-		EnvVarList->Add(cv_env_var("%PROGRAMFILES(X86)%") + "\t%PROGRAMFILES(X86)%");
-		EnvVarList->Add(cv_env_var("%PROGRAMFILES%")	  + "\t%PROGRAMFILES%");
-		EnvVarList->Add(cv_env_var("%PROGRAMW6432%")	  + "\t%PROGRAMW6432%");
+		auto add_env_var = [this](const UnicodeString &name) {
+			UnicodeString value = cv_env_var(name);
+			if (!value.IsEmpty() && !SameText(value, name))
+				EnvVarList->Add(value + L"\t" + name);
+		};
+		add_env_var(L"%APPDATA%");
+		add_env_var(L"%LOCALAPPDATA%");
+		add_env_var(L"%PUBLIC%");
+		add_env_var(L"%PROGRAMDATA%");
+		add_env_var(L"%USERPROFILE%");
+		add_env_var(L"%WINDIR%");
+		add_env_var(L"%PROGRAMFILES(X86)%");
+		add_env_var(L"%PROGRAMFILES%");
+		add_env_var(L"%PROGRAMW6432%");
 
 		OptPanel->Visible	= false;
 		BlankPanel->Visible = false;
@@ -97,7 +109,7 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 
 		(ToFilter? (TWinControl*)FilterEdit : (TWinControl*)lp)->SetFocus();
 	}
-	//“o˜^ƒfƒBƒŒƒNƒgƒŠ
+	//ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	else {
 		UseEnvVarAction->Visible = false;
 
@@ -106,28 +118,28 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 		HideOptBtn->Hint = LoadUsrMsg(USTR_HideOptPanel);
 		ShowOptBtn->Hint = LoadUsrMsg(USTR_ShowOptPanel);
 
-		MoveTopCheckBox->Checked   = IniFile->ReadBoolGen(_T("RegDirDlgMoveTop"));
-		CursorTopCheckBox->Checked = IniFile->ReadBoolGen(_T("RegDirDlgCursorTop"));
-		OptPanel->Visible		   = IniFile->ReadBoolGen(_T("RegDirDlgShowOpt"),	true);
+		MoveTopCheckBox->Checked   = IniFile->ReadBoolGen(L"RegDirDlgMoveTop");
+		CursorTopCheckBox->Checked = IniFile->ReadBoolGen(L"RegDirDlgCursorTop");
+		OptPanel->Visible		   = IniFile->ReadBoolGen(L"RegDirDlgShowOpt",	true);
 		BlankPanel->Visible 	   = !OptPanel->Visible;
 
-		sp->Items[0]->Width = IniFile->ReadScaledInteger("RegDirGrid", "ColWidth0",	 40, this);
-		sp->Items[1]->Width = IniFile->ReadScaledInteger("RegDirGrid", "ColWidth1",	200, this);
+		sp->Items[0]->Width = IniFile->ReadScaledInteger(L"RegDirGrid", L"ColWidth0",	 40, this);
+		sp->Items[1]->Width = IniFile->ReadScaledInteger(L"RegDirGrid", L"ColWidth1",	200, this);
 		adjust_HeaderSecWidth(RegDirHeader, 2);
 
 		lp->Items->Assign(RegDirList);
 
-		//ƒ^ƒOŒŸõ‚ÌŒ‹‰ÊƒŠƒXƒg
+		//ã‚¿ã‚°æ¤œç´¢ã®çµæœãƒªã‚¹ãƒˆ
 		if (CurStt->is_Find && CurStt->find_TAG) {
 			lp->Items->Add(EmptyStr);
 			lp->ItemIndex = lp->Count - 1;
 			KeyEdit->Text  = EmptyStr;
 			DescEdit->Text = EmptyStr;
 			UnicodeString tags = CurStt->find_Keywd;
-			if (!CurStt->find_And) tags = ReplaceStr(tags, ";", "|");
-			DirEdit->Text = "#:" + tags;
+			if (!CurStt->find_And) tags = ReplaceStr(tags, L";", L"|");
+			DirEdit->Text = L"#:" + tags;
 		}
-		//‚»‚Ì‘¼
+		//ãã®ä»–
 		else {
 			if (CursorTopCheckBox->Checked) {
 				if (lp->Count==0) lp->Items->Add(EmptyStr);
@@ -157,7 +169,7 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 
 	ListScrPanel->UpdateKnob();
 	lp->DragMode = IsSpecial? dmManual : dmAutomatic;
-	UserModule->InitializeListBox(lp, ListScrPanel);
+	UserModule->InitializeListBox(lp, ListScrPanel.get());
 	SelIndex = -1;
 
 	set_EditColor(FilterEdit, !ToFilter);
@@ -167,6 +179,8 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::WmFormShowed(TMessage &msg)
 {
+	if (!Visible) return;
+
 	RegDirListBox->Repaint();
 }
 //---------------------------------------------------------------------------
@@ -175,13 +189,14 @@ void __fastcall TRegDirDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	UserModule->UninitializeListBox();
 
 	if (IsSpecial) {
-		IniFile->WriteScaledIntGen( _T("SpecialDirFilterWidth"), FilterEdit->Width, this);
-		IniFile->WriteBoolGen(_T("SpecialDirMigemo"),		MigemoAction);
-		IniFile->WriteBoolGen(_T("SpecialDirFltAndOr"),		AndOrAction);
-		IniFile->WriteBoolGen(_T("SpecialDirShowIcon"),		ShowIconAction);
-		IniFile->WriteBoolGen(_T("SpecialDirUseEnv"),		UseEnvVarAction);
-		IniFile->WriteBoolGen(_T("SpecialDirAddNyanFi"),	AddNyanFiAction);
-		IniFile->WriteBoolGen(_T("SpecialDirAddPath"),		AddPathAction);
+		IniFile->WriteScaledIntGen(L"SpecialDirFilterWidth", FilterEdit->Width, this);
+		IniFile->WriteScaledIntGen(L"SpecialDirNameWidth", RegDirHeader->Sections->Items[1]->Width, this);
+		IniFile->WriteBoolGen(L"SpecialDirMigemo",		MigemoAction);
+		IniFile->WriteBoolGen(L"SpecialDirFltAndOr",	AndOrAction);
+		IniFile->WriteBoolGen(L"SpecialDirShowIcon",	ShowIconAction);
+		IniFile->WriteBoolGen(L"SpecialDirUseEnv",		UseEnvVarAction);
+		IniFile->WriteBoolGen(L"SpecialDirAddNyanFi",	AddNyanFiAction);
+		IniFile->WriteBoolGen(L"SpecialDirAddPath",		AddPathAction);
 
 		SpDirList->Clear();
 		SpDirBuff->Clear();
@@ -195,41 +210,30 @@ void __fastcall TRegDirDlg::FormClose(TObject *Sender, TCloseAction &Action)
 				lp->Items->Delete(i);
 			}
 			else {
-				if (is_separator(get_csv_item(lbuf, 1))) lp->Items->Strings[i] = ",-,";
+				if (is_separator(get_csv_item(lbuf, 1))) lp->Items->Strings[i] = L",-,"; 
 				i++;
 			}
 		}
 		RegDirList->Assign(lp->Items);
 
-		//g—p€–Ú‚ğƒZƒpƒŒ[ƒ^‚ğl—¶‚µ‚Äæ“ª‚ÖˆÚ“®
+		//ä½¿ç”¨é …ç›®ã‚’ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ã‚’è€ƒæ…®ã—ã¦å…ˆé ­ã¸ç§»å‹•
 		if (MoveTopCheckBox->Checked) move_top_RegDirItem(SelIndex);
 
-		IniFile->WriteBoolGen(_T("RegDirDlgMoveTop"),	MoveTopCheckBox);
-		IniFile->WriteBoolGen(_T("RegDirDlgCursorTop"),	CursorTopCheckBox);
-		IniFile->WriteBoolGen(_T("RegDirDlgShowOpt"),	OptPanel->Visible);
+		IniFile->WriteBoolGen(L"RegDirDlgMoveTop",		MoveTopCheckBox);
+		IniFile->WriteBoolGen(L"RegDirDlgCursorTop",	CursorTopCheckBox);
+		IniFile->WriteBoolGen(L"RegDirDlgShowOpt",		OptPanel->Visible);
 
 		THeaderSections *sp = RegDirHeader->Sections;
-		IniFile->WriteScaledInteger("RegDirGrid", "ColWidth0",	sp->Items[0]->Width, this);
-		IniFile->WriteScaledInteger("RegDirGrid", "ColWidth1",	sp->Items[1]->Width, this);
+		IniFile->WriteScaledInteger(L"RegDirGrid", L"ColWidth0",	sp->Items[0]->Width, this);
+		IniFile->WriteScaledInteger(L"RegDirGrid", L"ColWidth1",	sp->Items[1]->Width, this);
 	}
 
-	IniFile->SavePosInfo(this, (IsSpecial? (IsSelect? "SelSpecialDir" : "SpecialDirList") : ""));
-
-	if (IsSelect) Action = caFree;
+	IniFile->SavePosInfo(this, (IsSpecial? (IsSelect? L"SelSpecialDir" : L"SpecialDirList") : L""));
 
 	IsSpecial = false;
 	ToFilter  = false;
 	IsAddMode = IsSelect = false;
 }
-//---------------------------------------------------------------------------
-void __fastcall TRegDirDlg::FormDestroy(TObject *Sender)
-{
-	delete ListScrPanel;
-	delete EnvVarList;
-	delete SpDirList;
-	delete SpDirBuff;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormResize(TObject *Sender)
 {
@@ -241,75 +245,85 @@ void __fastcall TRegDirDlg::FormResize(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (!IsSpecial && SameText(get_KeyStr(Key, Shift), "Alt+O")) {
+	if (!IsSpecial && SameText(get_KeyStr(Key, Shift), L"Alt+O")) {
 		ChgOptBtnClick(NULL);
 	}
 	else {
-		SpecialKeyProc(this, Key, Shift,
-			IsSpecial? _T(HELPTOPIC_FL) _T("#SpecialDirList") : _T("hid00054.htm"));
+		UnicodeString topic = IsSpecial
+			? UnicodeString(HELPTOPIC_FL) + L"#SpecialDirList"
+			: UnicodeString(L"hid00054.htm");
+		SpecialKeyProc(this, Key, Shift, topic.c_str());
 	}
 }
 //---------------------------------------------------------------------------
-//“ÁêƒtƒHƒ‹ƒ_ˆê——‚ÌXV
+//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
-void __fastcall TRegDirDlg::UpdateSpDirList(bool reload)
+void __fastcall TRegDirDlg::UpdateSpDirList(bool reload, bool force_update)
 {
 	if (!IsSpecial) return;
+	if (reload) force_update = true;
 
-	//ˆê——‚ğæ“¾(ƒ[ƒNƒŠƒXƒgŒ`®)
+	TListBox *lp = RegDirListBox;
+	UnicodeString selected_item;
+	if (lp->ItemIndex>=0 && lp->ItemIndex<lp->Count) {
+		UnicodeString item = lp->Items->Strings[lp->ItemIndex];
+		if (!get_pre_tab(item).IsEmpty()) selected_item = item;
+	}
+
+	//ä¸€è¦§ã‚’å–å¾—(ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆå½¢å¼)
 	if (reload) {
 		SpDirList->Clear();
-		usr_SH->get_SpecialFolderList(SpDirList);
-		//SpDirList->Objects ‚ÅƒZƒpƒŒ[ƒ^‚ğ¯•Ê(1`)
+		usr_SH->get_SpecialFolderList(SpDirList.get());
+		//SpDirList->Objects ã§ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ã‚’è­˜åˆ¥(1ï½)
 		int s_idx = 1;
 		for (int i=0; i<SpDirList->Count; i++) {
-			if (SameStr(SpDirList->Strings[i], "\t-")) {
+			if (SameStr(SpDirList->Strings[i], L"\t-")) {
 				SpDirList->Objects[i] = (TObject*)(NativeInt)s_idx;
 				s_idx++;
 			}
 		}
 
-		//NyanFi ŒÅ—L
+		//NyanFi å›ºæœ‰
 		if (AddNyanFiAction->Checked) {
-			SpDirList->AddObject("\t-", (TObject*)5);		//ƒZƒpƒŒ[ƒ^
-			SpDirList->Add(ExePath   + "\tÀsƒpƒX");
-			SpDirList->Add(TempPathA + "\tˆêƒfƒBƒŒƒNƒgƒŠ");
-			if (!DownloadPath.IsEmpty())	SpDirList->Add(DownloadPath + "\tƒ_ƒEƒ“ƒ[ƒh");
-			if (usr_Migemo->Available)		SpDirList->Add(to_absolute_name(MigemoPath) + "\tMigemo");
-			if (!CmdGitExe.IsEmpty())		SpDirList->AddObject(CmdGitExe + "\tgit.exe", (TObject*)SPITM_EXE);
-			if (!CmdGrepExe.IsEmpty())		SpDirList->AddObject(CmdGrepExe + "\tgrep.exe", (TObject*)SPITM_EXE);
+			SpDirList->AddObject(L"\t-", (TObject*)5);		//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+			SpDirList->Add(ExePath   + L"\tå®Ÿè¡Œãƒ‘ã‚¹");
+			SpDirList->Add(TempPathA + L"\tä¸€æ™‚ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª");
+			if (!DownloadPath.IsEmpty())	SpDirList->Add(DownloadPath + L"\tãƒ€ã‚¦ãƒ³ãƒ­ãƒ¼ãƒ‰");
+			if (usr_Migemo->Available)		SpDirList->Add(to_absolute_name(MigemoPath) + L"\tMigemo");
+			if (!CmdGitExe.IsEmpty())		SpDirList->AddObject(CmdGitExe + L"\tgit.exe", (TObject*)SPITM_EXE);
+			if (!CmdGrepExe.IsEmpty())		SpDirList->AddObject(CmdGrepExe + L"\tgrep.exe", (TObject*)SPITM_EXE);
 
-			//ƒGƒfƒBƒ^
-			SpDirList->AddObject("\t-", (TObject*)6);
-			if (!TextEditor.IsEmpty())		SpDirList->AddObject(TextEditor + "\tƒeƒLƒXƒgƒGƒfƒBƒ^", (TObject*)SPITM_EXE);
-			if (!ImageEditor.IsEmpty())		SpDirList->AddObject(ImageEditor + "\tƒCƒ[ƒWƒGƒfƒBƒ^", (TObject*)SPITM_EXE);
-			if (!BinaryEditor.IsEmpty())	SpDirList->AddObject(BinaryEditor + "\tƒoƒCƒiƒŠƒGƒfƒBƒ^", (TObject*)SPITM_EXE);
-			//‚»‚Ì‘¼‚ÌƒGƒfƒBƒ^
-			std::unique_ptr<TStringList> x_lst(new TStringList());
+			//ã‚¨ãƒ‡ã‚£ã‚¿
+			SpDirList->AddObject(L"\t-", (TObject*)6);
+			if (!TextEditor.IsEmpty())		SpDirList->AddObject(TextEditor + L"\tãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿", (TObject*)SPITM_EXE);
+			if (!ImageEditor.IsEmpty())		SpDirList->AddObject(ImageEditor + L"\tã‚¤ãƒ¡ãƒ¼ã‚¸ã‚¨ãƒ‡ã‚£ã‚¿", (TObject*)SPITM_EXE);
+			if (!BinaryEditor.IsEmpty())	SpDirList->AddObject(BinaryEditor + L"\tãƒã‚¤ãƒŠãƒªã‚¨ãƒ‡ã‚£ã‚¿", (TObject*)SPITM_EXE);
+			//ãã®ä»–ã®ã‚¨ãƒ‡ã‚£ã‚¿
+			auto x_lst = std::make_unique<TStringList>();
 			if (get_EtcEditorFiles(x_lst.get())>0) {
 				for (int i=0; i<x_lst->Count; i++) {
 					UnicodeString xnam = x_lst->ValueFromIndex[i];
-					SpDirList->AddObject(xnam + ((i==0)? "\t|" : "\t") + get_base_name(xnam), (TObject*)SPITM_EXE);
+					SpDirList->AddObject(xnam + ((i==0)? L"\t|" : L"\t") + get_base_name(xnam), (TObject*)SPITM_EXE);
 				}
 			}
-			//ŠO•”ƒc[ƒ‹
+			//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«
 			if (get_ExtToolFiles(x_lst.get())>0) {
-				SpDirList->AddObject("\t-", (TObject*)7);
+				SpDirList->AddObject(L"\t-", (TObject*)7);
 				for (int i=0; i<x_lst->Count; i++) {
 					UnicodeString xnam = x_lst->Strings[i];
-					SpDirList->AddObject(xnam + "\t" + get_base_name(xnam), (TObject*)SPITM_EXE);
+					SpDirList->AddObject(xnam + L"\t" + get_base_name(xnam), (TObject*)SPITM_EXE);
 				}
 			}
 		}
 
 		//PATH
 		if (AddPathAction->Checked) {
-			std::unique_ptr<TStringList> plst(new TStringList());
-			TStringDynArray elst = split_strings_semicolon(GetEnvironmentVariable("PATH"));
+			auto plst = std::make_unique<TStringList>();
+			TStringDynArray elst = split_strings_semicolon(GetEnvironmentVariable(L"PATH"));
 			for (int i=0; i<elst.Length; i++) if (!elst[i].IsEmpty()) plst->Add(elst[i]);
 			plst->Sort();
-			SpDirList->AddObject("\t-", (TObject*)8);	//ƒZƒpƒŒ[ƒ^
-			for (int i=0; i<plst->Count; i++) SpDirList->AddObject(plst->Strings[i] + "\t", (TObject*)SPITM_PATH);
+			SpDirList->AddObject(L"\t-", (TObject*)8);	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+			for (int i=0; i<plst->Count; i++) SpDirList->AddObject(plst->Strings[i] + L"\t", (TObject*)SPITM_PATH);
 		}
 	}
 
@@ -320,34 +334,83 @@ void __fastcall TRegDirDlg::UpdateSpDirList(bool reload)
 		if (MigemoAction->Checked) opt << soMigemo;
 		if (AndOrAction->Checked)  opt << soAndOr;
 		if (contains_upper(FilterEdit->Text)) opt << soCaseSens;
-		filter_List(SpDirList, SpDirBuff, FilterEdit->Text, opt);
+		filter_List(SpDirList.get(), SpDirBuff.get(), FilterEdit->Text, opt);
 	}
 	else {
-		SpDirBuff->Assign(SpDirList);
+		SpDirBuff->Assign(SpDirList.get());
 	}
 
-	//–¼‘O‚ÌÅ‘å•‚ğæ“¾
-	TListBox *lp = RegDirListBox;
-	int n_wd = 0;
-	int i_wd = ShowIconAction->Checked? SCALED_THIS(20) : 0;
-	for (int i=0; i<SpDirBuff->Count; i++) {
-		UnicodeString dnam = get_post_tab(SpDirBuff->Strings[i]);
-		if (!dnam.IsEmpty()) {
-			int wd = lp->Canvas->TextWidth(dnam);
-			if ((int)SpDirBuff->Objects[i]==SPITM_EXE) wd += i_wd;
-			n_wd = std::max(n_wd, wd);
+	bool list_changed = (SpDirBuff->Count != RegDirListBox->Count);
+	if (!list_changed) {
+		for (int i=0; i<SpDirBuff->Count; i++) {
+			if (!SameStr(SpDirBuff->Strings[i], RegDirListBox->Items->Strings[i])
+				|| SpDirBuff->Objects[i] != RegDirListBox->Items->Objects[i])
+			{
+				list_changed = true;
+				break;
+			}
 		}
 	}
+	if (!list_changed && !force_update) return;
 
-	THeaderSections *sp = RegDirHeader->Sections;
-	sp->Items[0]->Width = 0;
-	sp->Items[1]->Width = n_wd + SCALED_THIS(24);
-	adjust_HeaderSecWidth(RegDirHeader, 2);
+	// Initialize from the full list once; filtering and reloads preserve the width.
+	if (!SpDirColumnInitialized) {
+		lp->Canvas->Font->Assign(lp->Font);
+		int n_wd = 0;
+		int i_wd = ShowIconAction->Checked? SCALED_THIS(20) : 0;
+		for (int i=0; i<SpDirList->Count; i++) {
+			if (get_pre_tab(SpDirList->Strings[i]).IsEmpty()) continue;
+			UnicodeString name = get_post_tab(SpDirList->Strings[i]);
+			remove_top_s(name, L'|');
+			int wd = lp->Canvas->TextWidth(name);
+			if ((int)SpDirList->Objects[i]==SPITM_EXE) wd += i_wd;
+			n_wd = std::max(n_wd, wd);
+		}
+
+		THeaderSections *sp = RegDirHeader->Sections;
+		int width = IniFile->ReadScaledIntGen(L"SpecialDirNameWidth",
+			UnscaledInt(n_wd + SCALED_THIS(24), this), this);
+		sp->Items[0]->Width = 0;
+		sp->Items[1]->Width = std::max(sp->Items[1]->MinWidth,
+			std::min(width, sp->Items[1]->MaxWidth));
+		adjust_HeaderSecWidth(RegDirHeader, 2);
+		SpDirColumnInitialized = true;
+	}
 
 	lp->LockDrawing();
-	lp->Items->Assign(SpDirBuff);
-	lp->ItemIndex = IndexOfDir(CurPathName);
-	lp->UnlockDrawing();
+	try {
+		if (list_changed) {
+			lp->Items->Assign(SpDirBuff.get());
+			int idx = -1;
+			if (!selected_item.IsEmpty()) {
+				for (int i=0; i<lp->Count; i++) {
+					if (SameStr(lp->Items->Strings[i], selected_item)) {
+						idx = i;
+						break;
+					}
+				}
+			}
+			else if (FilterEdit->Text.IsEmpty()) {
+				idx = IndexOfDir(CurPathName);
+			}
+			if (idx<0) {
+				for (int i=0; i<lp->Count; i++) {
+					if (!get_pre_tab(lp->Items->Strings[i]).IsEmpty()) {
+						idx = i;
+						break;
+					}
+				}
+			}
+			lp->ItemIndex = idx;
+		}
+		else {
+			lp->Invalidate();
+		}
+	}
+	__finally {
+		lp->UnlockDrawing();
+	}
+	ListScrPanel->UpdateKnob();
 }
 
 //---------------------------------------------------------------------------
@@ -359,6 +422,11 @@ void __fastcall TRegDirDlg::RegDirHeaderDrawSection(THeaderControl *HeaderContro
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::RegDirHeaderResize(TObject *Sender)
 {
+	if (IsSpecial) {
+		THeaderSection *section = RegDirHeader->Sections->Items[1];
+		section->MaxWidth = std::max(SCALED_THIS(60), RegDirHeader->ClientWidth - SCALED_THIS(120));
+		if (section->Width>section->MaxWidth) section->Width = section->MaxWidth;
+	}
 	adjust_HeaderSecWidth((THeaderControl *)Sender, 2);
 }
 //---------------------------------------------------------------------------
@@ -372,21 +440,22 @@ void __fastcall TRegDirDlg::RegDirHeaderSectionResize(THeaderControl *HeaderCont
 int __fastcall TRegDirDlg::IndexOfDir(UnicodeString dnam)
 {
 	int idx = -1;
-	dnam = IncludeTrailingPathDelimiter(dnam);
+	if (!StartsText(L"shell:", dnam) && !StartsText(L"#:", dnam))
+		dnam = IncludeTrailingPathDelimiter(dnam);
 	TListBox *lp = RegDirListBox;
 
 	if (IsSpecial) {
 		for (int i=0; i<lp->Count && idx==-1; i++) {
 			UnicodeString pnam = get_pre_tab(lp->Items->Strings[i]);
-			if ((int)lp->Items->Objects[i]==1) pnam = ExtractFilePath(pnam);
+			if ((int)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
 			if (SameText(pnam, dnam)) idx = i;
 		}
-		//ˆê’v‚·‚é‚à‚Ì‚ª‚È‚¯‚ê‚ÎAˆê”Ô‹ß‚¢e‚ğ’T‚·
+		//ä¸€è‡´ã™ã‚‹ã‚‚ã®ãŒãªã‘ã‚Œã°ã€ä¸€ç•ªè¿‘ã„è¦ªã‚’æ¢ã™
 		if (idx==-1) {
 			UnicodeString max_nam;
 			for (int i=0; i<lp->Count; i++) {
 				UnicodeString pnam = get_pre_tab(lp->Items->Strings[i]);
-				if ((int)lp->Items->Objects[i]==1) pnam = ExtractFilePath(pnam);
+				if ((int)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
 				if (StartsText(pnam, dnam)) {
 					if (pnam.Length()>max_nam.Length()) {
 						max_nam = pnam;
@@ -406,32 +475,32 @@ int __fastcall TRegDirDlg::IndexOfDir(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u€–Ú‚ÌƒpƒX‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®é …ç›®ã®ãƒ‘ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TRegDirDlg::GetCurDirItem(
-	bool dsp_sw,	//true = “ÁêƒtƒHƒ‹ƒ_‚Ì•\¦–¼‚ğæ“¾	(default = false)
-	bool nam_sw,	//true = “ÁêƒtƒHƒ‹ƒ_–¼‚ğ•t‰Á		(default = false)
-	bool exe_sw)	//true = Àsƒtƒ@ƒCƒ‹–¼‚Æ‚µ‚Äæ“¾	(default = false)
+	bool dsp_sw,	//true = ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ã®è¡¨ç¤ºåã‚’å–å¾—	(default = false)
+	bool nam_sw,	//true = ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€åã‚’ä»˜åŠ 		(default = false)
+	bool exe_sw)	//true = å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«åã¨ã—ã¦å–å¾—	(default = false)
 {
 	UnicodeString dnam;
 	TListBox *lp = RegDirListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		UnicodeString lbuf = lp->Items->Strings[idx];
 		if (IsSpecial) {
 			TStringDynArray itm_buf = split_strings_tab(lbuf);
 			if (itm_buf.Length==2 && !itm_buf[0].IsEmpty()) {
 				dnam = itm_buf[0];
-				if ((int)lp->Items->Objects[idx]==1 && !exe_sw) {
+				if ((int)lp->Items->Objects[idx]==SPITM_EXE && !exe_sw) {
 					dnam = ExtractFilePath(dnam);
 				}
 				if (dsp_sw && UseEnvVarAction->Checked) {
-					if (contained_wd_i("TEMP|TMP", itm_buf[1]))
-						dnam = "%" + itm_buf[1] + "%";
+					if (contained_wd_i(L"TEMP|TMP", itm_buf[1]))
+						dnam = L"%" + itm_buf[1] + L"%";
 					else
-						dnam = ExcludeTrailingPathDelimiter(replace_str_by_list(dnam, EnvVarList));
+						dnam = ExcludeTrailingPathDelimiter(replace_str_by_list(dnam, EnvVarList.get()));
 				}
-				if (nam_sw) dnam += ("\t" + itm_buf[1]);
+				if (nam_sw) dnam += (L"\t" + itm_buf[1]);
 			}
 		}
 		else {
@@ -444,7 +513,7 @@ UnicodeString __fastcall TRegDirDlg::GetCurDirItem(
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ì•`‰æ
+//é …ç›®ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -453,6 +522,7 @@ void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Inde
 
 	THeaderSections *sp = RegDirHeader->Sections;
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	TColor adj_col = AdjustColor(col_Folder, ADJCOL_LIGHT);
@@ -469,111 +539,119 @@ void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Inde
 	UnicodeString lbuf = lp->Items->Strings[Index];
 	int flag = (int)lp->Items->Objects[Index];
 	if (!lbuf.IsEmpty()) {
-		//“ÁêƒtƒHƒ‹ƒ_
+		//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€
 		if (IsSpecial) {
 			TStringDynArray itm_buf = split_strings_tab(lbuf);
 			if (itm_buf.Length==2) {
 				int xp = rc.Left + SCALED_THIS(4);
 				int yp = rc.Top  + get_TopMargin2(cv);
-				//ƒZƒpƒŒ[ƒ^
+				//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 				if (itm_buf[0].IsEmpty()) {
 					draw_Separator(cv, rc);
 					cv->Font->Color = col_Folder;
 					UnicodeString snam;
 					switch (flag) {
-					case  1: snam = lp->Focused()? "<All Users (&U)> " : "<All Users> "; break;
-					case  2: snam = lp->Focused()? "<‰¼‘zƒtƒHƒ‹ƒ_ (&V)> " : "<‰¼‘zƒtƒHƒ‹ƒ_> "; break;
-					case  5: snam = lp->Focused()? "<NyanFi (&N)> " : "<NyanFi> "; break;
-					case  6: snam = lp->Focused()? "<ƒGƒfƒBƒ^ (&E)> " : "<ƒGƒfƒBƒ^> "; break;
-					case  7: snam = lp->Focused()? "<ŠO•”ƒc[ƒ‹ (&X)> " : "<ŠO•”ƒc[ƒ‹> "; break;
-					case  8: snam = lp->Focused()? "<&PATH> " : "<PATH> "; break;
-					default: snam = "";
+					case  1: snam = lp->Focused()? L"<All Users (&U)> " : L"<All Users> "; break;
+					case  2: snam = lp->Focused()? L"<ä»®æƒ³ãƒ•ã‚©ãƒ«ãƒ€ (&V)> " : L"<ä»®æƒ³ãƒ•ã‚©ãƒ«ãƒ€> "; break;
+					case  5: snam = lp->Focused()? L"<NyanFi (&N)> " : L"<NyanFi> "; break;
+					case  6: snam = lp->Focused()? L"<ã‚¨ãƒ‡ã‚£ã‚¿ (&E)> " : L"<ã‚¨ãƒ‡ã‚£ã‚¿> "; break;
+					case  7: snam = lp->Focused()? L"<å¤–éƒ¨ãƒ„ãƒ¼ãƒ« (&X)> " : L"<å¤–éƒ¨ãƒ„ãƒ¼ãƒ«> "; break;
+					case  8: snam = lp->Focused()? L"<&PATH> " : L"<PATH> "; break;
+					default: snam = L"";
 					}
 					if (!snam.IsEmpty()) {
 						TRect tmp_rc = rc; tmp_rc.Left = xp; tmp_rc.Top = yp;
 						::DrawText(cv->Handle, snam.c_str(), -1, &tmp_rc, DT_LEFT);
 					}
 				}
-				//€–Ú
+				//é …ç›®
 				else {
 					UnicodeString dnam = itm_buf[0];
-					//ƒAƒCƒRƒ“
+					//ã‚¢ã‚¤ã‚³ãƒ³
 					if (ShowIconAction->Checked && flag==SPITM_EXE) {
-						draw_SmallIconF(dnam, cv, xp, std::max(yp + (cv->TextHeight("Q") - SCALED_THIS(16))/2, 0), this);
+						draw_SmallIconF(dnam, cv, xp, std::max(yp + (cv->TextHeight(L"Q") - SCALED_THIS(16))/2, 0), this);
 						xp += SCALED_THIS(20);
 					}
-					//–¼‘O
+					//åå‰
 					cv->Font->Color = get_ListFgCol();
 					UnicodeString inam = itm_buf[1];
-					bool brk = remove_top_s(inam, '|');
-					cv->TextOut(xp, yp, inam);
+					bool brk = remove_top_s(inam, L'|');
+					TRect name_rect = rc;
+					name_rect.Left = xp;
+					name_rect.Top = yp;
+					name_rect.Right = std::max(xp,
+						std::min((int)rc.Right, sp->Items[1]->Width - SCALED_THIS(4)));
+					::DrawText(cv->Handle, inam.c_str(), inam.Length(), &name_rect,
+						DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 					xp = sp->Items[1]->Width + 1;
-					//êŠ
+					//å ´æ‰€
 					lp->Tag &= 0x7fff0000;
-					lp->Tag |= xp;			//•\¦ˆÊ’u‚ğ Tag ‚Éİ’è
+					lp->Tag |= xp;			//è¡¨ç¤ºä½ç½®ã‚’ Tag ã«è¨­å®š
 					if (flag==SPITM_EXE) dnam = ExtractFilePath(dnam);
-					bool err = (!StartsStr("\\\\", dnam) && !StartsStr("shell:", dnam) && !dir_exists(dnam));
+					bool err = (!StartsStr(L"\\\\", dnam) && !StartsStr(L"shell:", dnam) && !dir_exists(dnam));
 					if (UseEnvVarAction->Checked) {
-						if (contained_wd_i("TEMP|TMP", itm_buf[1]))
-							dnam = "%" + itm_buf[1] + "%";
+						if (contained_wd_i(L"TEMP|TMP", itm_buf[1]))
+							dnam = L"%" + itm_buf[1] + L"%";
 						else
-							dnam = ExcludeTrailingPathDelimiter(replace_str_by_list(dnam, EnvVarList));
-						if (remove_top_s(dnam, '%')) {
-							UnicodeString envstr = "%" + split_tkn(dnam, '%') + "%";
+							dnam = ExcludeTrailingPathDelimiter(replace_str_by_list(dnam, EnvVarList.get()));
+						if (remove_top_s(dnam, L'%')) {
+							UnicodeString envstr = L"%" + split_tkn(dnam, L'%') + L"%";
 							cv->Font->Color = adj_col;
 							cv->TextOut(xp, yp, envstr);
 							xp += cv->TextWidth(envstr) + SCALED_THIS(2);
 						}
 					}
-					cv->Font->Color = (StartsStr("shell:", dnam))? adj_col : err? col_Error : col_Folder;
-					PathNameOut(dnam, cv, xp, yp, rc.Right - xp - SCALED_THIS(4));
-					//‹æØ‚èü
+					cv->Font->Color = (StartsStr(L"shell:", dnam))? adj_col : err? col_Error : col_Folder;
+					PathNameOut(dnam, cv, xp, yp,
+						std::max<long>(rc.Right - xp - SCALED_THIS(4), 0L));
+					//åŒºåˆ‡ã‚Šç·š
 					if (brk) draw_separateLine(cv, rc);
 				}
 			}
 		}
-		//“o˜^ƒfƒBƒŒƒNƒgƒŠ
+		//ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 		else {
 			TStringDynArray itm_buf = get_csv_array(lbuf, REGDIR_CSVITMCNT, true);
-			//ƒZƒpƒŒ[ƒ^
+			//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 			if (is_separator(itm_buf[1])) {
 				draw_Separator(cv, rc);
 			}
-			//€–Ú
+			//é …ç›®
 			else {
-				//ƒL[
+				//ã‚­ãƒ¼
 				cv->Font->Color = get_ListFgCol();
 				cv->Font->Style = cv->Font->Style << fsBold;
 				int s_wd = cv->TextWidth(itm_buf[0]);
 				int c_wd = sp->Items[0]->Width - SCALED_THIS(4);
 				int xp = rc.Left + SCALED_THIS(2);
 				int yp = rc.Top  + get_TopMargin2(cv);
-				if (s_wd<c_wd) xp += (c_wd - s_wd)/2;	//ƒZƒ“ƒ^ƒŠƒ“ƒO
+				if (s_wd<c_wd) xp += (c_wd - s_wd)/2;	//ã‚»ãƒ³ã‚¿ãƒªãƒ³ã‚°
 				cv->TextOut(xp, yp, itm_buf[0]);
-				//–¼‘O
+				//åå‰
 				xp = sp->Items[0]->Width + 1;
 				cv->Font->Style = cv->Font->Style >> fsBold;
 				cv->TextOut(xp, yp, itm_buf[1]);
 				xp += sp->Items[1]->Width + 1;
-				//êŠ
+				//å ´æ‰€
 				lp->Tag &= 0x7fff0000;
-				lp->Tag |= xp;			//•\¦ˆÊ’u‚ğ Tag ‚Éİ’è
+				lp->Tag |= xp;			//è¡¨ç¤ºä½ç½®ã‚’ Tag ã«è¨­å®š
 				UnicodeString dnam = itm_buf[2];
-				if (StartsStr("#:", dnam)) {
+				if (StartsStr(L"#:", dnam)) {
 					cv->Font->Color = adj_col;
 					usr_TAG->DrawTags(dnam, cv, xp, yp, RevTagColor? get_ListBgCol() : col_None);
 				}
 				else {
-					if (remove_top_s(dnam, '%')) {
-						UnicodeString envstr = "%" + split_tkn(dnam, '%') + "%";
+					if (remove_top_s(dnam, L'%')) {
+						UnicodeString envstr = L"%" + split_tkn(dnam, L'%') + L"%";
 						cv->Font->Color = adj_col;
 						cv->TextOut(xp, yp, envstr);
 						xp += cv->TextWidth(envstr) + SCALED_THIS(2);
 					}
-					cv->Font->Color = (StartsStr("shell:", dnam))? adj_col : col_Folder;
-					PathNameOut(dnam, cv, xp, yp, rc.Right - xp - SCALED_THIS(4));
+					cv->Font->Color = (StartsStr(L"shell:", dnam))? adj_col : col_Folder;
+					PathNameOut(dnam, cv, xp, yp,
+						std::max<long>(rc.Right - xp - SCALED_THIS(4), 0L));
 					if (!itm_buf[3].IsEmpty()) {
-						out_TextEx(cv, xp, yp, " : ", adj_col);
+						out_TextEx(cv, xp, yp, L" : ", adj_col);
 						cv->Font->Color = get_ListFgCol();
 						cv->TextOut(xp, yp, itm_buf[3]);
 					}
@@ -582,11 +660,11 @@ void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Inde
 		}
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_ListCursor2(lp, rc, Index, State);
 }
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::RegDirListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -595,11 +673,11 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 
 	TListBox *lp = RegDirListBox;
 
-	//ŒÄ‚Ño‚µƒL[‚©H
+	//å‘¼ã³å‡ºã—ã‚­ãƒ¼ã‹ï¼Ÿ
 	bool to_call = false;
 	if (!IsSpecial) {
 		for (int i=0; i<lp->Count && !to_call; i++) {
-			to_call = SameText(KeyStr, get_tkn(lp->Items->Strings[i], ','));
+			to_call = SameText(KeyStr, get_tkn(lp->Items->Strings[i], L','));
 		}
 	}
 
@@ -607,10 +685,10 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 	if (to_call) {
 		handled = false;
 	}
-	else if (equal_UP(KeyStr) && lp->ItemIndex==0) {
+	else if (lp->Count>0 && equal_UP(KeyStr) && lp->ItemIndex==0) {
 		lp->ItemIndex = lp->Count - 1;
 	}
-	else if (equal_DOWN(KeyStr) && lp->ItemIndex==lp->Count-1) {
+	else if (lp->Count>0 && equal_DOWN(KeyStr) && lp->ItemIndex==lp->Count-1) {
 		lp->ItemIndex = 0;
 	}
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
@@ -622,36 +700,36 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 	else if (!IsSpecial && UserModule->ListBoxOpeItem(KeyStr)) {
 		;
 	}
-	else if (StartsText("ContextMenu", cmd_F)) {
+	else if (StartsText(L"ContextMenu", cmd_F)) {
 		show_PopupMenu(lp);
 	}
-	else if (IsSpecial && StartsText("IncSearch", cmd_F)) {
+	else if (IsSpecial && StartsText(L"IncSearch", cmd_F)) {
 		FilterEdit->SetFocus();
 	}
-	//ƒvƒƒpƒeƒB
-	else if (SameText(cmd_F, "PropertyDlg")) {
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+	else if (SameText(cmd_F, L"PropertyDlg")) {
 		UnicodeString dnam = GetCurDirItem();
-		if (!dnam.IsEmpty() && !StartsText("shell:", dnam) && !StartsText("#:", dnam)) {
+		if (!dnam.IsEmpty() && !StartsText(L"shell:", dnam) && !StartsText(L"#:", dnam)) {
 			pos_ListBoxItem(lp);
 			ShowPropertyDialog(dnam);
 		}
 	}
-	//ƒGƒNƒXƒvƒ[ƒ‰‚ÅŠJ‚­
-	else if (SameText(cmd_F, "OpenByExp")) {
-		ClearKeyBuff(true);		//OnKeyPress ‚ğ—}~
+	//ã‚¨ã‚¯ã‚¹ãƒ—ãƒ­ãƒ¼ãƒ©ã§é–‹ã
+	else if (SameText(cmd_F, L"OpenByExp")) {
+		ClearKeyBuff(true);		//OnKeyPress ã‚’æŠ‘æ­¢
 		OpenByExpAction->Execute();
 	}
-	//ƒAƒNƒZƒ‰ƒŒ[ƒ^‚ÅˆÚ“®
+	//ã‚¢ã‚¯ã‚»ãƒ©ãƒ¬ãƒ¼ã‚¿ã§ç§»å‹•
 	else if (IsSpecial) {
-		int s_idx = SameText(KeyStr, "Alt+U")? 1 :
-					SameText(KeyStr, "Alt+V")? 2 :
-					SameText(KeyStr, "Alt+N")? 5 :
-					SameText(KeyStr, "Alt+E")? 6 :
-					SameText(KeyStr, "Alt+X")? 7 :
-					SameText(KeyStr, "Alt+P")? 8 : 0;
+		int s_idx = SameText(KeyStr, L"Alt+U")? 1 :
+					SameText(KeyStr, L"Alt+V")? 2 :
+					SameText(KeyStr, L"Alt+N")? 5 :
+					SameText(KeyStr, L"Alt+E")? 6 :
+					SameText(KeyStr, L"Alt+X")? 7 :
+					SameText(KeyStr, L"Alt+P")? 8 : 0;
 		if (s_idx>0) {
 			for (int i=0; i<lp->Count; i++) {
-				if ((int)lp->Items->Objects[i]==s_idx) {
+				if ((int)lp->Items->Objects[i]==s_idx && i+1<lp->Count) {
 					ListBoxSetIndex(lp, i + 1, true);
 					break;
 				}
@@ -686,7 +764,7 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyPress(TObject *Sender, System::WideC
 		}
 	}
 	else if (!IsSpecial && !is_KeyDown(VK_CONTROL)) {
-		//ŠY“–ƒL[‚Ì“o˜^”‚ğƒJƒEƒ“ƒg
+		//è©²å½“ã‚­ãƒ¼ã®ç™»éŒ²æ•°ã‚’ã‚«ã‚¦ãƒ³ãƒˆ
 		int f_cnt = 0;
 		UnicodeString k = Key;
 		for (int i=0; i<lp->Count; i++) {
@@ -708,38 +786,38 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyPress(TObject *Sender, System::WideC
 		}
 	}
 
-	//Šm’è
+	//ç¢ºå®š
 	if (found) {
 		if (IsSelect) {
 			CmdStr = jdir;
 			ModalResult = mrOk;
 		}
 		else {
-			//Àsƒtƒ@ƒCƒ‹
+			//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«
 			if (SelIndex!=-1 && (int)lp->Items->Objects[SelIndex]==SPITM_EXE) {
-				CmdStr.sprintf(_T("JumpTo_\"%s\""), jdir.c_str());
+				CmdStr.sprintf(L"JumpTo_\"%s\"", jdir.c_str());
 				ModalResult = mrOk;
 			}
-			//“ÁêƒtƒHƒ‹ƒ_
-			else if (StartsStr("shell:", jdir)) {
-				CmdStr.sprintf(_T("OpenByExp_\"%s\""), jdir.c_str());
+			//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€
+			else if (StartsStr(L"shell:", jdir)) {
+				CmdStr.sprintf(L"OpenByExp_\"%s\"", jdir.c_str());
 				ModalResult = mrOk;
 			}
-			//ƒ^ƒOŒŸõ
-			else if (remove_top_s(jdir, "#:")) {
+			//ã‚¿ã‚°æ¤œç´¢
+			else if (remove_top_s(jdir, L"#:")) {
 				NyanFiForm->RecoverFileList2();
-				CmdStr.sprintf(_T("FindTag_%s"), jdir.c_str());
+				CmdStr.sprintf(L"FindTag_%s", jdir.c_str());
 				ModalResult = mrOk;
 			}
-			//ƒRƒ“ƒsƒ…[ƒ^–¼
+			//ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿å
 			else if (is_computer_name(jdir)) {
-				CmdStr.sprintf(_T("ShareList_\"%s\""), jdir.c_str());
+				CmdStr.sprintf(L"ShareList_\"%s\"", jdir.c_str());
 				ModalResult = mrOk;
 			}
-			//’ÊíƒfƒBƒŒƒNƒgƒŠ
+			//é€šå¸¸ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 			else {
 				UnicodeString dnam = get_actual_path(jdir);
-				if (!StartsStr("\\\\", dnam) && !is_dir_accessible(dnam)) {
+				if (!StartsStr(L"\\\\", dnam) && !is_dir_accessible(dnam)) {
 					msgbox_ERR(USTR_CantAccessDir);
 				}
 				else {
@@ -750,7 +828,7 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyPress(TObject *Sender, System::WideC
 		}
 	}
 
-	//“ÁêƒtƒHƒ‹ƒ_ˆê——‚Å‚ÌƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã§ã®ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (IsSpecial && (_istalnum(Key) || Key==VK_SPACE || Key==VK_RETURN || is_KeyDown(VK_CONTROL))) Key = 0;
 }
 //---------------------------------------------------------------------------
@@ -766,7 +844,7 @@ void __fastcall TRegDirDlg::RegDirListBoxClick(TObject *Sender)
 		if (is_separator(itm_buf[1])) itm_buf[0] = itm_buf[2] = EmptyStr;
 		KeyEdit->Text  = itm_buf[0];
 		DescEdit->Text = itm_buf[1];
-		DirEdit->Text  = itm_buf[2] + (!itm_buf[3].IsEmpty()? ":" + itm_buf[3] : EmptyStr);
+			DirEdit->Text  = itm_buf[2] + (!itm_buf[3].IsEmpty()? L":" + itm_buf[3] : EmptyStr);
 	}
 }
 //---------------------------------------------------------------------------
@@ -777,10 +855,10 @@ void __fastcall TRegDirDlg::RegDirListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ì’Ç‰ÁE•ÏX
+//é …ç›®ã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::ChangeItemActionExecute(
-	int chg_mod)	//•ÏXƒ‚[ƒh 0:’Ç‰Á/ 1:•ÏX/ 2:‘}“ü
+	int chg_mod)	//å¤‰æ›´ãƒ¢ãƒ¼ãƒ‰ 0:è¿½åŠ / 1:å¤‰æ›´/ 2:æŒ¿å…¥
 {
 	UnicodeString dnam = DirEdit->Text;
 	UnicodeString unam = split_user_name(dnam);
@@ -791,36 +869,36 @@ void __fastcall TRegDirDlg::ChangeItemActionExecute(
 	}
 
 	if (is_separator(DescEdit->Text)
-		|| StartsText("shell:", dnam) || StartsText("#:", dnam)
-		|| is_computer_name(dnam) || StartsStr("\\\\", dnam)
+		|| StartsText(L"shell:", dnam) || StartsText(L"#:", dnam)
+		|| is_computer_name(dnam) || StartsStr(L"\\\\", dnam)
 		|| dir_exists(get_actual_path(dnam)))
 	{
 		UnicodeString lbuf;
 		if (is_separator(DescEdit->Text)) {
-			lbuf = ",-,,";
+			lbuf = L",-,,";
 		}
 		else {
-			if (!StartsText("shell:", dnam) && !StartsText("#:", dnam))
+			if (!StartsText(L"shell:", dnam) && !StartsText(L"#:", dnam))
 				dnam = IncludeTrailingPathDelimiter(dnam);
 			lbuf = KeyEdit->Text.SubString(1, 1).UpperCase();
-			lbuf.cat_sprintf(_T(",%s,%s,%s"),
+			lbuf.cat_sprintf(L",%s,%s,%s",
 				make_csv_str(DescEdit->Text).c_str(), make_csv_str(dnam).c_str(), make_csv_str(unam).c_str());
 		}
 
 		TListBox *lp = RegDirListBox;
 		switch (chg_mod) {
-		case 0:	//’Ç‰Á
-			if (lp->Items->Strings[lp->Count - 1].IsEmpty())
+		case 0:	//è¿½åŠ 
+			if (lp->Count>0 && lp->Items->Strings[lp->Count - 1].IsEmpty())
 				lp->Items->Strings[lp->Count - 1] = lbuf;
 			else
 				lp->Items->Add(lbuf);
 			lp->ItemIndex = lp->Count - 1;
 			break;
-		case 1:	//•ÏX
+		case 1:	//å¤‰æ›´
 			if (lp->ItemIndex==-1) return;
 			lp->Items->Strings[lp->ItemIndex] = lbuf;
 			break;
-		case 2:	//‘}“ü
+		case 2:	//æŒ¿å…¥
 			if (lp->ItemIndex==-1) return;
 			lp->Items->Insert(lp->ItemIndex, lbuf);
 			break;
@@ -839,7 +917,7 @@ void __fastcall TRegDirDlg::ChangeItemActionExecute(
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::AddItemActionExecute(TObject *Sender)
 {
@@ -849,10 +927,10 @@ void __fastcall TRegDirDlg::AddItemActionExecute(TObject *Sender)
 void __fastcall TRegDirDlg::AddItemActionUpdate(TObject *Sender)
 {
 	((TAction*)Sender)->Enabled = (!IsSpecial && !DescEdit->Text.IsEmpty());
-	if (!IsSpecial) Caption = IsAddMode? "“o˜^ƒfƒBƒŒƒNƒgƒŠ(’Ç‰Á)" : "“o˜^ƒfƒBƒŒƒNƒgƒŠ";
+	if (!IsSpecial) Caption = IsAddMode? L"ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª(è¿½åŠ )" : L"ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª";
 }
 //---------------------------------------------------------------------------
-//•ÏX/‘}“ü
+//å¤‰æ›´/æŒ¿å…¥
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::EditItemActionExecute(TObject *Sender)
 {
@@ -863,16 +941,16 @@ void __fastcall TRegDirDlg::EditItemActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
 	if (IsAddMode) {
-		ap->Caption = "‘}“ü";
+		ap->Caption = L"æŒ¿å…¥";
 		ap->Enabled = (!IsSpecial && RegDirListBox->ItemIndex!=-1 && !DescEdit->Text.IsEmpty());
 	}
 	else {
-		ap->Caption = "•ÏX";
+		ap->Caption = L"å¤‰æ›´";
 		ap->Enabled = (!IsSpecial && !ListBoxGetStr(RegDirListBox).IsEmpty());
 	}
 }
 //---------------------------------------------------------------------------
-//íœ
+//å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::DelItemActionExecute(TObject *Sender)
 {
@@ -888,37 +966,38 @@ void __fastcall TRegDirDlg::DelItemActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ÌQÆ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::RefDirBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = DirEdit->Text;
 	UnicodeString unam = split_user_name(dnam);
-	if (UserModule->SelectDirEx(_T("“o˜^ƒfƒBƒŒƒNƒgƒŠ"), dnam)) {
-		DirEdit->Text = to_path_name(dnam) + (!unam.IsEmpty()? ":" + unam : EmptyStr);
+	if (UserModule->SelectDirEx(L"ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam)) {
+		DirEdit->Text = to_path_name(dnam) + (!unam.IsEmpty()? L":" + unam : EmptyStr);
 	}
 }
 //---------------------------------------------------------------------------
-//“ÁêƒtƒHƒ‹ƒ_‚ÌQÆ
+//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::RefSpBtnClick(TObject *Sender)
 {
-	TRegDirDlg *SelSpDirDlg = new TRegDirDlg(this);		//•Â‚¶‚½‚Æ‚«‚É”jŠü
-	SelSpDirDlg->IsSpecial	= true;
-	SelSpDirDlg->IsSelect	= true;
-	if (SelSpDirDlg->ShowModal()==mrOk) {
-		DirEdit->Text  = get_pre_tab(SelSpDirDlg->CmdStr);
-		DescEdit->Text = get_post_tab(SelSpDirDlg->CmdStr);
+	auto sel_sp_dir_dlg = std::make_unique<TRegDirDlg>(nullptr);
+	sel_sp_dir_dlg->IsSpecial = true;
+	sel_sp_dir_dlg->IsSelect  = true;
+	if (sel_sp_dir_dlg->ShowModal()==mrOk) {
+		DirEdit->Text  = get_pre_tab(sel_sp_dir_dlg->CmdStr);
+		DescEdit->Text = get_post_tab(sel_sp_dir_dlg->CmdStr);
 		KeyEdit->SetFocus();
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX–¼‚ğƒRƒs[
+//ãƒ‘ã‚¹åã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::CopyPathActionExecute(TObject *Sender)
 {
-	copy_to_Clipboard(ExcludeTrailingPathDelimiter(GetCurDirItem(IsSpecial)));
+	UnicodeString dnam = GetCurDirItem(IsSpecial);
+	if (!dnam.IsEmpty()) copy_to_Clipboard(ExcludeTrailingPathDelimiter(dnam));
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::CopyPathActionUpdate(TObject *Sender)
@@ -927,7 +1006,7 @@ void __fastcall TRegDirDlg::CopyPathActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŠÂ‹«•Ï”‚ğ—p‚¢‚ÄƒpƒX–¼‚ğ•\¦
+//ç’°å¢ƒå¤‰æ•°ã‚’ç”¨ã„ã¦ãƒ‘ã‚¹åã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::UseEnvVarActionExecute(TObject *Sender)
 {
@@ -946,7 +1025,7 @@ void __fastcall TRegDirDlg::ToggleActionExecute(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
 	ap->Checked = !ap->Checked;
-	UpdateSpDirList();
+	UpdateSpDirList(false, true);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::AddNyanFiActionExecute(TObject *Sender)
@@ -964,12 +1043,15 @@ void __fastcall TRegDirDlg::AddPathActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒNƒXƒvƒ[ƒ‰‚ÅŠJ‚­
+//ã‚¨ã‚¯ã‚¹ãƒ—ãƒ­ãƒ¼ãƒ©ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::OpenByExpActionExecute(TObject *Sender)
 {
 	UnicodeString dnam = GetCurDirItem();
-	if (::ShellExecute(NULL, _T("explore"), dnam.c_str(), NULL, NULL, SW_SHOWNORMAL) > (HINSTANCE)32)
+	if (dnam.IsEmpty() || StartsText(L"#:", dnam)) return;
+
+	HINSTANCE result = ::ShellExecute(NULL, L"explore", dnam.c_str(), NULL, NULL, SW_SHOWNORMAL);
+	if ((INT_PTR)result > 32)
 		ModalResult = mrOk;
 	else
 		msgbox_ERR(USTR_FaildExec);
@@ -978,55 +1060,58 @@ void __fastcall TRegDirDlg::OpenByExpActionExecute(TObject *Sender)
 void __fastcall TRegDirDlg::OpenByExpActionUpdate(TObject *Sender)
 {
 	UnicodeString dnam = GetCurDirItem();
-	((TAction*)Sender)->Enabled = (!dnam.IsEmpty() && !StartsText("#:", dnam));
+	((TAction*)Sender)->Enabled = (!dnam.IsEmpty() && !StartsText(L"#:", dnam));
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ÌƒvƒƒpƒeƒB
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::PropertyActionExecute(TObject *Sender)
 {
 	UnicodeString dnam = GetCurDirItem();
-	if (!dnam.IsEmpty()) ShowPropertyDialog(dnam);
+	if (!dnam.IsEmpty() && !StartsText(L"shell:", dnam) && !StartsText(L"#:", dnam))
+		ShowPropertyDialog(dnam);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::PropertyActionUpdate(TObject *Sender)
 {
 	UnicodeString dnam = GetCurDirItem();
-	((TAction*)Sender)->Enabled = (!dnam.IsEmpty() && !StartsText("shell:", dnam) && !StartsText("#:", dnam));
+	((TAction*)Sender)->Enabled = (!dnam.IsEmpty() && !StartsText(L"shell:", dnam) && !StartsText(L"#:", dnam));
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ
+//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::AppInfoActionExecute(TObject *Sender)
 {
-	FileInfoDlg->ShowModalEx(GetCurDirItem(false, false, true));
+	UnicodeString fnam = GetCurDirItem(false, false, true);
+	if (!fnam.IsEmpty() && file_exists(fnam)) FileInfoDlg->ShowModalEx(fnam);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::AppInfoActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
 	TListBox *lp = RegDirListBox;
-	ap->Visible = (lp->ItemIndex!=-1 && (int)lp->Items->Objects[lp->ItemIndex]==1);
+	ap->Visible = (lp->ItemIndex>=0 && lp->ItemIndex<lp->Count
+		&& (int)lp->Items->Objects[lp->ItemIndex]==SPITM_EXE);
 	ap->Enabled = ap->Visible && file_exists(GetCurDirItem(false, false, true));
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒ[ƒNƒŠƒXƒg‚Æ‚µ‚Ä•Û‘¶
+//ä¸€è¦§ã‚’ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã¨ã—ã¦ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::SaveAsWorkActionExecute(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(LoadUsrMsg(USTR_SaveAs, _T("ƒ[ƒNƒŠƒXƒg")).c_str(),
-		F_FILTER_NWL, _T("SpecialDir.nwl"), WorkListPath);
+	UserModule->PrepareSaveDlg(LoadUsrMsg(USTR_SaveAs, L"ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆ").c_str(),
+		F_FILTER_NWL, L"SpecialDir.nwl", WorkListPath);
 
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
 		TListBox *lp = RegDirListBox;
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		int s_cnt = 0;
 		for (int i=0; i<lp->Count; i++) {
-			UnicodeString lbuf = ReplaceStr(lp->Items->Strings[i], "\t|", "\t");
+			UnicodeString lbuf = ReplaceStr(lp->Items->Strings[i], L"\t|", L"\t");
 			if (get_pre_tab(lbuf).IsEmpty()) s_cnt++;
 			if (s_cnt<2) lst->Add(lbuf);
 		}
@@ -1043,7 +1128,7 @@ void __fastcall TRegDirDlg::SaveAsWorkActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//İ’èƒpƒlƒ‹‚ÌŠJ•Â
+//è¨­å®šãƒ‘ãƒãƒ«ã®é–‹é–‰
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::SetOptBtn()
 {
@@ -1063,7 +1148,7 @@ void __fastcall TRegDirDlg::ChgOptBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FilterBtnClick(TObject *Sender)
 {
@@ -1093,7 +1178,10 @@ void __fastcall TRegDirDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShift
 
 	if (equal_ENTER(KeyStr)) {
 		lp->SetFocus();
-		if (lp->Count==1) {
+		if (lp->Count==1 && !get_pre_tab(lp->Items->Strings[0]).IsEmpty()) {
+			lp->ItemIndex = 0;
+			KeyHandled = true;
+			Key = 0;
 			WideChar key = VK_RETURN;
 			RegDirListBoxKeyPress(lp, key);
 			return;

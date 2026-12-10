@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file GraphFrm.h
- * @brief ƒOƒ‰ƒt•\¦
+ * @brief ã‚°ãƒ©ãƒ•è¡¨ç¤º
  */
 //---------------------------------------------------------------------------
 #ifndef GraphFrmH
@@ -15,14 +15,16 @@
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Menus.hpp>
+#include <memory>
+#include <vector>
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒOƒ‰ƒt•\¦
+ * @brief ã‚°ãƒ©ãƒ•è¡¨ç¤º
  */
 class TGraphForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *ShowAveAction;
 	TAction *ShowMaxAction;
 	TAction *ShowMinAction;
@@ -39,24 +41,26 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall PaintBox1Paint(TObject *Sender);
 	void __fastcall PaintBox1MouseDown(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y);
 	void __fastcall CopyImgItemClick(TObject *Sender);
 	void __fastcall ShowInfActionExecute(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	long double MinItemValue;
 	long double MaxItemValue;
 	long double AveItemValue;
-	int f_Width;	//¬”•”‚Ì•\¦Œ…”
+	int f_Width;	//å°æ•°éƒ¨ã®è¡¨ç¤ºæ¡æ•°
 
 	int x_Margin;
 
-	TStringList *ValueList;
+	std::vector<std::unique_ptr<long double>> ValueItems;
+	std::unique_ptr<TStringList> ValueList;
 
-public:		// ƒ†[ƒU[éŒ¾
+	void __fastcall ClearValues();
+
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	TStringList *DataList;
 	int  CsvCol;
 	bool TopIsHeader;

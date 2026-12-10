@@ -1,48 +1,91 @@
-//----------------------------------------------------------------------//
-// WIC ŠÖ˜A																//
+ï»¿//----------------------------------------------------------------------//
+// WIC é–¢é€£																//
 //																		//
-// IƒXƒŒƒbƒh–ˆ‚É CoInitialize/CoUninitialize ‚ª•K—v					//
+// ï¼ã‚¹ãƒ¬ãƒƒãƒ‰æ¯ã« CoInitialize/CoUninitialize ãŒå¿…è¦					//
 //----------------------------------------------------------------------//
 #include "usr_file_ex.h"
 #include "usr_wic.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 
+namespace {
+
 //---------------------------------------------------------------------------
-//WICŠg’£ƒR[ƒfƒbƒNˆê——‚Ìæ“¾
+//WICã‚½ãƒ¼ã‚¹ã‚’24bitãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã¸å®‰å…¨ã«ã‚³ãƒ”ãƒ¼
+//---------------------------------------------------------------------------
+template <class TWicSource>
+void copy_WicSourceToBitmap(TWicSource &source, Graphics::TBitmap *o_bmp)
+{
+	if (!source.operator->() || !o_bmp) Abort();
+
+	UINT width = 0;
+	UINT height = 0;
+	if (FAILED(source->GetSize(&width, &height)) || width==0 || height==0) Abort();
+	if (width>static_cast<UINT>(std::numeric_limits<int>::max())
+		|| height>static_cast<UINT>(std::numeric_limits<int>::max())
+		|| width>std::numeric_limits<UINT>::max()/3)
+		Abort();
+
+	UINT stride = width * 3;
+	if (height>std::numeric_limits<UINT>::max()/stride) Abort();
+	UINT buffer_size = stride * height;
+	auto buffer = std::make_unique<BYTE[]>(buffer_size);
+	if (FAILED(source->CopyPixels(nullptr, stride, buffer_size, buffer.get()))) Abort();
+
+	auto bitmap = std::make_unique<Graphics::TBitmap>();
+	bitmap->PixelFormat = pf24bit;
+	bitmap->SetSize(static_cast<int>(width), static_cast<int>(height));
+	BYTE *src = buffer.get();
+	for (UINT y=0; y<height; ++y, src+=stride) {
+		::CopyMemory(bitmap->ScanLine[static_cast<int>(y)], src, stride);
+	}
+	o_bmp->Assign(bitmap.get());
+}
+
+}
+
+//---------------------------------------------------------------------------
+//WICæ‹¡å¼µã‚³ãƒ¼ãƒ‡ãƒƒã‚¯ä¸€è¦§ã®å–å¾—
 //---------------------------------------------------------------------------
 int WIC_get_ex_list(
-	TStringList *lst,		//î•ñˆê——
-	UnicodeString *fxstr)	//Šg’£q	(default = NULL);
+	TStringList *lst,		//æƒ…å ±ä¸€è¦§
+	UnicodeString *fxstr)	//æ‹¡å¼µå­	(default = NULL);
 {
 	int cnt = 0;
-	std::unique_ptr<TRegistry> reg(new TRegistry());
+	if (fxstr) fxstr->SetLength(0);
+
+	auto reg = std::make_unique<TRegistry>();
 	reg->RootKey = HKEY_CLASSES_ROOT;
-	if (reg->OpenKeyReadOnly("CLSID\\{7ED96837-96F0-4812-B211-F13C24117ED3}\\Instance")) {
+	if (reg->OpenKeyReadOnly(L"CLSID\\{7ED96837-96F0-4812-B211-F13C24117ED3}\\Instance")) {
 		UnicodeString key = reg->CurrentPath;
 		UnicodeString tmp;
 
-		std::unique_ptr<TStringList> id_lst(new TStringList());
+		auto id_lst = std::make_unique<TStringList>();
 		reg->GetKeyNames(id_lst.get());
 		reg->CloseKey();
 		for (int i=0; i<id_lst->Count; i++) {
-			if (reg->OpenKeyReadOnly(tmp.sprintf(_T("%s\\%s"), key.c_str(), id_lst->Strings[i].c_str()))) {
-				id_lst->Strings[i] = reg->ReadString("CLSID");
+			if (reg->OpenKeyReadOnly(tmp.sprintf(L"%s\\%s", key.c_str(), id_lst->Strings[i].c_str()))) {
+				id_lst->Strings[i] = reg->ReadString(L"CLSID");
 				reg->CloseKey();
 			}
 		}
 
-		std::unique_ptr<TStringList> x_lst(new TStringList());	//Šg’£qƒŠƒXƒg
+		auto x_lst = std::make_unique<TStringList>();	//æ‹¡å¼µå­ãƒªã‚¹ãƒˆ
+		x_lst->Sorted = true;
+		x_lst->Duplicates = System::Classes::dupIgnore;
 		for (int i=0; i<id_lst->Count; i++) {
-			if (reg->OpenKeyReadOnly(tmp.sprintf(_T("CLSID\\%s"), id_lst->Strings[i].c_str()))) {
-				UnicodeString xstr = reg->ReadString("FileExtensions").LowerCase();
-				TStringDynArray x_buf = SplitString(xstr, ",");
+			if (reg->OpenKeyReadOnly(tmp.sprintf(L"CLSID\\%s", id_lst->Strings[i].c_str()))) {
+				UnicodeString xstr = reg->ReadString(L"FileExtensions").LowerCase();
+				TStringDynArray x_buf = SplitString(xstr, L",");
 				for (int j=0; j<x_buf.Length; j++) x_lst->Add(x_buf[j]);
 				if (lst) {
 					lst->Add(xstr);
-					lst->Add("  " + reg->ReadString("FriendlyName"));
-					lst->Add("  " + id_lst->Strings[i]);
+					lst->Add(L"  " + reg->ReadString(L"FriendlyName"));
+					lst->Add(L"  " + id_lst->Strings[i]);
 					lst->Add(EmptyStr);
 				}
 				reg->CloseKey();
@@ -51,31 +94,23 @@ int WIC_get_ex_list(
 		}
 
 		if (fxstr && x_lst->Count>0) {
-			x_lst->Sort();
-			UnicodeString s = x_lst->Strings[0];
-			*fxstr = s;
-			int i = 1;
-			while (i < x_lst->Count) {
-				if (SameStr(s, x_lst->Strings[i])) {
-					x_lst->Delete(i);	//d•¡‚ğíœ
-				}
-				else {
-					s = x_lst->Strings[i++];
-					*fxstr += s;
-				}
-			}
-			//PDF ‚ÍœŠO
-			*fxstr = ReplaceStr(*fxstr, ".pdf", EmptyStr);
+			for (int i=0; i<x_lst->Count; i++) *fxstr += x_lst->Strings[i];
+			//PDF ã¯é™¤å¤–
+			*fxstr = ReplaceStr(*fxstr, L".pdf", EmptyStr);
 		}
 	}
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ‚ƒŠ“à—e‚ğw’èŒ`®‚ÅƒfƒR[ƒh‚µ‚Äƒrƒbƒgƒ}ƒbƒv‚ğæ“¾
+//ãƒ¡ãƒ¢ãƒªå†…å®¹ã‚’æŒ‡å®šå½¢å¼ã§ãƒ‡ã‚³ãƒ¼ãƒ‰ã—ã¦ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 {
+	if (!ms || !o_bmp || !ms->Memory || ms->Size<=0
+		|| static_cast<unsigned __int64>(ms->Size)>std::numeric_limits<UINT>::max())
+		return false;
+
 	try {
 		TComInterface<IWICImagingFactory>		factory;
 		TComInterface<IWICStream>				stream;
@@ -88,7 +123,8 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 				Abort();
 
 		if (FAILED(factory->CreateStream(&stream))) Abort();
-		if (FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(ms->Memory), ms->Size))) Abort();
+		if (FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(ms->Memory),
+			static_cast<DWORD>(ms->Size)))) Abort();
 
 		if (FAILED(factory->CreateDecoderFromStream(stream, &fmt,
 			WICDecodeMetadataCacheOnLoad, &decoder)))
@@ -101,18 +137,7 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 			GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 				Abort();
 
-		//ƒTƒCƒY‚ğæ“¾
-		UINT i_wd, i_hi;
-		if (FAILED(converter->GetSize(&i_wd, &i_hi))) Abort();
-		//ƒCƒ[ƒW‚ğƒƒ‚ƒŠ‚ÉƒRƒs[
-		UINT stride = i_wd * 3;
-		std::unique_ptr<BYTE[]> ibuf(new BYTE[stride * i_hi]);
-		if (FAILED(converter->CopyPixels(NULL, stride, stride*i_hi, ibuf.get()))) Abort();
-		//ƒƒ‚ƒŠ‚©‚çƒrƒbƒgƒ}ƒbƒv‚ÉƒRƒs[
-		o_bmp->PixelFormat = pf24bit;
-		o_bmp->SetSize(i_wd, i_hi);
-		BYTE *bp = ibuf.get();
-		for (unsigned int i=0; i<i_hi; i++, bp+=stride) ::CopyMemory(o_bmp->ScanLine[i], bp, stride);
+		copy_WicSourceToBitmap(converter, o_bmp);
 		return true;
 	}
 	catch (...) {
@@ -121,11 +146,14 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚©‚çw’è‚µ‚½í—Ş‚Ìƒrƒbƒgƒ}ƒbƒv‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰æŒ‡å®šã—ãŸç¨®é¡ã®ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 	int img_type)	//default = WICIMG_PREVIEW
 {
+	if (fnam.IsEmpty() || !o_bmp || img_type<WICIMG_FRAME || img_type>WICIMG_THUMBNAIL)
+		return false;
+
 	try {
 		TComInterface<IWICImagingFactory>		factory;
 		TComInterface<IWICBitmapDecoder>		decoder;
@@ -185,18 +213,7 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 			}
 		}
 
-		//ƒTƒCƒY‚ğæ“¾
-		UINT i_wd, i_hi;
-		if (FAILED(converter->GetSize(&i_wd, &i_hi))) Abort();
-		//ƒCƒ[ƒW‚ğƒƒ‚ƒŠ‚ÉƒRƒs[
-		UINT stride = i_wd * 3;
-		std::unique_ptr<BYTE[]> ibuf(new BYTE[stride * i_hi]);
-		if (FAILED(converter->CopyPixels(NULL, stride, stride*i_hi, ibuf.get()))) Abort();
-		//ƒƒ‚ƒŠ‚©‚çƒrƒbƒgƒ}ƒbƒv‚ÉƒRƒs[
-		o_bmp->PixelFormat = pf24bit;
-		o_bmp->SetSize(i_wd, i_hi);
-		BYTE *bp = ibuf.get();
-		for (unsigned int i=0; i<i_hi; i++, bp+=stride) ::CopyMemory(o_bmp->ScanLine[i], bp, stride);
+		copy_WicSourceToBitmap(converter, o_bmp);
 		return true;
 	}
 	catch (...) {
@@ -205,25 +222,27 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 }
 
 //---------------------------------------------------------------------------
-//ƒrƒbƒgƒ}ƒbƒv‚ğw’èŒ`®‚Åƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’æŒ‡å®šå½¢å¼ã§ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 bool WIC_save_image(
-	UnicodeString fnam,			//ƒtƒ@ƒCƒ‹–¼(Šg’£q‚©‚çŒ`®‚ğİ’è)
-	Graphics::TBitmap *i_bmp,	//ƒrƒbƒgƒ}ƒbƒv
-								//IƒOƒŒ[•Û‘¶‚·‚éê‡AWIC_grayscale_image ‚ÅƒOƒŒ[‰»‚µ‚Ä‚¨‚­
-	int  jpg_q,					//jpeg ‰æ¿				(0`100 default = 100)
-	int  jpg_ycrcb,				//jpeg ƒTƒuƒTƒ“ƒvƒŠƒ“ƒO	(0`3	default = 0)
-	bool grayscale,				//jpeg/PNG ƒOƒŒ[ƒXƒP[ƒ‹(8bit)‚Å•Û‘¶
-	int  tif_cmp)				//tiff ˆ³k				(0`7   default = 0)
+	UnicodeString fnam,			//ãƒ•ã‚¡ã‚¤ãƒ«å(æ‹¡å¼µå­ã‹ã‚‰å½¢å¼ã‚’è¨­å®š)
+	Graphics::TBitmap *i_bmp,	//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
+								//ï¼ã‚°ãƒ¬ãƒ¼ä¿å­˜ã™ã‚‹å ´åˆã€WIC_grayscale_image ã§ã‚°ãƒ¬ãƒ¼åŒ–ã—ã¦ãŠã
+	int  jpg_q,					//jpeg ç”»è³ª				(0ï½100 default = 100)
+	int  jpg_ycrcb,				//jpeg ã‚µãƒ–ã‚µãƒ³ãƒ—ãƒªãƒ³ã‚°	(0ï½3	default = 0)
+	bool grayscale,				//jpeg/PNG ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«(8bit)ã§ä¿å­˜
+	int  tif_cmp)				//tiff åœ§ç¸®				(0ï½7   default = 0)
 {
-	UnicodeString fext = ExtractFileExt(fnam) + ".";
+	if (fnam.IsEmpty() || !i_bmp || i_bmp->Empty) return false;
+
+	UnicodeString fext = ExtractFileExt(fnam) + L".";
 	GUID fmt;
-	if		(ContainsText(".BMP.", fext))			fmt = GUID_ContainerFormatBmp;
-	else if (ContainsText(".JPG.JPEG.JPE.", fext))	fmt = GUID_ContainerFormatJpeg;
-	else if (ContainsText(".PNG.", fext))			fmt = GUID_ContainerFormatPng;
-	else if (ContainsText(".GIF.", fext))			fmt = GUID_ContainerFormatGif;
-	else if (ContainsText(".TIF.", fext))			fmt = GUID_ContainerFormatTiff;
-	else if (ContainsText(".HDP.WDP.", fext))		fmt = GUID_ContainerFormatWmp;
+	if		(ContainsText(L".BMP.", fext))			fmt = GUID_ContainerFormatBmp;
+	else if (ContainsText(L".JPG.JPEG.JPE.", fext))	fmt = GUID_ContainerFormatJpeg;
+	else if (ContainsText(L".PNG.", fext))			fmt = GUID_ContainerFormatPng;
+	else if (ContainsText(L".GIF.", fext))			fmt = GUID_ContainerFormatGif;
+	else if (ContainsText(L".TIF.", fext))			fmt = GUID_ContainerFormatTiff;
+	else if (ContainsText(L".HDP.WDP.", fext))		fmt = GUID_ContainerFormatWmp;
 	else return false;
 
 	try {
@@ -244,28 +263,32 @@ bool WIC_save_image(
 		if (FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache)))	Abort();
 		if (FAILED(encoder->CreateNewFrame(&frame, &properties)))			Abort();
 
-		//ƒIƒvƒVƒ‡ƒ“İ’è
+		//ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®š
 		PROPBAG2 option = { 0 };
 		VARIANT varValue;
-		//JpegAHDP: •i¿
+		UnicodeString option_name;
+		//Jpegã€HDP: å“è³ª
 		if (fmt==GUID_ContainerFormatJpeg || fmt==GUID_ContainerFormatWmp) {
-			option.pstrName = UnicodeString("ImageQuality").c_str();
+			option_name = L"ImageQuality";
+			option.pstrName = option_name.c_str();
 			VariantInit(&varValue);
 			varValue.vt 	= VT_R4;
-			varValue.fltVal = (float)((jpg_q<100)? jpg_q/100.0 : 1.0);
+			varValue.fltVal = static_cast<float>(std::min(std::max(jpg_q, 0), 100)/100.0);
 			if (FAILED(properties->Write(1, &option, &varValue))) Abort();
 		}
-		//JpegP: YCrCb ƒTƒuƒTƒ“ƒvƒŠƒ“ƒO
+		//JpegP: YCrCb ã‚µãƒ–ã‚µãƒ³ãƒ—ãƒªãƒ³ã‚°
 		if (fmt==GUID_ContainerFormatJpeg && jpg_ycrcb>=0 && jpg_ycrcb<=3) {
-			option.pstrName = UnicodeString("JpegYCrCbSubsampling").c_str();
+			option_name = L"JpegYCrCbSubsampling";
+			option.pstrName = option_name.c_str();
 			VariantInit(&varValue);
 			varValue.vt 	= VT_UI1;
 			varValue.bVal	= jpg_ycrcb;
 			if (FAILED(properties->Write(1, &option, &varValue))) Abort();
 		}
-		//Tiff: ˆ³k•û–@
+		//Tiff: åœ§ç¸®æ–¹æ³•
 		if (fmt==GUID_ContainerFormatTiff && tif_cmp>=0 && tif_cmp<=7) {
-			option.pstrName = UnicodeString("TiffCompressionMethod").c_str();
+			option_name = L"TiffCompressionMethod";
+			option.pstrName = option_name.c_str();
 			VariantInit(&varValue);
 			varValue.vt 	= VT_UI1;
 			varValue.bVal	= tif_cmp;
@@ -274,7 +297,7 @@ bool WIC_save_image(
 
 		if (FAILED(frame->Initialize(properties)))	Abort();
 
-		//ƒ\[ƒX‚©‚çƒrƒbƒgƒ}ƒbƒv‚ğì¬
+		//ã‚½ãƒ¼ã‚¹ã‹ã‚‰ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’ä½œæˆ
 		if (FAILED(factory->CreateBitmapFromHBITMAP(
 			i_bmp->Handle, NULL, WICBitmapIgnoreAlpha, &bitmap)))
 				Abort();
@@ -294,18 +317,20 @@ bool WIC_save_image(
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œ‚Ìk¬EŠg‘å
+//ç”»åƒã®ç¸®å°ãƒ»æ‹¡å¤§
 //---------------------------------------------------------------------------
 bool WIC_resize_image(
-	Graphics::TBitmap *i_bmp,	//“ü—Íƒrƒbƒgƒ}ƒbƒv
-	Graphics::TBitmap *o_bmp,	//o—Íƒrƒbƒgƒ}ƒbƒv
-	float ratio,				//”{—¦		0.0 : –³Œø
-	unsigned int s_wd,			//‰¡ƒTƒCƒY	  0 : –³Œø
-	unsigned int s_hi,			//cƒTƒCƒY
-								//  ”{—¦‚©ƒTƒCƒY‚Ì‚¢‚¸‚ê‚©‚ğw’è
-	int s_opt)					//ƒAƒ‹ƒSƒŠƒYƒ€
+	Graphics::TBitmap *i_bmp,	//å…¥åŠ›ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
+	Graphics::TBitmap *o_bmp,	//å‡ºåŠ›ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
+	float ratio,				//å€ç‡		0.0 : ç„¡åŠ¹
+	unsigned int s_wd,			//æ¨ªã‚µã‚¤ã‚º	  0 : ç„¡åŠ¹
+	unsigned int s_hi,			//ç¸¦ã‚µã‚¤ã‚º
+								//  å€ç‡ã‹ã‚µã‚¤ã‚ºã®ã„ãšã‚Œã‹ã‚’æŒ‡å®š
+	int s_opt)					//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ 
 {
-	if (ratio<=0.0 && (s_wd==0 || s_hi==0)) return false;
+	if (!i_bmp || !o_bmp || i_bmp->Empty || !std::isfinite(ratio)
+		|| (ratio<=0.0 && (s_wd==0 || s_hi==0)))
+		return false;
 
 	try {
 		TComInterface<IWICImagingFactory>	factory;
@@ -316,45 +341,49 @@ bool WIC_resize_image(
 			CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (LPVOID*)&factory)))
 				Abort();
 
-		//ƒ\[ƒX‚©‚çƒrƒbƒgƒ}ƒbƒv‚ğì¬
-		i_bmp->PixelFormat = pf24bit;
+		//ã‚½ãƒ¼ã‚¹ã‹ã‚‰ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’ä½œæˆ
+		auto source_bmp = std::make_unique<Graphics::TBitmap>();
+		source_bmp->Assign(i_bmp);
+		source_bmp->PixelFormat = pf24bit;
 		if (FAILED(factory->CreateBitmapFromHBITMAP(
-			i_bmp->Handle, NULL, WICBitmapIgnoreAlpha, &bitmap)))
+			source_bmp->Handle, NULL, WICBitmapIgnoreAlpha, &bitmap)))
 				Abort();
 
 		if (FAILED(factory->CreateBitmapScaler(&scaler))) Abort();
 
-		//ƒŠƒTƒCƒY
-		UINT i_wd, i_hi;
+		//ãƒªã‚µã‚¤ã‚º
+		UINT i_wd = 0;
+		UINT i_hi = 0;
 		if (ratio>0) {
-			i_wd = i_bmp->Width  * ratio;
-			i_hi = i_bmp->Height * ratio;
+			double width = i_bmp->Width * static_cast<double>(ratio);
+			double height = i_bmp->Height * static_cast<double>(ratio);
+			if (width<1.0 || height<1.0
+				|| width>std::numeric_limits<int>::max()
+				|| height>std::numeric_limits<int>::max())
+				Abort();
+			i_wd = static_cast<UINT>(width);
+			i_hi = static_cast<UINT>(height);
 		}
 		else {
+			if (s_wd>static_cast<UINT>(std::numeric_limits<int>::max())
+				|| s_hi>static_cast<UINT>(std::numeric_limits<int>::max()))
+				Abort();
 			i_wd = s_wd;
 			i_hi = s_hi;
 		}
 
 		WICBitmapInterpolationMode opt;
 		switch (s_opt) {
-		case 1:  opt = WICBitmapInterpolationModeLinear; break;				//ƒoƒCƒŠƒjƒA
-		case 2:  opt = WICBitmapInterpolationModeCubic;	 break;				//ƒoƒCƒLƒ…[ƒrƒbƒN
-		case 3:  opt = WICBitmapInterpolationModeFant;	 break;				//ƒtƒ@ƒ“ƒgƒŠƒTƒ“ƒvƒŠƒ“ƒO
-		case 4:  opt = WICBitmapInterpolationModeHighQualityCubic; break;	//‚•i¿ƒoƒCƒLƒ…[ƒrƒbƒN
-		default: opt = WICBitmapInterpolationModeNearestNeighbor;			//Å‹ß–T–@
+		case 1:  opt = WICBitmapInterpolationModeLinear; break;				//ãƒã‚¤ãƒªãƒ‹ã‚¢
+		case 2:  opt = WICBitmapInterpolationModeCubic;	 break;				//ãƒã‚¤ã‚­ãƒ¥ãƒ¼ãƒ“ãƒƒã‚¯
+		case 3:  opt = WICBitmapInterpolationModeFant;	 break;				//ãƒ•ã‚¡ãƒ³ãƒˆãƒªã‚µãƒ³ãƒ—ãƒªãƒ³ã‚°
+		case 4:  opt = WICBitmapInterpolationModeHighQualityCubic; break;	//é«˜å“è³ªãƒã‚¤ã‚­ãƒ¥ãƒ¼ãƒ“ãƒƒã‚¯
+		default: opt = WICBitmapInterpolationModeNearestNeighbor;			//æœ€è¿‘å‚æ³•
 		}
 
 		if (FAILED(scaler->Initialize(bitmap, i_wd, i_hi, opt))) Abort();
 
-		//ƒCƒ[ƒW‚ğƒƒ‚ƒŠ‚ÉƒRƒs[
-		UINT stride = i_wd * 3;
-		std::unique_ptr<BYTE[]> ibuf(new BYTE[stride * i_hi]);
-		if (FAILED(scaler->CopyPixels(NULL, stride, stride*i_hi, ibuf.get()))) Abort();
-		//ƒƒ‚ƒŠ‚©‚çƒrƒbƒgƒ}ƒbƒv‚ÉƒRƒs[
-		o_bmp->PixelFormat = pf24bit;
-		o_bmp->SetSize(i_wd, i_hi);
-		BYTE *bp = ibuf.get();
-		for (unsigned int i=0; i<i_hi; i++, bp+=stride) ::CopyMemory(o_bmp->ScanLine[i], bp, stride);
+		copy_WicSourceToBitmap(scaler, o_bmp);
 		return true;
 	}
 	catch (...) {
@@ -363,46 +392,64 @@ bool WIC_resize_image(
 }
 
 //---------------------------------------------------------------------------
-//w’èƒTƒCƒY‚Éû‚Ü‚é‚æ‚¤‚Ék¬EŠg‘åAØ‚èo‚µ
+//æŒ‡å®šã‚µã‚¤ã‚ºã«åã¾ã‚‹ã‚ˆã†ã«ç¸®å°ãƒ»æ‹¡å¤§ã€åˆ‡ã‚Šå‡ºã—
 //---------------------------------------------------------------------------
 bool WIC_fit_trim_image(Graphics::TBitmap *i_bmp, Graphics::TBitmap *o_bmp,
-	unsigned int s_wd,		//‰¡ƒTƒCƒY
-	unsigned int s_hi,		//cƒTƒCƒY
-	int s_opt)				//ƒAƒ‹ƒSƒŠƒYƒ€
+	unsigned int s_wd,		//æ¨ªã‚µã‚¤ã‚º
+	unsigned int s_hi,		//ç¸¦ã‚µã‚¤ã‚º
+	int s_opt)				//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ 
 {
-	if (i_bmp->Empty || s_hi==0) return false;
+	if (!i_bmp || !o_bmp || i_bmp->Empty || s_wd==0 || s_hi==0
+		|| s_wd>static_cast<unsigned int>(std::numeric_limits<int>::max())
+		|| s_hi>static_cast<unsigned int>(std::numeric_limits<int>::max()))
+		return false;
 
-	float r0 = 1.0 * i_bmp->Width / i_bmp->Height;
-	float r1 = 1.0 * s_wd / s_hi;
-	int i_wd, i_hi;
-	if (r0<r1) {
-		float r = 1.0 * i_bmp->Height / i_bmp->Width;
-		i_wd = s_wd;
-		i_hi = i_wd * r;
+	try {
+		int target_wd = static_cast<int>(s_wd);
+		int target_hi = static_cast<int>(s_hi);
+		double r0 = 1.0 * i_bmp->Width / i_bmp->Height;
+		double r1 = 1.0 * target_wd / target_hi;
+		int i_wd, i_hi;
+		if (r0<r1) {
+			double height = std::ceil(target_wd * (1.0 * i_bmp->Height / i_bmp->Width));
+			if (height>std::numeric_limits<int>::max()) return false;
+			i_wd = target_wd;
+			i_hi = static_cast<int>(height);
+		}
+		else {
+			double width = std::ceil(target_hi * (1.0 * i_bmp->Width / i_bmp->Height));
+			if (width>std::numeric_limits<int>::max()) return false;
+			i_hi = target_hi;
+			i_wd = static_cast<int>(width);
+		}
+		int xp = (i_wd - target_wd)/2;
+		int yp = (i_hi - target_hi)/2;
+		auto r_bmp = std::make_unique<Graphics::TBitmap>();
+		if (WIC_resize_image(i_bmp, r_bmp.get(), 0.0, i_wd, i_hi, s_opt)) {
+			auto result = std::make_unique<Graphics::TBitmap>();
+			result->PixelFormat = pf24bit;
+			result->SetSize(target_wd, target_hi);
+			result->Canvas->CopyRect(Rect(0, 0, target_wd, target_hi), r_bmp->Canvas,
+				Rect(xp, yp, xp + target_wd, yp + target_hi));
+			o_bmp->Assign(result.get());
+			return true;
+		}
 	}
-	else {
-		float r = 1.0 * i_bmp->Width / i_bmp->Height;
-		i_hi = s_hi;
-		i_wd = i_hi * r;
-	}
-	int xp = (i_wd - s_wd)/2;
-	int yp = (i_hi - s_hi)/2;
-	std::unique_ptr<Graphics::TBitmap> r_bmp(new Graphics::TBitmap());
-	r_bmp->SetSize(i_wd, i_hi);
-	if (WIC_resize_image(i_bmp, r_bmp.get(), 0.0, i_wd, i_hi, s_opt)) {
-		o_bmp->Canvas->CopyRect(Rect(0, 0, s_wd, s_hi), r_bmp->Canvas, Rect(xp, yp, xp + s_wd, yp + s_hi));
-		return true;
+	catch (...) {
+		return false;
 	}
 
 	return false;
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œ‚Ì‰ñ“]E”½“]
+//ç”»åƒã®å›è»¢ãƒ»åè»¢
 //---------------------------------------------------------------------------
 bool WIC_rotate_image(Graphics::TBitmap *i_bmp,
-	int rot_opt)	//1:90/ 2:180/ 3:270(¶‚É90)/ 4:¶‰E”½“]/ 5:ã‰º”½“]
+	int rot_opt)	//1:90/ 2:180/ 3:270(å·¦ã«90)/ 4:å·¦å³åè»¢/ 5:ä¸Šä¸‹åè»¢
 {
+	if (!i_bmp || i_bmp->Empty || rot_opt<1 || rot_opt>5) return false;
+
 	try {
 		TComInterface<IWICImagingFactory>		factory;
 		TComInterface<IWICBitmap>				bitmap;
@@ -412,13 +459,15 @@ bool WIC_rotate_image(Graphics::TBitmap *i_bmp,
 			CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (LPVOID*)&factory)))
 				Abort();
 
-		//ƒ\[ƒX‚©‚çƒrƒbƒgƒ}ƒbƒv‚ğì¬
-		i_bmp->PixelFormat = pf24bit;
-		if (FAILED(factory->CreateBitmapFromHBITMAP(i_bmp->Handle, NULL,
+		//ã‚½ãƒ¼ã‚¹ã‹ã‚‰ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’ä½œæˆ
+		auto source_bmp = std::make_unique<Graphics::TBitmap>();
+		source_bmp->Assign(i_bmp);
+		source_bmp->PixelFormat = pf24bit;
+		if (FAILED(factory->CreateBitmapFromHBITMAP(source_bmp->Handle, NULL,
 			WICBitmapIgnoreAlpha, &bitmap)))
 				Abort();
 
-		//‰ñ“]
+		//å›è»¢
 		if (FAILED(factory->CreateBitmapFlipRotator(&rotator))) Abort();
 		WICBitmapTransformOptions opt;
 		switch (rot_opt) {
@@ -427,22 +476,11 @@ bool WIC_rotate_image(Graphics::TBitmap *i_bmp,
 		case  3: opt = WICBitmapTransformRotate270;	break;
 		case  4: opt = WICBitmapTransformFlipHorizontal;	break;
 		case  5: opt = WICBitmapTransformFlipVertical;		break;
-		default: opt = WICBitmapTransformRotate0;	break;
+		default: Abort();
 		}
 		if (FAILED(rotator->Initialize(bitmap, opt))) Abort();
 
-		//ƒTƒCƒY‚ğæ“¾
-		UINT i_wd, i_hi;
-		if (FAILED(rotator->GetSize(&i_wd, &i_hi))) Abort();
-		//ƒCƒ[ƒW‚ğƒƒ‚ƒŠ‚ÉƒRƒs[
-		UINT stride = i_wd * 3;
-		std::unique_ptr<BYTE[]> ibuf(new BYTE[stride * i_hi]);
-		if (FAILED(rotator->CopyPixels(NULL, stride, stride*i_hi, ibuf.get()))) Abort();
-		//ƒƒ‚ƒŠ‚©‚çƒrƒbƒgƒ}ƒbƒv‚ÉƒRƒs[
-		i_bmp->PixelFormat = pf24bit;
-		i_bmp->SetSize(i_wd, i_hi);
-		BYTE *bp = ibuf.get();
-		for (unsigned int i=0; i<i_hi; i++, bp+=stride) ::CopyMemory(i_bmp->ScanLine[i], bp, stride);
+		copy_WicSourceToBitmap(rotator, i_bmp);
 		return true;
 	}
 	catch (...) {
@@ -451,10 +489,12 @@ bool WIC_rotate_image(Graphics::TBitmap *i_bmp,
 }
 
 //---------------------------------------------------------------------------
-//ƒOƒŒ[ƒXƒP[ƒ‹‰»
+//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«åŒ–
 //---------------------------------------------------------------------------
 bool WIC_grayscale_image(Graphics::TBitmap *i_bmp)
 {
+	if (!i_bmp || i_bmp->Empty) return false;
+
 	try {
 		TComInterface<IWICImagingFactory>		factory;
 		TComInterface<IWICBitmap>				bitmap;
@@ -465,32 +505,21 @@ bool WIC_grayscale_image(Graphics::TBitmap *i_bmp)
 			CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (LPVOID*)&factory)))
 				Abort();
 
-		//ƒ\[ƒX‚©‚çƒrƒbƒgƒ}ƒbƒv‚ğì¬
+		//ã‚½ãƒ¼ã‚¹ã‹ã‚‰ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã‚’ä½œæˆ
 		if (FAILED(factory->CreateBitmapFromHBITMAP(i_bmp->Handle, NULL, WICBitmapIgnoreAlpha, &bitmap)))
 			Abort();
-		//ƒOƒŒ[ƒXƒP[ƒ‹‚É•ÏŠ·
+		//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«ã«å¤‰æ›
 		if (FAILED(factory->CreateFormatConverter(&g_converter))) Abort();
 		if (FAILED(g_converter->Initialize(bitmap,
 			GUID_WICPixelFormat8bppGray, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 				Abort();
-		//24bit BGR ‚É•ÏŠ·
+		//24bit BGR ã«å¤‰æ›
 		if (FAILED(factory->CreateFormatConverter(&o_converter))) Abort();
 		if (FAILED(o_converter->Initialize(g_converter,
 			GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 				Abort();
 
-		//ƒTƒCƒY‚ğæ“¾
-		UINT i_wd, i_hi;
-		if (FAILED(o_converter->GetSize(&i_wd, &i_hi))) Abort();
-		//ƒCƒ[ƒW‚ğƒƒ‚ƒŠ‚ÉƒRƒs[
-		UINT stride = i_wd * 3;
-		std::unique_ptr<BYTE[]> ibuf(new BYTE[stride * i_hi]);
-		if (FAILED(o_converter->CopyPixels(NULL, stride, stride*i_hi, ibuf.get()))) Abort();
-		//ƒƒ‚ƒŠ‚©‚çƒrƒbƒgƒ}ƒbƒv‚ÉƒRƒs[
-		i_bmp->PixelFormat = pf24bit;
-		i_bmp->SetSize(i_wd, i_hi);
-		BYTE *bp = ibuf.get();
-		for (unsigned int i=0; i<i_hi; i++, bp+=stride) ::CopyMemory(i_bmp->ScanLine[i], bp, stride);
+		copy_WicSourceToBitmap(o_converter, i_bmp);
 		return true;
 	}
 	catch (...) {
@@ -499,10 +528,15 @@ bool WIC_grayscale_image(Graphics::TBitmap *i_bmp)
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œ‚ÌƒTƒCƒY‚ğæ“¾
+//ç”»åƒã®ã‚µã‚¤ã‚ºã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool WIC_get_img_size(UnicodeString fnam, unsigned int *wd, unsigned int *hi)
 {
+	if (!wd || !hi) return false;
+	*wd = 0;
+	*hi = 0;
+	if (fnam.IsEmpty()) return false;
+
 	try {
 		TComInterface<IWICImagingFactory>		factory;
 		TComInterface<IWICBitmapDecoder>		decoder;
@@ -516,8 +550,12 @@ bool WIC_get_img_size(UnicodeString fnam, unsigned int *wd, unsigned int *hi)
 			GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)))
 				Abort();
 
-		if (FAILED(decoder->GetFrame(0, &frame)))	Abort();
-		if (FAILED(frame->GetSize(wd, hi)))			Abort();
+		if (FAILED(decoder->GetFrame(0, &frame))) Abort();
+		UINT width = 0;
+		UINT height = 0;
+		if (FAILED(frame->GetSize(&width, &height)) || width==0 || height==0) Abort();
+		*wd = width;
+		*hi = height;
 		return true;
 	}
 	catch (...) {

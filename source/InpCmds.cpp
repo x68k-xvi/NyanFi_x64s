@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒRƒ}ƒ“ƒh‚Ì“ü—Í														//
+//  ã‚³ãƒãƒ³ãƒ‰ã®å…¥åŠ›														//
 //----------------------------------------------------------------------//
 #include "usr_excmd.h"
 #include "UserFunc.h"
@@ -11,19 +11,24 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TInpCmdsDlg *InpCmdsDlg;
+TInpCmdsDlg *InpCmdsDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TInpCmdsDlg::TInpCmdsDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ItemList(std::make_unique<TStringList>()),
+	  SubCmdList(std::make_unique<TStringList>()),
+	  HistoryList(nullptr),
+	  InhFilter(false),
+	  IsRef(false),
+	  toCopy(false),
+	  toRefer(false),
+	  isFuzzy(false)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::FormCreate(TObject *Sender)
 {
-	ItemList   = new TStringList();
-
-	SubCmdList = new TStringList();
 	SubCmdList->Text = XCMD_SubCmds;
 }
 //---------------------------------------------------------------------------
@@ -33,13 +38,13 @@ void __fastcall TInpCmdsDlg::FormShow(TObject *Sender)
 	Constraints->MaxHeight = 0;
 
 	if (toCopy || toRefer) {
-		set_FormTitle(this, toCopy? _T("ƒRƒ}ƒ“ƒh–¼‚ÌƒRƒs[") : _T("ƒRƒ}ƒ“ƒh–¼‚ÌQÆ"));
+		set_FormTitle(this, toCopy? L"ã‚³ãƒãƒ³ãƒ‰åã®ã‚³ãƒ”ãƒ¼" : L"ã‚³ãƒãƒ³ãƒ‰åã®å‚ç…§");
 		ModePanel->Visible = true;
 		ClientHeight = MainPanel->Height + ModePanel->Height;
 		CmdsComboBox->Tag = 0;
 	}
 	else {
-		set_FormTitle(this, _T("ƒRƒ}ƒ“ƒh‚Ì“ü—Í"));
+		set_FormTitle(this, L"ã‚³ãƒãƒ³ãƒ‰ã®å…¥åŠ›");
 		ModePanel->Visible = false;
 		ClientHeight = MainPanel->Height;
 		CmdsComboBox->Tag = CBTAG_HISTORY;
@@ -49,9 +54,9 @@ void __fastcall TInpCmdsDlg::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	set_MigemoCheckBox(MigemoCheckBox, _T("InpCmdsMigemo"));
+	set_MigemoCheckBox(MigemoCheckBox, L"InpCmdsMigemo");
 
-	HistoryList = NULL;
+	HistoryList = nullptr;
 	InhFilter   = false;
 	IsRef		= toCopy || toRefer;
 	SetList();
@@ -67,10 +72,10 @@ void __fastcall TInpCmdsDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	SubComboBox->DroppedDown  = false;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("InpCmdsMigemo"),	MigemoCheckBox);
+	IniFile->WriteBoolGen(L"InpCmdsMigemo",	MigemoCheckBox);
 
 	if (HistoryList) HistoryList->Assign(CmdsComboBox->Items);
-	HistoryList = NULL;
+	HistoryList = nullptr;
 
 	toCopy = toRefer = false;
 	cursor_Default();
@@ -78,8 +83,8 @@ void __fastcall TInpCmdsDlg::FormClose(TObject *Sender, TCloseAction &Action)
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::FormDestroy(TObject *Sender)
 {
-	delete ItemList;
-	delete SubCmdList;
+	ItemList.reset();
+	SubCmdList.reset();
 }
 
 //---------------------------------------------------------------------------
@@ -92,7 +97,7 @@ void __fastcall TInpCmdsDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 }
 
 //---------------------------------------------------------------------------
-//Œó•âƒŠƒXƒg‚ğİ’è
+//å€™è£œãƒªã‚¹ãƒˆã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::SetList()
 {
@@ -102,67 +107,69 @@ void __fastcall TInpCmdsDlg::SetList()
 	bool is_TV = false;
 	if ((IsRef && ModeTabControl->TabIndex==1) || (!IsRef && ScrMode==SCMD_TVIEW)) {
 		if (!IsRef) HistoryList = InputCmdsHistory;
-		IdChar = "V";
+		IdChar = L"V";
 		is_TV  = true;
 	}
 	else if ((IsRef && ModeTabControl->TabIndex==2) || (!IsRef && ScrMode==SCMD_IVIEW)) {
 		if (!IsRef) HistoryList = InputCmdsHistoryV;
-		IdChar = "I";
+		IdChar = L"I";
 	}
 	else if (IsRef && ModeTabControl->TabIndex==3) {
-		IdChar = "L";
+		IdChar = L"L";
 	}
 	else {
 		if (!IsRef) HistoryList = InputCmdsHistoryI;
-		IdChar = "F";
+		IdChar = L"F";
 	}
 	if (HistoryList) CmdsComboBox->Items->Assign(HistoryList); else CmdsComboBox->Clear();
 
-	//Œó•âƒŠƒXƒg‚Ìİ’è
+	//å€™è£œãƒªã‚¹ãƒˆã®è¨­å®š
 	ItemList->Clear();
 	for (int i=0; i<CmdSetList->Count; i++) {
 		UnicodeString lbuf = CmdSetList->Strings[i];
 		if (StartsStr(IdChar, lbuf)) {
-			UnicodeString cmd = get_tkn_r(lbuf, ':');
+			UnicodeString cmd = get_tkn_r(lbuf, L':');
 			UnicodeString key;
 			for (int i=0; i<KeyFuncList->Count; i++) {
 				UnicodeString knam = KeyFuncList->Names[i];
 				if (StartsStr(IdChar, knam)) {
 					if (SameText(KeyFuncList->ValueFromIndex[i], cmd)) {
-						key = get_tkn_r(knam, ':');
+						key = get_tkn_r(knam, L':');
 						break;
 					}
 				}
 			}
 			UnicodeString s = get_CmdDesc(cmd, false,NULL,NULL, is_TV);
-			if (!key.IsEmpty()) s.cat_sprintf(_T("\t%s"), key.c_str());
+			if (!key.IsEmpty()) s.cat_sprintf(L"\t%s", key.c_str());
 			ItemList->Add(s);
 		}
 	}
 
 	if (!IsRef) {
-		//ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹
-		std::unique_ptr<TStringList> f_lst(new TStringList());
-		get_files(ExePath, "*.nbt", f_lst.get(), true);
-		for (int i=0; i<f_lst->Count; i++) ItemList->Add("@" + to_relative_name(f_lst->Strings[i]));
+		//ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«
+		auto f_lst = std::make_unique<TStringList>();
+		get_files(ExePath, L"*.nbt", f_lst.get(), true);
+		for (int i=0; i<f_lst->Count; i++) ItemList->Add(L"@" + to_relative_name(f_lst->Strings[i]));
 
-		//ƒGƒCƒŠƒAƒX
+		//ã‚¨ã‚¤ãƒªã‚¢ã‚¹
 		if (ScrMode==SCMD_FLIST) {
 			UnicodeString tmp;
-			//’Ç‰Áƒƒjƒ…[
+			//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 			for (int i=0; i<ExtMenuList->Count; i++) {
 				TStringDynArray itm_buf = get_csv_array(ExtMenuList->Strings[i], EXTMENU_CSVITMCNT, true);
-				if (!itm_buf[3].IsEmpty()) ItemList->Add(tmp.sprintf(_T("$%s %s"), itm_buf[3].c_str(), itm_buf[0].c_str()));
+				if (itm_buf.Length>3 && !itm_buf[3].IsEmpty())
+					ItemList->Add(tmp.sprintf(L"$%s %s", itm_buf[3].c_str(), itm_buf[0].c_str()));
 			}
-			//ŠO•”ƒc[ƒ‹
+			//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«
 			for (int i=0; i<ExtToolList->Count; i++) {
 				TStringDynArray itm_buf = get_csv_array(ExtToolList->Strings[i], EXTTOOL_CSVITMCNT, true);
-				if (!itm_buf[4].IsEmpty()) ItemList->Add(tmp.sprintf(_T("$%s %s"), itm_buf[4].c_str(), itm_buf[0].c_str()));
+				if (itm_buf.Length>4 && !itm_buf[4].IsEmpty())
+					ItemList->Add(tmp.sprintf(L"$%s %s", itm_buf[4].c_str(), itm_buf[0].c_str()));
 			}
 		}
 
-		//•â•ƒRƒ}ƒ“ƒh
-		ItemList->AddStrings(SubCmdList);
+		//è£œåŠ©ã‚³ãƒãƒ³ãƒ‰
+		ItemList->AddStrings(SubCmdList.get());
 	}
 
 	CmdsComboBox->Text = EmptyStr;
@@ -203,24 +210,24 @@ void __fastcall TInpCmdsDlg::CmdsComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 {
 	TComboBox *cp_inp  = CmdsComboBox;
 	TComboBox *cp_down = SubComboBox->DroppedDown? SubComboBox :
-						CmdsComboBox->DroppedDown? CmdsComboBox : NULL;
+						CmdsComboBox->DroppedDown? CmdsComboBox : nullptr;
 
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 
 	bool handled = true;
 	if (equal_ENTER(KeyStr)) {
 		if (SubComboBox->DroppedDown) {
-			UnicodeString wd = get_tkn(SubComboBox->Text, ' ');
+			UnicodeString wd = get_tkn(SubComboBox->Text, L' ');
 			SubComboBox->DroppedDown = false;
 			UnicodeString lbuf = cp_inp->Text;
-			//ƒRƒ}ƒ“ƒh
+			//ã‚³ãƒãƒ³ãƒ‰
 			if (SubComboBox->Tag==0) {
 				int p = pos_r_q_colon(lbuf);
-				lbuf = (p>0)? (lbuf.SubString(1, p) + " ") : EmptyStr;
+				lbuf = (p>0)? (lbuf.SubString(1, p) + L" ") : EmptyStr;
 			}
-			//ƒpƒ‰ƒ[ƒ^
+			//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
 			else {
-				int p= pos_r_q("_", lbuf);
+				int p= pos_r_q(L"_", lbuf);
 				lbuf = (p>0)? lbuf.SubString(1, p) : EmptyStr;
 			}
 			lbuf += wd;
@@ -249,13 +256,13 @@ void __fastcall TInpCmdsDlg::CmdsComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 		UnicodeString kwd = cp_inp->Text;
 		int p = pos_r_q_colon(kwd);
 		UnicodeString wd = (p>0)? kwd.SubString(p + 1, kwd.Length() - p) : kwd;
-		//ƒpƒ‰ƒ[ƒ^‚È‚µ‚È‚çƒRƒ}ƒ“ƒh‚²‚Æíœ
-		if (!ContainsStr(wd, "_")) {
+		//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãªã—ãªã‚‰ã‚³ãƒãƒ³ãƒ‰ã”ã¨å‰Šé™¤
+		if (!ContainsStr(wd, L"_")) {
 			cp_inp->Text	  = (p>1)? kwd.SubString(1, p - 1) : EmptyStr;
 			cp_inp->SelLength = 0;
 			cp_inp->SelStart  = cp_inp->Text.Length();
 		}
-		//ƒpƒ‰ƒ[ƒ^“ü—Í’†‚Í’Êí‚Ì•¶šíœ
+		//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿å…¥åŠ›ä¸­ã¯é€šå¸¸ã®æ–‡å­—å‰Šé™¤
 		else {
 			InhFilter = true;
 			handled   = false;
@@ -277,15 +284,16 @@ void __fastcall TInpCmdsDlg::CmdsComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 		else if (cp_down->ItemIndex>0)
 			cp_down->ItemIndex = cp_down->ItemIndex - 1;
 	}
-	else if (SameText(KeyStr, "F2")) {
+	else if (SameText(KeyStr, L"F2")) {
 		if (!cp_down) ChangeSelCmdComboBox(cp_inp);
 	}
-	//ó‹µˆË‘¶ƒwƒ‹ƒv
+	//çŠ¶æ³ä¾å­˜ãƒ˜ãƒ«ãƒ—
 	else if (equal_F1(KeyStr)) {
 		UnicodeString kwd;
 		if (SubComboBox->Tag==0) {
-			if (SubComboBox->DroppedDown && SubComboBox->ItemIndex!=-1)
-				kwd = get_tkn(SubComboBox->Items->Strings[SubComboBox->ItemIndex], ' ');
+			if (SubComboBox->DroppedDown &&
+				SubComboBox->ItemIndex>=0 && SubComboBox->ItemIndex<SubComboBox->Items->Count)
+				kwd = get_tkn(SubComboBox->Items->Strings[SubComboBox->ItemIndex], L' ');
 		}
 		else {
 			kwd = CmdsComboBox->Text;
@@ -293,25 +301,25 @@ void __fastcall TInpCmdsDlg::CmdsComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 			kwd = (p>0)? get_CmdStr(kwd.SubString(p + 1, kwd.Length() - p)) : EmptyStr;
 		}
 
-		if (kwd.IsEmpty()) kwd = get_CmdStr(get_tkn(CmdsComboBox->Text, ':'));
+		if (kwd.IsEmpty()) kwd = get_CmdStr(get_tkn(CmdsComboBox->Text, L':'));
 
 		UnicodeString topic;
 		if (kwd.IsEmpty() || starts_AT(kwd) || starts_Dollar(kwd)) {
 			topic = HELPTOPIC_FL;
-			topic.cat_sprintf(_T("#%s"), IsRef? _T("CopyCmdName") : _T("InputCommands"));
+			topic.cat_sprintf(L"#%s", IsRef? L"CopyCmdName" : L"InputCommands");
 		}
 		else {
 			topic = (SubCmdList->IndexOf(kwd)!=-1)?
-						HELPTOPIC_XC :		//•â•ƒRƒ}ƒ“ƒh
+						HELPTOPIC_XC :		//è£œåŠ©ã‚³ãƒãƒ³ãƒ‰
 					((IsRef && ModeTabControl->TabIndex==1) || (!IsRef && ScrMode==SCMD_TVIEW))?
-						HELPTOPIC_TV :		//ƒeƒLƒXƒgƒrƒ…[ƒA
+						HELPTOPIC_TV :		//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢
 					((IsRef && ModeTabControl->TabIndex==2) || (!IsRef && ScrMode==SCMD_IVIEW))?
-						HELPTOPIC_IV :		//ƒCƒ[ƒWƒrƒ…[ƒA
+						HELPTOPIC_IV :		//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 					(IsRef && ModeTabControl->TabIndex==3)?
-						HELPTOPIC_CILW :	//ƒƒO
-						HELPTOPIC_FL;		//ƒtƒ@ƒCƒ‰[
+						HELPTOPIC_CILW :	//ãƒ­ã‚°
+						HELPTOPIC_FL;		//ãƒ•ã‚¡ã‚¤ãƒ©ãƒ¼
 
-			if (topic.Pos('#')==0 && !kwd.IsEmpty()) topic.cat_sprintf(_T("#%s"), kwd.c_str());
+			if (topic.Pos(L'#')==0 && !kwd.IsEmpty()) topic.cat_sprintf(L"#%s", kwd.c_str());
 		}
 
 		CmdsComboBox->DroppedDown = false;
@@ -337,25 +345,28 @@ void __fastcall TInpCmdsDlg::CmdsComboBoxSelect(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Œó•â‚Ì•`‰æ
+//å€™è£œã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::SubComboBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
 {
-	TCanvas *cv = SubComboBox->Canvas;
+	TComboBox *cp = (TComboBox*)Control;
+	if (Index<0 || Index>=cp->Items->Count) return;
+
+	TCanvas *cv = cp->Canvas;
 	cv->FillRect(Rect);
 
 	int x = Rect.Left + SCALED_THIS(4);
 	int y = Rect.Top  + get_TopMargin(cv);
-	UnicodeString lbuf = SubComboBox->Items->Strings[Index];
-	cv->TextOut(x, y, split_tkn(lbuf, ' '));
+	UnicodeString lbuf = cp->Items->Strings[Index];
+	cv->TextOut(x, y, split_tkn(lbuf, L' '));
 	if (!lbuf.IsEmpty()) {
-		x += abs(cv->Font->Height) * ((SubComboBox->Tag==1)? 6 : 16);
+		x += abs(cv->Font->Height) * ((cp->Tag==1)? 6 : 16);
 		UnicodeString s = Trim(split_pre_tab(lbuf));
 		cv->TextOut(x, y, s);
 		if (!lbuf.IsEmpty()) {
 			x += cv->TextWidth(s);
-			int x1 = Rect.Right - cv->TextWidth(lbuf + " ");
+			int x1 = Rect.Right - cv->TextWidth(lbuf + L" ");
 			if (x1>x) cv->TextOut(x1, y, lbuf);
 		}
 	}
@@ -364,10 +375,17 @@ void __fastcall TInpCmdsDlg::SubComboBoxDrawItem(TWinControl *Control, int Index
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::SubComboBoxClick(TObject *Sender)
 {
-	UnicodeString wd = get_tkn(SubComboBox->Text, ' ');
+	UnicodeString wd = get_tkn(SubComboBox->Text, L' ');
 	UnicodeString lbuf = CmdsComboBox->Text;
-	int p = pos_r_q("_", lbuf);
-	lbuf = (p>0)? lbuf.SubString(1, p) : EmptyStr;
+	if (SubComboBox->Tag==0) {
+		//ã‚³ãƒãƒ³ãƒ‰å€™è£œã¯ Enter é¸æŠæ™‚ã¨åŒæ§˜ã«ã€ç›´å‰ã®é€£çµã‚³ãƒãƒ³ãƒ‰ã‚’æ®‹ã™
+		int p = pos_r_q_colon(lbuf);
+		lbuf = (p>0)? (lbuf.SubString(1, p) + L" ") : EmptyStr;
+	}
+	else {
+		int p = pos_r_q(L"_", lbuf);
+		lbuf = (p>0)? lbuf.SubString(1, p) : EmptyStr;
+	}
 	lbuf += wd;
 
 	CmdsComboBox->SetFocus();
@@ -382,7 +400,7 @@ void __fastcall TInpCmdsDlg::SubComboBoxCloseUp(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::Filter()
 {
@@ -400,29 +418,31 @@ void __fastcall TInpCmdsDlg::Filter()
 	int p = pos_r_q_colon(kwd);
 	if (p>0) kwd = Trim(kwd.Delete(1, p));
 
-	std::unique_ptr<TStringList> lst(new TStringList());
-	//ƒpƒ‰ƒ[ƒ^
-	if (ContainsStr(kwd, "_")) {
-		get_PrmList(get_CmdStr(kwd), ScrModeIdStr.Pos(IdChar) - 1, lst.get());
-		kwd = get_tkn_r(kwd, '_');
+	auto lst = std::make_unique<TStringList>();
+	//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
+	if (ContainsStr(kwd, L"_")) {
+		int mode_idx = ScrModeIdStr.Pos(IdChar) - 1;
+		if (mode_idx>=0) get_PrmList(get_CmdStr(kwd), mode_idx, lst.get());
+		kwd = get_tkn_r(kwd, L'_');
 		SubComboBox->Tag = 1;
 	}
-	//ƒRƒ}ƒ“ƒh
+	//ã‚³ãƒãƒ³ãƒ‰
 	else {
 		SubComboBox->Tag = 0;
-		if (!kwd.IsEmpty()) lst->Assign(ItemList);
+		if (!kwd.IsEmpty()) lst->Assign(ItemList.get());
 	}
 
-	//i‚è‚İ
-	if (lst->Count>0 && ((SubComboBox->Tag==0 && !contained_wd_i("*|?| ", kwd)) || SubComboBox->Tag==1)) {
+	//çµã‚Šè¾¼ã¿
+	if (lst->Count>0 && ((SubComboBox->Tag==0 && !contained_wd_i(L"*|?| ", kwd)) || SubComboBox->Tag==1)) {
 		UnicodeString ptn = (isFuzzy && !MigemoCheckBox->Checked)?
 			get_fuzzy_ptn(kwd, true) :
 			usr_Migemo->GetRegExPtn(MigemoCheckBox->Checked, kwd, (SubComboBox->Tag==1)? 1 : 0);
 		if (!ptn.IsEmpty()) {
-			TRegExOptions opt; opt << roIgnoreCase;
+			TRegExOptions opt; opt << roIgnoreCase << roCompiled;
+			TRegEx regex(ptn, opt);
 			int i = 0;
 			while (i<lst->Count) {
-				if (!TRegEx::IsMatch(get_pre_tab(lst->Strings[i]), ptn, opt))
+				if (!regex.IsMatch(get_pre_tab(lst->Strings[i])))
 					lst->Delete(i);
 				else
 					i++;
@@ -437,20 +457,33 @@ void __fastcall TInpCmdsDlg::Filter()
 				changed = !SameStr(SubComboBox->Items->Strings[i], lst->Strings[i]);
 		}
 		if (changed) {
-			//— ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä
+			//è£ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦
 			cursor_Default();
 			SubComboBox->LockDrawing();
-			SubComboBox->DroppedDown = false;
-			SubComboBox->Items->Assign(lst.get());
-			SubComboBox->DroppedDown = true;
-			SubComboBox->ItemIndex	 = 0;
-			SubComboBox->Enabled	 = true;
+			try {
+				SubComboBox->DroppedDown = false;
+				SubComboBox->Items->Assign(lst.get());
+				SubComboBox->DroppedDown = true;
+				SubComboBox->ItemIndex	 = 0;
+				SubComboBox->Enabled	 = true;
+			}
+			catch (...) {
+				SubComboBox->UnlockDrawing();
+				throw;
+			}
 			SubComboBox->UnlockDrawing();
-			Screen->Cursor = crArrow;	//¦ƒhƒƒbƒvƒ_ƒEƒ“‚ÉƒJ[ƒ\ƒ‹‚ªÁ‚¦‚éŒ»Û‚Ö‚Ì‘Îô
+			Screen->Cursor = crArrow;	//â€»ãƒ‰ãƒ­ãƒƒãƒ—ãƒ€ã‚¦ãƒ³æ™‚ã«ã‚«ãƒ¼ã‚½ãƒ«ãŒæ¶ˆãˆã‚‹ç¾è±¡ã¸ã®å¯¾ç­–
+		}
+		else if (!SubComboBox->Enabled || !SubComboBox->DroppedDown) {
+			//å€™è£œå†…å®¹ãŒåŒã˜ã§ã‚‚ã€å±¥æ­´é¸æŠãªã©ã§é–‰ã˜ã‚‰ã‚ŒãŸå¾Œã®å…¥åŠ›ã§ã¯å†è¡¨ç¤ºã™ã‚‹
+			SubComboBox->Enabled = true;
+			SubComboBox->DroppedDown = true;
+			if (SubComboBox->ItemIndex<0) SubComboBox->ItemIndex = 0;
 		}
 	}
 	else {
 		SubComboBox->DroppedDown = false;
+		SubComboBox->Enabled = false;
 		SubComboBox->Clear();
 	}
 

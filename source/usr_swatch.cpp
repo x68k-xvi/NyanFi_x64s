@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ƒXƒEƒHƒbƒ`ƒuƒbƒNEƒpƒlƒ‹												//
+ï»¿//----------------------------------------------------------------------//
+// ã‚¹ã‚¦ã‚©ãƒƒãƒãƒ–ãƒƒã‚¯ãƒ»ãƒ‘ãƒãƒ«												//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scale.h"
@@ -13,8 +13,8 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//FŒ©–{‚ÌƒJƒ‰[ƒf[ƒuƒ‹ (TColor ‚Ì®”’l)
-//ÅŒã‚Ì16F‚ÍuF‚Ìİ’èvƒ_ƒCƒAƒƒO‚Åì¬‚µ‚½F
+//è‰²è¦‹æœ¬ã®ã‚«ãƒ©ãƒ¼ãƒ‡ãƒ¼ãƒ–ãƒ« (TColor ã®æ•´æ•°å€¤)
+//æœ€å¾Œã®16è‰²ã¯ã€Œè‰²ã®è¨­å®šã€ãƒ€ã‚¤ã‚¢ãƒ­ã‚°ã§ä½œæˆã—ãŸè‰²
 //---------------------------------------------------------------------------
 int SWATCH_ColTable[MAX_SWATCH_COLOR] =
 {
@@ -37,32 +37,48 @@ int SWATCH_ColTable[MAX_SWATCH_COLOR] =
 	0x00000000,0x00000000,0x00000000,0x00000000,0x00000000,0x00000000,0x00000000,0x00000000
 };
 
-//ƒvƒŒƒrƒ…[—pƒJƒ‰[ƒe[ƒuƒ‹
-int SWATCH_ColBuff[MAX_SWATCH_COLOR];
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ç”¨ã‚«ãƒ©ãƒ¼ãƒ†ãƒ¼ãƒ–ãƒ«
+static int SWATCH_ColBuff[MAX_SWATCH_COLOR];
 
 //---------------------------------------------------------------------------
-//ƒXƒEƒHƒbƒ`ƒuƒbƒN‚©?
+//RRGGBBå½¢å¼ã®æ–‡å­—åˆ—ã‹?
+//---------------------------------------------------------------------------
+static bool IsRRGGBB(const UnicodeString &s)
+{
+	if (s.Length()!=6) return false;
+
+	for (int i=1; i<=s.Length(); i++) {
+		wchar_t c = s[i];
+		if (!((c>=L'0' && c<=L'9') ||
+			  (c>=L'A' && c<=L'F') ||
+			  (c>=L'a' && c<=L'f'))) return false;
+	}
+	return true;
+}
+
+//---------------------------------------------------------------------------
+//ã‚¹ã‚¦ã‚©ãƒƒãƒãƒ–ãƒƒã‚¯ã‹?
 //---------------------------------------------------------------------------
 bool IsSwatchbook(UnicodeString fnam)
 {
 	return (
-		test_FileExt(get_extension(fnam), ".ini")
-		&& StartsText("Swatchbook", ExtractFileName(fnam))
-		&& SameText(get_top_line(fnam), "[Swatchbook]"));
+		test_FileExt(get_extension(fnam), L".ini")
+		&& StartsText(L"Swatchbook", ExtractFileName(fnam))
+		&& SameText(get_top_line(fnam), L"[Swatchbook]"));
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒEƒHƒbƒ`ƒuƒbƒN‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ã‚¹ã‚¦ã‚©ãƒƒãƒãƒ–ãƒƒã‚¯ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 bool SaveSwatchbook(UnicodeString fnam)
 {
 	try {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
-		fbuf->Add("[Swatchbook]");
+		auto fbuf = std::make_unique<TStringList>();
+		fbuf->Add(L"[Swatchbook]");
 		for (int i=0; i<MAX_SWATCH_COLOR-16; i++) {
-			fbuf->Add(UnicodeString().sprintf(_T("Color%03u=%s"), i + 1, col_to_xRRGGBB((TColor)SWATCH_ColTable[i]).c_str()));
+			fbuf->Add(UnicodeString().sprintf(L"Color%03d=%s", i + 1, col_to_xRRGGBB((TColor)SWATCH_ColTable[i]).c_str()));
 		}
-		fbuf->SaveToFile(fnam);
+		fbuf->SaveToFile(cv_ex_filename(fnam));
 		return true;
 	}
 	catch (...) {
@@ -70,24 +86,31 @@ bool SaveSwatchbook(UnicodeString fnam)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒXƒEƒHƒbƒ`ƒuƒbƒN‚ğƒtƒ@ƒCƒ‹‚©‚ç“Ç‚İ‚Ş
+//ã‚¹ã‚¦ã‚©ãƒƒãƒãƒ–ãƒƒã‚¯ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 int LoadSwatchbook(
 	UnicodeString fnam,
-	bool tmp_sw)		//true = SWATCH_ColBuff ‚Éˆê“Ç	(default = false)
+	bool tmp_sw)		//true = SWATCH_ColBuff ã«ä¸€æ™‚èª­è¾¼	(default = false)
 {
 	try {
 		if (!file_exists(fnam)) Abort();
 
-		std::unique_ptr<UsrIniFile> sb_file(new UsrIniFile(fnam));
+		auto sb_file = std::make_unique<UsrIniFile>(cv_ex_filename(fnam));
+		int col_buff[MAX_SWATCH_COLOR];
+		for (int i=0; i<MAX_SWATCH_COLOR; i++) col_buff[i] = SWATCH_ColTable[i];
+
 		int cnt = 0;
 		for (int i=0; i<MAX_SWATCH_COLOR-16; i++) {
-			UnicodeString key; key.sprintf(_T("Color%03u"), i+1);
-			UnicodeString s = sb_file->ReadString("Swatchbook", key, EmptyStr);
-			if (s.Length()==6) {
-				(tmp_sw? SWATCH_ColBuff[i] : SWATCH_ColTable[i]) = (int)xRRGGBB_to_col(s);
+			UnicodeString key; key.sprintf(L"Color%03d", i+1);
+			UnicodeString s = sb_file->ReadString(L"Swatchbook", key, EmptyStr);
+			if (IsRRGGBB(s)) {
+				col_buff[i] = (int)xRRGGBB_to_col(s);
 				cnt++;
 			}
+		}
+		if (cnt>0) {
+			int *dst = tmp_sw? SWATCH_ColBuff : SWATCH_ColTable;
+			for (int i=0; i<MAX_SWATCH_COLOR; i++) dst[i] = col_buff[i];
 		}
 		return cnt;
 	}
@@ -97,45 +120,54 @@ int LoadSwatchbook(
 }
 
 //---------------------------------------------------------------------------
-//ƒJƒXƒ^ƒ€ƒJƒ‰[‚ğİ’è
+//ã‚«ã‚¹ã‚¿ãƒ ã‚«ãƒ©ãƒ¼ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void SetCustomColToSwatch(TStrings *lst)
 {
+	if (!lst) return;
+
 	int idx = MAX_SWATCH_COLOR - 16;
 	for (int i=0; i<16; i++) {
-		SWATCH_ColTable[idx++] = (i<lst->Count)? StrToIntDef("0x" + lst->ValueFromIndex[i], 0) : 0;
+		SWATCH_ColTable[idx++] = (i<lst->Count)? StrToIntDef(L"0x" + lst->ValueFromIndex[i], 0) : 0;
 	}
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ (16—ñ8s)
+//æç”» (16åˆ—8è¡Œ)
 //---------------------------------------------------------------------------
 void DrawSwatchbook(
 	TCanvas *cv,
 	TRect rc,
-	bool tmp_sw)		//true = SWATCH_ColBuff ‚Ì“à—e‚ğ•`‰æ	(default = false)
+	bool tmp_sw)		//true = SWATCH_ColBuff ã®å†…å®¹ã‚’æç”»	(default = false)
 {
+	if (!cv) return;
+
 	cv->Brush->Color = TColor(RGB(64,64,64));
 	cv->FillRect(rc);
 
 	int wd = ((rc.Width() - ScaledInt(8)) / 16) - 1;
 	int hi = ((rc.Height() - ScaledInt(8)) / 8) - 1;
+	if (wd<=0 || hi<=0) return;
+
 	int s_4 = ScaledInt(4);
+	const int *color_table = tmp_sw? SWATCH_ColBuff : SWATCH_ColTable;
 
 	TRect trc = Rect(0,0, wd, hi);
 	for (int i=0; i<MAX_SWATCH_COLOR; i++) {
 		int x = rc.Left + s_4 + (wd + 1) * (i%16);
 		int y = rc.Top  + s_4 + (hi + 1) * (i/16);
 		trc.Location = Point(x, y);
-		cv->Brush->Color = (TColor)(tmp_sw? SWATCH_ColBuff[i] : SWATCH_ColTable[i]);
+		cv->Brush->Color = static_cast<TColor>(color_table[i]);
 		cv->FillRect(trc);
 	}
 }
 
 //---------------------------------------------------------------------------
-// UsrSwatchPanel ƒNƒ‰ƒX
+// UsrSwatchPanel ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
-__fastcall UsrSwatchPanel::UsrSwatchPanel(TComponent* Owner) : TPanel(Owner)
+__fastcall UsrSwatchPanel::UsrSwatchPanel(TComponent* Owner)
+	: TPanel(Owner),
+	  SwatchPaintBox(nullptr)
 {
 	Visible    = false;
 	Align	   = alNone;
@@ -153,18 +185,22 @@ __fastcall UsrSwatchPanel::UsrSwatchPanel(TComponent* Owner) : TPanel(Owner)
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ (16—ñ8s)
+//æç”» (16åˆ—8è¡Œ)
 //---------------------------------------------------------------------------
 void __fastcall UsrSwatchPanel::SwatchPaintBoxPaint(TObject *Sender)
 {
-	DrawSwatchbook(SwatchPaintBox->Canvas, ClientRect);
+	TPaintBox *paint_box = dynamic_cast<TPaintBox*>(Sender);
+	if (!paint_box) return;
+	DrawSwatchbook(paint_box->Canvas, paint_box->ClientRect);
 }
 
 //---------------------------------------------------------------------------
-//16—ñ8’i‚Ìƒpƒlƒ‹ƒTƒCƒY‚ğƒ^ƒCƒ‹ƒTƒCƒY‚ÉŠî‚Ã‚¢‚Äİ’è
+//16åˆ—8æ®µã®ãƒ‘ãƒãƒ«ã‚µã‚¤ã‚ºã‚’ã‚¿ã‚¤ãƒ«ã‚µã‚¤ã‚ºã«åŸºã¥ã„ã¦è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall UsrSwatchPanel::SetPanelSize16x8(int tile_size)
 {
+	if (tile_size<1) tile_size = 1;
+
 	Align  = alNone;
 	Anchors.Clear();
 	Anchors << akRight << akBottom;

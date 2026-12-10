@@ -1,13 +1,13 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉoÅ[ÉWÉáÉìèÓïÒ														//
+//  „Éê„Éº„Ç∏„Éß„É≥ÊÉÖÂ†±														//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "About.h"
 
 //---------------------------------------------------------------------
 #pragma resource "*.dfm"
-TAboutBox *AboutBox = NULL;
+TAboutBox *AboutBox = nullptr;
 
 //---------------------------------------------------------------------
 __fastcall TAboutBox::TAboutBox(TComponent* AOwner)
@@ -17,9 +17,12 @@ __fastcall TAboutBox::TAboutBox(TComponent* AOwner)
 //---------------------------------------------------------------------------
 void __fastcall TAboutBox::FormCreate(TObject *Sender)
 {
-	std::unique_ptr<Graphics::TIcon> ico(new Graphics::TIcon());
-	ico->Handle = (HICON)::LoadImage(HInstance, _T("NYANFI_ICO"), IMAGE_ICON, 48, 48, LR_SHARED);
-	std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+	auto ico = std::make_unique<Graphics::TIcon>();
+	HICON hIcon = (HICON)::LoadImage(HInstance, L"NYANFI_ICO", IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR);
+	if (!hIcon) return;
+
+	ico->Handle = hIcon;
+	auto bmp = std::make_unique<Graphics::TBitmap>();
 	bmp->Assign(ico.get());
 	TImageCollectionItem *ip = ImageCollection1->Images->Add();
 	TImageCollectionSourceItem *sp = ip->SourceImages->Add();
@@ -30,25 +33,26 @@ void __fastcall TAboutBox::FormCreate(TObject *Sender)
 void __fastcall TAboutBox::FormShow(TObject *Sender)
 {
 	ListNyanBtn->Enabled = ScrMode==SCMD_FLIST;
-	OKButton->SetFocus();
+	if (OKButton->CanFocus()) OKButton->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TAboutBox::SupportURLClick(TObject *Sender)
 {
-	Execute_ex(SupportURL->Caption);
+	UnicodeString url = SupportURL->Caption.Trim();
+	if (StartsText(L"https://", url) || StartsText(L"http://", url)) Execute_ex(url);
 }
 //---------------------------------------------------------------------------
 void __fastcall TAboutBox::ListNyanBtnClick(TObject *Sender)
 {
 	HWND hWnd = Application->MainFormHandle;
-	if (hWnd) {
+	if (::IsWindow(hWnd)) {
 		if (::IsIconic(hWnd)) ::SendMessage(hWnd, WM_SYSCOMMAND, SC_RESTORE, 0);
-		UnicodeString lbuf = "-XListNyanFi_ED;XT;LS";
-		COPYDATASTRUCT cd;
-		cd.dwData = 1;
-		cd.cbData = sizeof(_TCHAR) * (lbuf.Length() + 1);
+		const UnicodeString lbuf = L"-XListNyanFi_ED;XT;LS";
+		COPYDATASTRUCT cd = {};
+		cd.dwData = CPYDTID_OPTIONS;
+		cd.cbData = sizeof(WideChar) * (lbuf.Length() + 1);
 		cd.lpData = lbuf.c_str();
-		::SendMessage(hWnd, WM_COPYDATA, 0, (LPARAM)&cd);
+		::SendMessage(hWnd, WM_COPYDATA, (WPARAM)Handle, (LPARAM)&cd);
 		Close();
 	}
 }

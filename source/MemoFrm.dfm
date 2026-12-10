@@ -13,8 +13,6 @@ object MemoForm: TMemoForm
   Position = poDesigned
   ShowHint = True
   OnClose = FormClose
-  OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
   OnResize = FormResize
   OnShow = FormShow

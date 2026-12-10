@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file TaskDlg.h
- * @brief ƒ^ƒXƒNƒ}ƒl[ƒWƒƒ
+ * @brief ã‚¿ã‚¹ã‚¯ãƒãƒãƒ¼ã‚¸ãƒ£
  */
 //---------------------------------------------------------------------------
 #ifndef TaskDlgH
@@ -16,15 +16,16 @@
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ActnList.hpp>
 #include <Vcl.ComCtrls.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒ^ƒXƒNƒ}ƒl[ƒWƒƒ
+ * @brief ã‚¿ã‚¹ã‚¯ãƒãƒãƒ¼ã‚¸ãƒ£
  */
 class TTaskManDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CancelTaskAction;
 	TAction *CanTaskAllAction;
 	TAction *ExtStartAction;
@@ -50,7 +51,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall TaskHeaderResize(TObject *Sender);
 	void __fastcall TaskHeaderSectionResize(THeaderControl *HeaderControl, THeaderSection *Section);
@@ -74,14 +74,14 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall ExtStartActionExecute(TObject *Sender);
 	void __fastcall ExtStartActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	TTaskThread * __fastcall get_CurTask();
 	int RsrCellHi;
 
 	void __fastcall WmFormShowed(TMessage &msg);
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *GridScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	__fastcall TTaskManDlg(TComponent* Owner);
 

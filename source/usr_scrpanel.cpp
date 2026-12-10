@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[Eƒpƒlƒ‹										//
+ï»¿//----------------------------------------------------------------------//
+// ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ãƒ»ãƒ‘ãƒãƒ«										//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scrpanel.h"
@@ -8,9 +8,13 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠÖ˜A•t‚¯
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 UsrScrollPanel::UsrScrollPanel(TPanel *pp, TListBox *lp, int flag)
+	: HitLinesOwner(std::make_unique<TStringList>()),
+	  SelLinesOwner(std::make_unique<TStringList>()),
+	  HitLines(HitLinesOwner.get()),
+	  SelLines(SelLinesOwner.get())
 {
 	ParentPanel	   = pp;
 	AssoListBox	   = lp;
@@ -22,9 +26,13 @@ UsrScrollPanel::UsrScrollPanel(TPanel *pp, TListBox *lp, int flag)
 	InitializePanel();
 }
 //---------------------------------------------------------------------------
-//ƒ`ƒFƒbƒNƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠÖ˜A•t‚¯
+//ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 UsrScrollPanel::UsrScrollPanel(TPanel *pp, TCheckListBox *lp, int flag)
+	: HitLinesOwner(std::make_unique<TStringList>()),
+	  SelLinesOwner(std::make_unique<TStringList>()),
+	  HitLines(HitLinesOwner.get()),
+	  SelLines(SelLinesOwner.get())
 {
 	ParentPanel	   = pp;
 	AssoChkListBox = lp;
@@ -36,9 +44,13 @@ UsrScrollPanel::UsrScrollPanel(TPanel *pp, TCheckListBox *lp, int flag)
 	InitializePanel();
 }
 //---------------------------------------------------------------------------
-//ƒOƒŠƒbƒh‚ÉŠÖ˜A•t‚¯
+//ã‚°ãƒªãƒƒãƒ‰ã«é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 UsrScrollPanel::UsrScrollPanel(TPanel *pp, TStringGrid *gp, int flag)
+	: HitLinesOwner(std::make_unique<TStringList>()),
+	  SelLinesOwner(std::make_unique<TStringList>()),
+	  HitLines(HitLinesOwner.get()),
+	  SelLines(SelLinesOwner.get())
 {
 	ParentPanel	   = pp;
 	AssoStrGrid	   = gp;
@@ -50,9 +62,13 @@ UsrScrollPanel::UsrScrollPanel(TPanel *pp, TStringGrid *gp, int flag)
 	InitializePanel();
 }
 //---------------------------------------------------------------------------
-//‚’¼ƒXƒNƒ[ƒ‹ƒo[‚ÉŠÖ˜A•t‚¯
+//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ã«é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 UsrScrollPanel::UsrScrollPanel(TPanel *pp, TScrollBar *sp, int flag)
+	: HitLinesOwner(std::make_unique<TStringList>()),
+	  SelLinesOwner(std::make_unique<TStringList>()),
+	  HitLines(HitLinesOwner.get()),
+	  SelLines(SelLinesOwner.get())
 {
 	ParentPanel    = pp;
 	AssoScrollBar  = sp;
@@ -67,7 +83,23 @@ UsrScrollPanel::UsrScrollPanel(TPanel *pp, TScrollBar *sp, int flag)
 //---------------------------------------------------------------------------
 UsrScrollPanel::~UsrScrollPanel()
 {
-	ScrPanelV->WindowProc = org_ScrPanelVWndProc;
+	ScrCatchKnob = false;
+	if (ScrPanelV) ScrPanelV->Visible = false;
+	if (ScrPanelH) ScrPanelH->Visible = false;
+	if (ScrPaintBoxV) {
+		ScrPaintBoxV->OnPaint = NULL;
+		ScrPaintBoxV->OnMouseDown = NULL;
+		ScrPaintBoxV->OnMouseMove = NULL;
+		ScrPaintBoxV->OnMouseUp = NULL;
+	}
+	if (ScrPaintBoxH) {
+		ScrPaintBoxH->OnPaint = NULL;
+		ScrPaintBoxH->OnMouseDown = NULL;
+		ScrPaintBoxH->OnMouseMove = NULL;
+		ScrPaintBoxH->OnMouseUp = NULL;
+	}
+
+	if (ScrPanelV && org_ScrPanelVWndProc) ScrPanelV->WindowProc = org_ScrPanelVWndProc;
 	if (ScrPanelH && org_ScrPanelHWndProc) 	ScrPanelH->WindowProc = org_ScrPanelHWndProc;
 
 	if (org_ParentPanelWndProc)						ParentPanel->WindowProc    = org_ParentPanelWndProc;
@@ -75,16 +107,11 @@ UsrScrollPanel::~UsrScrollPanel()
 	if (AssoChkListBox && org_AssoChkListWndProc)	AssoChkListBox->WindowProc = org_AssoChkListWndProc;
 	if (AssoStrGrid && org_AssoGridWndProc)			AssoStrGrid->WindowProc    = org_AssoGridWndProc;
 
-	delete HitLines;
-	delete SelLines;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::InitializePanel()
 {
-	HitLines = new TStringList();
-	SelLines = new TStringList();
-
 	KnobImgBuffV = NULL;
 	KnobImgBuffH = NULL;
 
@@ -94,7 +121,7 @@ void __fastcall UsrScrollPanel::InitializePanel()
 
 	ListCsrVisible = false;
 
-	//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+	//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 	ScrPanelV = new TPanel(ParentPanel);
 	ScrPanelV->Parent		  = ParentPanel;
 	ScrPanelV->DoubleBuffered = true;
@@ -114,7 +141,7 @@ void __fastcall UsrScrollPanel::InitializePanel()
 	ScrPaintBoxV->OnMouseUp   = ScrPaintBoxMouseUp;
 	ScrPaintBoxV->Tag		  = USCRPNL_SCRTYPE_V;
 
-	//…•½ƒXƒNƒ[ƒ‹
+	//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«
 	ScrPanelH	 = NULL;
 	ScrPaintBoxH = NULL;
 	org_ScrPanelHWndProc = NULL;
@@ -194,79 +221,105 @@ void __fastcall UsrScrollPanel::InitializePanel()
 }
 
 //---------------------------------------------------------------------------
-//ƒOƒŠƒbƒh‚Ì—ñ•‚Ì‡Œv
+//ã‚°ãƒªãƒƒãƒ‰ã®åˆ—å¹…ã®åˆè¨ˆ
 //---------------------------------------------------------------------------
 int __fastcall UsrScrollPanel::get_GridTotalWidth()
 {
 	if (!AssoStrGrid) return 1;
 
-	int wd = 0;
-	for (int i=0; i<AssoStrGrid->ColCount; i++) wd += AssoStrGrid->ColWidths[i];
-	return wd;
+	__int64 wd = 0;
+	for (int i=0; i<AssoStrGrid->ColCount; i++) wd += std::max(AssoStrGrid->ColWidths[i], 0);
+	return (int)std::min(std::max(wd, (__int64)1), (__int64)0x7fffffff);
 }
 //---------------------------------------------------------------------------
-//…•½ƒXƒNƒ[ƒ‹ˆÊ’u‚©‚çƒOƒŠƒbƒh‚Ìæ“ª—ñ‚ğİ’è
+//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ä½ç½®ã‹ã‚‰ã‚°ãƒªãƒƒãƒ‰ã®å…ˆé ­åˆ—ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::set_GridLefCol(int pos)
 {
-	if (!AssoStrGrid) return;
+	if (!AssoStrGrid || AssoStrGrid->ColCount<=0) return;
+	const int first_col = std::min(std::max(AssoStrGrid->FixedCols, 0), AssoStrGrid->ColCount - 1);
 
-	if (pos>=ScrKnobMaxX) {
-		AssoStrGrid->LeftCol = AssoStrGrid->ColCount - 1;
+	if (ScrKnobMaxX<=0 || pos>=ScrKnobMaxX) {
+		AssoStrGrid->LeftCol = std::max(AssoStrGrid->ColCount - 1, first_col);
 	}
 	else {
-		int scr_p = (int)(1.0 * pos / (ParentPanel->ClientWidth - KnobWidth) * get_GridTotalWidth());
-		for (int i=0,w=0; i<AssoStrGrid->ColCount; i++,w+=AssoStrGrid->ColWidths[i]) {
-			if (scr_p<=w) { AssoStrGrid->LeftCol = i; break; }
+		int scr_p = (int)(1.0 * std::max(pos, 0) / ScrKnobMaxX * get_GridTotalWidth());
+		int target = AssoStrGrid->ColCount - 1;
+		__int64 w = 0;
+		for (int i=0; i<AssoStrGrid->ColCount; i++) {
+			if (scr_p<=w) {
+				target = i;
+				break;
+			}
+			w += std::max(AssoStrGrid->ColWidths[i], 0);
 		}
+		AssoStrGrid->LeftCol = std::max(target, first_col);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒOƒŠƒbƒh‚Ìs‚‚Ì‡Œv
+//ã‚°ãƒªãƒƒãƒ‰ã®è¡Œé«˜ã®åˆè¨ˆ
 //---------------------------------------------------------------------------
 int __fastcall UsrScrollPanel::get_GridTotalHeight()
 {
 	if (!AssoStrGrid) return 1;
 
-	int hi = 0;
-	for (int i=0; i<AssoStrGrid->RowCount; i++) hi += AssoStrGrid->RowHeights[i];
-	return hi;
+	__int64 hi = 0;
+	for (int i=0; i<AssoStrGrid->RowCount; i++) hi += std::max(AssoStrGrid->RowHeights[i], 0);
+	return (int)std::min(std::max(hi, (__int64)1), (__int64)0x7fffffff);
 }
 //---------------------------------------------------------------------------
-//‚’¼ƒXƒNƒ[ƒ‹ˆÊ’u‚©‚çƒOƒŠƒbƒh‚Ìæ“ªs‚ğİ’è
+//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ä½ç½®ã‹ã‚‰ã‚°ãƒªãƒƒãƒ‰ã®å…ˆé ­è¡Œã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::set_GridTopRow(int pos)
 {
-	if (!AssoStrGrid) return;
+	if (!AssoStrGrid || AssoStrGrid->RowCount<=0) return;
+	const int first_row = std::min(std::max(AssoStrGrid->FixedRows, 0), AssoStrGrid->RowCount - 1);
 
-	int scr_p = (int)(1.0 * pos / AssoStrGrid->ClientHeight * get_GridTotalHeight());
-	for (int i=0,h=0; i<AssoStrGrid->RowCount; i++,h+=AssoStrGrid->RowHeights[i]) {
-		if (scr_p<=h) { AssoStrGrid->TopRow = i; break; }
+	if (ScrKnobMaxY<=0 || pos>=ScrKnobMaxY) {
+		AssoStrGrid->TopRow = std::max(AssoStrGrid->RowCount - 1, first_row);
+		return;
 	}
+
+	int scr_p = (int)(1.0 * std::max(pos, 0) / ScrKnobMaxY * get_GridTotalHeight());
+	int target = AssoStrGrid->RowCount - 1;
+	__int64 h = 0;
+	for (int i=0; i<AssoStrGrid->RowCount; i++) {
+		if (scr_p<=h) {
+			target = i;
+			break;
+		}
+		h += std::max(AssoStrGrid->RowHeights[i], 0);
+	}
+	AssoStrGrid->TopRow = std::max(target, first_row);
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì…•½ƒXƒNƒ[ƒ‹ˆÊ’u‚ğæ“¾‚µƒmƒuˆÊ’u‚É•ÏŠ·
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ä½ç½®ã‚’å–å¾—ã—ãƒãƒ–ä½ç½®ã«å¤‰æ›
 //---------------------------------------------------------------------------
 int __fastcall UsrScrollPanel::GetKnobPosH()
 {
 	int xp = 0;
 	if (AssoListBox && AssoListBox->ScrollWidth>0) {
-		SCROLLINFO si = {sizeof(SCROLLINFO), SIF_TRACKPOS};
-		if (::GetScrollInfo(AssoListBox->Handle, SB_HORZ, &si))
-			xp = (int)(1.0 * si.nTrackPos / AssoListBox->ScrollWidth * (ParentPanel->ClientWidth - KnobWidth));
+		SCROLLINFO si = {sizeof(SCROLLINFO), SIF_RANGE | SIF_PAGE | SIF_POS};
+		if (::GetScrollInfo(AssoListBox->Handle, SB_HORZ, &si)) {
+			int max_pos = si.nMax - ((si.nPage>0)? (int)si.nPage - 1 : 0);
+			int scr_range = max_pos - si.nMin;
+			if (scr_range>0)
+				xp = (int)(1.0 * (si.nPos - si.nMin) / scr_range * ScrKnobMaxX);
+		}
 	}
 	else if (AssoStrGrid && AssoStrGrid->ColCount>0) {
-		int x0 = 0;
+		__int64 x0 = 0;
 		for (int i=0; i<AssoStrGrid->LeftCol; i++) x0 += AssoStrGrid->ColWidths[i];
-		xp = (int)(1.0 * x0 / get_GridTotalWidth() * (ParentPanel->ClientWidth - KnobWidth));
+		int scr_range = get_GridTotalWidth() - AssoStrGrid->ClientWidth;
+		if (scr_range>0) xp = (int)(1.0 * x0 / scr_range * ScrKnobMaxX);
 	}
-	return xp;
+	return std::max(std::min(xp, ScrKnobMaxX), 0);
 }
 
 //---------------------------------------------------------------------------
-//•\¦AƒmƒuƒTƒCƒY“™‚ÌXV
+//è¡¨ç¤ºã€ãƒãƒ–ã‚µã‚¤ã‚ºç­‰ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::UpdateKnob()
 {
@@ -275,6 +328,8 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 
 		ScrKnobRectV = Rect(0, 0, 0, 0);
 		ScrKnobRectH = Rect(0, 0, 0, 0);
+		ScrKnobMaxY = 0;
+		ScrKnobMaxX = 0;
 		ScrPanelV->Width	= KnobWidth;
 		ScrPaintBoxV->Width = ScrPanelV->ClientWidth;
 
@@ -284,20 +339,22 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 			ScrPanelH->Top		 = ParentPanel->ClientHeight - ScrPanelH->Height;
 			ScrPaintBoxH->Height = ScrPanelH->ClientHeight;
 		}
-		int s_hi = get_SysMetricsForPPI(SM_CYHSCROLL, ParentPanel->CurrentPPI);	//…•½ƒXƒNƒ[ƒ‹ƒo[‚Ì•‚ğæ“¾
+		int s_hi = get_SysMetricsForPPI(SM_CYHSCROLL, ParentPanel->CurrentPPI);	//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ã®å¹…ã‚’å–å¾—
 
-		//ƒŠƒXƒgƒ{ƒbƒNƒX
+		//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 		if (AssoListBox) {
 			TListBox *lp = AssoListBox;
-			//‚’¼ƒXƒNƒ[ƒ‹ƒo[
-			if (lp->ItemHeight>0 && lp->Count>0) {
+			//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+			if (lp->ItemHeight>0 && lp->Count>0 && lp->ClientHeight>0) {
 				int lst_hi = lp->ClientHeight;
-				ScrPage = lst_hi/lp->ItemHeight;
+				ScrPage = std::max(lst_hi/lp->ItemHeight, 1);
 				if (lp->Count>ScrPage) {
 					double r = 1.0 * ScrPage / lp->Count;
-					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, std::max((int)(lst_hi * r), KnobWidth));
-					ScrKnobMaxY  = lst_hi - ScrKnobRectV.Height() - 1;
-					int yp = std::min((int)(1.0 * lp->TopIndex / lp->Count * lst_hi), ScrKnobMaxY);
+					int knob_hi = std::min(std::max((int)(lst_hi * r), KnobWidth), lst_hi);
+					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, knob_hi);
+					ScrKnobMaxY  = std::max(lst_hi - knob_hi - 1, 0);
+					int max_top = std::max(lp->Count - ScrPage, 1);
+					int yp = std::max(std::min((int)(1.0 * lp->TopIndex / max_top * ScrKnobMaxY), ScrKnobMaxY), 0);
 					ScrKnobRectV.Location = Point(0, yp);
 					ScrPanelV->Visible = true;
 					ScrPaintBoxV->Invalidate();
@@ -310,13 +367,14 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 				ScrPanelV->Visible = false;
 			}
 
-			//…•½ƒXƒNƒ[ƒ‹ƒo[
+			//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 			if (ScrPanelH && ScrPaintBoxH) {
-				if (lp->ScrollWidth>lp->ClientWidth) {
+				int hscr_wd = ParentPanel->ClientWidth - KnobWidth;
+				if (lp->ScrollWidth>lp->ClientWidth && hscr_wd>0) {
 					double r = 1.0 * lp->ClientWidth / lp->ScrollWidth;
-					int hscr_wd  = ParentPanel->ClientWidth - KnobWidth;
-					ScrKnobRectH = Rect(0, 0, std::max((int)(hscr_wd * r), KnobWidth - 2), ScrPaintBoxH->Height);
-					ScrKnobMaxX  = hscr_wd - ScrKnobRectH.Width() - 1;
+					int knob_wd = std::min(std::max((int)(hscr_wd * r), std::max(KnobWidth - 2, 1)), hscr_wd);
+					ScrKnobRectH = Rect(0, 0, knob_wd, ScrPaintBoxH->Height);
+					ScrKnobMaxX  = std::max(hscr_wd - knob_wd - 1, 0);
 					ScrKnobRectH.Location = Point(GetKnobPosH(), 0);
 					ScrPanelH->Visible = true;
 					ScrPaintBoxH->Invalidate();
@@ -325,22 +383,24 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 					ScrPanelH->Visible = false;
 				}
 
-				//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì‚‚³’²®
+				//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®é«˜ã•èª¿æ•´
 				lp->Height = ParentPanel->ClientHeight + (ScrPanelH->Visible? (s_hi - ScrPanelH->Height + 1) : 0);
 			}
 		}
-		//ƒ`ƒFƒbƒNƒŠƒXƒgƒ{ƒbƒNƒX
+		//ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 		else if (AssoChkListBox) {
 			TCheckListBox *lp = AssoChkListBox;
-			//‚’¼ƒXƒNƒ[ƒ‹ƒo[
-			if (lp->ItemHeight>0 && lp->Count>0) {
+			//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+			if (lp->ItemHeight>0 && lp->Count>0 && lp->ClientHeight>0) {
 				int lst_hi = lp->ClientHeight;
-				ScrPage = lst_hi/lp->ItemHeight;
+				ScrPage = std::max(lst_hi/lp->ItemHeight, 1);
 				if (lp->Count>ScrPage) {
 					double r = 1.0 * ScrPage / lp->Count;
-					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, std::max((int)(lst_hi * r), KnobWidth));
-					ScrKnobMaxY  = lst_hi - ScrKnobRectV.Height() - 1;
-					int yp = std::min((int)(1.0 * lp->TopIndex / lp->Count * lst_hi), ScrKnobMaxY);
+					int knob_hi = std::min(std::max((int)(lst_hi * r), KnobWidth), lst_hi);
+					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, knob_hi);
+					ScrKnobMaxY  = std::max(lst_hi - knob_hi - 1, 0);
+					int max_top = std::max(lp->Count - ScrPage, 1);
+					int yp = std::max(std::min((int)(1.0 * lp->TopIndex / max_top * ScrKnobMaxY), ScrKnobMaxY), 0);
 					ScrKnobRectV.Location = Point(0, yp);
 					ScrPanelV->Visible = true;
 					ScrPaintBoxV->Invalidate();
@@ -353,18 +413,22 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 				ScrPanelV->Visible = false;
 			}
 		}
-		//ƒOƒŠƒbƒh
+		//ã‚°ãƒªãƒƒãƒ‰
 		else if (AssoStrGrid) {
 			TStringGrid *gp = AssoStrGrid;
-			//‚’¼ƒXƒNƒ[ƒ‹ƒo[
-			if (gp->RowCount>0) {
+			//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+			if (gp->RowCount>0 && gp->ClientHeight>0) {
 				int grid_hi = gp->ClientHeight;
-				ScrPage = gp->VisibleRowCount;
+				ScrPage = std::max(gp->VisibleRowCount, 1);
 				if (gp->RowCount > ScrPage) {
 					double r = 1.0 * grid_hi / get_GridTotalHeight();
-					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, std::max((int)(grid_hi * r), KnobWidth));
-					ScrKnobMaxY  = grid_hi - ScrKnobRectV.Height() - 1;
-					int yp = std::min((int)(1.0 * gp->TopRow / gp->RowCount * grid_hi), ScrKnobMaxY);
+					int knob_hi = std::min(std::max((int)(grid_hi * r), KnobWidth), grid_hi);
+					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, knob_hi);
+					ScrKnobMaxY  = std::max(grid_hi - knob_hi - 1, 0);
+					int min_top = gp->FixedRows;
+					int max_top = std::max(gp->RowCount - ScrPage, min_top + 1);
+					int yp = std::max(std::min((int)(1.0 * (gp->TopRow - min_top) /
+						(max_top - min_top) * ScrKnobMaxY), ScrKnobMaxY), 0);
 					ScrKnobRectV.Location = Point(0, yp);
 					ScrPanelV->Visible = true;
 					ScrPaintBoxV->Invalidate();
@@ -377,13 +441,14 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 				ScrPanelV->Visible = false;
 			}
 
-			//…•½ƒXƒNƒ[ƒ‹ƒo[
+			//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 			if (ScrPanelH && ScrPaintBoxH) {
-				if (gp->ColCount>gp->VisibleColCount) {
+				int hscr_wd = ParentPanel->ClientWidth - KnobWidth;
+				if (gp->ColCount>gp->VisibleColCount && gp->ClientWidth>0 && hscr_wd>0) {
 					double r = 1.0 * gp->ClientWidth / get_GridTotalWidth();
-					int hscr_wd  = ParentPanel->ClientWidth - KnobWidth;
-					ScrKnobRectH = Rect(0, 0, std::max((int)(hscr_wd * r), KnobWidth - 2), ScrPaintBoxH->Height);
-					ScrKnobMaxX  = hscr_wd - ScrKnobRectH.Width() - 1;
+					int knob_wd = std::min(std::max((int)(hscr_wd * r), std::max(KnobWidth - 2, 1)), hscr_wd);
+					ScrKnobRectH = Rect(0, 0, knob_wd, ScrPaintBoxH->Height);
+					ScrKnobMaxX  = std::max(hscr_wd - knob_wd - 1, 0);
 					ScrKnobRectH.Location = Point(GetKnobPosH(), 0);
 					ScrPanelH->Visible = true;
 					ScrPaintBoxH->Invalidate();
@@ -392,22 +457,26 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 					ScrPanelH->Visible = false;
 				}
 
-				//ƒOƒŠƒbƒh‚Ì‚‚³’²®
+				//ã‚°ãƒªãƒƒãƒ‰ã®é«˜ã•èª¿æ•´
 				gp->Height = ParentPanel->ClientHeight + (ScrPanelH->Visible? (s_hi - ScrPanelH->Height + 1) : 0);
 			}
 		}
-		//ƒXƒNƒ[ƒ‹ƒo[
+		//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 		else if (AssoScrollBar) {
 			TScrollBar *bp = AssoScrollBar;
-			//‚’¼ƒXƒNƒ[ƒ‹ƒo[
-			if (bp->Max>0) {
-				ScrPage = bp->LargeChange;
-				if (bp->Max>ScrPage) {
+			//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+			int scr_range = bp->Max - bp->Min;
+			if (scr_range>0 && ScrPanelV->ClientHeight>0) {
+				ScrPage = (int)bp->LargeChange;
+				if (scr_range>ScrPage) {
 					int scr_hi = ScrPanelV->ClientHeight;
-					double r = 1.0 * ScrPage / (bp->Max - bp->Min);
-					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, std::max((int)(scr_hi * r), KnobWidth));
-					ScrKnobMaxY  = scr_hi - ScrKnobRectV.Height() - 1;
-					int yp = std::min((int)(1.0 * (bp->Position - bp->Min) / (bp->Max - bp->Min) * scr_hi), ScrKnobMaxY);
+					double r = 1.0 * ScrPage / scr_range;
+					int knob_hi = std::min(std::max((int)(scr_hi * r), KnobWidth), scr_hi);
+					ScrKnobRectV = Rect(0, 0, ScrPaintBoxV->Width, knob_hi);
+					ScrKnobMaxY  = std::max(scr_hi - knob_hi - 1, 0);
+					int max_pos = std::max(bp->Max - ScrPage, bp->Min + 1);
+					int yp = std::max(std::min((int)(1.0 * (bp->Position - bp->Min) /
+						(max_pos - bp->Min) * ScrKnobMaxY), ScrKnobMaxY), 0);
 					ScrKnobRectV.Location = Point(0, yp);
 					ScrPanelV->Visible = true;
 					ScrPaintBoxV->Invalidate();
@@ -426,6 +495,7 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 	}
 	else {
 		ScrPanelV->Visible = false;
+		if (ScrPanelH) ScrPanelH->Visible = false;
 	}
 
 	VisibleV = ScrPanelV->Visible;
@@ -433,19 +503,20 @@ void __fastcall UsrScrollPanel::UpdateKnob()
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ
+//æç”»
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 {
 	if (ScrPanelV->Visible || (ScrPanelH && ScrPanelH->Visible)) {
 		TPaintBox *pp = (TPaintBox *)Sender;
+		if (!pp || pp->ClientWidth<=0 || pp->ClientHeight<=0) return;
 		TCanvas *cv = pp->Canvas;
 
-		//”wŒi
+		//èƒŒæ™¯
 		cv->Brush->Color = Color;
 		cv->FillRect(pp->ClientRect);
 
-		//‚Â‚Ü‚İ
+		//ã¤ã¾ã¿
 		TRect rc = (pp->Tag==USCRPNL_SCRTYPE_H)? ScrKnobRectH : ScrKnobRectV;
 		Graphics::TBitmap *bp = (pp->Tag==USCRPNL_SCRTYPE_H)? KnobImgBuffH : KnobImgBuffV;
 		if (bp && !bp->Empty) {
@@ -470,7 +541,7 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 				}
 				cv->FillRect(rc);
 
-				//—ÖŠs
+				//è¼ªéƒ­
 				cv->Pen->Style = psSolid;
 				cv->Pen->Width = 1;
 				cv->Pen->Color = KnobBdrColor;
@@ -481,7 +552,7 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 			}
 		}
 
-		//ˆÊ’u•\¦
+		//ä½ç½®è¡¨ç¤º
 		bool has_hit = (HitLineColor!=Graphics::clNone && HitLines->Count>1);
 		bool has_sel = (SelLineColor!=Graphics::clNone && SelLines->Count>1);
 		if (pp->Tag==USCRPNL_SCRTYPE_V && (has_hit || has_sel)) {
@@ -489,23 +560,23 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 			blend_f.BlendOp 			= AC_SRC_OVER;
 			blend_f.BlendFlags			= 0;
 			blend_f.AlphaFormat 		= 0;
-			blend_f.SourceConstantAlpha = PosLineAlpha;
+			blend_f.SourceConstantAlpha = (BYTE)std::max(std::min(PosLineAlpha, 255), 0);
 
-			std::unique_ptr<Graphics::TBitmap> bp_l(new Graphics::TBitmap());
+			auto bp_l = std::make_unique<Graphics::TBitmap>();
 			int w = pp->ClientWidth;
 			bp_l->SetSize(w, 1);
 			bp_l->Canvas->Brush->Style = bsSolid;
 
-			//ƒqƒbƒgˆÊ’u
+			//ãƒ’ãƒƒãƒˆä½ç½®
 			if (has_hit) {
-				int max_n = (int)HitLines->Objects[0];	//‘s”
+				int max_n = (int)(NativeInt)HitLines->Objects[0];	//ç·è¡Œæ•°
 				if (max_n>0) {
 					bp_l->Canvas->Brush->Color = HitLineColor;
 					bp_l->Canvas->FillRect(TRect(0, 0, w, 1));
 
 					int lst_y = -1;
 					for (int i=1; i<HitLines->Count; i++) {
-						double r = 1.0 * (int)HitLines->Objects[i]/max_n;
+						double r = 1.0 * (int)(NativeInt)HitLines->Objects[i]/max_n;
 						int y = (int)(pp->ClientHeight * r);
 						if (y>lst_y && y<pp->ClientHeight) {
 							::AlphaBlend(cv->Handle, 0, y, w, 1, bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
@@ -515,16 +586,16 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 				}
 			}
 
-			//‘I‘ğˆÊ’u
+			//é¸æŠä½ç½®
 			if (has_sel) {
-				int max_n = (int)SelLines->Objects[0];	//‘s”
+				int max_n = (int)(NativeInt)SelLines->Objects[0];	//ç·è¡Œæ•°
 				if (max_n>0) {
 					bp_l->Canvas->Brush->Color = SelLineColor;
 					bp_l->Canvas->FillRect(TRect(0, 0, w, 1));
 
 					int lst_y = -1;
 					for (int i=1; i<SelLines->Count; i++) {
-						double r = 1.0 * (int)SelLines->Objects[i]/max_n;
+						double r = 1.0 * (int)(NativeInt)SelLines->Objects[i]/max_n;
 						int y = (int)(pp->ClientHeight * r);
 						if (y>lst_y && y<pp->ClientHeight) {
 							::AlphaBlend(cv->Handle, 0, y, w, 1, bp_l->Canvas->Handle, 0, 0, w, 1, blend_f);
@@ -539,25 +610,32 @@ void __fastcall UsrScrollPanel::ScrPaintBoxPaint(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::Repaint()
 {
-	//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+	//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 	if (ScrPanelV->Visible && ScrKnobRectV.Height()>0) {
 		int yp = -1;
-		//ƒŠƒXƒgƒ{ƒbƒNƒX
+		//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 		if (AssoListBox && AssoListBox->Count>0) {
-			yp = (int)(1.0 * AssoListBox->TopIndex / AssoListBox->Count * AssoListBox->ClientHeight);
+			int max_top = std::max(AssoListBox->Count - ScrPage, 1);
+			yp = (int)(1.0 * AssoListBox->TopIndex / max_top * ScrKnobMaxY);
 		}
-		//ƒ`ƒFƒbƒNƒŠƒXƒgƒ{ƒbƒNƒX
+		//ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 		else if (AssoChkListBox && AssoChkListBox->Count>0) {
-			yp = (int)(1.0 * AssoChkListBox->TopIndex / AssoChkListBox->Count * AssoChkListBox->ClientHeight);
+			int max_top = std::max(AssoChkListBox->Count - ScrPage, 1);
+			yp = (int)(1.0 * AssoChkListBox->TopIndex / max_top * ScrKnobMaxY);
 		}
-		//ƒOƒŠƒbƒh
+		//ã‚°ãƒªãƒƒãƒ‰
 		else if (AssoStrGrid && AssoStrGrid->RowCount>0) {
-			yp = (int)(1.0 * AssoStrGrid->TopRow / AssoStrGrid->RowCount * AssoStrGrid->ClientHeight);
+			int min_top = AssoStrGrid->FixedRows;
+			int max_top = std::max(AssoStrGrid->RowCount - ScrPage, min_top + 1);
+			yp = (int)(1.0 * (AssoStrGrid->TopRow - min_top) /
+				(max_top - min_top) * ScrKnobMaxY);
 		}
-		//ƒXƒNƒ[ƒ‹ƒo[
-		else if (AssoScrollBar && AssoScrollBar->Max>0) {
-			double r = 1.0 * (AssoScrollBar->Position - AssoScrollBar->Min) / AssoScrollBar->Max;
-			yp = (int)(r * ScrPanelV->ClientHeight);
+		//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+		else if (AssoScrollBar && AssoScrollBar->Max>AssoScrollBar->Min) {
+			int max_pos = std::max(AssoScrollBar->Max - ScrPage, AssoScrollBar->Min + 1);
+			double r = 1.0 * (AssoScrollBar->Position - AssoScrollBar->Min) /
+				(max_pos - AssoScrollBar->Min);
+			yp = (int)(r * ScrKnobMaxY);
 		}
 	
 		if (yp>=0) {
@@ -566,7 +644,7 @@ void __fastcall UsrScrollPanel::Repaint()
 		}
 	}
 
-	//…•½ƒXƒNƒ[ƒ‹ƒo[
+	//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 	if (ScrPanelH && ScrPaintBoxH && ScrPanelH->Visible && ScrKnobRectH.Width()>0) {
 		if ((AssoListBox && AssoListBox->Count>0) || (AssoStrGrid && AssoStrGrid->RowCount>0)) {
 			ScrKnobRectH.Location = Point(GetKnobPosH(), 0);
@@ -576,7 +654,7 @@ void __fastcall UsrScrollPanel::Repaint()
 }
 
 //---------------------------------------------------------------------------
-//ƒ}ƒEƒX‘€ì
+//ãƒã‚¦ã‚¹æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::ScrPaintBoxMouseDown(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y)
 {
@@ -585,26 +663,26 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseDown(TObject *Sender, TMouseButt
 		TRect rc = (pp->Tag==USCRPNL_SCRTYPE_H)? ScrKnobRectH : ScrKnobRectV;
 		ScrCatchKnob = rc.PtInRect(Point(X, Y));
 		ScrCatchTag  = pp->Tag;
-		//ƒmƒuˆÚ“®ŠJn
+		//ãƒãƒ–ç§»å‹•é–‹å§‹
 		if (ScrCatchKnob) {
 			if (pp->Tag==USCRPNL_SCRTYPE_V)
 				ScrCatchYp = Y - rc.Top;
 			else
 				ScrCatchXp = X - rc.Left;
 		}
-		//‘OŒãƒy[ƒW
+		//å‰å¾Œãƒšãƒ¼ã‚¸
 		else {
-			//ƒŠƒXƒgƒ{ƒbƒNƒX
+			//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 			if (AssoListBox) {
 				TListBox *lp = AssoListBox;
-				//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+				//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 				if (pp->Tag==USCRPNL_SCRTYPE_V) {
 					if (Y<rc.Top)
 						lp->TopIndex = std::max(lp->TopIndex - ScrPage, 0);
 					else if (Y>rc.Bottom)
 						lp->TopIndex = lp->TopIndex + ScrPage;
 				}
-				//…•½ƒXƒNƒ[ƒ‹ƒo[
+				//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 				else {
 					if (X<rc.Left) {
 						lp->Perform(WM_HSCROLL, MAKEWPARAM(SB_PAGELEFT,  0), (NativeInt)0);
@@ -616,10 +694,10 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseDown(TObject *Sender, TMouseButt
 					}
 				}
 			}
-			//ƒ`ƒFƒbƒNƒŠƒXƒgƒ{ƒbƒNƒX
+			//ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 			else if (AssoChkListBox) {
 				TCheckListBox *lp = AssoChkListBox;
-				//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+				//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 				if (pp->Tag==USCRPNL_SCRTYPE_V) {
 					if (Y<rc.Top)
 						lp->TopIndex = std::max(lp->TopIndex - ScrPage, 0);
@@ -627,17 +705,17 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseDown(TObject *Sender, TMouseButt
 						lp->TopIndex = lp->TopIndex + ScrPage;
 				}
 			}
-			//ƒOƒŠƒbƒh
+			//ã‚°ãƒªãƒƒãƒ‰
 			else if (AssoStrGrid) {
 				TStringGrid *gp = AssoStrGrid;
-				//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+				//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 				if (pp->Tag==USCRPNL_SCRTYPE_V) {
 					if (Y<rc.Top)
-						gp->TopRow = std::max(gp->TopRow - ScrPage, 0);
+						gp->TopRow = std::max(gp->TopRow - ScrPage, gp->FixedRows);
 					else if (Y>rc.Bottom)
 						gp->TopRow = gp->TopRow + ScrPage;
 				}
-				//…•½ƒXƒNƒ[ƒ‹ƒo[
+				//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 				else {
 					if (X<rc.Left) {
 						gp->Perform(WM_HSCROLL, MAKEWPARAM(SB_PAGELEFT,  0), (NativeInt)0);
@@ -649,12 +727,13 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseDown(TObject *Sender, TMouseButt
 					}
 				}
 			}
-			//ƒXƒNƒ[ƒ‹ƒo[
+			//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 			else if (AssoScrollBar) {
 				if (Y<rc.Top)
-					AssoScrollBar->Position = std::max(AssoScrollBar->Position - ScrPage, 0);
+					AssoScrollBar->Position = std::max(AssoScrollBar->Position - ScrPage, AssoScrollBar->Min);
 				else if (Y>rc.Bottom)
-					AssoScrollBar->Position = AssoScrollBar->Position + ScrPage;
+					AssoScrollBar->Position = std::min(AssoScrollBar->Position + ScrPage,
+						std::max(AssoScrollBar->Max - ScrPage, AssoScrollBar->Min));
 			}
 		}
 
@@ -666,82 +745,79 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseMove(TObject *Sender, TShiftStat
 {
 	if (ScrCatchKnob) {
 		TPaintBox *pp = (TPaintBox *)Sender;
-		//‚’¼ƒXƒNƒ[ƒ‹ƒo[
+		//å‚ç›´ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 		if (pp->Tag==USCRPNL_SCRTYPE_V) {
 			int yp = std::min(std::max(Y - ScrCatchYp, 0), ScrKnobMaxY);
 			ScrKnobRectV.Location = Point(0, yp);
 			pp->Repaint();
 
-			//ƒŠƒXƒgƒ{ƒbƒNƒX
+			//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 			if (AssoListBox) {
-				if (yp==ScrKnobMaxY)
-					AssoListBox->TopIndex = AssoListBox->Count - 1;
-				else
-					AssoListBox->TopIndex = 1.0 * yp / AssoListBox->ClientHeight * AssoListBox->Count;
+				int max_top = std::max(AssoListBox->Count - ScrPage, 0);
+				if (ScrKnobMaxY>0)
+					AssoListBox->TopIndex = (int)(1.0 * yp / ScrKnobMaxY * max_top);
 
 				if (Flag & (USCRPNL_FLAG_FL|USCRPNL_FLAG_GL)) AssoListBox->Perform(WM_NYANFI_USCROLL, 0, (NativeInt)0);
 
-				//ƒJ[ƒ\ƒ‹‚ğí‚É‰Â‹—Ìˆæ‚É
-				if (ListCsrVisible) {
+				//ã‚«ãƒ¼ã‚½ãƒ«ã‚’å¸¸ã«å¯è¦–é ˜åŸŸã«
+				if (ListCsrVisible && AssoListBox->ItemHeight>0 && AssoListBox->Count>0) {
 					if (AssoListBox->ItemIndex < AssoListBox->TopIndex)
 						AssoListBox->ItemIndex = AssoListBox->TopIndex;
 					else {
 						int idx_btm = AssoListBox->TopIndex + AssoListBox->ClientHeight/AssoListBox->ItemHeight - 1;
+						idx_btm = std::max(std::min(idx_btm, AssoListBox->Count - 1), 0);
 						if (AssoListBox->ItemIndex > idx_btm) AssoListBox->ItemIndex = idx_btm;
 					}
 				}
 			}
-			//ƒ`ƒFƒbƒNƒŠƒXƒgƒ{ƒbƒNƒX
+			//ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
 			else if (AssoChkListBox) {
-				if (yp==ScrKnobMaxY)
-					AssoChkListBox->TopIndex = AssoChkListBox->Count - 1;
-				else
-					AssoChkListBox->TopIndex = 1.0 * yp / AssoChkListBox->ClientHeight * AssoChkListBox->Count;
+				int max_top = std::max(AssoChkListBox->Count - ScrPage, 0);
+				if (ScrKnobMaxY>0)
+					AssoChkListBox->TopIndex = (int)(1.0 * yp / ScrKnobMaxY * max_top);
 
 				if (Flag & (USCRPNL_FLAG_FL|USCRPNL_FLAG_GL)) AssoChkListBox->Perform(WM_NYANFI_USCROLL, 0, (NativeInt)0);
 
-				//ƒJ[ƒ\ƒ‹‚ğí‚É‰Â‹—Ìˆæ‚É
-				if (ListCsrVisible) {
+				//ã‚«ãƒ¼ã‚½ãƒ«ã‚’å¸¸ã«å¯è¦–é ˜åŸŸã«
+				if (ListCsrVisible && AssoChkListBox->ItemHeight>0 && AssoChkListBox->Count>0) {
 					if (AssoChkListBox->ItemIndex < AssoChkListBox->TopIndex) {
 						AssoChkListBox->ItemIndex = AssoChkListBox->TopIndex;
 					}
 					else {
 						int idx_btm = AssoChkListBox->TopIndex + AssoChkListBox->ClientHeight/AssoChkListBox->ItemHeight - 1;
+						idx_btm = std::max(std::min(idx_btm, AssoChkListBox->Count - 1), 0);
 						if (AssoChkListBox->ItemIndex > idx_btm) AssoChkListBox->ItemIndex = idx_btm;
 					}
 				}
 			}
-			//ƒOƒŠƒbƒh
+			//ã‚°ãƒªãƒƒãƒ‰
 			else if (AssoStrGrid) {
 				set_GridTopRow(yp);
 			}
-			//ƒXƒNƒ[ƒ‹ƒo[
+			//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 			else if (AssoScrollBar) {
-				if (yp==ScrKnobMaxY)
-					AssoScrollBar->Position = std::max(AssoScrollBar->Max - ScrPage, AssoScrollBar->Min);
-				else
-					AssoScrollBar->Position = (1.0 * yp / ScrPanelV->ClientHeight * AssoScrollBar->Max) + AssoScrollBar->Min;
+				int max_pos = std::max(AssoScrollBar->Max - ScrPage, AssoScrollBar->Min);
+				if (ScrKnobMaxY>0)
+					AssoScrollBar->Position = AssoScrollBar->Min +
+						(int)(1.0 * yp / ScrKnobMaxY * (max_pos - AssoScrollBar->Min));
 			}
 		}
-		//…•½ƒXƒNƒ[ƒ‹ƒo[
+		//æ°´å¹³ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 		else {
 			if (ScrPaintBoxH && (AssoListBox || AssoStrGrid) && ScrKnobMaxX>0) {
 				int xp = std::min(std::max(X - ScrCatchXp, 0), ScrKnobMaxX);
 				ScrKnobRectH.Location = Point(xp, 0);
 				ScrPaintBoxH->Repaint();
 
-				int hscr_wd  = ParentPanel->ClientWidth - KnobWidth;
-				if (hscr_wd>0) {
-					//ƒŠƒXƒgƒ{ƒbƒNƒX
-					if (AssoListBox) {
-						int scr_p = (int)(1.0 * xp / hscr_wd * AssoListBox->ScrollWidth);
-						AssoListBox->Perform(WM_HSCROLL, MAKEWPARAM(SB_THUMBPOSITION, scr_p), (NativeInt)0);
-						AssoListBox->Perform(WM_HSCROLL, MAKEWPARAM(SB_ENDSCROLL, 0), (NativeInt)0);
-					}
-					//ƒOƒŠƒbƒh
-					else if (AssoStrGrid && AssoStrGrid->ColCount>0) {
-						set_GridLefCol(xp);
-					}
+				//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹
+				if (AssoListBox) {
+					int scr_p = (int)(1.0 * xp / ScrKnobMaxX * AssoListBox->ScrollWidth);
+					AssoListBox->Perform(WM_HSCROLL, MAKEWPARAM(SB_THUMBPOSITION, scr_p), (NativeInt)0);
+					AssoListBox->Perform(WM_HSCROLL, MAKEWPARAM(SB_ENDSCROLL, 0), (NativeInt)0);
+				}
+				//ã‚°ãƒªãƒƒãƒ‰
+				else if (AssoStrGrid && AssoStrGrid->ColCount>0) {
+					set_GridLefCol(xp);
 				}
 			}
 		}
@@ -754,31 +830,32 @@ void __fastcall UsrScrollPanel::ScrPaintBoxMouseUp(TObject *Sender, TMouseButton
 	ScrCatchKnob = false;
 	Repaint();
 
-	//‰EƒNƒŠƒbƒNƒCƒxƒ“ƒg
+	//å³ã‚¯ãƒªãƒƒã‚¯ã‚¤ãƒ™ãƒ³ãƒˆ
 	if (Button==mbRight && OnRButtonUp && pp->Tag==USCRPNL_SCRTYPE_V) OnRButtonUp(Sender, Button, Shift, X, Y);
 }
 
 //---------------------------------------------------------------------------
-//ƒR[ƒi[ƒpƒlƒ‹‚Ìİ’è
+//ã‚³ãƒ¼ãƒŠãƒ¼ãƒ‘ãƒãƒ«ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::SetRBCornerPanel(TPanel *pp)
 {
+	if (!pp || !ParentPanel) return;
 	pp->Left = ParentPanel->ClientWidth  - pp->Width  - (VisibleV? KnobWidth : 0);
 	pp->Top  = ParentPanel->ClientHeight - pp->Height - (VisibleH? KnobWidth : 0);
 	pp->BringToFront();
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõŒê‚ª•Ï‰»‚µ‚½‚©?
-//  •Ï‰»‚µ‚½ê‡ HitLines ‚ğ‰Šú‰»
-//  æ“ª€–Ú = ŒŸõŒê [TAB] ƒIƒvƒVƒ‡ƒ“‚È‚Ç
+//æ¤œç´¢èªãŒå¤‰åŒ–ã—ãŸã‹?
+//  å¤‰åŒ–ã—ãŸå ´åˆ HitLines ã‚’åˆæœŸåŒ–
+//  å…ˆé ­é …ç›® = æ¤œç´¢èª [TAB] ã‚ªãƒ—ã‚·ãƒ§ãƒ³ãªã©
 //---------------------------------------------------------------------------
 bool __fastcall UsrScrollPanel::KeyWordChanged(
-	UnicodeString kwd,	//ŒŸõŒê
-	int  max_cnt,		//Å‘ås”
-	bool case_sw,		//‘å¬•¶š‚ğ‹æ•Ê	(default = false)
-	bool word_sw,		//’PŒê’PˆÊ			(default = false)
-	int  code_page)		//ƒoƒCƒiƒŠEƒR[ƒhƒy[ƒW	(default = 0)
+	UnicodeString kwd,	//æ¤œç´¢èª
+	int  max_cnt,		//æœ€å¤§è¡Œæ•°
+	bool case_sw,		//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥	(default = false)
+	bool word_sw,		//å˜èªå˜ä½			(default = false)
+	int  code_page)		//ãƒã‚¤ãƒŠãƒªãƒ»ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸	(default = 0)
 {
 	if (HitLineColor==Graphics::clNone) {
 		HitLines->Clear();
@@ -786,9 +863,9 @@ bool __fastcall UsrScrollPanel::KeyWordChanged(
 	}
 
 	UnicodeString lst_stt = (HitLines->Count>0)? HitLines->Strings[0] : EmptyStr;
-	int           lst_cnt = (HitLines->Count>0)? (int)HitLines->Objects[0] : 0;
+	int           lst_cnt = (HitLines->Count>0)? (int)(NativeInt)HitLines->Objects[0] : 0;
 	UnicodeString new_stt = kwd;
-	if (!kwd.IsEmpty()) new_stt.cat_sprintf(_T("\t%u:%u:%u"), (case_sw? 1 : 0), (word_sw? 1 : 0), code_page);
+	if (!kwd.IsEmpty()) new_stt.cat_sprintf(L"\t%u:%u:%d", (case_sw? 1 : 0), (word_sw? 1 : 0), code_page);
 
 	bool ret = false;
 	if (new_stt.IsEmpty() || max_cnt==0 || !SameStr(new_stt, lst_stt) || max_cnt!=lst_cnt) {
@@ -801,14 +878,14 @@ bool __fastcall UsrScrollPanel::KeyWordChanged(
 	return ret;
 }
 //---------------------------------------------------------------------------
-//ƒqƒbƒgs‚ğ’Ç‰Á
+//ãƒ’ãƒƒãƒˆè¡Œã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::AddHitLine(int n)
 {
 	HitLines->AddObject(EmptyStr, (TObject *)(NativeInt)n);
 }
 //---------------------------------------------------------------------------
-//ƒqƒbƒgs‚ğƒNƒŠƒA
+//ãƒ’ãƒƒãƒˆè¡Œã‚’ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall UsrScrollPanel::ClearHitLine()
 {

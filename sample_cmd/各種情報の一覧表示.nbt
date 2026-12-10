@@ -1,23 +1,23 @@
-;ŠeŽíî•ñ‚Ìˆê——•\Ž¦
-;@Windows ‚ÌƒRƒ}ƒ“ƒhƒ‰ƒCƒ“ƒc[ƒ‹‚ð—p‚¢‚ÄŠeŽíî•ñ‚ðˆê——•\Ž¦‚µ‚Ü‚·B
+ï»¿;å„ç¨®æƒ…å ±ã®ä¸€è¦§è¡¨ç¤º
+;ã€€Windows ã®ã‚³ãƒžãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ãƒ„ãƒ¼ãƒ«ã‚’ç”¨ã„ã¦å„ç¨®æƒ…å ±ã‚’ä¸€è¦§è¡¨ç¤ºã—ã¾ã™ã€‚
 ;---------------------------------------------------------------------------
 
-Add_ƒƒjƒ…[<<(&S)ƒVƒXƒeƒ€î•ñ
-Add_ƒƒjƒ…[<<(&E)ŠÂ‹«•Ï”ˆê——
-Add_ƒƒjƒ…[<<(&D)ƒhƒ‰ƒCƒoˆê——
-Add_ƒƒjƒ…[<<(&N)ƒlƒbƒgƒ[ƒNÚ×
-Add_ƒƒjƒ…[<<(&A)ƒAƒNƒeƒBƒu‚ÈTCPÚ‘±
-Add_ƒƒjƒ…[<<(&P)ŠeƒvƒƒgƒRƒ‹‚Ì“Œv
-Add_ƒƒjƒ…[<<(&W)“dŒ¹Ý’è
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&S)ã‚·ã‚¹ãƒ†ãƒ æƒ…å ±
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&E)ç’°å¢ƒå¤‰æ•°ä¸€è¦§
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&D)ãƒ‰ãƒ©ã‚¤ãƒä¸€è¦§
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&N)ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯è©³ç´°
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&A)ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªTCPæŽ¥ç¶š
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&P)å„ãƒ—ãƒ­ãƒˆã‚³ãƒ«ã®çµ±è¨ˆ
+Add_ãƒ¡ãƒ‹ãƒ¥ãƒ¼<<(&W)é›»æºè¨­å®š
 
-PopupMenu_ƒƒjƒ…[
+PopupMenu_ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 Goto_%MenuIndex%
 
 #1
 SetExeFile_systeminfo
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ƒVƒXƒeƒ€î•ñ
+ListBuffer_ã‚·ã‚¹ãƒ†ãƒ æƒ…å ±
 Exit
 
 #2
@@ -25,7 +25,7 @@ SetExeFile_cmd
 SetExeParam_/c set
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ŠÂ‹«•Ï”ˆê——
+ListBuffer_ç’°å¢ƒå¤‰æ•°ä¸€è¦§
 Exit
 
 #3
@@ -33,7 +33,7 @@ SetExeFile_driverquery
 SetExeParam_/v
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ƒhƒ‰ƒCƒoˆê——
+ListBuffer_ãƒ‰ãƒ©ã‚¤ãƒä¸€è¦§
 Exit
 
 #4
@@ -41,14 +41,14 @@ SetExeFile_ipconfig
 SetExeParam_/all
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ƒlƒbƒgƒ[ƒNÝ’è‚ÌÚ×
+ListBuffer_ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯è¨­å®šã®è©³ç´°
 Exit
 
 #5
 SetExeFile_netstat
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ƒAƒNƒeƒBƒu‚ÈTCPÚ‘±
+ListBuffer_ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªTCPæŽ¥ç¶š
 Exit
 
 #6
@@ -56,14 +56,14 @@ SetExeFile_netstat
 SetExeParam_-s
 SetExeOpt_OH
 ShellExecute
-ListBuffer_ŠeƒvƒƒgƒRƒ‹‚Ì“Œv
+ListBuffer_å„ãƒ—ãƒ­ãƒˆã‚³ãƒ«ã®çµ±è¨ˆ
 
 #7
 SetExeFile_powercfg
 SetExeParam_/list
 SetExeOpt_OH
 ShellExecute
-ListBuffer_“dŒ¹Ý’è
+ListBuffer_é›»æºè¨­å®š
 
 #0
 Exit

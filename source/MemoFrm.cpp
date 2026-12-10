@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  Edit ÉRÉ}ÉìÉhópÉÅÉÇÉ{ÉbÉNÉX											//
+//  Edit „Ç≥„Éû„É≥„ÉâÁî®„É°„É¢„Éú„ÉÉ„ÇØ„Çπ											//
 //----------------------------------------------------------------------//
 #include "UserMdl.h"
 #include "Global.h"
@@ -9,19 +9,12 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TMemoForm *MemoForm = NULL;
+TMemoForm *MemoForm = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TMemoForm::TMemoForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), LinesBuff(std::make_unique<TStringList>())
 {
-}
-//---------------------------------------------------------------------------
-void __fastcall TMemoForm::FormCreate(TObject *Sender)
-{
-	LinesBuff = new TStringList();
-
-	OptVisible = true;
 }
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::FormShow(TObject *Sender)
@@ -35,35 +28,34 @@ void __fastcall TMemoForm::FormShow(TObject *Sender)
 	ShowOptBtn->Hint = LoadUsrMsg(USTR_ShowOptPanel);
 
 	AssignScaledFont(MemoBox, ViewerFont);
-	//Å¶ì¸óÕÇÃç€Ç…ÉtÉHÉìÉgÇ™ïœÇÌÇ¡ÇƒÇµÇ‹Ç§ÇÃÇó}êß
+	//‚ÄªÂÖ•Âäõ„ÅÆÈöõ„Å´„Éï„Ç©„É≥„Éà„ÅåÂ§â„Çè„Å£„Å¶„Åó„Åæ„ÅÜ„ÅÆ„ÇíÊäëÂà∂
 	DWORD lParam = ::SendMessage(MemoBox->Handle, EM_GETLANGOPTIONS, 0, 0);
 	lParam &= ~IMF_DUALFONT;
 	::SendMessage(MemoBox->Handle, EM_SETLANGOPTIONS, 0, lParam);
 
-	//É^ÉuÉXÉgÉbÉvïùÇÉäÉZÉbÉg(8)
+	//„Çø„Éñ„Çπ„Éà„ÉÉ„ÉóÂπÖ„Çí„É™„Çª„ÉÉ„Éà(8)
 	int tab_size = 8 * 4;
 	MemoBox->Perform(EM_SETTABSTOPS, 1, (LPARAM)&tab_size);
-	//ç∂ó]îíê›íË
+	//Â∑¶‰ΩôÁôΩË®≠ÂÆö
 	MemoBox->Perform(EM_SETMARGINS, EC_LEFTMARGIN, (NativeInt)8);
 
-	//ÉeÉLÉXÉgì‡óeÇê›íË
-	MemoBox->Lines->Assign(LinesBuff);
+	//„ÉÜ„Ç≠„Çπ„ÉàÂÜÖÂÆπ„ÇíË®≠ÂÆö
+	MemoBox->Lines->Assign(LinesBuff.get());
 
-	//çsä‘ê›íË
+	//Ë°åÈñìË®≠ÂÆö
 	MemoBox->SelectAll();
-	int f_hi = abs(MemoBox->Font->Height);
+	int f_hi = std::max(abs(MemoBox->Font->Height), 1);
 	TParaFormat2 pf2 = {sizeof(TParaFormat2)};
 	pf2.dwMask = PFM_LINESPACING;
-	pf2.bLineSpacingRule = 5;	//dyLineSpacing/20 çsíPà 
+	pf2.bLineSpacingRule = 5;	//dyLineSpacing/20 Ë°åÂçò‰Ωç
 	pf2.dyLineSpacing	 = 20 * ViewTxtInterLn / f_hi;
 	MemoBox->Perform(EM_SETPARAFORMAT, 0, (LPARAM)&pf2);
 	MemoBox->Font->Color = (col_fgEdBox!=col_None)? col_fgEdBox : get_ViewFgCol();
 	MemoBox->Color		 = (col_bgEdBox!=col_None)? col_bgEdBox : get_ViewBgCol();
 
-	//â∫ïîÉpÉlÉã
-	OptPanel->Visible = IniFile->ReadBoolGen(_T("MemoFormShowOpt"), true);
-	OptVisible = OptPanel->Visible;
-	BlankPanel->Visible = !OptVisible;
+	//‰∏ãÈÉ®„Éë„Éç„É´
+	OptPanel->Visible = IniFile->ReadBoolGen(L"MemoFormShowOpt", true);
+	BlankPanel->Visible = !OptPanel->Visible;
 	set_ControlRBCorner(MemoBox, BlankPanel);
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
@@ -71,7 +63,7 @@ void __fastcall TMemoForm::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::WmFormShowed(TMessage &msg)
 {
-	MemoBox->SetFocus();
+	if (MemoBox->CanFocus()) MemoBox->SetFocus();
 	MemoBox->SelStart = 0;
 	MemoBox->ClearUndo();
 }
@@ -84,14 +76,8 @@ void __fastcall TMemoForm::FormClose(TObject *Sender, TCloseAction &Action)
 
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteIntGen(_T("MemoFormShowOpt"),		OptPanel->Visible);
+	IniFile->WriteBoolGen(L"MemoFormShowOpt",	OptPanel->Visible);
 }
-//---------------------------------------------------------------------------
-void __fastcall TMemoForm::FormDestroy(TObject *Sender)
-{
-	delete LinesBuff;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::FormResize(TObject *Sender)
 {
@@ -105,11 +91,11 @@ void __fastcall TMemoForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState S
 		Key = 0;
 		ModalResult = mrCancel;
 	}
-	else if (SameText(KeyStr, "Ctrl+ENTER")) {
+	else if (SameText(KeyStr, L"Ctrl+ENTER")) {
 		Key = 0;
 		ModalResult = mrOk;
 	}
-	else if (SameText(KeyStr, "Alt+O")) {
+	else if (SameText(KeyStr, L"Alt+O")) {
 		ChgOptBtnClick(NULL);
 	}
 	else {
@@ -119,22 +105,25 @@ void __fastcall TMemoForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState S
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::MemoBoxChange(TObject *Sender)
 {
-	set_ControlRBCorner(MemoBox, BlankPanel);
+	if (!MemoBox->Visible || !BlankPanel->Visible) return;
+
+	const int left = MemoBox->Left + MemoBox->ClientWidth - BlankPanel->Width;
+	const int top  = MemoBox->Top  + MemoBox->ClientHeight - BlankPanel->Height;
+	if (BlankPanel->Left!=left || BlankPanel->Top!=top) set_ControlRBCorner(MemoBox, BlankPanel);
 }
 
 //---------------------------------------------------------------------------
-//â∫ïîÉpÉlÉãÇÃäJï¬
+//‰∏ãÈÉ®„Éë„Éç„É´„ÅÆÈñãÈñâ
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::ChgOptBtnClick(TObject *Sender)
 {
 	BlankPanel->Visible = !BlankPanel->Visible;
 	OptPanel->Visible	= !OptPanel->Visible;
-	OptVisible = OptPanel->Visible;
 	set_ControlRBCorner(MemoBox, BlankPanel);
 }
 
 //---------------------------------------------------------------------------
-//å≥Ç…ñﬂÇ∑
+//ÂÖÉ„Å´Êàª„Åô
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::UndoActionExecute(TObject *Sender)
 {
@@ -147,8 +136,8 @@ void __fastcall TMemoForm::UndoActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ì\ÇËïtÇØ
-//  UserModule.EditPaste1 Ç™ã@î\ÇµÇ»Ç¢ÇΩÇﬂ
+//Ë≤º„Çä‰ªò„Åë
+//  UserModule.EditPaste1 „ÅåÊ©üËÉΩ„Åó„Å™„ÅÑ„Åü„ÇÅ
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::PasteActionExecute(TObject *Sender)
 {
@@ -157,25 +146,26 @@ void __fastcall TMemoForm::PasteActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::PasteActionUpdate(TObject *Sender)
 {
-	((TAction *)Sender)->Enabled = GetClipboardText().IsEmpty();
+	((TAction *)Sender)->Enabled = Clipboard()->HasFormat(CF_TEXT)
+		|| Clipboard()->HasFormat(CF_UNICODETEXT);
 }
 
 //---------------------------------------------------------------------------
-//ÉJÅ[É\ÉãçsÇçÌèú
+//„Ç´„Éº„ÇΩ„É´Ë°å„ÇíÂâäÈô§
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::DelLineActionExecute(TObject *Sender)
 {
 	int lno = MemoBox->Perform(EM_LINEFROMCHAR, -1, (NativeInt)0);
-	if (lno<MemoBox->Lines->Count) MemoBox->Lines->Delete(lno);
+	if (lno>=0 && lno<MemoBox->Lines->Count) MemoBox->Lines->Delete(lno);
 }
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::DelLineActionUpdate(TObject *Sender)
 {
-	((TAction *)Sender)->Enabled = MemoBox->Focused();
+	((TAction *)Sender)->Enabled = MemoBox->Focused() && MemoBox->Lines->Count>0;
 }
 
 //---------------------------------------------------------------------------
-//Web Ç≈åüçı
+//Web „ÅßÊ§úÁ¥¢
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::WebSearchActionExecute(TObject *Sender)
 {
@@ -185,34 +175,35 @@ void __fastcall TMemoForm::WebSearchActionExecute(TObject *Sender)
 void __fastcall TMemoForm::WebSearchActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
-	ap->Enabled = !WebSeaUrl.IsEmpty() && !MemoBox->SelText.IsEmpty();
-	ap->Caption = get_WebSeaCaption(MemoBox->SelText);
+	const UnicodeString selection = MemoBox->SelText;
+	ap->Enabled = !WebSeaUrl.IsEmpty() && !selection.IsEmpty();
+	ap->Caption = get_WebSeaCaption(selection);
 }
 
 //---------------------------------------------------------------------------
-//îwåiêFÇïœçX
+//ËÉåÊôØËâ≤„ÇíÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::ColBgItemClick(TObject *Sender)
 {
-	UserModule->ColorDlg->Color = col_bgEdBox;
+	UserModule->ColorDlg->Color = (col_bgEdBox!=col_None)? col_bgEdBox : MemoBox->Color;
 	if (UserModule->ColorDlg->Execute()) {
 		MemoBox->Color = col_bgEdBox = UserModule->ColorDlg->Color;
-		ColorList->Values["bgEdBox"] = IntToStr((int)col_bgEdBox);
+		ColorList->Values[L"bgEdBox"] = IntToStr((int)col_bgEdBox);
 	}
 }
 //---------------------------------------------------------------------------
-//ï∂éöêFÇïœçX
+//ÊñáÂ≠óËâ≤„ÇíÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::ColFgItemClick(TObject *Sender)
 {
-	UserModule->ColorDlg->Color = col_fgEdBox;
+	UserModule->ColorDlg->Color = (col_fgEdBox!=col_None)? col_fgEdBox : MemoBox->Font->Color;
 	if (UserModule->ColorDlg->Execute()) {
 		MemoBox->Font->Color = col_fgEdBox = UserModule->ColorDlg->Color;
-		ColorList->Values["fgEdBox"] = IntToStr((int)col_fgEdBox);
+		ColorList->Values[L"fgEdBox"] = IntToStr((int)col_fgEdBox);
 	}
 }
 //---------------------------------------------------------------------------
-//ÉfÉtÉHÉãÉgÇ…ñﬂÇ∑
+//„Éá„Éï„Ç©„É´„Éà„Å´Êàª„Åô
 //---------------------------------------------------------------------------
 void __fastcall TMemoForm::ColDefItemClick(TObject *Sender)
 {
@@ -220,7 +211,7 @@ void __fastcall TMemoForm::ColDefItemClick(TObject *Sender)
 	MemoBox->Font->Color = get_ViewFgCol();
 
 	col_bgEdBox = col_fgEdBox = col_None;
-	ColorList->Values["bgEdBox"] = IntToStr((int)col_bgEdBox);
-	ColorList->Values["fgEdBox"] = IntToStr((int)col_fgEdBox);
+	ColorList->Values[L"bgEdBox"] = IntToStr((int)col_bgEdBox);
+	ColorList->Values[L"fgEdBox"] = IntToStr((int)col_fgEdBox);
 }
 //---------------------------------------------------------------------------

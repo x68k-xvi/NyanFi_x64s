@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DrvGraph.h
- * @brief ƒhƒ‰ƒCƒug—p—¦„ˆÚ
+ * @brief ãƒ‰ãƒ©ã‚¤ãƒ–ä½¿ç”¨ç‡æ¨ç§»
  */
 //---------------------------------------------------------------------------
 #ifndef DrvGraphH
@@ -17,14 +17,16 @@
 #include <Vcl.ActnList.hpp>
 #include <Vcl.ToolWin.hpp>
 #include <Vcl.Menus.hpp>
+#include <memory>
+#include <vector>
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒhƒ‰ƒCƒug—p—¦„ˆÚ
+ * @brief ãƒ‰ãƒ©ã‚¤ãƒ–ä½¿ç”¨ç‡æ¨ç§»
  */
 class TDriveGraph : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CursorAction;
 	TAction *MinMaxAction;
 	TAction *OldOdrAction;
@@ -32,7 +34,7 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	TButton *HiddenCanBtn;
 	TComboBox *DriveComboBox;
 	TComboBox *SizeComboBox;
-	TEdit *HiddenEdit;			//ƒL[æ“¾—p‰B‚µƒRƒ“ƒgƒ[ƒ‹
+	TEdit *HiddenEdit;			//ã‚­ãƒ¼å–å¾—ç”¨éš ã—ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«
 	TPaintBox *PaintBox1;
 	TPopupMenu *PopupMenu1;
 	TScrollBox *GraphScrollBox;
@@ -48,7 +50,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall FormMouseWheel(TObject *Sender, TShiftState Shift, int WheelDelta, TPoint &MousePos, bool &Handled);
@@ -62,17 +63,27 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall HiddenEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall HiddenEditEnterExit(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	struct DriveLogData
+	{
+		UnicodeString Date;
+		__int64 UsedSize;
+		__int64 FreeSize;
+		double UsedRatio;
+	};
+
 	bool DlgInitialized;
-	TStringList *DataList;
+	std::unique_ptr<TStringList> DataList;
+	std::vector<DriveLogData> DataCache;
 	int  GraphTopX;
 	int  BarSize;
 	int  SttIndex;
 	double MinUsed, MaxUsed;
 
 	void __fastcall SetStatus(int idx);
+	void __fastcall UpdateDataCache();
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString DriveName;
 
 	__fastcall TDriveGraph(TComponent* Owner);

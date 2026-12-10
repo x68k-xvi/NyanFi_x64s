@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  FTPê⁄ë±É_ÉCÉAÉçÉO													//
+//  FTPÊé•Á∂ö„ÉÄ„Ç§„Ç¢„É≠„Ç∞													//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,24 +10,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TFtpConnectDlg *FtpConnectDlg = NULL;
+TFtpConnectDlg *FtpConnectDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TFtpConnectDlg::TFtpConnectDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  HostList(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 {
-	HostList = new TStringList();
-
 	UserModule->SetUsrPopupMenu(this);
 
 	set_ComboBoxText(SSLComboBox,
-		_T("à√çÜâªÇµÇ»Ç¢\n")
-		_T("Explicit TLS\n")
-		_T("Implicit TLS\n"));
+		L"ÊöóÂè∑Âåñ„Åó„Å™„ÅÑ\n"
+		L"Explicit TLS\n"
+		L"Implicit TLS\n");
 
 	UnicodeString hntstr  = LoadUsrMsg(USTR_HintSndID);
 	SndConnectEdit->Hint  = hntstr;
@@ -43,9 +42,12 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	set_ListBoxItemHi(lp);
 
 	HostList->Clear();
-	IniFile->LoadListItems("FtpHostList", HostList, 20, false);
-	lp->Items->Assign(HostList);
-	if (lp->Count>0) lp->ItemIndex = IniFile->ReadIntGen(_T("FtpDlgHostIdx"), 0);
+	IniFile->LoadListItems(L"FtpHostList", HostList.get(), 20, false);
+	lp->Items->Assign(HostList.get());
+	if (lp->Count>0) {
+		int idx = IniFile->ReadIntGen(L"FtpDlgHostIdx", 0);
+		lp->ItemIndex = (idx>=0 && idx<lp->Count)? idx : 0;
+	}
 
 	UserModule->InitializeListBox(lp);
 
@@ -58,6 +60,8 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 
 	PasvCheckBox->Checked  = true;
 	AnonyCheckBox->Checked = false;
+	LastDirCheckBox->Checked = false;
+	SyncLRCheckBox->Checked  = false;
 	SSLComboBox->ItemIndex = -1;
 	HostItem			   = EmptyStr;
 
@@ -101,19 +105,14 @@ void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SavePosInfo(this);
 
 	HostList->Assign(HostListBox->Items);
-	IniFile->SaveListItems("FtpHostList", HostList, 20);
-	IniFile->WriteIntGen(_T("FtpDlgHostIdx"), HostListBox->ItemIndex);
-}
-//---------------------------------------------------------------------------
-void __fastcall TFtpConnectDlg::FormDestroy(TObject *Sender)
-{
-	delete HostList;
+	IniFile->SaveListItems(L"FtpHostList", HostList.get(), 20);
+	IniFile->WriteIntGen(L"FtpDlgHostIdx", HostListBox->ItemIndex);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#FtpConnect"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#FtpConnect");
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::PageControl1DrawTab(TCustomTabControl *Control,
@@ -123,7 +122,7 @@ void __fastcall TFtpConnectDlg::PageControl1DrawTab(TCustomTabControl *Control,
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇÃï`âÊ
+//‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -155,11 +154,11 @@ void __fastcall TFtpConnectDlg::HostListBoxClick(TObject *Sender)
 	HostDirEdit->Text  = itm_buf[4];
 	LocalDirEdit->Text = itm_buf[5];
 
-	SSLComboBox->ItemIndex   = ContainsText(itm_buf[6], "EXPLICIT")? 1 : ContainsText(itm_buf[6], "IMPLICIT")? 2 : 0;
-	LastDirCheckBox->Checked = ContainsText(itm_buf[6], "LastDir");
-	SyncLRCheckBox->Checked  = ContainsText(itm_buf[6], "SyncLR");
-	PasvCheckBox->Checked	 = !ContainsText(itm_buf[6], "PORT");
-	AnonyCheckBox->Checked	 = SameText(UserIdEdit->Text, "anonymous");
+	SSLComboBox->ItemIndex   = ContainsText(itm_buf[6], L"EXPLICIT")? 1 : ContainsText(itm_buf[6], L"IMPLICIT")? 2 : 0;
+	LastDirCheckBox->Checked = ContainsText(itm_buf[6], L"LastDir");
+	SyncLRCheckBox->Checked  = ContainsText(itm_buf[6], L"SyncLR");
+	PasvCheckBox->Checked	 = !ContainsText(itm_buf[6], L"PORT");
+	AnonyCheckBox->Checked	 = SameText(UserIdEdit->Text, L"anonymous");
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -169,20 +168,20 @@ void __fastcall TFtpConnectDlg::HostListBoxKeyDown(TObject *Sender, WORD &Key, T
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::AnonyCheckBoxClick(TObject *Sender)
 {
-	if (AnonyCheckBox->Checked) UserIdEdit->Text = "anonymous";
+	if (AnonyCheckBox->Checked) UserIdEdit->Text = L"anonymous";
 }
 
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
 {
 	UnicodeString optstr;
-	if (!PasvCheckBox->Checked)	 optstr += "PORT;";
+	if (!PasvCheckBox->Checked)	  optstr += L"PORT;";
 
-	if		(SSLComboBox->ItemIndex==1) optstr += "EXPLICIT;";
-	else if (SSLComboBox->ItemIndex==2) optstr += "IMPLICIT;";
+	if		(SSLComboBox->ItemIndex==1) optstr += L"EXPLICIT;";
+	else if (SSLComboBox->ItemIndex==2) optstr += L"IMPLICIT;";
 
-	if (LastDirCheckBox->Checked) optstr += "LastDir;";
-	if (SyncLRCheckBox->Checked)  optstr += "SyncLR;";
+	if (LastDirCheckBox->Checked) optstr += L"LastDir;";
+	if (SyncLRCheckBox->Checked)  optstr += L"SyncLR;";
 
 	return make_csv_rec_str({
 			HostNameEdit->Text, HostAddrEdit->Text, UserIdEdit->Text,
@@ -190,7 +189,7 @@ UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
 }
 
 //---------------------------------------------------------------------------
-//í«â¡
+//ËøΩÂä†
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::AddHostActionExecute(TObject *Sender)
 {
@@ -198,7 +197,7 @@ void __fastcall TFtpConnectDlg::AddHostActionExecute(TObject *Sender)
 	HostListBox->ItemIndex = idx;
 }
 //---------------------------------------------------------------------------
-//ïœçX
+//Â§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ChgHostActionExecute(TObject *Sender)
 {
@@ -214,16 +213,16 @@ void __fastcall TFtpConnectDlg::HostItemActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉçÅ[ÉJÉãäJénÉfÉBÉåÉNÉgÉäÇÃëIë
+//„É≠„Éº„Ç´„É´ÈñãÂßã„Éá„Ç£„É¨„ÇØ„Éà„É™„ÅÆÈÅ∏Êäû
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::RefDirBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = LocalDirEdit->Text;
-	if (UserModule->SelectDirEx(_T("ÉçÅ[ÉJÉãäJénÉfÉBÉåÉNÉgÉä"), dnam)) LocalDirEdit->Text = dnam;
+	if (UserModule->SelectDirEx(L"„É≠„Éº„Ç´„É´ÈñãÂßã„Éá„Ç£„É¨„ÇØ„Éà„É™", dnam)) LocalDirEdit->Text = dnam;
 }
 
 //---------------------------------------------------------------------------
-//ê⁄ë±
+//Êé•Á∂ö
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ConnectActionExecute(TObject *Sender)
 {
@@ -251,7 +250,7 @@ void __fastcall TFtpConnectDlg::RefSoundBtnClick(TObject *Sender)
 
 	UnicodeString inidir = def_if_empty(
 		ExtractFileDir(to_absolute_name((tag==0)? SndConnectEdit->Text : (tag==1)? SndDisconEdit->Text : SndTransferEdit->Text)), ExePath);
-	UserModule->PrepareOpenDlg(_T("ÉTÉEÉìÉhÉtÉ@ÉCÉãÇÃéwíË"), F_FILTER_WAV, NULL, inidir);
+	UserModule->PrepareOpenDlg(L"„Çµ„Ç¶„É≥„Éâ„Éï„Ç°„Ç§„É´„ÅÆÊåáÂÆö", F_FILTER_WAV, NULL, inidir);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam, true)) {
 		switch (tag) {

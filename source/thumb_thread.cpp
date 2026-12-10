@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒTƒ€ƒlƒCƒ‹æ“¾ƒXƒŒƒbƒh												//
+//  ã‚µãƒ ãƒã‚¤ãƒ«å–å¾—ã‚¹ãƒ¬ãƒƒãƒ‰												//
 //----------------------------------------------------------------------//
 #include "usr_wic.h"
 #include "usr_shell.h"
@@ -10,80 +10,245 @@
 
 #pragma package(smart_init)
 
+namespace
+{
+class ReadLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit ReadLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginRead();
+	}
+
+	~ReadLockGuard()
+	{
+		Lock->EndRead();
+	}
+
+	ReadLockGuard(const ReadLockGuard&) = delete;
+	ReadLockGuard& operator=(const ReadLockGuard&) = delete;
+};
+
+class WriteLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit WriteLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginWrite();
+	}
+
+	~WriteLockGuard()
+	{
+		Lock->EndWrite();
+	}
+
+	WriteLockGuard(const WriteLockGuard&) = delete;
+	WriteLockGuard& operator=(const WriteLockGuard&) = delete;
+};
+
+class CanvasLockGuard
+{
+private:
+	TCanvas *Canvas;
+
+public:
+	explicit CanvasLockGuard(TCanvas *canvas) : Canvas(canvas)
+	{
+		Canvas->Lock();
+	}
+
+	~CanvasLockGuard()
+	{
+		Canvas->Unlock();
+	}
+
+	CanvasLockGuard(const CanvasLockGuard&) = delete;
+	CanvasLockGuard& operator=(const CanvasLockGuard&) = delete;
+};
+
+class IconHandleGuard
+{
+private:
+	HICON Handle;
+
+public:
+	explicit IconHandleGuard(HICON handle) : Handle(handle)
+	{
+	}
+
+	~IconHandleGuard()
+	{
+		if (Handle) ::DestroyIcon(Handle);
+	}
+
+	HICON Get() const
+	{
+		return Handle;
+	}
+
+	IconHandleGuard(const IconHandleGuard&) = delete;
+	IconHandleGuard& operator=(const IconHandleGuard&) = delete;
+};
+
+class ComInitializationGuard
+{
+private:
+	HRESULT Result;
+
+public:
+	ComInitializationGuard() : Result(::CoInitialize(NULL))
+	{
+	}
+
+	~ComInitializationGuard()
+	{
+		if (SUCCEEDED(Result)) ::CoUninitialize();
+	}
+
+	ComInitializationGuard(const ComInitializationGuard&) = delete;
+	ComInitializationGuard& operator=(const ComInitializationGuard&) = delete;
+};
+}
+
+void ThumbnailListDeleter::operator()(TStringList *list) const
+{
+	if (!list) return;
+	for (int i=0; i<list->Count; i++) delete (Graphics::TBitmap*)list->Objects[i];
+	delete list;
+}
+
 //---------------------------------------------------------------------------
-//ƒXƒŒƒbƒh‚Ì‰Šú‰»
+//ã‚¹ãƒ¬ãƒƒãƒ‰ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
-__fastcall TThumbnailThread::TThumbnailThread(bool CreateSuspended) : TThread(CreateSuspended)
+__fastcall TThumbnailThread::TThumbnailThread(bool CreateSuspended)
+	: TThread(CreateSuspended),
+	  TaskRWLock(std::make_unique<TMultiReadExclusiveWriteSynchronizer>()),
+	  ThumbnailListOwner(new TStringList()),
+	  ThumbnailList(ThumbnailListOwner.get())
 {
 	Priority		= tpLowest;
-	FreeOnTerminate = true;
-
-	TaskRWLock	  = new TMultiReadExclusiveWriteSynchronizer();
-	ThumbnailList = new TStringList();
+	FreeOnTerminate = false;
 
 	CallbackWnd = NULL;
-	ReqClear	= false;
-	ReqStart	= false;
-	ReqMake		= false;
+	FReqClear	= false;
+	FReqStart	= false;
+	FReqMake	= false;
 	MakeIndex	= -1;
 	StartIndex  = -1;
-	ReqMake		= false;
-	IsEmpty 	= true;
+}
+
+//---------------------------------------------------------------------------
+bool __fastcall TThumbnailThread::GetReqClear()
+{
+	ReadLockGuard lock(TaskRWLock.get());
+	return FReqClear;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TThumbnailThread::SetReqClear(bool Value)
+{
+	WriteLockGuard lock(TaskRWLock.get());
+	FReqClear = Value;
+}
+
+//---------------------------------------------------------------------------
+bool __fastcall TThumbnailThread::GetReqStart()
+{
+	ReadLockGuard lock(TaskRWLock.get());
+	return FReqStart;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TThumbnailThread::SetReqStart(bool Value)
+{
+	WriteLockGuard lock(TaskRWLock.get());
+	FReqStart = Value;
+}
+
+//---------------------------------------------------------------------------
+bool __fastcall TThumbnailThread::GetReqMake()
+{
+	ReadLockGuard lock(TaskRWLock.get());
+	return FReqMake;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TThumbnailThread::SetReqMake(bool Value)
+{
+	WriteLockGuard lock(TaskRWLock.get());
+	FReqMake = Value;
+}
+
+//---------------------------------------------------------------------------
+bool __fastcall TThumbnailThread::GetIsEmpty()
+{
+	ReadLockGuard lock(TaskRWLock.get());
+	// ã‚¯ãƒªã‚¢è¦æ±‚ç›´å¾Œã¯æ—§ãƒªã‚¹ãƒˆãŒæ®‹ã£ã¦ã„ã¦ã‚‚ã€å‘¼ã³å‡ºã—å´ã§å†æ§‹ç¯‰ãŒå¿…è¦
+	return FReqClear || ThumbnailList->Count==0;
+}
+
+//---------------------------------------------------------------------------
+int __fastcall TThumbnailThread::GetCount()
+{
+	ReadLockGuard lock(TaskRWLock.get());
+	return ThumbnailList->Count;
 }
 
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TThumbnailThread::GetListItem(int idx)
 {
-	TaskRWLock->BeginRead();
-	UnicodeString v = (idx>=0 && idx<ThumbnailList->Count)? ThumbnailList->Strings[idx] : EmptyStr;
-	TaskRWLock->EndRead();
-	return v;
+	ReadLockGuard lock(TaskRWLock.get());
+	return (idx>=0 && idx<ThumbnailList->Count)? ThumbnailList->Strings[idx] : EmptyStr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TThumbnailThread::SetListItem(int idx, UnicodeString s)
 {
-	TaskRWLock->BeginWrite();
+	WriteLockGuard lock(TaskRWLock.get());
 	if (idx>=0 && idx<ThumbnailList->Count) ThumbnailList->Strings[idx] = s;
-	TaskRWLock->EndWrite();
 }
 //---------------------------------------------------------------------------
 Graphics::TBitmap* __fastcall TThumbnailThread::GetListBitmap(int idx)
 {
-	TaskRWLock->BeginRead();
-	Graphics::TBitmap *vp = (idx>=0 && idx<ThumbnailList->Count)? (Graphics::TBitmap*)ThumbnailList->Objects[idx] : NULL;
-	TaskRWLock->EndRead();
-	return vp;
+	ReadLockGuard lock(TaskRWLock.get());
+	return (idx>=0 && idx<ThumbnailList->Count)? (Graphics::TBitmap*)ThumbnailList->Objects[idx] : nullptr;
 }
 //---------------------------------------------------------------------------
 Graphics::TBitmap* __fastcall TThumbnailThread::GetListBitmap(UnicodeString fnam)
 {
-	Graphics::TBitmap *vp = NULL;
-	TaskRWLock->BeginRead();
-	for (int i=0; i<Count; i++) {
+	Graphics::TBitmap *vp = nullptr;
+	ReadLockGuard lock(TaskRWLock.get());
+	for (int i=0; i<ThumbnailList->Count; i++) {
 		if (SameText(fnam, get_pre_tab(ThumbnailList->Strings[i]))) {
 			vp = (Graphics::TBitmap*)ThumbnailList->Objects[i];
 			break;
 		}
 	}
-	TaskRWLock->EndRead();
 	return vp;
 }
 
 //---------------------------------------------------------------------------
 bool __fastcall TThumbnailThread::FitSize(int *wd, int *hi)
 {
+	if (!wd || !hi || *wd<=0 || *hi<=0 || ThumbnailSize<=0) return false;
+
 	if (*wd>ThumbnailSize || *hi>ThumbnailSize) {
-		//‰¡‚Ì•û‚ª’·‚¢
+		//æ¨ªã®æ–¹ãŒé•·ã„
 		if (*wd>*hi) {
-			float r = 1.0 * *hi / *wd;
+			double r = 1.0 * *hi / *wd;
 			*wd = ThumbnailSize;
-			*hi = *wd * r;
+			*hi = std::max(1, (int)(*wd * r));
 		}
-		//c‚Ì•û‚ª’·‚¢
+		//ç¸¦ã®æ–¹ãŒé•·ã„
 		else {
-			float r = 1.0 * *wd / *hi;
+			double r = 1.0 * *wd / *hi;
 			*hi = ThumbnailSize;
-			*wd = *hi * r;
+			*wd = std::max(1, (int)(*hi * r));
 		}
 		return true;
 	}
@@ -94,11 +259,15 @@ bool __fastcall TThumbnailThread::FitSize(int *wd, int *hi)
 //---------------------------------------------------------------------------
 void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 {
-	if (idx>=0 && idx<Count) {
-		TaskRWLock->BeginRead();
-		UnicodeString    fnam = get_pre_tab(ThumbnailList->Strings[idx]);
-		Graphics::TBitmap *bp = (Graphics::TBitmap*)ThumbnailList->Objects[idx];
-		TaskRWLock->EndRead();
+	if (idx>=0) {
+		UnicodeString fnam;
+		Graphics::TBitmap *bp = nullptr;
+		{
+			ReadLockGuard lock(TaskRWLock.get());
+			if (idx>=ThumbnailList->Count) return;
+			fnam = get_pre_tab(ThumbnailList->Strings[idx]);
+			bp = (Graphics::TBitmap*)ThumbnailList->Objects[idx];
+		}
 		if (fnam.IsEmpty() || !bp || !bp->Empty) return;
 
 		try {
@@ -106,87 +275,87 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 
 			UnicodeString fext = get_extension(fnam);
 			UnicodeString tmp;
+			UnicodeString list_item = fnam;
 
-			while (!ImgViewThread->IsReady()) Sleep(50);
+			while (!Terminated && !ReqClear && ImgViewThread && !ImgViewThread->IsReady()) Sleep(50);
+			if (Terminated || ReqClear || !ImgViewThread) return;
 
-			//ƒTƒ€ƒlƒCƒ‹ƒLƒƒƒbƒVƒ…
-			UnicodeString ibuf = load_ImageThumbCache(fnam, bp);
+			//ã‚µãƒ ãƒã‚¤ãƒ«ã‚­ãƒ£ãƒƒã‚·ãƒ¥
+			auto cache_bp = std::make_unique<Graphics::TBitmap>();
+			UnicodeString ibuf = load_ImageThumbCache(fnam, cache_bp.get());
 			if (!ibuf.IsEmpty()) {
-				SetListItem(idx, ibuf);
+				if (cache_bp->Empty) throw Exception(EmptyStr);
+				list_item = ibuf;
+				bp->Handle = cache_bp->ReleaseHandle();
 			}
 			else {
-				std::unique_ptr<Graphics::TBitmap> i_bp(new Graphics::TBitmap());
+				auto i_bp = std::make_unique<Graphics::TBitmap>();
 				bool to_resize;
 
-				//ƒƒ^ƒtƒ@ƒCƒ‹
+				//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 				if (test_MetaExt(fext)) {
-					std::unique_ptr<TMetafile> mf(new TMetafile());
+					auto mf = std::make_unique<TMetafile>();
 					mf->LoadFromFile(fnam);
 					int i_wd = mf->Width;
 					int i_hi = mf->Height;
+					if (i_wd<=0 || i_hi<=0) throw Exception(EmptyStr);
 					to_resize = FitSize(&i_wd, &i_hi);
 					i_bp->SetSize(i_wd, i_hi);
-					i_bp->Canvas->Lock();
-					{
-						i_bp->Canvas->Brush->Color = col_bgWMF;
-						TRect rc = Rect(0, 0, i_wd, i_hi);
-						i_bp->Canvas->FillRect(rc);
-						i_bp->Canvas->StretchDraw(rc, mf.get());
-					}
-					i_bp->Canvas->Unlock();
-					SetListItem(idx, tmp.sprintf(_T("%s\t%s"), fnam.c_str(), get_wd_x_hi_str(mf->Width, mf->Height).c_str()));
+					CanvasLockGuard lock(i_bp->Canvas);
+					i_bp->Canvas->Brush->Color = col_bgWMF;
+					TRect rc = Rect(0, 0, i_wd, i_hi);
+					i_bp->Canvas->FillRect(rc);
+					i_bp->Canvas->StretchDraw(rc, mf.get());
+					list_item = tmp.sprintf(L"%s\t%s", fnam.c_str(), get_wd_x_hi_str(mf->Width, mf->Height).c_str());
 				}
-				//ƒrƒbƒgƒ}ƒbƒv
+				//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
 				else {
 					int img_ori = 0;
-					//ƒAƒCƒRƒ“
+					//ã‚¢ã‚¤ã‚³ãƒ³
 					if (test_FileExt(fext, FEXT_ICONVIEW)) {
 						int size = 256;
 						for (int i=0; i<3; i++) {
-							HICON hIcon = usr_SH->get_Icon(fnam, size);
-							if (hIcon) {
-								i_bp->Canvas->Lock();
-								{
-									i_bp->SetSize(size, size);
-									i_bp->Canvas->Brush->Color = col_bgImage;
-									i_bp->Canvas->FillRect(Rect(0, 0, size, size));
-									::DrawIconEx(i_bp->Canvas->Handle, 0, 0, hIcon, size, size, 0, NULL, DI_NORMAL);
-									::DestroyIcon(hIcon);
-									i_bp->PixelFormat = pf24bit;
-								}
-								i_bp->Canvas->Unlock();
+							IconHandleGuard icon(usr_SH->get_Icon(fnam, size));
+							if (icon.Get()) {
+								CanvasLockGuard lock(i_bp->Canvas);
+								i_bp->SetSize(size, size);
+								i_bp->Canvas->Brush->Color = col_bgImage;
+								i_bp->Canvas->FillRect(Rect(0, 0, size, size));
+								::DrawIconEx(i_bp->Canvas->Handle, 0, 0, icon.Get(), size, size, 0, NULL, DI_NORMAL);
+								i_bp->PixelFormat = pf24bit;
 								break;
 							}
 							if (size==256) size = 48; else if (size==48) size = 32;
 						}
 						int ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
-						if (ixn>0) SetListItem(idx, tmp.sprintf(_T("%s\t%u Icons"), fnam.c_str(), ixn));
+						if (ixn>0) list_item = tmp.sprintf(L"%s\t%u Icons", fnam.c_str(), ixn);
 					}
-					//‰æ‘œ
+					//ç”»åƒ
 					else {
 						int res = load_ImageFile(fnam, i_bp.get(), WICIMG_THUMBNAIL, col_bgImage);
 						if (res==0) throw Exception(EmptyStr);
-						//Exifî•ñ‚Ìæ“¾
+						//Exifæƒ…å ±ã®å–å¾—
 						UnicodeString exif_inf;
-						//Exif‚ğæ“¾‚Å‚«‚éê‡‚Í‚»‚ê‚ğİ’è
+						//Exifã‚’å–å¾—ã§ãã‚‹å ´åˆã¯ãã‚Œã‚’è¨­å®š
 						if (test_ExifExt(fext)) exif_inf = get_ExifInfThumb(fnam, &img_ori);
-						//æ“¾‚Å‚«‚È‚¢ê‡‚ÍƒTƒCƒYî•ñ‚ğİ’è
+						//å–å¾—ã§ããªã„å ´åˆã¯ã‚µã‚¤ã‚ºæƒ…å ±ã‚’è¨­å®š
 						if (exif_inf.IsEmpty() && !i_bp->Empty) exif_inf = get_wd_x_hi_str(i_bp->Width, i_bp->Height);
-						if (!exif_inf.IsEmpty()) SetListItem(idx, tmp.sprintf(_T("%s\t%s"), fnam.c_str(), exif_inf.c_str()));
+						if (!exif_inf.IsEmpty()) list_item = tmp.sprintf(L"%s\t%s", fnam.c_str(), exif_inf.c_str());
 						if (res==LOADED_BY_WIC) img_ori = 0;
 					}
 
-					//ƒŠƒTƒCƒY
+					//ãƒªã‚µã‚¤ã‚º
 					int i_wd = i_bp->Width;
 					int i_hi = i_bp->Height;
+					if (i_wd<=0 || i_hi<=0) throw Exception(EmptyStr);
 					to_resize = FitSize(&i_wd, &i_hi);
 					if (to_resize) {
-						std::unique_ptr<Graphics::TBitmap> r_bp(new Graphics::TBitmap());
+						auto r_bp = std::make_unique<Graphics::TBitmap>();
 						if (!WIC_resize_image(i_bp.get(), r_bp.get(), 0.0, i_wd, i_hi, ThumbScaleOpt)) throw Exception(EmptyStr);
 						i_bp->Handle = r_bp->ReleaseHandle();
 					}
 
-					//‰ñ“]
+					//å›è»¢
 					if (RotViewImg && img_ori>0) {
 						if		(img_ori==6) WIC_rotate_image(i_bp.get(), 1);
 						else if (img_ori==3) WIC_rotate_image(i_bp.get(), 2);
@@ -196,7 +365,7 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 
 				bp->Handle = i_bp->ReleaseHandle();
 
-				//ADS‚ÉƒLƒƒƒbƒVƒ…
+				//ADSã«ã‚­ãƒ£ãƒƒã‚·ãƒ¥
 				UnicodeString pnam = ExtractFilePath(fnam);
 				if (CacheThumbADS && to_resize && is_NTFS_Drive(pnam)
 					&& !is_drive_protected(pnam) && !is_NoInfPath(pnam, NoCachePath))
@@ -207,10 +376,10 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 						UnicodeString fnam_t = fnam + THUMB_JPG_ADS;
 						UnicodeString fnam_x = fnam + THUMB_TXT_ADS;
 						if (WIC_save_image(fnam_t, bp, 80, 0)) {
-							//•\¦î•ñ [TAB] ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv [TAB] ƒTƒ€ƒlƒCƒ‹ƒTƒCƒY [TAB] ƒAƒ‹ƒSƒŠƒYƒ€
-							UnicodeString lbuf = get_post_tab(GetListItem(idx));
-							lbuf.cat_sprintf(_T("\t%s\t%u\t%u"),
-									FormatDateTime("yyyymmddhhnnss", ft).c_str(), ThumbnailSize, ThumbScaleOpt);
+							//è¡¨ç¤ºæƒ…å ± [TAB] ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ— [TAB] ã‚µãƒ ãƒã‚¤ãƒ«ã‚µã‚¤ã‚º [TAB] ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ 
+							UnicodeString lbuf = get_post_tab(list_item);
+							lbuf.cat_sprintf(L"\t%s\t%u\t%u",
+									FormatDateTime(L"yyyymmddhhnnss", ft).c_str(), ThumbnailSize, ThumbScaleOpt);
 							saveto_TextUTF8(fnam_x, lbuf);
 						}
 						else {
@@ -221,27 +390,31 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 					}
 				}
 			}
+
+			// ç”Ÿæˆä¸­ã®ä¸­é–“çŠ¶æ…‹ã‚’å…¬é–‹ã›ãšã€ä¸€è¦§ã¸ã®æ›¸ãè¾¼ã¿ã¯1å›ã«ã¾ã¨ã‚ã‚‹ã€‚
+			SetListItem(idx, list_item);
 		}
 		catch (...) {
 			SetListItem(idx, EmptyStr);
 		}
 
-		if (CallbackWnd) ::SendMessage(CallbackWnd, WM_NYANFI_THUMBNAIL, (WPARAM)0, (LPARAM)idx);
+		if (CallbackWnd && ::IsWindow(CallbackWnd))
+			::PostMessage(CallbackWnd, WM_NYANFI_THUMBNAIL, (WPARAM)0, (LPARAM)idx);
 	}
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TThumbnailThread::Execute()
 {
-	::CoInitialize(NULL);
+	ComInitializationGuard com;
 
 	while (!Terminated) {
-		//ƒTƒ€ƒlƒCƒ‹ƒŠƒXƒg‚Ìì¬
+		//ã‚µãƒ ãƒã‚¤ãƒ«ãƒªã‚¹ãƒˆã®ä½œæˆ
 		if (ReqStart) {
-			IsEmpty  = true;
-			//Œ»İˆÊ’u‚©‚ç‘OŒãŒğŒİ‚É‡Ÿæ“¾
-			int idx = ThumbnailThread->StartIndex;
+			//ç¾åœ¨ä½ç½®ã‹ã‚‰å‰å¾Œäº¤äº’ã«é †æ¬¡å–å¾—
+			int idx = StartIndex;
 			int cnt = Count;
+			if (cnt>0 && (idx<0 || idx>=cnt)) idx = 0;
 			int tag = 0, n = idx, p = idx;
 			for (int i=0; !ReqClear && i<cnt; i++) {
 				switch (tag) {
@@ -267,32 +440,27 @@ void __fastcall TThumbnailThread::Execute()
 				MakeThumbnail(idx);
 			}
 			ReqStart = false;
-			IsEmpty  = !ReqClear;
 		}
-		//ŒÂ•Êì¬
+		//å€‹åˆ¥ä½œæˆ
 		else if (ReqMake) {
 			MakeThumbnail(MakeIndex);
 			ReqMake = false;
 		}
 
-		//ƒŠƒXƒg‚ğƒNƒŠƒA
+		//ãƒªã‚¹ãƒˆã‚’ã‚¯ãƒªã‚¢
 		if (ReqClear) {
-			TaskRWLock->BeginWrite();
-			for (int i=0; i<ThumbnailList->Count; i++) delete (Graphics::TBitmap*)ThumbnailList->Objects[i];
-			ThumbnailList->Clear();
-			TaskRWLock->EndWrite();
+			{
+				WriteLockGuard lock(TaskRWLock.get());
+				for (int i=0; i<ThumbnailList->Count; i++) delete (Graphics::TBitmap*)ThumbnailList->Objects[i];
+				ThumbnailList->Clear();
+			}
 
 			ReqStart = false;
 			ReqClear = false;
-			IsEmpty  = true;
 		}
 
 		Sleep(50);
 	}
 
-	delete ThumbnailList;
-	delete TaskRWLock;
-
-	::CoUninitialize();
 }
 //---------------------------------------------------------------------------

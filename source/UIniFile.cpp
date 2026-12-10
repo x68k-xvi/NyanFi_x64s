@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// INIƒtƒ@ƒCƒ‹ˆ—ƒNƒ‰ƒX												//
+ï»¿//----------------------------------------------------------------------//
+// INIãƒ•ã‚¡ã‚¤ãƒ«å‡¦ç†ã‚¯ãƒ©ã‚¹												//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scale.h"
@@ -13,84 +13,85 @@ UnicodeString SCT_General;
 UnicodeString SCT_Option;
 
 //---------------------------------------------------------------------------
-UsrIniFile *IniFile = NULL;
+UsrIniFile *IniFile = nullptr;
 
 //---------------------------------------------------------------------------
-//ƒZƒNƒVƒ‡ƒ“‚Ìƒ\[ƒg—p”äŠrŠÖ”
+void CreateIniFile(UnicodeString fnam)
+{
+	auto ini_file = std::make_unique<UsrIniFile>(fnam);
+	delete IniFile;
+	IniFile = ini_file.release();
+}
+
+//---------------------------------------------------------------------------
+//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã®ã‚½ãƒ¼ãƒˆç”¨æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
 int __fastcall SortComp_Sct(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString s0 = List->Strings[Index1];
 	UnicodeString s1 = List->Strings[Index2];
 
-	if (contains_PathDlmtr(s0) && !contains_PathDlmtr(s1)) return 1;
-	if (contains_PathDlmtr(s1) && !contains_PathDlmtr(s0)) return -1;
+	const bool has_path0 = contains_PathDlmtr(s0);
+	const bool has_path1 = contains_PathDlmtr(s1);
+	if (has_path0 != has_path1) return has_path0? 1 : -1;
 	return CompareText(s0, s1);
 }
 
 //---------------------------------------------------------------------------
 UsrIniFile::UsrIniFile(UnicodeString fnam)
 {
-	OfsDlgList = new TStringList();
+	OfsDlgList = std::make_unique<TStringList>();
+	SectionList = std::make_unique<TStringList>();
+	SectionList->OwnsObjects = true;
+	MarkIdxList = std::make_unique<TStringList>();
+	MarkIdxList->OwnsObjects = true;
 
 	PosOffsetLeft = PosOffsetTop = 0;
 
-	SCT_General = "General";
-	SCT_Option	= "Option";
+	SCT_General = L"General";
+	SCT_Option	= L"Option";
 
 	FileName	= fnam;
-	SectionList = new TStringList();
-	MarkIdxList = new TStringList();
-
 	LoadValues();
 }
 //---------------------------------------------------------------------------
-UsrIniFile::~UsrIniFile()
-{
-	Clear();
-	delete SectionList;
-	delete MarkIdxList;
-	delete OfsDlgList;
-}
+UsrIniFile::~UsrIniFile() = default;
 
 //---------------------------------------------------------------------------
 TStringList * UsrIniFile::AddSection(UnicodeString sct)
 {
-	TStringList *klist = new TStringList();
-	SectionList->AddObject(sct, (TObject*)klist);
-	return klist;
+	auto klist = std::make_unique<TStringList>();
+	SectionList->AddObject(sct, (TObject*)klist.get());
+	return klist.release();
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::Clear()
 {
-	for (int i=0; i<SectionList->Count; i++) delete (TStringList*)SectionList->Objects[i];
 	SectionList->Clear();
-
-	for (int i=0; i<MarkIdxList->Count; i++) delete (TStringList*)MarkIdxList->Objects[i];
 	MarkIdxList->Clear();
 }
 
 //---------------------------------------------------------------------------
-// ‘Sî•ñ‚ğˆêŠ‡‚Å“Ç‚İ‚Ş
+// å…¨æƒ…å ±ã‚’ä¸€æ‹¬ã§èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadValues()
 {
 	try {
 		if (!FileExists(FileName)) Abort();
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->LoadFromFile(FileName);
-		TStringList *klist = NULL;
+		TStringList *klist = nullptr;
 		for (int i=0; i<fbuf->Count; i++) {
 			UnicodeString s  = fbuf->Strings[i];
 			UnicodeString s2 = Trim(s);
-			if (s2.IsEmpty() || s2[1]==';') continue;	//‹ós‚âƒRƒƒ“ƒgs‚Í–³‹
-			if (StartsStr('[', s) && EndsStr(']', s))
-				klist = AddSection(exclude_top_end(s));
+			if (s2.IsEmpty() || s2[1]==L';') continue;	//ç©ºè¡Œã‚„ã‚³ãƒ¡ãƒ³ãƒˆè¡Œã¯ç„¡è¦–
+			if (StartsStr(L'[', s2) && EndsStr(L']', s2))
+				klist = AddSection(exclude_top_end(s2));
 			else
 				if (klist) klist->Add(s);
 		}
 
-		//ƒ}[ƒNî•ñ‚Ìƒ`ƒFƒbƒN
+		//ãƒãƒ¼ã‚¯æƒ…å ±ã®ãƒã‚§ãƒƒã‚¯
 		UpdateMarkIdxList();
 		CheckMarkItems();
 	}
@@ -102,7 +103,7 @@ void UsrIniFile::LoadValues()
 }
 
 //---------------------------------------------------------------------------
-//Ä“Ç‚İ‚İ
+//å†èª­ã¿è¾¼ã¿
 //---------------------------------------------------------------------------
 void UsrIniFile::Reload()
 {
@@ -111,20 +112,19 @@ void UsrIniFile::Reload()
 }
 
 //---------------------------------------------------------------------------
-//ƒZƒNƒVƒ‡ƒ“‚ğíœ
+//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void UsrIniFile::EraseSection(UnicodeString sct)
 {
 	int idx = SectionList->IndexOf(sct);
 	if (idx!=-1) {
-		delete (TStringList*)SectionList->Objects[idx];
 		SectionList->Delete(idx);
 		Modified = true;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‚ğíœ
+//ã‚­ãƒ¼ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 bool UsrIniFile::DeleteKey(UnicodeString sct, UnicodeString key)
 {
@@ -135,6 +135,7 @@ bool UsrIniFile::DeleteKey(UnicodeString sct, UnicodeString key)
 		idx = klist->IndexOfName(key);
 		if (idx!=-1) {
 			klist->Delete(idx);
+			Modified = true;
 			deleted = true;
 		}
 	}
@@ -142,7 +143,7 @@ bool UsrIniFile::DeleteKey(UnicodeString sct, UnicodeString key)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‚ª‘¶İ‚·‚é‚©H
+//ã‚­ãƒ¼ãŒå­˜åœ¨ã™ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool UsrIniFile::KeyExists(UnicodeString sct, UnicodeString key)
 {
@@ -155,7 +156,7 @@ bool UsrIniFile::KeyExists(UnicodeString sct, UnicodeString key)
 	return ret;
 }
 //---------------------------------------------------------------------------
-//ƒL[–¼‚Ì•ÏX
+//ã‚­ãƒ¼åã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void UsrIniFile::RenameKey(UnicodeString sct, UnicodeString old_key, UnicodeString new_key)
 {
@@ -163,11 +164,14 @@ void UsrIniFile::RenameKey(UnicodeString sct, UnicodeString old_key, UnicodeStri
 	if (idx>=0) {
 		TStringList *klist = (TStringList*)SectionList->Objects[idx];
 		idx = klist->IndexOfName(old_key);
-		if (idx!=-1) klist->Strings[idx] = new_key + "=" + klist->ValueFromIndex[idx];
+		if (idx!=-1) {
+			klist->Strings[idx] = new_key + L"=" + klist->ValueFromIndex[idx];
+			Modified = true;
+		}
 	}
 }
 //---------------------------------------------------------------------------
-//ƒL[–¼‚Ì’uŠ·
+//ã‚­ãƒ¼åã®ç½®æ›
 //---------------------------------------------------------------------------
 void UsrIniFile::ReplaceKey(UnicodeString sct, UnicodeString s0, UnicodeString s1)
 {
@@ -181,9 +185,11 @@ void UsrIniFile::ReplaceKey(UnicodeString sct, UnicodeString s0, UnicodeString s
 				UnicodeString key1 = ReplaceText(key0, s0, s1);
 				if (klist->IndexOfName(key1)!=-1) {
 					klist->Delete(i);
+					Modified = true;
 				}
 				else {
-					klist->Strings[i] = key1 + "=" + klist->ValueFromIndex[i];
+					klist->Strings[i] = key1 + L"=" + klist->ValueFromIndex[i];
+					Modified = true;
 					i++;
 				}
 			}
@@ -195,23 +201,24 @@ void UsrIniFile::ReplaceKey(UnicodeString sct, UnicodeString s0, UnicodeString s
 }
 
 //---------------------------------------------------------------------------
-//ƒZƒNƒVƒ‡ƒ“‚ª‘¶İ‚·‚é‚©H
+//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ãŒå­˜åœ¨ã™ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool UsrIniFile::SectionExists(UnicodeString sct)
 {
 	return (SectionList->IndexOf(sct)!=-1);
 }
 //---------------------------------------------------------------------------
-//ƒZƒNƒVƒ‡ƒ“‚ğ“Ç‚İ‚Ş
+//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã‚’èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 void UsrIniFile::ReadSection(UnicodeString sct, TStringList *lst)
 {
 	if (!lst) return;
+	lst->Clear();
 	int idx = SectionList->IndexOf(sct);
 	if (idx!=-1) lst->Assign((TStringList*)SectionList->Objects[idx]);
 }
 //---------------------------------------------------------------------------
-//ƒZƒNƒVƒ‡ƒ“‚Ö•¡Ê
+//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã¸è¤‡å†™
 //---------------------------------------------------------------------------
 void UsrIniFile::AssignSection(UnicodeString sct, TStringList *lst)
 {
@@ -225,8 +232,8 @@ void UsrIniFile::AssignSection(UnicodeString sct, TStringList *lst)
 
 //---------------------------------------------------------------------------
 UnicodeString UsrIniFile::ReadString(UnicodeString sct, UnicodeString key,
-	UnicodeString def,	//ƒfƒtƒHƒ‹ƒg’l	(default = EmptyStr)
-	bool del_quot)		//ˆø—p•„‚ğŠO‚·	(default = true)
+	UnicodeString def,	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = EmptyStr)
+	bool del_quot)		//å¼•ç”¨ç¬¦ã‚’å¤–ã™	(default = true)
 {
 	UnicodeString ret;
 	int idx = SectionList->IndexOf(sct);
@@ -248,23 +255,23 @@ UnicodeString UsrIniFile::ReadStrGen(const _TCHAR *key, UnicodeString def, bool 
 
 //---------------------------------------------------------------------------
 int UsrIniFile::ReadInteger(UnicodeString sct, UnicodeString key,
-	int def)	//ƒfƒtƒHƒ‹ƒg’l	(default = 0)
+	int def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = 0)
 {
 	return StrToIntDef(ReadString(sct, key, EmptyStr), def);
 }
 //---------------------------------------------------------------------------
-int UsrIniFile::ReadInt64(UnicodeString sct, UnicodeString key, __int64 def)
+__int64 UsrIniFile::ReadInt64(UnicodeString sct, UnicodeString key, __int64 def)
 {
 	return StrToInt64Def(ReadString(sct, key, EmptyStr), def);
 }
 //---------------------------------------------------------------------------
 int UsrIniFile::ReadScaledInteger(UnicodeString sct, UnicodeString key,
-	int def,		//ƒfƒtƒHƒ‹ƒg’l	(default = 0)
+	int def,		//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = 0)
 	TControl *cp)	//	(default = NULL : Application->MainForm) 
 {
 	if (!cp) cp = Application->MainForm;
-	if (!KeyExists(sct, key)) WriteBool(sct, key + "_Scaled", true);
-	if (ReadBool(sct, key + "_Scaled"))
+	if (!KeyExists(sct, key)) WriteBool(sct, key + L"_Scaled", true);
+	if (ReadBool(sct, key + L"_Scaled"))
 		return ScaledInt(ReadInteger(sct, key, def), cp);
 	else
 		return ReadInteger(sct, key, def);
@@ -279,8 +286,8 @@ int UsrIniFile::ReadScaledIntGen(const _TCHAR *key, int def,
 	TControl *cp)	//	(default = NULL : Application->MainForm) 
 {
 	if (!cp) cp = Application->MainForm;
-	if (!KeyExists(SCT_General, key)) WriteBool(SCT_General, UnicodeString(key) + "_Scaled", true);
-	if (ReadBoolGen((UnicodeString(key) + "_Scaled").c_str()))
+	if (!KeyExists(SCT_General, key)) WriteBool(SCT_General, UnicodeString(key) + L"_Scaled", true);
+	if (ReadBoolGen((UnicodeString(key) + L"_Scaled").c_str()))
 		return ScaledInt(ReadIntGen(key, def), cp);
 	else
 		return ReadIntGen(key, def);
@@ -288,20 +295,20 @@ int UsrIniFile::ReadScaledIntGen(const _TCHAR *key, int def,
 
 //---------------------------------------------------------------------------
 bool UsrIniFile::ReadBool(UnicodeString sct, UnicodeString key,
-	bool def)	//ƒfƒtƒHƒ‹ƒg’l	(default = false)
+	bool def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = false)
 {
 	return (ReadInteger(sct, key, (int)def) != 0);
 }
 //---------------------------------------------------------------------------
 bool UsrIniFile::ReadBoolGen(const _TCHAR *key,
-	bool def)	//ƒfƒtƒHƒ‹ƒg’l	(default = false)
+	bool def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = false)
 {
 	return (ReadInteger(SCT_General, key, (int)def) != 0);
 }
 
 //---------------------------------------------------------------------------
 TColor UsrIniFile::ReadColor(UnicodeString sct, UnicodeString key,
-	TColor def)	//ƒfƒtƒHƒ‹ƒg’l	(default = clBlack)
+	TColor def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = clBlack)
 {
 	return (TColor)StrToIntDef(ReadString(sct, key, EmptyStr), (int)def);
 }
@@ -312,33 +319,34 @@ TColor UsrIniFile::ReadColGen(const _TCHAR *key, TColor def)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg‚ğì¬‚µAî•ñ‚ğ“Ç‚İ‚ñ‚Åİ’è
-//  ì¬‚³‚ê‚½ƒtƒHƒ“ƒg‚ÍAÅŒã‚É”jŠü‚·‚é‚±‚Æ
-//  ƒZƒNƒVƒ‡ƒ“–¼=à–¾/ƒtƒHƒ“ƒgEƒIƒuƒWƒFƒNƒg‚ğƒŠƒXƒg‚É“o˜^
+//ãƒ•ã‚©ãƒ³ãƒˆã‚’ä½œæˆã—ã€æƒ…å ±ã‚’èª­ã¿è¾¼ã‚“ã§è¨­å®š
+//  ä½œæˆã•ã‚ŒãŸãƒ•ã‚©ãƒ³ãƒˆã¯ã€æœ€å¾Œã«ç ´æ£„ã™ã‚‹ã“ã¨
+//  ã‚»ã‚¯ã‚·ãƒ§ãƒ³å=èª¬æ˜/ãƒ•ã‚©ãƒ³ãƒˆãƒ»ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ãƒªã‚¹ãƒˆã«ç™»éŒ²
 //---------------------------------------------------------------------------
 TFont* UsrIniFile::ReadFontInf(
-	const _TCHAR *sct,	//ƒZƒNƒVƒ‡ƒ“–¼
-	TFont *def,			//ƒfƒtƒHƒ‹ƒg	(default = NULL)
-	TStringList *lst,	//ƒŠƒXƒg		(default = NULL)
-	const _TCHAR *dsc)	//à–¾ 			(default = nULL)
+	const _TCHAR *sct,	//ã‚»ã‚¯ã‚·ãƒ§ãƒ³å
+	TFont *def,			//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ	(default = NULL)
+	TStringList *lst,	//ãƒªã‚¹ãƒˆ		(default = NULL)
+	const _TCHAR *dsc)	//èª¬æ˜ 			(default = nULL)
 {
-	TFont *f = new TFont();
-	f->Name    = ReadString( sct, "FontName",	(def? def->Name : EmptyStr));
-	f->Size    = ReadInteger(sct, "FontSize",	(def? def->Size : 11));
-	f->Charset = (TFontCharset)ReadInteger(sct, "FontCharset",	(int)(def? def->Charset : DEFAULT_CHARSET));
+	auto font = std::make_unique<TFont>();
+	TFont *f = font.get();
+	f->Name    = ReadString( sct, L"FontName",	(def? def->Name : EmptyStr));
+	f->Size    = ReadInteger(sct, L"FontSize",	(def? def->Size : 11));
+	f->Charset = (TFontCharset)ReadInteger(sct, L"FontCharset",	(int)(def? def->Charset : DEFAULT_CHARSET));
 
 	TFontStyles fstyle = TFontStyles();
-	if (ReadBool(sct, "FontBold",	(def? def->Style.Contains(fsBold) : false)))	fstyle << fsBold;
-	if (ReadBool(sct, "FontItalic",	(def? def->Style.Contains(fsItalic) : false)))	fstyle << fsItalic;
+	if (ReadBool(sct, L"FontBold",	(def? def->Style.Contains(fsBold) : false)))	fstyle << fsBold;
+	if (ReadBool(sct, L"FontItalic",	(def? def->Style.Contains(fsItalic) : false)))	fstyle << fsItalic;
 	f->Style = fstyle;
 
 	if (lst) {
 		UnicodeString lbuf;
-		lbuf.sprintf(_T("%s=%s"), sct, (dsc? dsc : null_TCHAR));
+		lbuf.sprintf(L"%s=%s", sct, (dsc? dsc : null_TCHAR));
 		lst->AddObject(lbuf, (TObject*)f);
 	}
 
-	return f;
+	return font.release();
 }
 
 //---------------------------------------------------------------------------
@@ -347,8 +355,7 @@ void UsrIniFile::WriteString(UnicodeString sct, UnicodeString key, UnicodeString
 	int idx = SectionList->IndexOf(sct);
 	TStringList *klist = (idx!=-1)? (TStringList*)SectionList->Objects[idx] : AddSection(sct);
 
-	UnicodeString s;
-	s.sprintf(_T("%s=%s"), key.c_str(), v.c_str());
+	UnicodeString s = key + L"=" + v;
 
 	idx = klist->IndexOfName(key);
 	if (idx!=-1) {
@@ -365,11 +372,13 @@ void UsrIniFile::WriteString(UnicodeString sct, UnicodeString key, UnicodeString
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteString(UnicodeString sct, UnicodeString key, TEdit *ep)
 {
+	if (!ep) return;
 	WriteString(sct, key, ep->Text);
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteString(UnicodeString sct, UnicodeString key, TLabeledEdit *ep)
 {
+	if (!ep) return;
 	WriteString(sct, key, ep->Text);
 }
 
@@ -381,11 +390,13 @@ void UsrIniFile::WriteStrGen(const _TCHAR *key, UnicodeString v)
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteStrGen(const _TCHAR *key, TEdit *ep)
 {
+	if (!ep) return;
 	WriteString(SCT_General, key, ep->Text);
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteStrGen(const _TCHAR *key, TLabeledEdit *ep)
 {
+	if (!ep) return;
 	WriteString(SCT_General, key, ep->Text);
 }
 
@@ -397,11 +408,13 @@ void UsrIniFile::WriteInteger(UnicodeString sct, UnicodeString key, int v)
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteInteger(UnicodeString sct, UnicodeString key, TComboBox *cp)
 {
+	if (!cp) return;
 	WriteString(sct, key, UnicodeString(cp->ItemIndex));
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteInteger(UnicodeString sct, UnicodeString key, TRadioGroup *rp)
 {
+	if (!rp) return;
 	WriteString(sct, key, UnicodeString(rp->ItemIndex));
 }
 //---------------------------------------------------------------------------
@@ -414,7 +427,7 @@ void UsrIniFile::WriteScaledInteger(UnicodeString sct, UnicodeString key, int v,
 	TControl *cp)	//	(default = NULL : Application->MainForm)
 {
 	if (!cp) cp = Application->MainForm;
-	WriteBool(sct, key + "_Scaled", true);
+	WriteBool(sct, key + L"_Scaled", true);
 	WriteInteger(sct, key, UnscaledInt(v, cp));
 }
 //---------------------------------------------------------------------------
@@ -425,11 +438,13 @@ void UsrIniFile::WriteIntGen(const _TCHAR *key, int v)
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteIntGen(const _TCHAR *key, TComboBox *cp)
 {
+	if (!cp) return;
 	WriteString(SCT_General, key, UnicodeString(cp->ItemIndex));
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteIntGen(const _TCHAR *key, TRadioGroup *rp)
 {
+	if (!rp) return;
 	WriteString(SCT_General, key, UnicodeString(rp->ItemIndex));
 }
 //---------------------------------------------------------------------------
@@ -437,63 +452,68 @@ void UsrIniFile::WriteScaledIntGen(const _TCHAR *key, int v,
 	TControl *cp)	//	(default = NULL : Application->MainForm)
 {
 	if (!cp) cp = Application->MainForm;
-	WriteBool(SCT_General, UnicodeString(key) + "_Scaled", true);
+	WriteBool(SCT_General, UnicodeString(key) + L"_Scaled", true);
 	WriteIntGen(key, UnscaledInt(v, cp));
 }
 
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteBool(UnicodeString sct, UnicodeString key, bool v)
 {
-	WriteString(sct, key, v? "1" : "0");
+	WriteString(sct, key, v? L"1" : L"0");
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteBool(UnicodeString sct, UnicodeString key, TCheckBox *cp)
 {
-	WriteString(sct, key, cp->Checked? "1" : "0");
+	if (!cp) return;
+	WriteString(sct, key, cp->Checked? L"1" : L"0");
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteBoolGen(const _TCHAR *key, bool v)
 {
-	WriteString(SCT_General, key, v? "1" : "0");
+	WriteString(SCT_General, key, v? L"1" : L"0");
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteBoolGen(const _TCHAR *key, TCheckBox *cp)
 {
-	WriteString(SCT_General, key, cp->Checked? "1" : "0");
+	if (!cp) return;
+	WriteString(SCT_General, key, cp->Checked? L"1" : L"0");
 }
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteBoolGen(const _TCHAR *key, TAction *ap)
 {
-	WriteString(SCT_General, key, ap->Checked? "1" : "0");
+	if (!ap) return;
+	WriteString(SCT_General, key, ap->Checked? L"1" : L"0");
 }
 
 //---------------------------------------------------------------------------
 void UsrIniFile::WriteFontInf(UnicodeString sct, TFont *f)
 {
-	WriteString( sct, "FontName",		f->Name);
-	WriteInteger(sct, "FontSize",		f->Size);
-	WriteBool(   sct, "FontBold",		f->Style.Contains(fsBold));
-	WriteBool(   sct, "FontItalic",		f->Style.Contains(fsItalic));
-	WriteInteger(sct, "FontCharset",	(int)f->Charset);
+	if (!f) return;
+
+	WriteString( sct, L"FontName",		f->Name);
+	WriteInteger(sct, L"FontSize",		f->Size);
+	WriteBool(   sct, L"FontBold",		f->Style.Contains(fsBold));
+	WriteBool(   sct, L"FontItalic",		f->Style.Contains(fsItalic));
+	WriteInteger(sct, L"FontCharset",	(int)f->Charset);
 }
 
 //---------------------------------------------------------------------------
-//ƒƒCƒ“ƒtƒH[ƒ€‚ÌˆÊ’uEƒTƒCƒY‚ğ•œŒ³
+//ãƒ¡ã‚¤ãƒ³ãƒ•ã‚©ãƒ¼ãƒ ã®ä½ç½®ãƒ»ã‚µã‚¤ã‚ºã‚’å¾©å…ƒ
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadFormPos(
 	TForm *frm, int w, int h,
-	UnicodeString prfx)	//ƒL[–¼‚ÌƒvƒŠƒtƒBƒbƒNƒX
+	UnicodeString prfx)	//ã‚­ãƒ¼åã®ãƒ—ãƒªãƒ•ã‚£ãƒƒã‚¯ã‚¹
 {
-	if (prfx.IsEmpty()) prfx = "Win";
+	if (prfx.IsEmpty()) prfx = L"Win";
 
-	frm->Left = ReadInteger(SCT_General, prfx + "Left", (Screen->Width  - ScaledInt(w, frm))/2);
-	frm->Top  = ReadInteger(SCT_General, prfx + "Top",  (Screen->Height - ScaledInt(h, frm))/2);
-	//Left, Top ‚æ‚Á‚Ä CurrentPPI ‚ª•Ï‰»
+	frm->Left = ReadInteger(SCT_General, prfx + L"Left", (Screen->Width  - ScaledInt(w, frm))/2);
+	frm->Top  = ReadInteger(SCT_General, prfx + L"Top",  (Screen->Height - ScaledInt(h, frm))/2);
+	//Left, Top ã‚ˆã£ã¦ CurrentPPI ãŒå¤‰åŒ–
 
-	frm->Width	= ScaledInt(ReadInteger(SCT_General, prfx + "Width",  w), frm);
-	frm->Height = ScaledInt(ReadInteger(SCT_General, prfx + "Height", h), frm);
+	frm->Width	= ScaledInt(ReadInteger(SCT_General, prfx + L"Width",  w), frm);
+	frm->Height = ScaledInt(ReadInteger(SCT_General, prfx + L"Height", h), frm);
 
-	//1‰æ–Ê‚Ìê‡A‰æ–ÊŠO‚Éo‚È‚¢‚æ‚¤‚É
+	//1ç”»é¢ã®å ´åˆã€ç”»é¢å¤–ã«å‡ºãªã„ã‚ˆã†ã«
 	if (Screen->MonitorCount==1) {
 		int mgn = 8;
 		if (frm->Left<-mgn) frm->Left = 0;
@@ -502,40 +522,40 @@ void UsrIniFile::LoadFormPos(
 		if (frm->BoundsRect.Bottom > Screen->Height+mgn) frm->Top  = Screen->Height - frm->Height;
 	}
 
-	frm->WindowState = (TWindowState)ReadInteger(SCT_General, prfx + "State", (int)wsNormal);
+	frm->WindowState = (TWindowState)ReadInteger(SCT_General, prfx + L"State", (int)wsNormal);
 }
 //---------------------------------------------------------------------------
-//ƒƒCƒ“ƒtƒH[ƒ€‚ÌˆÊ’uEƒTƒCƒY‚ğ•Û‘¶
+//ãƒ¡ã‚¤ãƒ³ãƒ•ã‚©ãƒ¼ãƒ ã®ä½ç½®ãƒ»ã‚µã‚¤ã‚ºã‚’ä¿å­˜
 //---------------------------------------------------------------------------
 void UsrIniFile::SaveFormPos(TForm *frm)
 {
 	if (frm->WindowState==wsMinimized) frm->WindowState = wsNormal;
-	WriteIntGen(_T("WinState"),	(int)frm->WindowState);
+	WriteIntGen(L"WinState",	(int)frm->WindowState);
 	if (frm->WindowState==wsMaximized) frm->WindowState = wsNormal;
 
-	WriteIntGen(_T("WinLeft"),	frm->Left);
-	WriteIntGen(_T("WinTop"),	frm->Top);
-	WriteIntGen(_T("WinWidth"),	UnscaledInt(frm->Width,  frm));
-	WriteIntGen(_T("WinHeight"),UnscaledInt(frm->Height, frm));
-	WriteIntGen(_T("WinPPI"),	frm->CurrentPPI);
+	WriteIntGen(L"WinLeft",	frm->Left);
+	WriteIntGen(L"WinTop",	frm->Top);
+	WriteIntGen(L"WinWidth",	UnscaledInt(frm->Width,  frm));
+	WriteIntGen(L"WinHeight",UnscaledInt(frm->Height, frm));
+	WriteIntGen(L"WinPPI",	frm->CurrentPPI);
 }
 
 //---------------------------------------------------------------------------
-//ˆÊ’uî•ñ‚ğ“Ç
+//ä½ç½®æƒ…å ±ã‚’èª­è¾¼
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadPosInfo(TForm *frm, int x, int y, int w, int h, UnicodeString key)
 {
 	if (key.IsEmpty()) key = frm->Name;
 
-	frm->Left = ReadInteger(SCT_General, key + "Left", x);
-	frm->Top  = ReadInteger(SCT_General, key + "Top",  y);
+	frm->Left = ReadInteger(SCT_General, key + L"Left", x);
+	frm->Top  = ReadInteger(SCT_General, key + L"Top",  y);
 
 	if ((frm->BorderStyle==bsSizeable || frm->BorderStyle==bsSizeToolWin) && w>0 && h>0) {
-		frm->Width	= ScaledInt(ReadInteger(SCT_General, key + "Width",  w), frm);
-		frm->Height = ScaledInt(ReadInteger(SCT_General, key + "Height", h), frm);
+		frm->Width	= ScaledInt(ReadInteger(SCT_General, key + L"Width",  w), frm);
+		frm->Height = ScaledInt(ReadInteger(SCT_General, key + L"Height", h), frm);
 	}
 
-	//1‰æ–Ê‚Ìê‡A”¼•ªˆÈã‚ª‰æ–ÊŠO‚¾‚Á‚½‚ç’†‰›‚É–ß‚·
+	//1ç”»é¢ã®å ´åˆã€åŠåˆ†ä»¥ä¸ŠãŒç”»é¢å¤–ã ã£ãŸã‚‰ä¸­å¤®ã«æˆ»ã™
 	if (Screen->MonitorCount==1) {
 		TRect rc = TRect::Intersect(Rect(0,0,Screen->Width,Screen->Height), frm->BoundsRect);
 		if (rc.Width()  < frm->Width/2)  frm->Left = (Screen->Width - frm->Width) / 2;
@@ -555,7 +575,7 @@ void UsrIniFile::LoadPosInfo(TForm *frm, bool dlg_center, UnicodeString key)
 		frm->Top  = Application->MainForm->Top + (Application->MainForm->Height - frm->Height)/2;
 	}
 	else {
-		//ƒIƒtƒZƒbƒg‚ğ“K—p
+		//ã‚ªãƒ•ã‚»ãƒƒãƒˆã‚’é©ç”¨
 		frm->Left = frm->Left + PosOffsetLeft;
 		frm->Top  = frm->Top  + PosOffsetTop;
 		if (OfsDlgList->IndexOf(frm->Name)==-1) OfsDlgList->Add(frm->Name);
@@ -565,28 +585,30 @@ void UsrIniFile::LoadPosInfo(TForm *frm, bool dlg_center, UnicodeString key)
 }
 
 //---------------------------------------------------------------------------
-//ˆÊ’uî•ñ•Û‘¶
+//ä½ç½®æƒ…å ±ä¿å­˜
 //---------------------------------------------------------------------------
 void UsrIniFile::SavePosInfo(TForm *frm, UnicodeString key)
 {
 	if (key.IsEmpty()) key = frm->Name;
 
 	bool ofs = (OfsDlgList->IndexOf(frm->Name)!=-1);
-	WriteInteger(SCT_General, key + "Left", frm->Left - (ofs? PosOffsetLeft : 0));
-	WriteInteger(SCT_General, key + "Top",  frm->Top  - (ofs? PosOffsetTop  : 0));
+	WriteInteger(SCT_General, key + L"Left", frm->Left - (ofs? PosOffsetLeft : 0));
+	WriteInteger(SCT_General, key + L"Top",  frm->Top  - (ofs? PosOffsetTop  : 0));
 
 	if (frm->BorderStyle!=bsDialog) {
-		WriteInteger(SCT_General, key + "Width",  UnscaledInt(frm->Width,  frm));
-		WriteInteger(SCT_General, key + "Height", UnscaledInt(frm->Height, frm));
+		WriteInteger(SCT_General, key + L"Width",  UnscaledInt(frm->Width,  frm));
+		WriteInteger(SCT_General, key + L"Height", UnscaledInt(frm->Height, frm));
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒOƒŠƒbƒh‚ÌƒJƒ‰ƒ€•İ’è (ƒXƒP[ƒŠƒ“ƒO‚ğl—¶)
+//ã‚°ãƒªãƒƒãƒ‰ã®ã‚«ãƒ©ãƒ å¹…è¨­å®š (ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã‚’è€ƒæ…®)
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadGridColWidth(TStringGrid *gp, int cnt, ...)
 {
-	bool is_scaled = ReadBool(gp->Name, "ColWidth_Scaled");
+	if (!gp || cnt<=0) return;
+
+	bool is_scaled = ReadBool(gp->Name, L"ColWidth_Scaled");
 
 	va_list ap;
 	va_start(ap, cnt);
@@ -597,9 +619,9 @@ void UsrIniFile::LoadGridColWidth(TStringGrid *gp, int cnt, ...)
 		if (i<gp->FixedCols)
 			wd = arg;
 		else if (i<gp->ColCount && arg>0 && arg<1200)
-			wd = ReadInteger(gp->Name, key.sprintf(_T("ColWidth%u"), i), arg);
+			wd = ReadInteger(gp->Name, key.sprintf(L"ColWidth%u", i), arg);
 
-		if (wd>0) {
+		if (i<gp->ColCount && wd>0) {
 			if (is_scaled) wd = ScaledInt(wd, gp);
 			gp->ColWidths[i] = wd;
 		}
@@ -607,50 +629,56 @@ void UsrIniFile::LoadGridColWidth(TStringGrid *gp, int cnt, ...)
 	va_end(ap);
 }
 //---------------------------------------------------------------------------
-//ƒOƒŠƒbƒh‚ÌƒJƒ‰ƒ€••Û‘¶ (ƒXƒP[ƒŠƒ“ƒO‚ğl—¶)
+//ã‚°ãƒªãƒƒãƒ‰ã®ã‚«ãƒ©ãƒ å¹…ä¿å­˜ (ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã‚’è€ƒæ…®)
 //---------------------------------------------------------------------------
 void UsrIniFile::SaveGridColWidth(TStringGrid *gp)
 {
+	if (!gp) return;
+
 	UnicodeString key;
 	for (int i=0; i<gp->ColCount; i++) {
-		WriteInteger(gp->Name, key.sprintf(_T("ColWidth%u"), i), UnscaledInt(gp->ColWidths[i]));
+		WriteInteger(gp->Name, key.sprintf(L"ColWidth%u", i), UnscaledInt(gp->ColWidths[i]));
 	}
 
-	WriteBool(gp->Name, "ColWidth_Scaled", true);
+	WriteBool(gp->Name, L"ColWidth_Scaled", true);
 }
 
 //---------------------------------------------------------------------------
-//ComboBox ‚Ì€–Ú‚ğ“Ç
+//ComboBox ã®é …ç›®ã‚’èª­è¾¼
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadComboBoxItems(
 	TComboBox *cp,
-	const _TCHAR *sct,	//ƒZƒNƒVƒ‡ƒ“–¼
-	int max_items,		//Å‘å€–Ú”	(default = 20)
-	bool del_quot)		//ˆø—p•„‚ğŠO‚·	(default = false)
+	const _TCHAR *sct,	//ã‚»ã‚¯ã‚·ãƒ§ãƒ³å
+	int max_items,		//æœ€å¤§é …ç›®æ•°	(default = 20)
+	bool del_quot)		//å¼•ç”¨ç¬¦ã‚’å¤–ã™	(default = false)
 {
+	if (!cp || max_items<0) return;
+
 	UnicodeString sct_u = def_if_empty(sct, cp->Name);
 	UnicodeString key;
 
 	cp->Clear();
 	for (int i=0; i<max_items; i++) {
-		UnicodeString itm_str = ReadString(sct_u, key.sprintf(_T("Item%u"), i + 1), EmptyStr, del_quot);
+		UnicodeString itm_str = ReadString(sct_u, key.sprintf(L"Item%u", i + 1), EmptyStr, del_quot);
 		if (itm_str.IsEmpty()) break;
 		if (cp->Items->IndexOf(itm_str)==-1) cp->Items->Add(itm_str);
 	}
 }
 //---------------------------------------------------------------------------
-//ComboBox ‚Ì€–Ú‚ğ•Û‘¶
+//ComboBox ã®é …ç›®ã‚’ä¿å­˜
 //---------------------------------------------------------------------------
 void UsrIniFile::SaveComboBoxItems(
 	TComboBox *cp,
-	const _TCHAR *sct,	//ƒZƒNƒVƒ‡ƒ“–¼
-	int max_items)		//Å‘å€–Ú”	(default = 20)
+	const _TCHAR *sct,	//ã‚»ã‚¯ã‚·ãƒ§ãƒ³å
+	int max_items)		//æœ€å¤§é …ç›®æ•°	(default = 20)
 {
+	if (!cp || max_items<0) return;
+
 	UnicodeString sct_u = def_if_empty(sct, cp->Name);
 	UnicodeString key;
 
 	for (int i=0; i<max_items; i++) {
-		key.sprintf(_T("Item%u"), i + 1);
+		key.sprintf(L"Item%u", i + 1);
 		if (i<cp->Items->Count)
 			WriteString(sct_u, key, cp->Items->Strings[i]);
 		else
@@ -659,58 +687,64 @@ void UsrIniFile::SaveComboBoxItems(
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚Ì“Ç
+//ãƒªã‚¹ãƒˆé …ç›®ã®èª­è¾¼
 //---------------------------------------------------------------------------
 void UsrIniFile::LoadListItems(UnicodeString sct, TStringList *lst,
-	int max_items,		//Å‘å€–Ú”	(default = 20)	  0 ‚Ìê‡–³§ŒÀ
-	bool del_quot)		//ˆø—p•„‚ğŠO‚·	(default = true)  ICSV€–Ú‚Ìê‡‚Í false ‚É
+	int max_items,		//æœ€å¤§é …ç›®æ•°	(default = 20)	  0 ã®å ´åˆç„¡åˆ¶é™
+	bool del_quot)		//å¼•ç”¨ç¬¦ã‚’å¤–ã™	(default = true)  ï¼CSVé …ç›®ã®å ´åˆã¯ false ã«
 {
+	if (!lst || max_items<0) return;
+
+	UnicodeString key;
 	lst->Clear();
 	for (int i=0; (max_items==0 || i<max_items); i++) {
-		UnicodeString itm_str = ReadString(sct, UnicodeString().sprintf(_T("Item%u"), i + 1), EmptyStr, del_quot);
+		UnicodeString itm_str = ReadString(sct, key.sprintf(L"Item%u", i + 1), EmptyStr, del_quot);
 		if (itm_str.IsEmpty()) break;
 		lst->Add(itm_str);
 	}
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚Ì•Û‘¶
+//ãƒªã‚¹ãƒˆé …ç›®ã®ä¿å­˜
 //---------------------------------------------------------------------------
 void UsrIniFile::SaveListItems(UnicodeString sct, TStringList *lst,
-	int max_items)		//Å‘å€–Ú”	(default = 20)	  0 ‚Ìê‡–³§ŒÀ
+	int max_items)		//æœ€å¤§é …ç›®æ•°	(default = 20)	  0 ã®å ´åˆç„¡åˆ¶é™
 {
+	if (!lst || max_items<0) return;
+
 	EraseSection(sct);
+	UnicodeString key;
 	for (int i=0; i<lst->Count && (max_items==0 || i<max_items); i++)
-		WriteString(sct, UnicodeString().sprintf(_T("Item%u"), i + 1), lst->Strings[i]);
+		WriteString(sct, key.sprintf(L"Item%u", i + 1), lst->Strings[i]);
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒNƒCƒ“ƒfƒbƒNƒX‚ÌXV
+//ãƒãƒ¼ã‚¯ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void UsrIniFile::UpdateMarkIdxList()
 {
-	for (int i=0; i<MarkIdxList->Count; i++) delete (TStringList*)MarkIdxList->Objects[i];
 	MarkIdxList->Clear();
 
-	//ƒ}[ƒNƒZƒNƒVƒ‡ƒ“‚ÌƒRƒs[‚ğì¬
+	//ãƒãƒ¼ã‚¯ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã®ã‚³ãƒ”ãƒ¼ã‚’ä½œæˆ
 	for (int i=0; i<SectionList->Count; i++) {
 		UnicodeString sct = SectionList->Strings[i];
 		if (contains_PathDlmtr(sct)) {
-			TStringList *klist = new TStringList();
+			auto klist = std::make_unique<TStringList>();
 			klist->Assign((TStringList*)SectionList->Objects[i]);
-			MarkIdxList->AddObject(sct, (TObject*)klist);
+			MarkIdxList->AddObject(sct, (TObject*)klist.get());
+			klist.release();
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒN€–Ú‚Ì‘¶İƒ`ƒFƒbƒN
+//ãƒãƒ¼ã‚¯é …ç›®ã®å­˜åœ¨ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 void UsrIniFile::CheckMarkItems()
 {
 	for (int i=0; i<MarkIdxList->Count; i++) {
 		UnicodeString dnam = MarkIdxList->Strings[i];
 		if (is_drive_accessible(dnam)) {
-			//ƒfƒBƒŒƒNƒgƒŠ
+			//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 			if (ends_PathDlmtr(dnam)) {
 				if (dir_exists(dnam)) {
 					int idx = SectionList->IndexOf(dnam);
@@ -719,7 +753,11 @@ void UsrIniFile::CheckMarkItems()
 						int j = 0;
 						while (j<klist->Count) {
 							UnicodeString fnam = dnam + get_pre_tab(klist->Strings[j]);
-							if (!file_exists(fnam)) klist->Delete(j); else j++;
+							if (!file_exists(fnam)) {
+								klist->Delete(j);
+								Modified = true;
+							}
+							else j++;
 						}
 						if (klist->Count==0) EraseSection(dnam);
 					}
@@ -728,13 +766,13 @@ void UsrIniFile::CheckMarkItems()
 					EraseSection(dnam);
 				}
 			}
-			//ƒA[ƒJƒCƒu(“à•”‚Íƒ`ƒFƒbƒN‚µ‚È‚¢)
+			//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–(å†…éƒ¨ã¯ãƒã‚§ãƒƒã‚¯ã—ãªã„)
 			else if (!file_exists(dnam)) {
 				EraseSection(dnam);
 			}
 		}
-		//ƒAƒNƒZƒX‚Å‚«‚È‚¢UNCƒpƒX‚ÌƒZƒNƒVƒ‡ƒ“‚Ííœ
-		else if (StartsStr("\\\\", dnam)) {
+		//ã‚¢ã‚¯ã‚»ã‚¹ã§ããªã„UNCãƒ‘ã‚¹ã®ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã¯å‰Šé™¤
+		else if (StartsStr(L"\\\\", dnam)) {
 			EraseSection(dnam);
 		}
 	}
@@ -743,17 +781,15 @@ void UsrIniFile::CheckMarkItems()
 }
 
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‚Ìƒ}[ƒN‚ğ‰ğœ
+//ã™ã¹ã¦ã®ãƒãƒ¼ã‚¯ã‚’è§£é™¤
 //---------------------------------------------------------------------------
 void UsrIniFile::ClearAllMark()
 {
-	for (int i=0; i<MarkIdxList->Count; i++) delete (TStringList*)MarkIdxList->Objects[i];
 	MarkIdxList->Clear();
 
 	int i = 0;
 	while (i<SectionList->Count) {
 		if (contains_PathDlmtr(SectionList->Strings[i])) {
-			delete (TStringList*)SectionList->Objects[i];
 			SectionList->Delete(i);
 			Modified = true;
 		}
@@ -764,30 +800,32 @@ void UsrIniFile::ClearAllMark()
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒ}[ƒN/‰ğœ
+//ãƒ•ã‚¡ã‚¤ãƒ«ãƒãƒ¼ã‚¯/è§£é™¤
 //---------------------------------------------------------------------------
 bool UsrIniFile::FileMark(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	int flag,				//-1 = ”½“]/ 0 = ‰ğœ/ 1 = ƒ}[ƒN	(default = -1)
-	UnicodeString memo)		//ƒƒ‚								(default = EmptyStr)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	int flag,				//-1 = åè»¢/ 0 = è§£é™¤/ 1 = ãƒãƒ¼ã‚¯	(default = -1)
+	UnicodeString memo)		//ãƒ¡ãƒ¢								(default = EmptyStr)
 {
+	if (fnam.IsEmpty()) return false;
+
 	bool res	 = false;
 	bool deleted = false;
 
 	UnicodeString sct, itm;
-	//ƒA[ƒJƒCƒu
+	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
 	if (contains_Slash(fnam)) {
-		sct = split_tkn(fnam, '/');
+		sct = split_tkn(fnam, L'/');
 		itm = fnam;
 	}
-	//’Êí
+	//é€šå¸¸
 	else {
 		sct = ExtractFilePath(fnam);
 		itm = ExtractFileName(fnam);
 	}
 
 	int s_idx = SectionList->IndexOf(sct);
-	TStringList *klist = NULL;
+	TStringList *klist = nullptr;
 	if (s_idx!=-1) {
 		klist = (TStringList*)SectionList->Objects[s_idx];
 		int k_idx = -1;
@@ -795,8 +833,9 @@ bool UsrIniFile::FileMark(
 			if (SameText(itm, get_pre_tab(klist->Strings[i]))) k_idx = i;
 
 		if (k_idx>=0 && flag!=1) {
-			//‰ğœ
+			//è§£é™¤
 			klist->Delete(k_idx);
+			Modified = true;
 			if (klist->Count==0) EraseSection(sct);
 			deleted = true;
 			res = false;
@@ -807,16 +846,17 @@ bool UsrIniFile::FileMark(
 		res = false;
 	}
 	else if (!deleted) {
-		//ƒ}[ƒN
+		//ãƒãƒ¼ã‚¯
 		if (!klist) klist = AddSection(sct);
 
 		int k_idx = -1;
 		for (int i=0; i<klist->Count && k_idx==-1; i++)
 			if (SameText(itm, get_pre_tab(klist->Strings[i]))) k_idx = i;
 
-		itm.cat_sprintf(_T("\t%s\t%s"), memo.c_str(), FormatDateTime("yyyy'/'mm'/'dd hh:nn:ss", Now()).c_str());
+		itm.cat_sprintf(L"\t%s\t%s", memo.c_str(), FormatDateTime(L"yyyy'/'mm'/'dd hh:nn:ss", Now()).c_str());
 		if (k_idx!=-1) {
 			klist->Strings[k_idx] = itm;
+			Modified = true;
 		}
 		else {
 			klist->Add(itm);
@@ -825,26 +865,26 @@ bool UsrIniFile::FileMark(
 		res = true;
 	}
 
-	//ƒ}[ƒNƒCƒ“ƒfƒbƒNƒX‚ÌXV
+	//ãƒãƒ¼ã‚¯ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®æ›´æ–°
 	UpdateMarkIdxList();
 
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ªƒ}[ƒN‚³‚ê‚Ä‚¢‚é‚©H
+//ãƒ•ã‚¡ã‚¤ãƒ«ãŒãƒãƒ¼ã‚¯ã•ã‚Œã¦ã„ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool UsrIniFile::IsMarked(UnicodeString fnam)
 {
 	bool ret = false;
 
 	UnicodeString sct, itm;
-	//ƒA[ƒJƒCƒu
+	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
 	if (contains_Slash(fnam)) {
-		sct = split_tkn(fnam, '/');
+		sct = split_tkn(fnam, L'/');
 		itm = fnam;
 	}
-	//’Êí
+	//é€šå¸¸
 	else {
 		sct = ExtractFilePath(fnam);
 		itm = ExtractFileName(fnam);
@@ -861,11 +901,11 @@ bool UsrIniFile::IsMarked(UnicodeString fnam)
 	return ret;
 }
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu“à‚Ìƒ}[ƒNƒtƒ@ƒCƒ‹‚ğæ“¾
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å†…ã®ãƒãƒ¼ã‚¯ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UsrIniFile::MarkedInArc(
-	UnicodeString arc_file,	//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString xlist)	//‘Î‰Šg’£q	(default = EmptyStr : ‚·‚×‚Äƒ}ƒbƒ`)
+	UnicodeString arc_file,	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString xlist)	//å¯¾å¿œæ‹¡å¼µå­	(default = EmptyStr : ã™ã¹ã¦ãƒãƒƒãƒ)
 {
 	int idx = MarkIdxList->IndexOf(arc_file);
 	if (idx==-1) return EmptyStr;
@@ -875,26 +915,26 @@ UnicodeString UsrIniFile::MarkedInArc(
 	for (int i=0; i<klist->Count; i++) {
 		UnicodeString fnam = get_pre_tab(klist->Strings[i]);
 		if (xlist.IsEmpty() || test_FileExt(get_extension(fnam), xlist)) {
-			ret_nam = arc_file + "/" + fnam;
+			ret_nam = arc_file + L"/" + fnam;
 			break;
 		}
 	}
 	return ret_nam;
 }
 //---------------------------------------------------------------------------
-//ƒ}[ƒNƒtƒ@ƒCƒ‹‚Ìƒƒ‚‚ğæ“¾
+//ãƒãƒ¼ã‚¯ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ¡ãƒ¢ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UsrIniFile::GetMarkMemo(UnicodeString fnam)
 {
 	if (fnam.IsEmpty()) return EmptyStr;
 
 	UnicodeString sct, itm;
-	//ƒA[ƒJƒCƒu
+	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
 	if (contains_Slash(fnam)) {
-		sct = split_tkn(fnam, '/');
+		sct = split_tkn(fnam, L'/');
 		itm = fnam;
 	}
-	//’Êí
+	//é€šå¸¸
 	else {
 		sct = ExtractFilePath(fnam);
 		itm = ExtractFileName(fnam);
@@ -905,7 +945,7 @@ UnicodeString UsrIniFile::GetMarkMemo(UnicodeString fnam)
 	if (idx!=-1) {
 		TStringList *klist = (TStringList*)MarkIdxList->Objects[idx];
 		for (int i=0; i<klist->Count; i++) {
-			UnicodeString lbuf = klist->Strings[i];	//ƒtƒ@ƒCƒ‹–¼ \t ƒƒ‚ \t İ’è“ú
+			UnicodeString lbuf = klist->Strings[i];	//ãƒ•ã‚¡ã‚¤ãƒ«å \t ãƒ¡ãƒ¢ \t è¨­å®šæ—¥æ™‚
 			if (SameText(itm, split_pre_tab(lbuf))) {
 				memo = get_pre_tab(lbuf);  break;
 			}
@@ -916,18 +956,18 @@ UnicodeString UsrIniFile::GetMarkMemo(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//INIƒtƒ@ƒCƒ‹‚ÌXV
+//INIãƒ•ã‚¡ã‚¤ãƒ«ã®æ›´æ–°
 //---------------------------------------------------------------------------
 bool UsrIniFile::UpdateFile(
-	bool force)		//true = •ÏX‚ª‚È‚­‚Ä‚à‹­§“I‚É•Û‘¶/ false = •ÏX‚ª‚ ‚ê‚Î•Û‘¶
+	bool force)		//true = å¤‰æ›´ãŒãªãã¦ã‚‚å¼·åˆ¶çš„ã«ä¿å­˜/ false = å¤‰æ›´ãŒã‚ã‚Œã°ä¿å­˜
 {
 	try {
 		if (Modified || force) {
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			auto fbuf = std::make_unique<TStringList>();
 			SectionList->CustomSort(SortComp_Sct);
 			UnicodeString sct;
 			for (int i=0; i<SectionList->Count; i++) {
-				fbuf->Add(sct.sprintf(_T("[%s]"), SectionList->Strings[i].c_str()));
+				fbuf->Add(sct.sprintf(L"[%s]", SectionList->Strings[i].c_str()));
 				TStringList *klist = (TStringList*)SectionList->Objects[i];
 				for (int j=0; j<klist->Count; j++) fbuf->Add(klist->Strings[j]);
 				fbuf->Add(EmptyStr);

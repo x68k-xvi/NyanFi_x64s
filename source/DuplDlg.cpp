@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  d•¡ƒtƒ@ƒCƒ‹‚ÌŒŸõƒ_ƒCƒAƒƒO										//
+//  é‡è¤‡ãƒ•ã‚¡ã‚¤ãƒ«ã®æ¤œç´¢ãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -9,7 +9,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TFindDuplDlg *FindDuplDlg = NULL;
+TFindDuplDlg *FindDuplDlg = nullptr;
+
+namespace
+{
+const int DEFAULT_MAX_SIZE_MB = 128;
+
+int ValidItemIndex(TStrings *items, int index)
+{
+	return (index>=0 && index<items->Count)? index : 0;
+}
+
+int ValidMaxSizeMB(const UnicodeString &text)
+{
+	int value;
+	return (TryStrToInt(text, value) && value>0)? value : DEFAULT_MAX_SIZE_MB;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TFindDuplDlg::TFindDuplDlg(TComponent* Owner)
@@ -20,39 +36,44 @@ __fastcall TFindDuplDlg::TFindDuplDlg(TComponent* Owner)
 void __fastcall TFindDuplDlg::FormCreate(TObject *Sender)
 {
 	set_ComboBoxText(AlgComboBox, HASH_ALG_LIST);
+	MaxSizeEdit->MaxLength = 10;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindDuplDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	AlgComboBox->ItemIndex	 = IniFile->ReadIntGen(_T("FindDuplAlg"));
-	MaxSizeEdit->Text		 = IniFile->ReadStrGen(_T("FindDuplMax"),		"128");
-	OppPathCheckBox->Checked = IniFile->ReadBoolGen(_T("FindDuplOppPath"));
-	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindDuplSubDir"));
-	ExcSymCheckBox->Checked	 = IniFile->ReadBoolGen(_T("FindDuplExcSym"),	true);
-	ResLinkCheckBox->Checked = IniFile->ReadBoolGen(_T("FindDuplResLink"));
+	AlgComboBox->ItemIndex = ValidItemIndex(AlgComboBox->Items, IniFile->ReadIntGen(L"FindDuplAlg"));
+	MaxSizeEdit->Text = UnicodeString(ValidMaxSizeMB(
+		IniFile->ReadStrGen(L"FindDuplMax", UnicodeString(DEFAULT_MAX_SIZE_MB))));
+	OppPathCheckBox->Checked = IniFile->ReadBoolGen(L"FindDuplOppPath");
+	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(L"FindDuplSubDir");
+	ExcSymCheckBox->Checked	 = IniFile->ReadBoolGen(L"FindDuplExcSym",	true);
+	ResLinkCheckBox->Checked = IniFile->ReadBoolGen(L"FindDuplResLink");
 
 	ClientHeight = TopPanel->Height + (OptPanel->Visible? OptPanel->Height : SCALED_THIS(16)) + BottomPanel->Height;
 
-	Caption = OptPanel->Visible? "d•¡ƒtƒ@ƒCƒ‹‚ÌŒŸõ" : "d•¡ƒtƒ@ƒCƒ‹‚ÌŒŸõ (¶‰E - ‘I‘ð)";
+	Caption = OptPanel->Visible? L"é‡è¤‡ãƒ•ã‚¡ã‚¤ãƒ«ã®æ¤œç´¢" : L"é‡è¤‡ãƒ•ã‚¡ã‚¤ãƒ«ã®æ¤œç´¢ (å·¦å³ - é¸æŠž)";
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindDuplDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteIntGen(_T("FindDuplAlg"),			AlgComboBox->ItemIndex);
-	IniFile->WriteStrGen(_T("FindDuplMax"),			MaxSizeEdit->Text);
-	IniFile->WriteBoolGen(_T("FindDuplOppPath"),	OppPathCheckBox->Checked);
-	IniFile->WriteBoolGen(_T("FindDuplSubDir"),		SubDirCheckBox);
-	IniFile->WriteBoolGen(_T("FindDuplExcSym"),		ExcSymCheckBox);
-	IniFile->WriteBoolGen(_T("FindDuplResLink"),	ResLinkCheckBox);
+	AlgComboBox->ItemIndex = ValidItemIndex(AlgComboBox->Items, AlgComboBox->ItemIndex);
+	MaxSizeEdit->Text = UnicodeString(ValidMaxSizeMB(MaxSizeEdit->Text));
+
+	IniFile->WriteIntGen(L"FindDuplAlg",		AlgComboBox->ItemIndex);
+	IniFile->WriteStrGen(L"FindDuplMax",		MaxSizeEdit->Text);
+	IniFile->WriteBoolGen(L"FindDuplOppPath",	OppPathCheckBox->Checked);
+	IniFile->WriteBoolGen(L"FindDuplSubDir",	SubDirCheckBox->Checked);
+	IniFile->WriteBoolGen(L"FindDuplExcSym",	ExcSymCheckBox->Checked);
+	IniFile->WriteBoolGen(L"FindDuplResLink",	ResLinkCheckBox->Checked);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFindDuplDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#FindDuplDlg"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#FindDuplDlg");
 }
 //---------------------------------------------------------------------------

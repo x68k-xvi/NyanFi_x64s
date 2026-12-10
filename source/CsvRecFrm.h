@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file CsvRecFrm.h
- * @brief CSV/TSVƒŒƒR[ƒh
+ * @brief CSV/TSVãƒ¬ã‚³ãƒ¼ãƒ‰
  */
 //---------------------------------------------------------------------------
 #ifndef CsvRecFrmH
@@ -18,15 +18,16 @@
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Buttons.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 /**
- * @brief CSV/TSVƒŒƒR[ƒh
+ * @brief CSV/TSVãƒ¬ã‚³ãƒ¼ãƒ‰
  */
 class TCsvRecForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *OpenUrlAction;
 	TActionList *ActionList1;
 	TButton *CalcBtn;
@@ -47,7 +48,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormHide(TObject *Sender);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall RecordHeaderResize(TObject *Sender);
 	void __fastcall RecordHeaderSectionResize(THeaderControl *HeaderControl, THeaderSection *Section);
@@ -63,10 +63,10 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall CalcBtnClick(TObject *Sender);
 	void __fastcall GraphBtnClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString HeaderStr;
 	UnicodeString RecordStr;
-	TStringList  *DataList;
+	TStringList *DataList;		//éæ‰€æœ‰: TxtViewer ãŒç®¡ç†
 
 	bool IsCSV;
 	int  RecIndex;
@@ -76,11 +76,11 @@ private:	// ƒ†[ƒU[éŒ¾
 	void __fastcall WmFormShowed(TMessage &msg);
 	int __fastcall UpdateItemName();
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *GridScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	__fastcall TCsvRecForm(TComponent* Owner);
-	void __fastcall UpdateRecord(TStringList *lst = NULL, int r_idx = -1, int i_idx = -1);
+	void __fastcall UpdateRecord(TStringList *lst = nullptr, int r_idx = -1, int i_idx = -1);
 
 	BEGIN_MESSAGE_MAP
 		VCL_MESSAGE_HANDLER(WM_FORM_SHOWED,	TMessage,	WmFormShowed)

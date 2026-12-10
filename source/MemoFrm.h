@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file MemoFrm.h
- * @brief ƒƒ‚ƒ{ƒbƒNƒX
+ * @brief ãƒ¡ãƒ¢ãƒœãƒƒã‚¯ã‚¹
  */
 //---------------------------------------------------------------------------
 #ifndef MemoFrmH
 #define MemoFrmH
 
 //---------------------------------------------------------------------------
+#include <memory>
+
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <Vcl.Controls.hpp>
@@ -20,12 +22,12 @@
 
 //-----------------------------------------------------
 /**
- * @brief ƒƒ‚ƒ{ƒbƒNƒX
- * @details Edit ƒRƒ}ƒ“ƒh‚Å—p‚¢‚ç‚ê‚éƒƒ‚ƒ{ƒbƒNƒX‚Å‚·B
+ * @brief ãƒ¡ãƒ¢ãƒœãƒƒã‚¯ã‚¹
+ * @details Edit ã‚³ãƒãƒ³ãƒ‰ã§ç”¨ã„ã‚‰ã‚Œã‚‹ãƒ¡ãƒ¢ãƒœãƒƒã‚¯ã‚¹ã§ã™ã€‚
  */
 class TMemoForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *DelLineAction;
 	TAction *PasteAction;
 	TAction *UndoAction;
@@ -57,10 +59,8 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	TSpeedButton *HideOptBtn;
 	TSpeedButton *ShowOptBtn;
 
-	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall MemoBoxChange(TObject *Sender);
@@ -77,9 +77,7 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall ColFgItemClick(TObject *Sender);
 	void __fastcall ColDefItemClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	bool OptVisible;		//ƒ{ƒ^ƒ“ƒpƒlƒ‹‚Ì•\¦ó‘Ô
-
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	void __fastcall WmMenuChar(TMessage &msg)
 	{
 		if (msg.WParamHi==MF_POPUP) TForm::Dispatch(&msg); else msg.Result = MAKELONG(0, MNC_CLOSE);
@@ -87,8 +85,8 @@ private:	// ƒ†[ƒU[éŒ¾
 
 	void __fastcall WmFormShowed(TMessage &msg);
 
-public:		// ƒ†[ƒU[éŒ¾
-	TStringList *LinesBuff;
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> LinesBuff;
 
 	__fastcall TMemoForm(TComponent* Owner);
 

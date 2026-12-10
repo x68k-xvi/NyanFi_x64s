@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚ÌŒ‹‡ƒ_ƒCƒAƒƒO									//
+//  ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®çµåˆãƒ€ã‚¤ã‚¢ãƒ­ã‚°									//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,7 +10,7 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TJoinTextDlg *JoinTextDlg = NULL;
+TJoinTextDlg *JoinTextDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TJoinTextDlg::TJoinTextDlg(TComponent* Owner)
@@ -24,16 +24,16 @@ void __fastcall TJoinTextDlg::FormCreate(TObject *Sender)
 	UserModule->SetUsrPopupMenu(this);
 
 	set_ComboBoxText(OutCodeComboBox,
-		_T("Ž©“®(æ“ª‚ÌƒR[ƒh‚É“ˆê)\n")
-		_T("Shift_JIS\n")
-		_T("ISO-2022-JP\n")
-		_T("EUC-JP\n")
-		_T("UTF-8\n")
-		_T("UTF-16\n"));
+		L"è‡ªå‹•(å…ˆé ­ã®ã‚³ãƒ¼ãƒ‰ã«çµ±ä¸€)\n"
+		L"Shift_JIS\n"
+		L"ISO-2022-JP\n"
+		L"EUC-JP\n"
+		L"UTF-8\n"
+		L"UTF-16\n");
 
 	OutCodeComboBox->ItemIndex = 0;
 
-	set_ComboBoxText(OutLnBrkComboBox, _T("CR/LF\nLF\nCR\n"));
+	set_ComboBoxText(OutLnBrkComboBox, L"CR/LF\nLF\nCR\n");
 	OutLnBrkComboBox->ItemIndex = 0;
 }
 //---------------------------------------------------------------------------
@@ -41,13 +41,18 @@ void __fastcall TJoinTextDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	OutCodeComboBox->ItemIndex = IniFile->ReadIntGen(_T("JoinTextOutCode"));
-	TemplateEdit->Text		   = IniFile->ReadStrGen(_T("JoinTextTemplate"));
-	BomCheckBox->Checked 	   = IniFile->ReadBoolGen(_T("JoinTextBOM"));
+	int idx = IniFile->ReadIntGen(L"JoinTextOutCode");
+	OutCodeComboBox->ItemIndex =
+		(idx>=0 && idx<OutCodeComboBox->Items->Count)? idx : 0;
+	idx = IniFile->ReadIntGen(L"JoinTextOutLnBrk");
+	OutLnBrkComboBox->ItemIndex =
+		(idx>=0 && idx<OutLnBrkComboBox->Items->Count)? idx : 0;
+	TemplateEdit->Text		   = IniFile->ReadStrGen(L"JoinTextTemplate");
+	BomCheckBox->Checked 	   = IniFile->ReadBoolGen(L"JoinTextBOM");
 
 	set_ListBoxItemHi(SrcFileListBox, Font);
 	UserModule->InitializeListBox(SrcFileListBox);
-	OutNameEdit->SetFocus();
+	if (OutNameEdit->CanFocus()) OutNameEdit->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::FormClose(TObject *Sender, TCloseAction &Action)
@@ -55,9 +60,10 @@ void __fastcall TJoinTextDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	UserModule->UninitializeListBox();
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteIntGen(_T("JoinTextOutCode"),		OutCodeComboBox);
-	IniFile->WriteStrGen(_T("JoinTextTemplate"),	TemplateEdit);
-	IniFile->WriteBoolGen(_T("JoinTextBOM"),		BomCheckBox);
+	IniFile->WriteIntGen(L"JoinTextOutCode",	OutCodeComboBox);
+	IniFile->WriteIntGen(L"JoinTextOutLnBrk", OutLnBrkComboBox);
+	IniFile->WriteStrGen(L"JoinTextTemplate",	TemplateEdit);
+	IniFile->WriteBoolGen(L"JoinTextBOM",		BomCheckBox);
 }
 
 //---------------------------------------------------------------------------
@@ -74,11 +80,12 @@ void __fastcall TJoinTextDlg::SrcFileListBoxDrawItem(TWinControl *Control, int I
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
 	cv->Font->Color = get_TextColor(State.Contains(odSelected));
-	cv->TextOut(Rect.Left + SCALED_THIS(4), Rect.Top  + get_TopMargin(cv), lp->Items->Strings[Index]);
+	if (Index>=0 && Index<lp->Items->Count)
+		cv->TextOut(Rect.Left + SCALED_THIS(4), Rect.Top + get_TopMargin(cv), lp->Items->Strings[Index]);
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Å‚ÌƒL[‘€ì
+//ä¸€è¦§ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::SrcFileListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -86,16 +93,16 @@ void __fastcall TJoinTextDlg::SrcFileListBoxKeyDown(TObject *Sender, WORD &Key, 
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒ“ƒvƒŒ[ƒg‚ÌŽQÆ
+//ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::RefTpltBtnClick(TObject *Sender)
 {
 	UnicodeString inidir = def_if_empty(ExtractFileDir(to_absolute_name(TemplateEdit->Text)), ExePath);
-	UserModule->PrepareOpenDlg(_T("o—Íƒeƒ“ƒvƒŒ[ƒg‚Ì‘I‘ð"), F_FILTER_TXT, NULL, inidir);
+	UserModule->PrepareOpenDlg(L"å‡ºåŠ›ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆã®é¸æŠž", F_FILTER_TXT, NULL, inidir);
 	UserModule->OpenDlgToEdit(TemplateEdit, true);
 }
 //---------------------------------------------------------------------------
-//ƒeƒ“ƒvƒŒ[ƒg‚Ì•ÒW
+//ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::EditTmpltActionExecute(TObject *Sender)
 {
@@ -104,18 +111,19 @@ void __fastcall TJoinTextDlg::EditTmpltActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::EditTmpltActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !TemplateEdit->Text.IsEmpty();
+	((TAction*)Sender)->Enabled = !Trim(TemplateEdit->Text).IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//ŠJŽn
+//é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TJoinTextDlg::JoinActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = SrcFileListBox->Count>0 && !OutNameEdit->Text.IsEmpty();
+	((TAction*)Sender)->Enabled = SrcFileListBox->Count>0 && !Trim(OutNameEdit->Text).IsEmpty();
 
 	InvColIfEmpty(TemplateEdit);
-	BomCheckBox->Enabled = StartsStr("UTF-", OutCodeComboBox->Text);
+	BomCheckBox->Enabled =
+		OutCodeComboBox->ItemIndex>=0 && StartsStr(L"UTF-", OutCodeComboBox->Text);
 }
 //---------------------------------------------------------------------------
 

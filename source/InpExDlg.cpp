@@ -1,7 +1,7 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ägí£ì¸óÕÉ{ÉbÉNÉX													//
-//  ÉJÉåÉìÉgÉäÉXÉgÇÃíÜâõÇ…ï\é¶											//
+//  Êã°ÂºµÂÖ•Âäõ„Éú„ÉÉ„ÇØ„Çπ													//
+//  „Ç´„É¨„É≥„Éà„É™„Çπ„Éà„ÅÆ‰∏≠Â§Æ„Å´Ë°®Á§∫											//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -15,7 +15,10 @@ TInputExDlg *InputExDlg;
 
 //---------------------------------------------------------------------------
 __fastcall TInputExDlg::TInputExDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  KeyHandled(false),
+	  IpuntExMode(0),
+	  CustomWidth(0)
 {
 }
 //---------------------------------------------------------------------------
@@ -35,28 +38,33 @@ void __fastcall TInputExDlg::FormCreate(TObject *Sender)
 void __fastcall TInputExDlg::FormShow(TObject *Sender)
 {
 	set_ComboBox_AutoComp(this);
+	KeyHandled = false;
 
-	//ägí£ÉÇÅ[ÉhÇÃÉLÉÉÉvÉVÉáÉìê›íË
+	//Êã°Âºµ„É¢„Éº„Éâ„ÅÆ„Ç≠„É£„Éó„Ç∑„Éß„É≥Ë®≠ÂÆö
 	switch (IpuntExMode) {
-	case INPEX_CRE_DIR:		 Caption = "ÉfÉBÉåÉNÉgÉäÇÃçÏê¨ - " + yen_to_delimiter(PathName);	break;
-	case INPEX_NEW_TEXTFILE: Caption = "êVãKÉeÉLÉXÉgÇÃçÏê¨";	break;
-	case INPEX_CLONE:		 Caption = "ÉNÉçÅ[ÉìçÏê¨";			break;
-	case INPEX_CRE_TESTFILE: Caption = "ÉeÉXÉgÉtÉ@ÉCÉãÇÃçÏê¨";	break;
-	case INPEX_JUMP_LINE:	 Caption = "éwíËçsî‘çÜÇ…à⁄ìÆ";		break;
-	case INPEX_JUMP_ADDR:	 Caption = "éwíËÉAÉhÉåÉXÇ…à⁄ìÆ";	break;
-	case INPEX_SET_TOPADDR:	 Caption = "êÊì™ÉAÉhÉåÉXÇê›íË";	break;
-	case INPEX_FIND_TAG:	 Caption = "É^ÉOåüçı";				break;
-	case INPEX_ADD_TAG:		 Caption = "É^ÉOÇÃí«â¡";			break;
-	case INPEX_SET_TAG:		 Caption = "É^ÉOÇÃê›íË";			break;
-	case INPEX_TAG_SELECT:	 Caption = "É^ÉOëIë";				break;
-	case INPEX_CLIP_PASTE:	 Caption = "ÉNÉäÉbÉvÉ{Å[ÉhÇ©ÇÁêVãKÉeÉLÉXÉgçÏê¨";	break;
+	case INPEX_CRE_DIR:
+		Caption = L"„Éá„Ç£„É¨„ÇØ„Éà„É™„ÅÆ‰ΩúÊàê";
+		if (!PathName.IsEmpty()) Caption += L" - " + yen_to_delimiter(PathName);
+		break;
+	case INPEX_NEW_TEXTFILE: Caption = L"Êñ∞Ë¶è„ÉÜ„Ç≠„Çπ„Éà„ÅÆ‰ΩúÊàê";	break;
+	case INPEX_CLONE:		 Caption = L"„ÇØ„É≠„Éº„É≥‰ΩúÊàê";			break;
+	case INPEX_CRE_TESTFILE: Caption = L"„ÉÜ„Çπ„Éà„Éï„Ç°„Ç§„É´„ÅÆ‰ΩúÊàê";	break;
+	case INPEX_JUMP_LINE:	 Caption = L"ÊåáÂÆöË°åÁï™Âè∑„Å´ÁßªÂãï";		break;
+	case INPEX_JUMP_ADDR:	 Caption = L"ÊåáÂÆö„Ç¢„Éâ„É¨„Çπ„Å´ÁßªÂãï";	break;
+	case INPEX_SET_TOPADDR:	 Caption = L"ÂÖàÈ†≠„Ç¢„Éâ„É¨„Çπ„ÇíË®≠ÂÆö";	break;
+	case INPEX_FIND_TAG:	 Caption = L"„Çø„Ç∞Ê§úÁ¥¢";				break;
+	case INPEX_ADD_TAG:		 Caption = L"„Çø„Ç∞„ÅÆËøΩÂä†";			break;
+	case INPEX_SET_TAG:		 Caption = L"„Çø„Ç∞„ÅÆË®≠ÂÆö";			break;
+	case INPEX_TAG_SELECT:	 Caption = L"„Çø„Ç∞ÈÅ∏Êäû";				break;
+	case INPEX_CLIP_PASTE:	 Caption = L"„ÇØ„É™„ÉÉ„Éó„Éú„Éº„Éâ„Åã„ÇâÊñ∞Ë¶è„ÉÜ„Ç≠„Çπ„Éà‰ΩúÊàê";	break;
 	default:
-		//ÉÅÉCÉìë§Ç≈ê›íË
+		//„É°„Ç§„É≥ÂÅ¥„ÅßË®≠ÂÆö
 		;
 	}
 
 	InputEdit->Visible	   = false;
-	InputComboBox->Tag	   = (IpuntExMode==INPEX_CRE_DIR || IpuntExMode==INPEX_NEW_TEXTFILE)? EDTAG_REF_CDIR : 0;
+	InputComboBox->Tag	   = (IpuntExMode==INPEX_CRE_DIR || IpuntExMode==INPEX_NEW_TEXTFILE ||
+								IpuntExMode==INPEX_CLIP_PASTE)? EDTAG_REF_CDIR : 0;
 	InputComboBox->Visible = false;
 	NameLabel->Visible	   = false;
 	int r_mgn = SCALED_THIS(8);
@@ -67,25 +75,25 @@ void __fastcall TInputExDlg::FormShow(TObject *Sender)
 	{
 		ClientWidth = 480;
 		NameLabel->Visible	   = true;
-		NameLabel->Caption	   = (IpuntExMode==INPEX_FIND_TAG || IpuntExMode==INPEX_ADD_TAG || IpuntExMode==INPEX_SET_TAG)? "É^ÉO" : "ñºëO";
+		NameLabel->Caption	   = (IpuntExMode==INPEX_FIND_TAG || IpuntExMode==INPEX_ADD_TAG || IpuntExMode==INPEX_SET_TAG)? L"„Çø„Ç∞" : L"ÂêçÂâç";
 		InputComboBox->Visible = true;
 		UnicodeString def_str  = InputComboBox->Text;
 
-		//É^ÉOñºÉäÉXÉg
+		//„Çø„Ç∞Âêç„É™„Çπ„Éà
 		if (IpuntExMode==INPEX_FIND_TAG || IpuntExMode==INPEX_ADD_TAG || IpuntExMode==INPEX_SET_TAG || IpuntExMode==INPEX_TAG_SELECT) {
 			InputComboBox->Items->Assign(usr_TAG->TagNameList);
 		}
-		//óöó
+		//Â±•Ê≠¥
 		else {
-			IniFile->LoadComboBoxItems(InputComboBox, (IpuntExMode==INPEX_CRE_DIR)? _T("CreateDirHistory") : _T("NewTextHistory"));
+			IniFile->LoadComboBoxItems(InputComboBox, (IpuntExMode==INPEX_CRE_DIR)? L"CreateDirHistory" : L"NewTextHistory");
 		}
 
 		InputComboBox->Text  = def_str;
 		InputComboBox->Width = ClientWidth - InputComboBox->Left - r_mgn;
 
 		InputExDlg->InputComboBox->Hint =
-			(IpuntExMode==INPEX_FIND_TAG || IpuntExMode==INPEX_TAG_SELECT)? "; ãÊêÿÇËÇ≈ANDåüçıÅAÅbãÊêÿÇËÇ≈ORåüçı" :
-				(IpuntExMode==INPEX_ADD_TAG || IpuntExMode==INPEX_SET_TAG)? "; Ç≈ãÊêÿÇ¡Çƒï°êîéwíËâ¬î\" : "";
+			(IpuntExMode==INPEX_FIND_TAG || IpuntExMode==INPEX_TAG_SELECT)? L"; Âå∫Âàá„Çä„ÅßANDÊ§úÁ¥¢„ÄÅÔΩúÂå∫Âàá„Çä„ÅßORÊ§úÁ¥¢" :
+				(IpuntExMode==INPEX_ADD_TAG || IpuntExMode==INPEX_SET_TAG)? L"; „ÅßÂå∫Âàá„Å£„Å¶Ë§áÊï∞ÊåáÂÆöÂèØËÉΩ" : L"";
 
 		InputComboBoxChange(NULL);
 	}
@@ -99,10 +107,10 @@ void __fastcall TInputExDlg::FormShow(TObject *Sender)
 		InputEdit->Width = ClientWidth - InputEdit->Left - r_mgn;
 	}
 
-	//ï\é¶à íuÇí≤êÆ
-	TPoint p;
+	//Ë°®Á§∫‰ΩçÁΩÆ„ÇíË™øÊï¥
+	TPoint p(0, 0);
 	TRect tmp_rc = BoundsRect; tmp_rc.SetHeight(SCALED_THIS(120));
-	if (Screen->ActiveForm==Application->MainForm && StartsText("ÉtÉ@ÉìÉNÉVÉáÉìÉLÅ[", Caption)) {
+	if (Screen->ActiveForm==Application->MainForm && StartsText(L"„Éï„Ç°„É≥„ÇØ„Ç∑„Éß„É≥„Ç≠„Éº", Caption)) {
 		int idx = (extract_int_def(InputEdit->EditLabel->Caption, 1) - 1) / 4;
 		TControl *cp = Application->MainForm;
 		p = cp->ClientToScreen(cp->ClientRect.CenteredRect(tmp_rc).Location);
@@ -111,17 +119,14 @@ void __fastcall TInputExDlg::FormShow(TObject *Sender)
 		else if (idx==2) p.x += cp->ClientWidth/3;
 	}
 	else {
-		TControl *cp = (Screen->ActiveForm!=Application->MainForm)? (TControl*)Screen->ActiveForm :
-										 	 (ScrMode==SCMD_FLIST)? (TControl*)FileListBox[CurListTag] :
-																	(TControl*)Application->MainForm;
-		p = cp->ClientToScreen(cp->ClientRect.CenteredRect(tmp_rc).Location);
+		TControl *cp = Screen->ActiveForm;
+		if (!cp || cp==Application->MainForm) {
+			cp = (ScrMode==SCMD_FLIST && CurListTag>=0 && CurListTag<MAX_FILELIST)?
+				(TControl*)FileListBox[CurListTag] : nullptr;
+			if (!cp) cp = Application->MainForm;
+		}
+		if (cp) p = cp->ClientToScreen(cp->ClientRect.CenteredRect(tmp_rc).Location);
 	}
-
-	TRect main_rc = Application->MainForm->BoundsRect;
-	if (p.x<main_rc.Left)			 p.x = main_rc.Left + SCALED_THIS(8);
-	if ((p.x + Width)>main_rc.Right) p.x = main_rc.Right - Width - SCALED_THIS(8);
-	Left = p.x;
-	Top  = p.y;
 
 	NewTextPanel->Visible  = false;
 	CreDirPanel->Visible   = false;
@@ -137,62 +142,78 @@ void __fastcall TInputExDlg::FormShow(TObject *Sender)
 		CreDirPanel->Visible	= true;
 		hi += CreDirPanel->Height;
 		if (!InputComboBox->Text.IsEmpty()) {
-			SelDefCheckBox->Checked = IniFile->ReadBoolGen(_T("CreDirIniSel"));
+			SelDefCheckBox->Checked = IniFile->ReadBoolGen(L"CreDirIniSel");
 			IniSttPanel->Visible	= true;
 		}
-		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#CreateDir"));
+		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#CreateDir");
 		break;
 	case INPEX_NEW_TEXTFILE:
 	case INPEX_CLIP_PASTE:
-		CodePageComboBox->ItemIndex = IniFile->ReadIntGen(_T("NewTextCodePage"));
+		{
+			int cp_index = IniFile->ReadIntGen(L"NewTextCodePage");
+			CodePageComboBox->ItemIndex =
+				(cp_index>=0 && cp_index<CodePageComboBox->Items->Count)? cp_index : 0;
+		}
 		CodePageComboBox->Width = ClientWidth - CodePageComboBox->Left - r_mgn;
-		ClipCheckBox->Checked = IniFile->ReadBoolGen(_T("NewTextClip"));
+		ClipCheckBox->Checked = IniFile->ReadBoolGen(L"NewTextClip");
 		EditCheckBox->Checked = EditNewText;
 		ClipPanel->Visible	  = (IpuntExMode!=INPEX_CLIP_PASTE);
 		NewTextPanel->Visible = true;
 		hi += NewTextPanel->Height;
-		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#NewTextFile"));
+		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#NewTextFile");
 		break;
 	case INPEX_CLONE:
-		SelDefCheckBox->Checked = IniFile->ReadBoolGen(_T("CloneIniSel"));
+		SelDefCheckBox->Checked = IniFile->ReadBoolGen(L"CloneIniSel");
 		IniSttPanel->Visible	= true;
-		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#Clone"));
+		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#Clone");
 		break;
 	case INPEX_CRE_TESTFILE:
-		InputEdit->Text    = IniFile->ReadStrGen(_T("CreTestFileName"));
-		TestSizeEdit->Text = IniFile->ReadStrGen(_T("CreTestFileSize"), "1M");
-		TestCntEdit->Text  = "1";
+		InputEdit->Text    = IniFile->ReadStrGen(L"CreTestFileName");
+		TestSizeEdit->Text = IniFile->ReadStrGen(L"CreTestFileSize", L"1M");
+		TestCntEdit->Text  = L"1";
 		CreTestPanel->Visible = true;
 		hi += CreTestPanel->Height;
-		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#CreateTestFile"));
+		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#CreateTestFile");
 		break;
 	case INPEX_JUMP_ADDR: case INPEX_SET_TOPADDR:
 		InputEdit->Text = EmptyStr;
-		if (IniFile->ReadBoolGen(_T("HexAddress"), true))
+		if (IniFile->ReadBoolGen(L"HexAddress", true))
 			HexRadioBtn->Checked = true;
 		else
 			DecRadioBtn->Checked = true;
 		NotationPanel->Visible = true;
 
 		if (IpuntExMode==INPEX_JUMP_ADDR)
-			HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_TV) _T("#JumpLine"));
+			HelpTopic.sprintf(L"%s", _T(HELPTOPIC_TV) L"#JumpLine");
 		else
-			HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_TV) _T("#SetTopAddr"));
+			HelpTopic.sprintf(L"%s", _T(HELPTOPIC_TV) L"#SetTopAddr");
 		break;
 	case INPEX_JUMP_LINE:
 		InputEdit->Text = EmptyStr;
-		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_TV) _T("#JumpLine"));
+		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_TV) L"#JumpLine");
 		break;
-	case INPEX_FIND_TAG:	HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#FindTag"));	break;
-	case INPEX_ADD_TAG:		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#AddTag"));	break;
-	case INPEX_SET_TAG:		HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#SetTag"));	break;
-	case INPEX_TAG_SELECT:	HelpTopic.sprintf(_T("%s"), _T(HELPTOPIC_FL) _T("#TagSelect"));	break;
+	case INPEX_FIND_TAG:	HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#FindTag");	break;
+	case INPEX_ADD_TAG:		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#AddTag");	break;
+	case INPEX_SET_TAG:		HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#SetTag");	break;
+	case INPEX_TAG_SELECT:	HelpTopic.sprintf(L"%s", _T(HELPTOPIC_FL) L"#TagSelect");	break;
 	default:
 		HelpTopic = EmptyStr;
 	}
 
 	hi += BottomPanel->Height;
 	ClientHeight = hi;
+
+	//È´ò„ÅïÂ§âÊõ¥Âæå„ÅÆÂÆü„Çµ„Ç§„Ç∫„ÅßË°®Á§∫‰ΩçÁΩÆ„ÇíË£úÊ≠£„Åô„Çã
+	TRect main_rc = Application->MainForm->BoundsRect;
+	const long margin = SCALED_THIS(8);
+	const long min_x = main_rc.Left + margin;
+	const long max_x = main_rc.Right - Width - margin;
+	const long min_y = main_rc.Top + margin;
+	const long max_y = main_rc.Bottom - Height - margin;
+	p.x = (max_x>=min_x)? std::clamp(p.x, min_x, max_x) : main_rc.Left;
+	p.y = (max_y>=min_y)? std::clamp(p.y, min_y, max_y) : main_rc.Top;
+	Left = p.x;
+	Top  = p.y;
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
@@ -201,12 +222,12 @@ void __fastcall TInputExDlg::FormShow(TObject *Sender)
 void __fastcall TInputExDlg::WmFormShowed(TMessage &msg)
 {
 	if (InputEdit->Visible) {
-		InputEdit->SetFocus();
+		if (InputEdit->CanFocus()) InputEdit->SetFocus();
 		if (!InputEdit->Text.IsEmpty()) {
 			if (SameText(Caption, LoadUsrMsg(USTR_Rename))) {
-				int p = pos_r(".", InputEdit->Text) - 1;
+				int p = pos_r(L".", InputEdit->Text) - 1;
 				if (p<0) p = InputEdit->Text.Length();
-				switch (IniFile->ReadIntGen(_T("RenameDlgIniStt"))) {
+				switch (IniFile->ReadIntGen(L"RenameDlgIniStt")) {
 				case 1:
 					InputEdit->SelStart = 0;
 					break;
@@ -230,7 +251,7 @@ void __fastcall TInputExDlg::WmFormShowed(TMessage &msg)
 		}
 	}
 	else if (InputComboBox->Visible) {
-		InputComboBox->SetFocus();
+		if (InputComboBox->CanFocus()) InputComboBox->SetFocus();
 		if (IniSttPanel->Visible && SelDefCheckBox->Checked)
 			InputComboBox->SelectAll();
 		else
@@ -243,46 +264,55 @@ void __fastcall TInputExDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	CloseIME(Handle);
 
-	//óöóÇÃï€ë∂
-	if (ModalResult==mrOk && (IpuntExMode==INPEX_CRE_DIR || IpuntExMode==INPEX_NEW_TEXTFILE)) {
+	//Â±•Ê≠¥„ÅÆ‰øùÂ≠ò
+	if (ModalResult==mrOk && (IpuntExMode==INPEX_CRE_DIR || IpuntExMode==INPEX_NEW_TEXTFILE ||
+		IpuntExMode==INPEX_CLIP_PASTE))
+	{
 		add_ComboBox_history(InputComboBox);
 		IniFile->SaveComboBoxItems(InputComboBox,
-					(IpuntExMode==INPEX_CRE_DIR)? _T("CreateDirHistory") : _T("NewTextHistory"));
+					(IpuntExMode==INPEX_CRE_DIR)? L"CreateDirHistory" : L"NewTextHistory");
 	}
 
-	//ÇªÇÃëºÇÃÉIÉvÉVÉáÉìÇÃï€ë∂
-	if (IpuntExMode==INPEX_CRE_DIR) {
-		CreDirChg	  = DirChgCheckBox->Checked;
-		CreDirCnvChar = CnvChCheckBox->Checked;
-	}
-	else if (IpuntExMode==INPEX_NEW_TEXTFILE) {
-		IniFile->WriteIntGen(_T("NewTextCodePage"),	CodePageComboBox);
-		IniFile->WriteBoolGen(_T("NewTextClip"),	ClipCheckBox);
-		EditNewText = EditCheckBox->Checked;
-	}
-	else if (IpuntExMode==INPEX_CRE_TESTFILE) {
-		IniFile->WriteStrGen(_T("CreTestFileName"),	InputEdit->Text);
-		IniFile->WriteStrGen(_T("CreTestFileSize"),	TestSizeEdit->Text);
-	}
-	else if (IpuntExMode==INPEX_JUMP_ADDR || IpuntExMode==INPEX_SET_TOPADDR) {
-		IniFile->WriteBoolGen(_T("HexAddress"),		HexRadioBtn->Checked);
-		UnicodeString lbuf = Trim(InputEdit->Text);
-		if (HexRadioBtn->Checked) {
-			//16êiÇÃèÍçáÅA0x Çïtâ¡
-			if (!lbuf.IsEmpty()) lbuf.Insert("0x", starts_tchs("+-", lbuf)? 2 : 1);
+	//„Åù„ÅÆ‰ªñ„ÅÆ„Ç™„Éó„Ç∑„Éß„É≥„ÅÆ‰øùÂ≠ò
+	if (ModalResult==mrOk) {
+		if (IpuntExMode==INPEX_CRE_DIR) {
+			CreDirChg	  = DirChgCheckBox->Checked;
+			CreDirCnvChar = CnvChCheckBox->Checked;
 		}
-		InputEdit->Text = lbuf;
-	}
+		else if (IpuntExMode==INPEX_NEW_TEXTFILE || IpuntExMode==INPEX_CLIP_PASTE) {
+			IniFile->WriteIntGen(L"NewTextCodePage", CodePageComboBox);
+			if (IpuntExMode==INPEX_NEW_TEXTFILE)
+				IniFile->WriteBoolGen(L"NewTextClip", ClipCheckBox);
+			EditNewText = EditCheckBox->Checked;
+		}
+		else if (IpuntExMode==INPEX_CRE_TESTFILE) {
+			IniFile->WriteStrGen(L"CreTestFileName", InputEdit->Text);
+			IniFile->WriteStrGen(L"CreTestFileSize", TestSizeEdit->Text);
+		}
+		else if (IpuntExMode==INPEX_JUMP_ADDR || IpuntExMode==INPEX_SET_TOPADDR) {
+			IniFile->WriteBoolGen(L"HexAddress", HexRadioBtn->Checked);
+			UnicodeString lbuf = Trim(InputEdit->Text);
+			if (HexRadioBtn->Checked) {
+				// 16ÈÄ≤„ÅÆÂ†¥Âêà„ÄÅÁ¨¶Âè∑„ÅÆÁõ¥Âæå„Å´ 0x „Çí‰ªòÂä†„Åô„Çã„ÄÇ
+				// Âëº„Å≥Âá∫„ÅóÂÅ¥„ÅåÊó¢„Å´ 0x/0X ‰ªò„Åç„ÅÆÂÄ§„ÇíÊ∏°„ÅôÂ†¥Âêà„ÅØ‰∫åÈáç„Å´‰ªòÂä†„Åó„Å™„ÅÑ„ÄÇ
+				const int number_pos = starts_tchs(L"+-", lbuf)? 2 : 1;
+				if (!lbuf.IsEmpty() && !SameText(lbuf.SubString(number_pos, 2), L"0x"))
+					lbuf.Insert(L"0x", number_pos);
+			}
+			InputEdit->Text = lbuf;
+		}
 
-	if (IniSttPanel->Visible) {
-		switch (IpuntExMode) {
-		case INPEX_CLONE:	IniFile->WriteBoolGen(_T("CloneIniSel"),  SelDefCheckBox); break;
-		case INPEX_CRE_DIR:	IniFile->WriteBoolGen(_T("CreDirIniSel"), SelDefCheckBox); break;
+		if (IniSttPanel->Visible) {
+			switch (IpuntExMode) {
+			case INPEX_CLONE:	IniFile->WriteBoolGen(L"CloneIniSel",  SelDefCheckBox); break;
+			case INPEX_CRE_DIR:	IniFile->WriteBoolGen(L"CreDirIniSel", SelDefCheckBox); break;
+			}
 		}
 	}
 
 	IpuntExMode = 0;
 	CustomWidth = 0;
+	PathName = EmptyStr;
 	InputEdit->NumbersOnly = false;
 	InputEdit->Hint 	= EmptyStr;
 	InputComboBox->Hint = EmptyStr;
@@ -292,7 +322,7 @@ void __fastcall TInputExDlg::FormClose(TObject *Sender, TCloseAction &Action)
 void __fastcall TInputExDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(Caption, LoadUsrMsg(USTR_Rename)) && SameText(KeyStr, "F2")) {
+	if (SameText(Caption, LoadUsrMsg(USTR_Rename)) && SameText(KeyStr, L"F2")) {
 		ChangeSelFileNameEdit((TCustomEdit *)InputEdit);
 		Key = 0;
 	}
@@ -304,21 +334,21 @@ void __fastcall TInputExDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 //---------------------------------------------------------------------------
 void __fastcall TInputExDlg::OptionClick(TObject *Sender)
 {
-	if		(InputEdit->Visible)	 InputEdit->SetFocus();
-	else if (InputComboBox->Visible) InputComboBox->SetFocus();
+	if		(InputEdit->Visible && InputEdit->CanFocus()) InputEdit->SetFocus();
+	else if (InputComboBox->Visible && InputComboBox->CanFocus()) InputComboBox->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TInputExDlg::SelDefCheckBoxClick(TObject *Sender)
 {
 	if (InputEdit->Visible) {
-		InputEdit->SetFocus();
+		if (InputEdit->CanFocus()) InputEdit->SetFocus();
 		if (IniSttPanel->Visible && SelDefCheckBox->Checked)
 			InputEdit->SelectAll();
 		else
 			InputEdit->SelStart = InputEdit->Text.Length();
 	}
 	else if (InputComboBox->Visible) {
-		InputComboBox->SetFocus();
+		if (InputComboBox->CanFocus()) InputComboBox->SetFocus();
 		if (IniSttPanel->Visible && SelDefCheckBox->Checked)
 			InputComboBox->SelectAll();
 		else
@@ -346,22 +376,22 @@ void __fastcall TInputExDlg::InputComboBoxChange(TObject *Sender)
 		int f_len = InputComboBox->Text.Length();
 		int p_len = PathName.Length() + f_len;
 		TColor fg = get_TextColor();
-		PathInfLabel->Font->Color = (p_len<248 || PathName.Pos('/'))? fg : col_Error;
+		PathInfLabel->Font->Color = (p_len<248 || PathName.Pos(L'/'))? fg : col_Error;
 		NameInfLabel->Font->Color = (f_len<256)? fg : col_Error;
 		UnicodeString tmp;
-		PathInfLabel->Caption = tmp.sprintf(_T("ÉtÉãÉpÉXñºÇÃï∂éöêî = %u"), p_len);
-		NameInfLabel->Caption = tmp.sprintf(_T("ñºëOÇÃï∂éöêî = %u"), f_len);
+		PathInfLabel->Caption = tmp.sprintf(L"„Éï„É´„Éë„ÇπÂêç„ÅÆÊñáÂ≠óÊï∞ = %d", p_len);
+		NameInfLabel->Caption = tmp.sprintf(L"ÂêçÂâç„ÅÆÊñáÂ≠óÊï∞ = %d", f_len);
 	}
 }
 
 //---------------------------------------------------------------------------
-//InputExDlg ópä÷êî
+//InputExDlg Áî®Èñ¢Êï∞
 //---------------------------------------------------------------------------
 UnicodeString inputbox_ex(
-	const _TCHAR *tit,		//É^ÉCÉgÉã
-	const _TCHAR *prm,		//ÉvÉçÉìÉvÉg
-	UnicodeString def,		//ÉfÉtÉHÉãÉg	(default = EmptyStr)
-	bool num_only)			//êîéöÇÃÇ›ì¸óÕ	(default = false)
+	const _TCHAR *tit,		//„Çø„Ç§„Éà„É´
+	const _TCHAR *prm,		//„Éó„É≠„É≥„Éó„Éà
+	UnicodeString def,		//„Éá„Éï„Ç©„É´„Éà	(default = EmptyStr)
+	bool num_only)			//Êï∞Â≠ó„ÅÆ„ÅøÂÖ•Âäõ	(default = false)
 {
 	InputExDlg->Caption = tit;
 	InputExDlg->InputEdit->EditLabel->Caption = prm? prm : null_TCHAR;
@@ -373,19 +403,19 @@ UnicodeString inputbox_ex(
 int inputbox_ex_n(
 	const _TCHAR *tit,
 	const _TCHAR *prm,
-	UnicodeString def_s,	//ÉfÉtÉHÉãÉgï∂éöóÒ	(default = EmptyStr)
-	int def_n)				//ÉfÉtÉHÉãÉgêîíl	(default = 0)
+	UnicodeString def_s,	//„Éá„Éï„Ç©„É´„ÉàÊñáÂ≠óÂàó	(default = EmptyStr)
+	int def_n)				//„Éá„Éï„Ç©„É´„ÉàÊï∞ÂÄ§	(default = 0)
 {
 	return inputbox_ex(tit, prm, def_s, true).ToIntDef(def_n);
 }
 //---------------------------------------------------------------------------
 bool input_query_ex(
-	const _TCHAR *tit,		//É^ÉCÉgÉã
-	const _TCHAR *prm,		//ÉvÉçÉìÉvÉg
+	const _TCHAR *tit,		//„Çø„Ç§„Éà„É´
+	const _TCHAR *prm,		//„Éó„É≠„É≥„Éó„Éà
 	UnicodeString *value,
-	int width,				//ï\é¶ïùéwíË	(default = 0 : Ç»Çµ)
-	bool num_only,			//êîéöÇÃÇ›ì¸óÕ	(default = false)
-	UnicodeString hint)		//ÉqÉìÉg		(default = EmptyStr)
+	int width,				//Ë°®Á§∫ÂπÖÊåáÂÆö	(default = 0 : „Å™„Åó)
+	bool num_only,			//Êï∞Â≠ó„ÅÆ„ÅøÂÖ•Âäõ	(default = false)
+	UnicodeString hint)		//„Éí„É≥„Éà		(default = EmptyStr)
 {
 	InputExDlg->Caption = tit;
 	InputExDlg->InputEdit->EditLabel->Caption = prm;
@@ -399,7 +429,7 @@ bool input_query_ex(
 }
 //---------------------------------------------------------------------------
 bool input_query_ex(
-	int tid,				//ÉÅÉbÉZÅ[ÉWID
+	int tid,				//„É°„ÉÉ„Çª„Éº„Ç∏ID
 	const _TCHAR *prm,
 	UnicodeString *value,
 	int width,

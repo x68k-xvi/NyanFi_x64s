@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒfƒBƒŒƒNƒgƒŠ—š—ğ/ ƒXƒ^ƒbƒN											//
+//  ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå±¥æ­´/ ã‚¹ã‚¿ãƒƒã‚¯											//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,19 +11,18 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TDirHistoryDlg *DirHistoryDlg = NULL;
+TDirHistoryDlg *DirHistoryDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TDirHistoryDlg::TDirHistoryDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ListBuff(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::FormCreate(TObject *Sender)
 {
-	ListBuff = new TStringList();
-
-	ListScrPanel = new UsrScrollPanel(ListPanel, DirHistListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, DirHistListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	IsDirStack = IsAllDirHist = IsFindDirHist = IdRecentDir = false;
 }
@@ -31,7 +30,7 @@ void __fastcall TDirHistoryDlg::FormCreate(TObject *Sender)
 void __fastcall TDirHistoryDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
-	IsMigemo = IniFile->ReadBoolGen(_T("DirHistoryMigemo"));
+	IsMigemo = IniFile->ReadBoolGen(L"DirHistoryMigemo");
 
 	RefListTag	 = CurListTag;
 	WorkListName = EmptyStr;
@@ -46,9 +45,9 @@ void __fastcall TDirHistoryDlg::FormShow(TObject *Sender)
 	if (IsFindDirHist) UserModule->SetBlinkTimer(InpPaintBox);
 
 	set_StdListBox(DirHistListBox);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 
-	int *h_ptr = (IsDirStack || IsAllDirHist)? NULL : get_DirHistPtr(CurTabIndex, CurListTag);
+	int *h_ptr = (IsDirStack || IsAllDirHist)? nullptr : get_DirHistPtr(CurTabIndex, CurListTag);
 	UpdateListBox(h_ptr? *h_ptr : 0);
 }
 //---------------------------------------------------------------------------
@@ -61,15 +60,8 @@ void __fastcall TDirHistoryDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IsDirStack = IsAllDirHist = IsFindDirHist = IdRecentDir = false;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("DirHistoryMigemo"), IsMigemo);
+	IniFile->WriteBoolGen(L"DirHistoryMigemo", IsMigemo);
 }
-//---------------------------------------------------------------------------
-void __fastcall TDirHistoryDlg::FormDestroy(TObject *Sender)
-{
-	delete ListBuff;
-	delete ListScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -80,19 +72,19 @@ void __fastcall TDirHistoryDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftSt
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ÌXV
+//ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::UpdateListBox(
-	int idx)	//ƒCƒ“ƒfƒbƒNƒX	(default = 0)
+	int idx)	//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹	(default = 0)
 {
 	if (IsFindDirHist) UserModule->RepaintBlink();
 
 	ListBuff->Clear();
 
-	//ƒtƒBƒ‹ƒ^ŒŸõƒ‚[ƒh
+	//ãƒ•ã‚£ãƒ«ã‚¿æ¤œç´¢ãƒ¢ãƒ¼ãƒ‰
 	if (IsFindDirHist) {
 		if (!IncSeaWord.IsEmpty()) {
-			std::unique_ptr<TStringList> f_lst(new TStringList());
+			auto f_lst = std::make_unique<TStringList>();
 			SearchOption opt;  opt << soAndOr << soCSV;
 			if (IsMigemo) opt << soMigemo;
 			if (contains_upper(IncSeaWord)) opt << soCaseSens;
@@ -103,27 +95,27 @@ void __fastcall TDirHistoryDlg::UpdateListBox(
 			ListBuff->Assign(AllDirHistory);
 		}
 	}
-	//Å‹ßg‚Á‚½ƒfƒBƒŒƒNƒgƒŠ
+	//æœ€è¿‘ä½¿ã£ãŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	else if (IdRecentDir) {
 		UnicodeString dnam = usr_SH->KnownGuidToPath(FOLDERID_Recent);
 		if (!dnam.IsEmpty()) {
-			std::unique_ptr<TStringList> i_lst(new TStringList());
-			std::unique_ptr<TStringList> lnk_lst(new TStringList());
-			get_files(dnam, "*.lnk", lnk_lst.get());
+			auto i_lst = std::make_unique<TStringList>();
+			auto lnk_lst = std::make_unique<TStringList>();
+			get_files(dnam, L"*.lnk", lnk_lst.get());
 			for (int i=0; i<lnk_lst->Count; i++) {
 				UnicodeString fnam = lnk_lst->Strings[i];
 				UnicodeString lnam = usr_SH->get_LnkName(fnam);
-				if (lnam.IsEmpty() || StartsStr("::{", lnam)) continue;
+				if (lnam.IsEmpty() || StartsStr(L"::{", lnam)) continue;
 				UnicodeString pnam = ExtractFilePath(lnam);
-				if (!NoCheckRecentUnc || !StartsStr("\\\\", pnam)) {
+				if (!NoCheckRecentUnc || !StartsStr(L"\\\\", pnam)) {
 					if (!is_InvalidUnc(pnam) && NyanFiForm->CheckUncPath(pnam) && !dir_exists(lnam)) continue;
 				}
 				else {
 					if (!dir_exists(lnam)) continue;
 				}
-				//~‡ƒ\[ƒg‚Ì‚½‚ß‚Ég—p“ú‚ğˆê“I‚É•t‰Á
-				i_lst->Add(FormatDateTime("yyyymmddhhnnss", get_file_age(fnam))
-							+ "\t\"" + IncludeTrailingPathDelimiter(lnam) + "\",\"" + fnam + "\"");
+				//é™é †ã‚½ãƒ¼ãƒˆã®ãŸã‚ã«ä½¿ç”¨æ—¥æ™‚ã‚’ä¸€æ™‚çš„ã«ä»˜åŠ 
+				i_lst->Add(FormatDateTime(L"yyyymmddhhnnss", get_file_age(fnam))
+							+ L"\t\"" + IncludeTrailingPathDelimiter(lnam) + L"\",\"" + fnam + L"\"");
 			}
 			i_lst->CustomSort(comp_DescendOrder);
 			for (int i=0; i<i_lst->Count; i++) {
@@ -132,44 +124,50 @@ void __fastcall TDirHistoryDlg::UpdateListBox(
 			}
 		}
 	}
-	//’Êíƒ‚[ƒh
+	//é€šå¸¸ãƒ¢ãƒ¼ãƒ‰
 	else {
 		TStringList *h_lst = IsDirStack? DirStack : IsAllDirHist? AllDirHistory : get_DirHistory(CurTabIndex, RefListTag);
 		if (h_lst) ListBuff->Assign(h_lst);
 	}
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä(‰¼‘z)
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦(ä»®æƒ³)
 	TListBox *lp = DirHistListBox;
 	int top = lp->TopIndex;
 	lp->Count = ListBuff->Count;
-	lp->TopIndex = top;
-	if (lp->Count>0) lp->ItemIndex = (idx<lp->Count)? idx : lp->Count - 1;
+	if (lp->Count>0) {
+		lp->TopIndex = std::clamp(top, 0, lp->Count - 1);
+		lp->ItemIndex = std::clamp(idx, 0, lp->Count - 1);
+	}
+	else {
+		lp->TopIndex = 0;
+		lp->ItemIndex = -1;
+	}
 	lp->SetFocus();
 	ListScrPanel->UpdateKnob();
 
-	//ƒ^ƒCƒgƒ‹
+	//ã‚¿ã‚¤ãƒˆãƒ«
 	UnicodeString tit;
 	if (IsDirStack) {
-		tit = "ƒfƒBƒŒƒNƒgƒŠEƒXƒ^ƒbƒN";
+		tit = L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãƒ»ã‚¹ã‚¿ãƒƒã‚¯";
 	}
 	else if (IsFindDirHist) {
-		tit.sprintf(_T("ƒfƒBƒŒƒNƒgƒŠ—š—ğ - ‘S‘ÌŒŸõ (%u/%u)"), ListBuff->Count, AllDirHistory->Count);
+		tit.sprintf(L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå±¥æ­´ - å…¨ä½“æ¤œç´¢ (%u/%u)", ListBuff->Count, AllDirHistory->Count);
 	}
 	else if (IsAllDirHist) {
-		tit = "ƒfƒBƒŒƒNƒgƒŠ—š—ğ - ‘S‘Ì";
+		tit = L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå±¥æ­´ - å…¨ä½“";
 	}
 	else if (IdRecentDir) {
-		tit = "Å‹ßg‚Á‚½ƒfƒBƒŒƒNƒgƒŠ";
+		tit = L"æœ€è¿‘ä½¿ã£ãŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª";
 	}
 	else {
-		tit.sprintf(_T("ƒfƒBƒŒƒNƒgƒŠ—š—ğ - %s"), get_LRUD_str(RefListTag).c_str());
-		if (RefListTag!=CurListTag) tit += " (”½‘Î‘¤‚ğQÆ)";
+		tit.sprintf(L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå±¥æ­´ - %s", get_LRUD_str(RefListTag).c_str());
+		if (RefListTag!=CurListTag) tit += L" (åå¯¾å´ã‚’å‚ç…§)";
 	}
 	Caption = tit;
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ì•`‰æ
+//é …ç›®ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::DirHistListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -187,19 +185,19 @@ void __fastcall TDirHistoryDlg::DirHistListBoxDrawItem(TWinControl *Control, int
 		if (Index<10) {
 			cv->Font->Color = get_ListFgCol();
 			cv->Font->Style = cv->Font->Style << fsUnderline;
-			cv->TextOut(xp, yp, UnicodeString().sprintf(_T("%u"), (Index + 1)%10));
+			cv->TextOut(xp, yp, UnicodeString().sprintf(L"%u", (Index + 1)%10));
 		}
 		cv->Font->Style = cv->Font->Style >> fsUnderline;
 		xp += get_CharWidth(cv, 2);
 	}
 
-	UnicodeString lbuf = get_csv_item(lp->Items->Strings[Index], 0);
+	UnicodeString lbuf = (Index>=0 && Index<ListBuff->Count)? get_csv_item(ListBuff->Strings[Index], 0) : EmptyStr;
 	if (UncToNetDrive) lbuf = UNC_to_NetDriveName(lbuf);
 	if (DispRegName)   lbuf = get_RegDirName(lbuf);
 
 	cv->Font->Color = col_Folder;
 	if (IsFindDirHist && !IncSeaWord.IsEmpty()) {
-		std::unique_ptr<TStringList> wlist(new TStringList());
+		auto wlist = std::make_unique<TStringList>();
 		SearchOption opt;  opt << soAndOr;
 		if (IsMigemo) opt << soMigemo;
 		if (contains_upper(IncSeaWord)) opt << soCaseSens;
@@ -210,7 +208,7 @@ void __fastcall TDirHistoryDlg::DirHistListBoxDrawItem(TWinControl *Control, int
 		PathNameOut(lbuf, NULL, false, cv, xp, yp);
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_ListCursor2(lp, Rect, Index, State);
 }
 
@@ -221,33 +219,33 @@ void __fastcall TDirHistoryDlg::DirHistListBoxData(TWinControl *Control, int Ind
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
 
 	UnicodeString cmd_F  = Key_to_CmdF(KeyStr);
-	UnicodeString cmd_S  = IsFindDirHist? KeyFuncList->Values["S:" + KeyStr] : EmptyStr;
+	UnicodeString cmd_S  = IsFindDirHist? KeyFuncList->Values[L"S:" + KeyStr] : EmptyStr;
 	bool handled = true;
 
 	try {
 		bool is_all = (IsAllDirHist || IsFindDirHist);
 		TStringList *h_lst = is_all? AllDirHistory :
 						 IsDirStack? DirStack : get_DirHistory(CurTabIndex, RefListTag);
-		int *h_ptr = (IsDirStack || IsAllDirHist || IsFindDirHist)? NULL : get_DirHistPtr(CurTabIndex, CurListTag);
+		int *h_ptr = (IsDirStack || IsAllDirHist || IsFindDirHist)? nullptr : get_DirHistPtr(CurTabIndex, CurListTag);
 
 		TListBox *lp = (TListBox*)Sender;
 		UnicodeString cur_dnam = get_csv_item(ListBoxGetStr(lp), 0);
 
-		//Šm’è
+		//ç¢ºå®š
 		if ((!IsFindDirHist && is_Num0to9(KeyStr)) || equal_ENTER(KeyStr)) {
 			int idx = is_Num0to9(KeyStr)? ((KeyStr.ToIntDef(0) + 9)%10) : lp->ItemIndex;
 			if (idx<0 || idx>=lp->Count) SkipAbort();
 			UnicodeString dnam = get_csv_item(lp->Items->Strings[idx], 0);
-			//ƒfƒBƒŒƒNƒgƒŠ
+			//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 			if (ends_PathDlmtr(dnam)) {
-				if (!is_drive_accessible(dnam)) TextAbort(_T("ƒhƒ‰ƒCƒu‚ª–³Œø‚Å‚·B"));
+				if (!is_drive_accessible(dnam)) TextAbort(L"ãƒ‰ãƒ©ã‚¤ãƒ–ãŒç„¡åŠ¹ã§ã™ã€‚");
 
 				if (dir_exists(dnam)) {
 					bool is_cur = (RefListTag==CurListTag);
@@ -257,7 +255,7 @@ void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key
 				}
 				else {
 					msgbox_WARN(LoadUsrMsg(USTR_NotFound));
-					//‘¶İ‚µ‚È‚¢ƒfƒBƒŒƒNƒgƒŠ‚ğíœ
+					//å­˜åœ¨ã—ãªã„ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å‰Šé™¤
 					if (h_lst) {
 						int i = 0;
 						while (i<h_lst->Count) {
@@ -267,31 +265,31 @@ void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key
 					}
 				}
 			}
-			//ƒ[ƒNƒŠƒXƒg
+			//ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆ
 			else if (test_NwlExt(get_extension(dnam))) {
 				WorkListName = dnam;
 				ModalResult  = mrOk;
 			}
 		}
-		//ƒtƒBƒ‹ƒ^ŒŸõ
+		//ãƒ•ã‚£ãƒ«ã‚¿æ¤œç´¢
 		else if (IsFindDirHist && update_IncSeaWord(IncSeaWord, KeyStr)) {
 			UpdateListBox();
 		}
-		else if (SameText(cmd_S, "ClearIncKeyword")) {
+		else if (SameText(cmd_S, L"ClearIncKeyword")) {
 			IncSeaWord = EmptyStr;
 			UpdateListBox();
 		}
-		else if (contained_wd_i("MigemoMode|NormalMode", cmd_S)) {
-			IsMigemo = SameText(cmd_S, "MigemoMode")? (!IsMigemo && usr_Migemo->DictReady) : false;
+		else if (contained_wd_i(L"MigemoMode|NormalMode", cmd_S)) {
+			IsMigemo = SameText(cmd_S, L"MigemoMode")? (!IsMigemo && usr_Migemo->DictReady) : false;
 			UpdateListBox();
 		}
-		//ƒJ[ƒ\ƒ‹ˆÚ“®
-		else if (SameText(cmd_S, "IncSearchUp"))	ListBoxCursorUp(lp);
-		else if (SameText(cmd_S, "IncSearchDown"))	ListBoxCursorDown(lp);
+		//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
+		else if (SameText(cmd_S, L"IncSearchUp"))	ListBoxCursorUp(lp);
+		else if (SameText(cmd_S, L"IncSearchDown"))	ListBoxCursorDown(lp);
 		else if (MovListBoxFromFilter(lp, KeyStr))	;
 		else if	(ExeCmdListBox(lp, cmd_F))			;
-		//—š—ğ€–Ú‚Ìíœ
-		else if (equal_DEL(KeyStr) || SameText(cmd_F, "Delete")) {
+		//å±¥æ­´é …ç›®ã®å‰Šé™¤
+		else if (equal_DEL(KeyStr) || SameText(cmd_F, L"Delete")) {
 			if (lp->ItemIndex==-1) SkipAbort();
 			if (IsFindDirHist) {
 				for (;;) {
@@ -309,7 +307,7 @@ void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key
 			}
 			UpdateListBox(lp->ItemIndex);
 		}
-		//”½‘Î‘¤‚Ì—š—ğ‚ğQÆ
+		//åå¯¾å´ã®å±¥æ­´ã‚’å‚ç…§
 		else if (!IsFindDirHist && is_ToRightOpe(KeyStr, cmd_F)) {
 			if (h_ptr && RefListTag==0) {
 				RefListTag = 1;
@@ -324,17 +322,17 @@ void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key
 				if (h_p) UpdateListBox(*h_p);
 			}
 		}
-		//ƒvƒƒpƒeƒB
-		else if (SameText(cmd_F, "PropertyDlg")) PropertyAction->Execute();
-		//‰EƒNƒŠƒbƒNƒƒjƒ…[
+		//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+		else if (SameText(cmd_F, L"PropertyDlg")) PropertyAction->Execute();
+		//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 		else if (contained_wd_i(KeysStr_Popup, KeyStr))	show_PopupMenu(lp);
-		//•Â‚¶‚é
-		else if (SameText(cmd_F, "ReturnList")) ModalResult = mrCancel;
+		//é–‰ã˜ã‚‹
+		else if (SameText(cmd_F, L"ReturnList")) ModalResult = mrCancel;
 		else handled = false;
 	}
 	catch (EAbort &e) {
 		UnicodeString msg = e.Message;
-		if (SameText(msg, "SKIP") || StartsText("Abort", msg)) msg = EmptyStr;
+		if (SameText(msg, L"SKIP") || StartsText(L"Abort", msg)) msg = EmptyStr;
 		if (!msg.IsEmpty()) msgbox_WARN(msg); else beep_Warn();
 	}
 
@@ -343,11 +341,11 @@ void __fastcall TDirHistoryDlg::DirHistListBoxKeyDown(TObject *Sender, WORD &Key
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::DirHistListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (_istalnum(Key) || is_KeyDown(VK_CONTROL)) Key = 0;
 }
 //---------------------------------------------------------------------------
-//ƒ}ƒEƒX‘€ì
+//ãƒã‚¦ã‚¹æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::DirHistListBoxDblClick(TObject *Sender)
 {
@@ -355,33 +353,36 @@ void __fastcall TDirHistoryDlg::DirHistListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“ü—Í—“‚Ì•`‰æ
+//å…¥åŠ›æ¬„ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::InpPaintBoxPaint(TObject *Sender)
 {
-	draw_InputPaintBox((TPaintBox*)Sender, (IsMigemo? "Migemo: " : "") + IncSeaWord);
+	draw_InputPaintBox((TPaintBox*)Sender, (IsMigemo? L"Migemo: " : L"") + IncSeaWord);
 }
 //---------------------------------------------------------------------------
-//w’èƒfƒBƒŒƒNƒgƒŠˆÈ‰º‚ğ‘S‘Ì—š—ğ‚É’Ç‰Á
+//æŒ‡å®šãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä»¥ä¸‹ã‚’å…¨ä½“å±¥æ­´ã«è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::AddDirsCore(
 	UnicodeString pnam,
 	TStrings *lst,
-	TStringDynArray ex_lst)	//œŠOƒŠƒXƒg	(ŠÂ‹«•Ï”A%ExePath% ‘Î‰)
+	TStringDynArray ex_lst)	//é™¤å¤–ãƒªã‚¹ãƒˆ	(ç’°å¢ƒå¤‰æ•°ã€%ExePath% å¯¾å¿œ)
 {
 	if (pnam.IsEmpty() || !dir_exists(pnam)) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
 	TSearchRec sr;
-	if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+	if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
 		do {
-			if ((sr.Attr & faDirectory)==0 || ContainsStr("..", sr.Name)) continue;
+			if ((sr.Attr & faDirectory)==0 || (sr.Attr & faSymLink) ||
+				SameStr(sr.Name, L".") || SameStr(sr.Name, L"..")) continue;
 			UnicodeString snam = pnam + sr.Name;
 
-			//œŠO
+			//é™¤å¤–
 			for (int i=0; i<ex_lst.Length && !snam.IsEmpty(); i++) {
 				if (ex_lst[i].IsEmpty()) continue;
-				if (ContainsText(snam, cv_env_str(ex_lst[i]))) snam = EmptyStr;
+				const UnicodeString exclude_path = cv_env_str(ex_lst[i]);
+				//æœªå®šç¾©ã®ç’°å¢ƒå¤‰æ•°ãªã©ã§ç©ºæ–‡å­—ã«å±•é–‹ã•ã‚ŒãŸæŒ‡å®šã¯ã€é™¤å¤–æ¡ä»¶ã«ã—ãªã„
+				if (!exclude_path.IsEmpty() && ContainsText(snam, exclude_path)) snam = EmptyStr;
 			}
 			if (snam.IsEmpty()) continue;
 
@@ -390,7 +391,7 @@ void __fastcall TDirHistoryDlg::AddDirsCore(
 			HintLabel2->Invalidate();
 
 			AddDirsCore(snam, lst, ex_lst);
-			if (is_KeyPress_ESC()) FindAborted = true;	//’†’f
+			if (is_KeyPress_ESC()) FindAborted = true;	//ä¸­æ–­
 		} while(!FindAborted && FindNext(sr)==0);
 		FindClose(sr);
 	}
@@ -399,14 +400,14 @@ void __fastcall TDirHistoryDlg::AddDirsCore(
 void __fastcall TDirHistoryDlg::AddDirsActionExecute(TObject *Sender)
 {
 	UnicodeString dnam = CurPathName;
-	if (UserModule->SelectDirEx(_T("‘S‘Ì—š—ğ‚É’Ç‰Á‚·‚éƒfƒBƒŒƒNƒgƒŠ‚ğ‘I‘ğ"), dnam)) {
+	if (UserModule->SelectDirEx(L"å…¨ä½“å±¥æ­´ã«è¿½åŠ ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’é¸æŠ", dnam)) {
 		FindBusy	= true;
 		FindAborted = false;
 
-		//ŒŸõ’†ƒqƒ“ƒg•\¦‚Ìİ’è
+		//æ¤œç´¢ä¸­ãƒ’ãƒ³ãƒˆè¡¨ç¤ºã®è¨­å®š
 		AssignScaledFont(HintLabel1, HintFont);
 		AssignScaledFont(HintLabel2, HintFont);
-		HintLabel1->Caption   = "ŒŸõ’†...@ESCƒL[‚Å’†’f";
+		HintLabel1->Caption   = L"æ¤œç´¢ä¸­...ã€€ESCã‚­ãƒ¼ã§ä¸­æ–­";
 		HintLabel2->Caption   = EmptyStr;
 		HintPanel->Color	  = col_bgHint;
 		HintPanel->BoundsRect = DirHistListBox->ClientRect.CenteredRect(HintPanel->ClientRect);
@@ -415,23 +416,28 @@ void __fastcall TDirHistoryDlg::AddDirsActionExecute(TObject *Sender)
 		cursor_HourGlass();
 
 		TStringDynArray ex_lst = split_strings_semicolon(NoDirHistPath);
-		std::unique_ptr<TStringList> sbuf(new TStringList());
+		auto sbuf = std::make_unique<TStringList>();
 		sbuf->Add(IncludeTrailingPathDelimiter(dnam));
 		AddDirsCore(dnam, sbuf.get(), ex_lst);
 
-		HintLabel1->Caption = "’Ç‰Á’†...@ESCƒL[‚Å’†’f";
-		HintLabel2->Caption = "0";
+		HintLabel1->Caption = L"è¿½åŠ ä¸­...ã€€ESCã‚­ãƒ¼ã§ä¸­æ–­";
+		HintLabel2->Caption = L"0";
 		int cnt = 0;
-		UnicodeString all_buf = AllDirHistory->Text.UpperCase();
+		auto known_paths = std::make_unique<TStringList>();
+		known_paths->CaseSensitive = false;
+		known_paths->Sorted = true;
+		for (int i=0; i<AllDirHistory->Count; i++) {
+			known_paths->Add(get_csv_item(AllDirHistory->Strings[i], 0));
+		}
 		for (int i=0; !FindAborted && i<sbuf->Count; i++) {
-			UnicodeString pnam;
-			pnam.sprintf(_T("\"%s\""), IncludeTrailingPathDelimiter(sbuf->Strings[i]).c_str());
-			if (all_buf.Pos(pnam.UpperCase())==0) {
-				AllDirHistory->Add(pnam + ",0");
+			UnicodeString pnam = IncludeTrailingPathDelimiter(sbuf->Strings[i]);
+			if (known_paths->IndexOf(pnam)==-1) {
+				AllDirHistory->Add(UnicodeString().sprintf(L"\"%s\",0", pnam.c_str()));
+				known_paths->Add(pnam);
 				HintLabel2->Caption = ++cnt;
 				HintLabel2->Invalidate();
 			}
-			if (is_KeyPress_ESC()) FindAborted = true;		//’†’f
+			if (is_KeyPress_ESC()) FindAborted = true;		//ä¸­æ–­
 		}
 
 		AllDirHistory->Sort();
@@ -444,7 +450,7 @@ void __fastcall TDirHistoryDlg::AddDirsActionExecute(TObject *Sender)
 		if (FindAborted)
 			msgbox_WARN(LoadUsrMsg(USTR_Canceled));
 		else
-			msgbox_OK(UnicodeString().sprintf(_T("%uŒÂ‚ÌƒfƒBƒŒƒNƒgƒŠ‚ğ’Ç‰Á‚µ‚Ü‚µ‚½B"), cnt));
+			msgbox_OK(UnicodeString().sprintf(L"%uå€‹ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’è¿½åŠ ã—ã¾ã—ãŸã€‚", cnt));
 	}
 }
 //---------------------------------------------------------------------------
@@ -456,16 +462,16 @@ void __fastcall TDirHistoryDlg::AddDirsActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//—š—ğ‚ğ‚·‚×‚Äíœ
+//å±¥æ­´ã‚’ã™ã¹ã¦å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::ClearAllActionExecute(TObject *Sender)
 {
 	if (IsAllDirHist || IsFindDirHist) {
-		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, _T("‘S‘Ì"))))
+		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, L"å…¨ä½“")))
 			AllDirHistory->Clear();
 	}
 	else if (!IsDirStack) {
-		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, get_LRUD_str() + "‘¤")))
+		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, get_LRUD_str() + L"å´")))
 			clear_DirHistory(CurTabIndex, CurListTag);
 	}
 	UpdateListBox();
@@ -475,23 +481,35 @@ void __fastcall TDirHistoryDlg::ClearAllActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Enabled = !IsDirStack && !FindBusy;
-	ap->Caption = (IsAllDirHist || IsFindDirHist)? "‘S‘Ì—š—ğ‚ğ‚·‚×‚Äíœ(&A)" : "ƒJƒŒƒ“ƒg‘¤‚Ì—š—ğ‚ğ‚·‚×‚Äíœ(&A)";
+	ap->Caption = (IsAllDirHist || IsFindDirHist)? L"å…¨ä½“å±¥æ­´ã‚’ã™ã¹ã¦å‰Šé™¤(&A)" : L"ã‚«ãƒ¬ãƒ³ãƒˆå´ã®å±¥æ­´ã‚’ã™ã¹ã¦å‰Šé™¤(&A)";
 }
 //---------------------------------------------------------------------------
-//i‚è‚İ•\¦’†‚Ì—š—ğ‚ğíœ
+//çµã‚Šè¾¼ã¿è¡¨ç¤ºä¸­ã®å±¥æ­´ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::ClearFltActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, _T("i‚è‚İ•\¦’†")))) {
+	if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, L"çµã‚Šè¾¼ã¿è¡¨ç¤ºä¸­"))) {
 		cursor_HourGlass();
-		for (int i=0; i<ListBuff->Count; i++) {
-			UnicodeString dnam = get_csv_item(ListBuff->Strings[i], 0);
-			int idx = indexof_csv_list(AllDirHistory, dnam, 0);
-			if (idx!=-1) AllDirHistory->Delete(idx);
-			Application->ProcessMessages();
+		try {
+			auto del_paths = std::make_unique<TStringList>();
+			del_paths->CaseSensitive = false;
+			del_paths->Sorted = true;
+			for (int i=0; i<ListBuff->Count; i++) {
+				del_paths->Add(get_csv_item(ListBuff->Strings[i], 0));
+			}
+
+			//å…¨ä½“å±¥æ­´ã‚’ä¸€åº¦ã ã‘èµ°æŸ»ã—ã¦å‰Šé™¤ã™ã‚‹ã€‚é‡è¤‡ã—ãŸå±¥æ­´ã‚‚å¾“æ¥ã©ãŠã‚Šå…¨ã¦å‰Šé™¤ã™ã‚‹ã€‚
+			for (int i=AllDirHistory->Count-1; i>=0; i--) {
+				if (del_paths->IndexOf(get_csv_item(AllDirHistory->Strings[i], 0))!=-1) {
+					AllDirHistory->Delete(i);
+				}
+				if ((i & 0x3f)==0) Application->ProcessMessages();
+			}
+			UpdateListBox();
 		}
-		UpdateListBox();
-		cursor_Default();
+		__finally {
+			cursor_Default();
+		}
 	}
 }
 //---------------------------------------------------------------------------
@@ -503,11 +521,11 @@ void __fastcall TDirHistoryDlg::ClearFltActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒRƒs[
+//ä¸€è¦§ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::CopyAllActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	for (int i=0; i<ListBuff->Count; i++) {
 		lst->Add(get_csv_item(ListBuff->Strings[i], 0));
 	}
@@ -521,7 +539,7 @@ void __fastcall TDirHistoryDlg::CopyAllActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ÌƒvƒƒpƒeƒB
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TDirHistoryDlg::PropertyActionExecute(TObject *Sender)
 {

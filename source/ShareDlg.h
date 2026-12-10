@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file ShareDlg.h
- * @brief ‹¤—LƒtƒHƒ‹ƒ_/ƒ‰ƒCƒuƒ‰ƒŠ/ŒŸõİ’è/ƒfƒBƒŒƒNƒgƒŠ‘I‘ğ
+ * @brief å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€/ãƒ©ã‚¤ãƒ–ãƒ©ãƒª/æ¤œç´¢è¨­å®š/ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé¸æŠ
  */
 //---------------------------------------------------------------------------
 #ifndef ShareDlgH
 #define ShareDlgH
 
 //---------------------------------------------------------------------------
+#include <memory>
+
 #include <lm.h>
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
@@ -23,11 +25,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ‹¤—LƒtƒHƒ‹ƒ_/ƒ‰ƒCƒuƒ‰ƒŠ/ŒŸõİ’è/ƒfƒBƒŒƒNƒgƒŠ‘I‘ğ
+ * @brief å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€/ãƒ©ã‚¤ãƒ–ãƒ©ãƒª/æ¤œç´¢è¨­å®š/ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé¸æŠ
  */
 class TNetShareDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CopyPathAction;
 	TAction *CopyPathAllAction;
 	TAction *CopyUncAction;
@@ -81,8 +83,8 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall PropertyActionExecute(TObject *Sender);
 	void __fastcall PropertyActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *ListScrPanel;	//ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> ListScrPanel;	//ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	bool isPC;
 	int  LibIdxBase;
@@ -102,37 +104,39 @@ private:	// ƒ†[ƒU[éŒ¾
 	UnicodeString __fastcall GetBreadcrumbStr(int idx = -1)
 	{
 		UnicodeString pnam;
+		if (PathTabControl->Tabs->Count==0) return pnam;
 		if (idx==-1) idx = PathTabControl->TabIndex;
-		int top = StartsStr("\\\\", PathTabControl->Tabs->Strings[0])? 0 : 1;
+		int top = StartsStr(L"\\\\", PathTabControl->Tabs->Strings[0])? 0 : 1;
 		for (int i=top; i<PathTabControl->Tabs->Count && i<=idx; i++) {
-			pnam += IncludeTrailingPathDelimiter(get_tkn(PathTabControl->Tabs->Strings[i], " >"));
+			pnam += IncludeTrailingPathDelimiter(get_tkn(PathTabControl->Tabs->Strings[i], L" >"));
 		}
 		return pnam;
 	}
 
 	UnicodeString __fastcall GetListPathName(int idx)
 	{
+		if (idx<0 || idx>=ShareListBox->Items->Count) return EmptyStr;
 		UnicodeString pnam = ShareListBox->Items->Strings[idx];
 		if (isPC)
-			pnam = get_tkn(pnam, ' ');
-		else if (SameStr(ExtractFileName(pnam), ".."))
+			pnam = get_tkn(pnam, L' ');
+		else if (SameStr(ExtractFileName(pnam), L".."))
 			pnam = get_parent_path(ExtractFilePath(pnam));
 		return IncludeTrailingPathDelimiter(pnam);
 	}
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString ComputerName;
 	UnicodeString PathName;
 	UnicodeString FileName;
 	UnicodeString Title;
 
-	bool isShare;		//!< ‹¤—LƒtƒHƒ‹ƒ_
-	bool isOnlySub;		//!< ƒTƒuƒfƒBƒŒƒNƒgƒŠ‘I‘ğ‚Ì‚İ
-	bool isLibrary;		//!< ƒ‰ƒCƒuƒ‰ƒŠ
-	bool isFindSet;		//!< ŒŸõİ’è
+	bool isShare;		//!< å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€
+	bool isOnlySub;		//!< ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé¸æŠã®ã¿
+	bool isLibrary;		//!< ãƒ©ã‚¤ãƒ–ãƒ©ãƒª
+	bool isFindSet;		//!< æ¤œç´¢è¨­å®š
 
 	bool isUNC;
-	bool rqRetPath;		//!< ‘I‘ğ‚µ‚½ƒpƒX‚ğ•Ô‚·(ƒfƒBƒŒƒNƒgƒŠ•ÏX‚Ís‚í‚È‚¢)
+	bool rqRetPath;		//!< é¸æŠã—ãŸãƒ‘ã‚¹ã‚’è¿”ã™(ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå¤‰æ›´ã¯è¡Œã‚ãªã„)
 
 	__fastcall TNetShareDlg(TComponent* Owner);
 

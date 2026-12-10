@@ -1,18 +1,20 @@
-//----------------------------------------------------------------------//
-// ƒXƒvƒ‰ƒbƒVƒ…EƒtƒH[ƒ€												//
+ï»¿//----------------------------------------------------------------------//
+// ã‚¹ãƒ—ãƒ©ãƒƒã‚·ãƒ¥ãƒ»ãƒ•ã‚©ãƒ¼ãƒ 												//
 //	Scaled = false														//
-//	IƒvƒƒWƒFƒNƒgƒIƒvƒVƒ‡ƒ“‚ÅA©“®¶¬ƒtƒH[ƒ€‚©‚çŠO‚µ‚Ä‚¨‚­‚±‚Æ		//
+//	ï¼ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆã‚ªãƒ—ã‚·ãƒ§ãƒ³ã§ã€è‡ªå‹•ç”Ÿæˆãƒ•ã‚©ãƒ¼ãƒ ã‹ã‚‰å¤–ã—ã¦ãŠãã“ã¨		//
 //----------------------------------------------------------------------//
 #include "Splash.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TSplashForm *SplashForm = NULL;
+TSplashForm *SplashForm = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TSplashForm::TSplashForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  SplashIcon(static_cast<HICON>(::LoadImage(HInstance, _T("NYANFI_ICO"), IMAGE_ICON,
+		48, 48, LR_SHARED)))
 {
 }
 //---------------------------------------------------------------------------
@@ -27,45 +29,52 @@ void __fastcall TSplashForm::FormDestroy(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//”wŒi‚Ì•`‰æ
+//èƒŒæ™¯ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TSplashForm::FormPaint(TObject *Sender)
 {
-	int c0 = RGB( 16,   0,  64);
-	int c1 = RGB(128, 128, 192);
-	int c2 = RGB(128, 192, 255);
+	const COLORREF c0 = RGB( 16,   0,  64);
+	const COLORREF c1 = RGB(128, 128, 192);
+	const COLORREF c2 = RGB(128, 192, 255);
+	const BYTE c0r = GetRValue(c0), c0g = GetGValue(c0), c0b = GetBValue(c0);
+	const BYTE c1r = GetRValue(c1), c1g = GetGValue(c1), c1b = GetBValue(c1);
+	const BYTE c2r = GetRValue(c2), c2g = GetGValue(c2), c2b = GetBValue(c2);
 	int h = ClientHeight;
 	int w = ClientWidth;
+	if (w<=0 || h<=0) return;
 
 	for (int y=0; y<h; y++) {
 		double x = (cos(M_PI*4*(1.0*y/h - 0.5)) + 1.0)/2;
 		double yr = 1.0* y / h;
 		if (yr<0.25 || yr>=0.75) {
 			Canvas->Pen->Color = TColor(RGB(
-				std::min((int)(GetRValue(c0)*x + GetRValue(c1)*(1 - x)), 255),
-				std::min((int)(GetGValue(c0)*x + GetGValue(c1)*(1 - x)), 255),
-				std::min((int)(GetBValue(c0)*x + GetBValue(c1)*(1 - x)), 255)));
+				std::min(static_cast<int>(c0r*x + c1r*(1 - x)), 255),
+				std::min(static_cast<int>(c0g*x + c1g*(1 - x)), 255),
+				std::min(static_cast<int>(c0b*x + c1b*(1 - x)), 255)));
 		}
-		else if (yr<0.75) {
+		else {
 			Canvas->Pen->Color = TColor(RGB(
-				std::min((int)(GetRValue(c2)*x + GetRValue(c1)*(1 - x)), 255),
-				std::min((int)(GetGValue(c2)*x + GetGValue(c1)*(1 - x)), 255),
-				std::min((int)(GetBValue(c2)*x + GetBValue(c1)*(1 - x)), 255)));
+				std::min(static_cast<int>(c2r*x + c1r*(1 - x)), 255),
+				std::min(static_cast<int>(c2g*x + c1g*(1 - x)), 255),
+				std::min(static_cast<int>(c2b*x + c1b*(1 - x)), 255)));
 		}
 		Canvas->MoveTo(0, y);
 		Canvas->LineTo(w, y);
 	}
 
-	//ƒAƒCƒRƒ“
-	std::unique_ptr<Graphics::TIcon> ico(new Graphics::TIcon());
-	ico->Handle = (HICON)::LoadImage(HInstance, _T("NYANFI_ICO"), IMAGE_ICON, 48, 48, LR_SHARED);
-	Canvas->Draw((w - 48)/2, (h - 48)/2, ico.get());
+	//ã‚¢ã‚¤ã‚³ãƒ³
+	const int ico_size = 48;
+	if (SplashIcon) ::DrawIconEx(Canvas->Handle, (w - ico_size)/2, (h - ico_size)/2,
+						 SplashIcon, ico_size, ico_size, 0, NULL, DI_NORMAL);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TSplashForm::SetMsgLabel(const _TCHAR *msg)
 {
-	MsgLabel->Caption = msg;
-	Repaint();
+	const UnicodeString caption = msg? msg : EmptyStr;
+	if (MsgLabel->Caption!=caption) {
+		MsgLabel->Caption = caption;
+		Repaint();
+	}
 }
 //---------------------------------------------------------------------------

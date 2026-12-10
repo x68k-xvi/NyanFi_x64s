@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉfÉoÉbÉOèÓïÒ														//
+//  „Éá„Éê„ÉÉ„Ç∞ÊÉÖÂ†±														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,20 +11,19 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TDebugForm *DebugForm = NULL;
+TDebugForm *DebugForm = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TDebugForm::TDebugForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ListBuff(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::FormCreate(TObject *Sender)
 {
-	ListBuff = new TStringList();
-
-	PrevScrPanel  = new UsrScrollPanel(PrevPanel,  PreviewListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	ReferScrPanel = new UsrScrollPanel(ReferPanel, ReferListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	PrevScrPanel  = std::make_unique<UsrScrollPanel>(PrevPanel,  PreviewListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ReferScrPanel = std::make_unique<UsrScrollPanel>(ReferPanel, ReferListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	ReferListBox->Tag = LBTAG_OPT_FIF1;
 }
@@ -38,14 +37,14 @@ void __fastcall TDebugForm::FormShow(TObject *Sender)
 	ReferSplitter->Color = get_SplitterCol();
 
 	set_ListBoxItemHi(PreviewListBox, TxtPrvFont);
-	set_UsrScrPanel(PrevScrPanel);
+	set_UsrScrPanel(PrevScrPanel.get());
 	PreviewListBox->Color		= get_ViewBgCol();
 	PreviewListBox->Font->Color = get_ViewFgCol();
 	PreviewListBox->Tag 		= LBTAG_OPT_LNNO;
 	PreviewListBox->TabWidth	= 4;
 
 	set_ListBoxItemHi(ReferListBox, FileInfFont);
-	set_UsrScrPanel(ReferScrPanel);
+	set_UsrScrPanel(ReferScrPanel.get());
 	ReferListBox->Color		    = get_InfBgCol();
 	ReferListBox->Font->Color   = get_InfFgCol();
 
@@ -59,42 +58,34 @@ void __fastcall TDebugForm::FormShow(TObject *Sender)
 void __fastcall TDebugForm::FormCloseQuery(TObject *Sender, bool &CanClose)
 {
 	if (XCMD_Debugging && XCMD_xlp && !XCMD_xlp->EndOfCmds)
-		CanClose = msgbox_Sure(_T("ÉfÉoÉbÉNÇíÜé~ÇµÇƒÉRÉ}ÉìÉhÇÃé¿çsÇèIóπÇµÇ‹Ç∑Ç©?"));
+		CanClose = msgbox_Sure(L"„Éá„Éê„ÉÉ„ÇØ„Çí‰∏≠Ê≠¢„Åó„Å¶„Ç≥„Éû„É≥„Éâ„ÅÆÂÆüË°å„ÇíÁµÇ‰∫Ü„Åó„Åæ„Åô„Åã?");
 }
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteScaledIntGen(_T("DebugReferHeight"), ReferPanel->Height, this);
+	IniFile->WriteScaledIntGen(L"DebugReferHeight", ReferPanel->Height, this);
 
 	ExitAction->Execute();
 }
 //---------------------------------------------------------------------------
-void __fastcall TDebugForm::FormDestroy(TObject *Sender)
-{
-	delete PrevScrPanel;
-	delete ReferScrPanel;
-	delete ListBuff;
-}
-
-//---------------------------------------------------------------------------
-//ÉLÅ[ëÄçÏ
+//„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_XC) _T("#Debug"))) return;
+	if (SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_XC) L"#Debug")) return;
 
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	if (KeyStr.Length()==1) {
 		switch (KeyStr[1]) {
-		case 'S': StepAction->Execute();	break;
-		case 'G': GoAction->Execute();		break;
-		case 'B': BreakAction->Execute();	break;
-		case 'Q': QuitAction->Execute();	break;
-		case 'X': ExitAction->Execute();	break;
-		case 'V': VarListAction->Execute();	break;
-		case 'E': EditAction->Execute();	break;
-		case 'H': HelpAction->Execute();	break;
+		case L'S': StepAction->Execute();		break;
+		case L'G': GoAction->Execute();			break;
+		case L'B': BreakAction->Execute();		break;
+		case L'Q': QuitAction->Execute();		break;
+		case L'X': ExitAction->Execute();		break;
+		case L'V': VarListAction->Execute();	break;
+		case L'E': EditAction->Execute();		break;
+		case L'H': HelpAction->Execute();		break;
 		}
 
 		UpdateToolBar();
@@ -110,19 +101,26 @@ void __fastcall TDebugForm::UpdateToolBar()
 }
 
 //---------------------------------------------------------------------------
-//ÉvÉåÉrÉÖÅ[ì‡óeÇÃê›íË
+//„Éó„É¨„Éì„É•„ÉºÂÜÖÂÆπ„ÅÆË®≠ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::SetPreview(TStringList *lst, int idx)
 {
 	if (!FileName.IsEmpty())
-		Caption = UnicodeString().cat_sprintf(_T("ÉfÉoÉbÉO - %s"), ExtractFileName(FileName).c_str());
+		Caption = UnicodeString().cat_sprintf(L"„Éá„Éê„ÉÉ„Ç∞ - %s", ExtractFileName(FileName).c_str());
 	
-	ListBuff->Assign(lst);
+	if (lst)
+		ListBuff->Assign(lst);
+	else
+		ListBuff->Clear();
 	ListBuff->Insert(0, EmptyStr);
 
 	TListBox *lp = PreviewListBox;
-	assign_FileListBox(lp, ListBuff, -1, PrevScrPanel);
-	ListBoxSetIndex(lp, idx + 1);
+	assign_FileListBox(lp, ListBuff.get(), -1, PrevScrPanel.get());
+	int sel_idx = 0;
+	if (idx >= 0) {
+		sel_idx = (idx < ListBuff->Count - 1) ? idx + 1 : ListBuff->Count - 1;
+	}
+	ListBoxSetIndex(lp, sel_idx);
 	lp->Invalidate();
 
 	UpdateToolBar();
@@ -134,7 +132,7 @@ void __fastcall TDebugForm::PreviewListBoxEnter(TObject *Sender)
 	ReferListBox->SetFocus();
 }
 //---------------------------------------------------------------------------
-//ÉvÉåÉrÉÖÅ[ÇÃï`âÊ
+//„Éó„É¨„Éì„É•„Éº„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::PreviewListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -143,17 +141,17 @@ void __fastcall TDebugForm::PreviewListBoxDrawItem(TWinControl *Control, int Ind
 	TCanvas  *cv = lp->Canvas;
 	TRect	  rc = Rect;
 
-	//çsî‘çÜ
+	//Ë°åÁï™Âè∑
 	LineNoOut(cv, rc, Index);
 
-	//ÉeÉLÉXÉg
+	//„ÉÜ„Ç≠„Çπ„Éà
 	cv->Brush->Color = State.Contains(odSelected)? col_selItem : get_ViewBgCol();
 	cv->FillRect(rc);
 	PrvTextOut(lp, Index, cv, rc,
 		is_SelFgCol(State)? col_fgSelItem : get_ViewFgCol(),
-		4, NULL, false, "*.nbt");
+		4, NULL, false, L"*.nbt");
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	if (lp->ItemIndex==Index) {
 		int lw = 1;
 		int yp = Rect.Bottom - lw;
@@ -167,7 +165,7 @@ void __fastcall TDebugForm::PreviewListBoxData(TWinControl *Control, int Index, 
 }
 
 //---------------------------------------------------------------------------
-//éQè∆èÓïÒÇÃï`âÊ
+//ÂèÇÁÖßÊÉÖÂ†±„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::ReferListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -175,7 +173,7 @@ void __fastcall TDebugForm::ReferListBoxDrawItem(TWinControl *Control, int Index
 	draw_InfListBox((TListBox*)Control, Rect, Index, State);
 }
 //---------------------------------------------------------------------------
-//ÉvÉåÉrÉÖÅ[/éQè∆èÓïÒÇ≈ÇÃÉLÅ[ëÄçÏ
+//„Éó„É¨„Éì„É•„Éº/ÂèÇÁÖßÊÉÖÂ†±„Åß„ÅÆ„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::ReferListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -184,11 +182,11 @@ void __fastcall TDebugForm::ReferListBoxKeyDown(TObject *Sender, WORD &Key, TShi
 }
 
 //---------------------------------------------------------------------------
-//ÉRÉsÅ[
+//„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::EditCopyActionExecute(TObject *Sender)
 {
-	ExeCmdListBox(ReferListBox, "ClipCopy");
+	ExeCmdListBox(ReferListBox, L"ClipCopy");
 }
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::EditCopyActionUpdate(TObject *Sender)
@@ -198,7 +196,7 @@ void __fastcall TDebugForm::EditCopyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉXÉeÉbÉvé¿çs
+//„Çπ„ÉÜ„ÉÉ„ÉóÂÆüË°å
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::StepActionExecute(TObject *Sender)
 {
@@ -210,7 +208,7 @@ void __fastcall TDebugForm::StepActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = XCMD_IsBusy && XCMD_Debugging;
 }
 //---------------------------------------------------------------------------
-//é¿çs
+//ÂÆüË°å
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::GoActionExecute(TObject *Sender)
 {
@@ -222,7 +220,7 @@ void __fastcall TDebugForm::GoActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = XCMD_IsBusy && XCMD_Debugging && !XCMD_Debug_Go;
 }
 //---------------------------------------------------------------------------
-//í‚é~
+//ÂÅúÊ≠¢
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::BreakActionExecute(TObject *Sender)
 {
@@ -236,7 +234,7 @@ void __fastcall TDebugForm::BreakActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉfÉoÉbÉOÉÇÅ[ÉhèIóπ
+//„Éá„Éê„ÉÉ„Ç∞„É¢„Éº„ÉâÁµÇ‰∫Ü
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::QuitActionExecute(TObject *Sender)
 {
@@ -249,7 +247,7 @@ void __fastcall TDebugForm::QuitActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉRÉ}ÉìÉhÇÃé¿çsÇèIóπ
+//„Ç≥„Éû„É≥„Éâ„ÅÆÂÆüË°å„ÇíÁµÇ‰∫Ü
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::ExitActionExecute(TObject *Sender)
 {
@@ -262,7 +260,7 @@ void __fastcall TDebugForm::ExitActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ïœêîàÍóó
+//Â§âÊï∞‰∏ÄË¶ß
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::VarListActionExecute(TObject *Sender)
 {
@@ -273,7 +271,7 @@ void __fastcall TDebugForm::VarListActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉGÉfÉBÉ^Ç≈äJÇ≠
+//„Ç®„Éá„Ç£„Çø„ÅßÈñã„Åè
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::EditActionExecute(TObject *Sender)
 {
@@ -286,7 +284,7 @@ void __fastcall TDebugForm::EditActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉwÉãÉv
+//„Éò„É´„Éó
 //---------------------------------------------------------------------------
 void __fastcall TDebugForm::HelpActionExecute(TObject *Sender)
 {

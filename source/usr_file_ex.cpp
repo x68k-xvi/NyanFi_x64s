@@ -1,9 +1,10 @@
-//----------------------------------------------------------------------//
-// ƒtƒ@ƒCƒ‹‘€ì (260•¶šˆÈã‚ÌƒpƒX‚É‘Î‰)								//
+ï»¿//----------------------------------------------------------------------//
+// ãƒ•ã‚¡ã‚¤ãƒ«æ“ä½œ (260æ–‡å­—ä»¥ä¸Šã®ãƒ‘ã‚¹ã«å¯¾å¿œ)								//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
 #include "usr_file_ex.h"
+#include <limits>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -12,7 +13,7 @@
 UnicodeString ExePath;
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼å•”‚É‚æ‚éƒ\[ƒg—p”äŠrŠÖ”
+//ãƒ•ã‚¡ã‚¤ãƒ«åä¸»éƒ¨ã«ã‚ˆã‚‹ã‚½ãƒ¼ãƒˆç”¨æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
 int __fastcall FileComp_Base(TStringList *List, int Index1, int Index2)
 {
@@ -24,73 +25,76 @@ int __fastcall FileComp_Base(TStringList *List, int Index1, int Index2)
 }
 
 //---------------------------------------------------------------------------
-//260•¶šˆÈã‚ÌƒpƒX–¼‚É‘Î‰‚·‚é‚½‚ß‚Ìƒtƒ@ƒCƒ‹–¼•ÏŠ·
-//  ––”ö‚ª‹ó”’‚Ìê‡‚É‚à‘Î‰
+//260æ–‡å­—ä»¥ä¸Šã®ãƒ‘ã‚¹åã«å¯¾å¿œã™ã‚‹ãŸã‚ã®ãƒ•ã‚¡ã‚¤ãƒ«åå¤‰æ›
+//  æœ«å°¾ãŒç©ºç™½ã®å ´åˆã«ã‚‚å¯¾å¿œ
 //---------------------------------------------------------------------------
 UnicodeString cv_ex_filename(UnicodeString fnam)
 {
-	if (fnam.Length()>=MAX_PATH || EndsStr(' ', fnam)) {
-		if (StartsStr("\\\\", fnam)) fnam.Insert("?\\UNC\\", 3); else fnam.Insert("\\\\?\\", 1);
+	if (StartsStr(L"\\\\?\\", fnam) || StartsStr(L"\\\\.\\", fnam)) return fnam;
+	if (fnam.Length()>=MAX_PATH || EndsStr(L' ', fnam)) {
+		if (StartsStr(L"\\\\", fnam)) fnam.Insert(L"?\\UNC\\", 3); else fnam.Insert(L"\\\\?\\", 1);
 	}
 	return fnam;
 }
 
 //---------------------------------------------------------------------------
-//ŠÂ‹«•Ï”‚ğ•ÏŠ·
+//ç’°å¢ƒå¤‰æ•°ã‚’å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString cv_env_var(UnicodeString s)
 {
-	for (;;) {
-		if (!ContainsStr(s, "%")) break;
-		UnicodeString estr = get_tkn_m(s, '%', '%');
-		if (!ContainsText(s, "%" + estr + "%")) break;
+	// ç’°å¢ƒå¤‰æ•°ãŒè‡ªåˆ†è‡ªèº«ã¾ãŸã¯ç›¸äº’ã«å‚ç…§ã—ã¦ã„ã‚‹å ´åˆã§ã‚‚çµ‚äº†ã•ã›ã‚‹ã€‚
+	for (int depth=0; depth<32 && ContainsStr(s, L"%"); depth++) {
+		UnicodeString estr = get_tkn_m(s, L'%', L'%');
+		if (!ContainsText(s, L"%" + estr + L"%")) break;
 		UnicodeString eval = GetEnvironmentVariable(estr);  if (eval.IsEmpty()) break;
-		s = ReplaceText(s, "%" + estr + "%", eval);
+		UnicodeString expanded = ReplaceText(s, L"%" + estr + L"%", eval);
+		if (SameStr(expanded, s)) break;
+		s = expanded;
 	}
 
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//ŠÂ‹«•Ï”‚ğŠÜ‚Ş•¶š—ñ‚ğ•ÏŠ·
+//ç’°å¢ƒå¤‰æ•°ã‚’å«ã‚€æ–‡å­—åˆ—ã‚’å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString cv_env_str(UnicodeString s)
 {
-	s = ReplaceText(s, "%ExePath%", ExePath);
+	s = ReplaceText(s, L"%ExePath%", ExePath);
 	s = cv_env_var(s);
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//ŠÂ‹«•Ï”‚â‘®•¶š—ñ‚ğŠÜ‚Ş•¶š—ñ‚©‚çÀÛ‚ÌƒpƒX–¼‚ğæ“¾
+//ç’°å¢ƒå¤‰æ•°ã‚„æ›¸å¼æ–‡å­—åˆ—ã‚’å«ã‚€æ–‡å­—åˆ—ã‹ã‚‰å®Ÿéš›ã®ãƒ‘ã‚¹åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_actual_path(UnicodeString pnam)
 {
 	pnam = cv_env_str(pnam);
 
-	if (ContainsStr(pnam, "$")) {
-		pnam = ReplaceStr(pnam, "$$", "\f");	//$$ ‚ğˆê“I‚É \f ‚É•Ï‚¦‚Ä‚¨‚¢‚Ä
-		pnam = ReplaceStr(pnam, "$X", ExcludeTrailingPathDelimiter(ExePath));
-		pnam = ReplaceStr(pnam, "$D", ExtractFileDrive(ExePath));
-		pnam = ReplaceStr(pnam, "\f", "$");		//$$(\f) ‚ğ $ ‚É•ÏŠ·
+	if (ContainsStr(pnam, L"$")) {
+		pnam = ReplaceStr(pnam, L"$$", L"\f");	//$$ ã‚’ä¸€æ™‚çš„ã« \f ã«å¤‰ãˆã¦ãŠã„ã¦
+		pnam = ReplaceStr(pnam, L"$X", ExcludeTrailingPathDelimiter(ExePath));
+		pnam = ReplaceStr(pnam, L"$D", ExtractFileDrive(ExePath));
+		pnam = ReplaceStr(pnam, L"\f", L"$");		//$$(\f) ã‚’ $ ã«å¤‰æ›
 	}
 	return pnam;
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX‚ª’Ê‚Á‚Ä‚¢‚éê‡AƒpƒX–³‚µƒtƒ@ƒCƒ‹–¼‚ğƒpƒX•t‚«‚É•ÏŠ·
+//ãƒ‘ã‚¹ãŒé€šã£ã¦ã„ã‚‹å ´åˆã€ãƒ‘ã‚¹ç„¡ã—ãƒ•ã‚¡ã‚¤ãƒ«åã‚’ãƒ‘ã‚¹ä»˜ãã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString get_actual_name(
 	UnicodeString fnam,
-	bool sw_fmt)			//‘®•¶š—ñ‚ğ“WŠJ	(default = false)
+	bool sw_fmt)			//æ›¸å¼æ–‡å­—åˆ—ã‚’å±•é–‹	(default = false)
 {
 	fnam = sw_fmt? get_actual_path(fnam) : cv_env_str(fnam);
 
-	if (!fnam.IsEmpty() && fnam.Pos('\\')==0) {
+	if (!fnam.IsEmpty() && fnam.Pos(L'\\')==0) {
 		//PATH
 		bool chk_ext = get_extension(fnam).IsEmpty();
-		TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable("PATH"));
-		TStringDynArray xlst = split_strings_semicolon(GetEnvironmentVariable("PATHEXT"));
+		TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable(L"PATH"));
+		TStringDynArray xlst = split_strings_semicolon(GetEnvironmentVariable(L"PATHEXT"));
 		UnicodeString rnam;
 		for (int i=0; i<plst.Length && rnam.IsEmpty(); i++) {
 			UnicodeString pnam = IncludeTrailingPathDelimiter(plst[i]);
@@ -103,13 +107,13 @@ UnicodeString get_actual_name(
 			else if (file_exists(pnam + fnam)) {
 				rnam = pnam + fnam;
 			}
-			//ƒVƒ“ƒ{ƒŠƒbƒNƒŠƒ“ƒN‚È‚ç App Paths ‚ğƒ`ƒFƒbƒN
+			//ã‚·ãƒ³ãƒœãƒªãƒƒã‚¯ãƒªãƒ³ã‚¯ãªã‚‰ App Paths ã‚’ãƒã‚§ãƒƒã‚¯
 			if (!rnam.IsEmpty() && is_SymLink(rnam)) {
 				rnam = EmptyStr;
-				std::unique_ptr<TRegistry> reg(new TRegistry());
+				auto reg = std::make_unique<TRegistry>();
 				reg->RootKey = HKEY_CURRENT_USER;
-				UnicodeString key = "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + fnam;
-				if (chk_ext) key += ".exe";
+				UnicodeString key = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + fnam;
+				if (chk_ext) key += L".exe";
 				if (reg->OpenKeyReadOnly(key)) {
 					rnam = reg->ReadString(EmptyStr);
 					reg->CloseKey();
@@ -124,7 +128,7 @@ UnicodeString get_actual_name(
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX‚ª’Ê‚Á‚Ä‚¢‚éê‡Aƒtƒ@ƒCƒ‹–¼‚©‚çƒpƒX‚ÆŠg’£q‚ğæ‚èœ‚­
+//ãƒ‘ã‚¹ãŒé€šã£ã¦ã„ã‚‹å ´åˆã€ãƒ•ã‚¡ã‚¤ãƒ«åã‹ã‚‰ãƒ‘ã‚¹ã¨æ‹¡å¼µå­ã‚’å–ã‚Šé™¤ã
 //---------------------------------------------------------------------------
 UnicodeString exclude_env_path(UnicodeString fnam)
 {
@@ -133,14 +137,14 @@ UnicodeString exclude_env_path(UnicodeString fnam)
 	UnicodeString fext = get_extension(fnam);
 	if (fext.IsEmpty()) return fnam;
 
-	//Šg’£q‚ğƒ`ƒFƒbƒN
-	TStringDynArray xlst = split_strings_semicolon(GetEnvironmentVariable("PATHEXT"));
+	//æ‹¡å¼µå­ã‚’ãƒã‚§ãƒƒã‚¯
+	TStringDynArray xlst = split_strings_semicolon(GetEnvironmentVariable(L"PATHEXT"));
 	bool ok = false;
 	for (int i=0; i<xlst.Length && !ok; i++) ok = SameText(fext, xlst[i]);
 
-	//ƒpƒX‚ğƒ`ƒFƒbƒN
+	//ãƒ‘ã‚¹ã‚’ãƒã‚§ãƒƒã‚¯
 	if (ok) {
-		TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable("PATH"));
+		TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable(L"PATH"));
 		UnicodeString pnam = ExtractFilePath(fnam);
 		for (int i=0; i<plst.Length; i++) {
 			if (SameText(IncludeTrailingPathDelimiter(plst[i]), pnam)) {
@@ -154,7 +158,7 @@ UnicodeString exclude_env_path(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//Àsƒtƒ@ƒCƒ‹‚ÌƒfƒBƒŒƒNƒgƒŠ‚©‚ç‚Ì‘Š‘Îƒtƒ@ƒCƒ‹–¼‚É•ÏŠ·
+//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹ã‚‰ã®ç›¸å¯¾ãƒ•ã‚¡ã‚¤ãƒ«åã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString to_relative_name(UnicodeString fnam)
 {
@@ -163,26 +167,26 @@ UnicodeString to_relative_name(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//â‘ÎƒpƒX‚É•ÏŠ· (ƒhƒ‰ƒCƒu–¼‚ğŠÜ‚Şê‡‚Í³‹K‰»)
+//çµ¶å¯¾ãƒ‘ã‚¹ã«å¤‰æ› (ãƒ‰ãƒ©ã‚¤ãƒ–åã‚’å«ã‚€å ´åˆã¯æ­£è¦åŒ–)
 //---------------------------------------------------------------------------
 UnicodeString to_absolute_name(
-	UnicodeString fnam,		//•ÏŠ·‘ÎÛƒtƒ@ƒCƒ‹–¼
-	UnicodeString rnam)		//Šî€ƒfƒBƒŒƒNƒgƒŠ–¼ (default = EmptyStr/ ExePath);
+	UnicodeString fnam,		//å¤‰æ›å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString rnam)		//åŸºæº–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå (default = EmptyStr/ ExePath);
 {
 	if (fnam.IsEmpty()) return EmptyStr;
 
-	//.. ‚ğŠÜ‚ŞƒpƒX‚ğ³‹K‰»
+	//.. ã‚’å«ã‚€ãƒ‘ã‚¹ã‚’æ­£è¦åŒ–
 	if (!ExtractFileDrive(fnam).IsEmpty()) {
-		UnicodeString ptn = "\\\\[^\\\\\\.]+\\\\\\.\\.\\\\";
-		while (TRegEx::IsMatch(fnam, ptn)) fnam = TRegEx::Replace(fnam, ptn, "\\");
+		UnicodeString ptn = L"\\\\[^\\\\\\.]+\\\\\\.\\.\\\\";
+		while (TRegEx::IsMatch(fnam, ptn)) fnam = TRegEx::Replace(fnam, ptn, L"\\");
 		return fnam;
 	}
 
-	//‘Š‘ÎƒpƒX‚©‚çâ‘ÎƒpƒX‚Ö
+	//ç›¸å¯¾ãƒ‘ã‚¹ã‹ã‚‰çµ¶å¯¾ãƒ‘ã‚¹ã¸
 	if (rnam.IsEmpty()) rnam = ExePath;
 	for (;;) {
-		if (remove_top_text(fnam, ".\\")) continue;
-		if (!remove_top_text(fnam, "..\\")) break;
+		if (remove_top_text(fnam, L".\\")) continue;
+		if (!remove_top_text(fnam, L"..\\")) break;
 		rnam = get_parent_path(rnam);
 	}
 
@@ -190,7 +194,7 @@ UnicodeString to_absolute_name(
 }
 
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€‚ğl—¶‚µ‚½ƒpƒX–¼‚Ìæ“¾
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ã‚’è€ƒæ…®ã—ãŸãƒ‘ã‚¹åã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString extract_file_path(UnicodeString fnam)
 {
@@ -200,12 +204,12 @@ UnicodeString extract_file_path(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒXƒŠƒXƒg‚Éƒ}ƒbƒ`‚·‚é‚©?
+//ãƒ‘ã‚¹ãƒªã‚¹ãƒˆã«ãƒãƒƒãƒã™ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool match_path_list(
-	UnicodeString dnam,		//ƒ`ƒFƒbƒN‘ÎÛ
-	UnicodeString plist,	//ƒpƒXƒŠƒXƒg(ŠÂ‹«•Ï”A%ExePath% ‘Î‰)
-	bool start_sw)			//true : ‘O•ûˆê’v	(default = false : •”•ªˆê’v)
+	UnicodeString dnam,		//ãƒã‚§ãƒƒã‚¯å¯¾è±¡
+	UnicodeString plist,	//ãƒ‘ã‚¹ãƒªã‚¹ãƒˆ(ç’°å¢ƒå¤‰æ•°ã€%ExePath% å¯¾å¿œ)
+	bool start_sw)			//true : å‰æ–¹ä¸€è‡´	(default = false : éƒ¨åˆ†ä¸€è‡´)
 {
 	bool ret = false;
 	TStringDynArray path_lst = split_strings_semicolon(plist);
@@ -218,10 +222,10 @@ bool match_path_list(
 }
 
 //---------------------------------------------------------------------------
-//“¯ˆêƒtƒ@ƒCƒ‹‚©?
+//åŒä¸€ãƒ•ã‚¡ã‚¤ãƒ«ã‹?
 //---------------------------------------------------------------------------
 bool is_same_file(UnicodeString fnam1, UnicodeString fnam2,
-	UnicodeString rnam)		//Šî€ƒfƒBƒŒƒNƒgƒŠ–¼ (default = EmptyStr/ ExePath);
+	UnicodeString rnam)		//åŸºæº–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå (default = EmptyStr/ ExePath);
 {
 	fnam1 = to_absolute_name(exclude_quot(fnam1), rnam);
 	fnam2 = to_absolute_name(exclude_quot(fnam2), rnam);
@@ -229,7 +233,7 @@ bool is_same_file(UnicodeString fnam1, UnicodeString fnam2,
 }
 
 //---------------------------------------------------------------------------
-//“¯ˆêƒfƒBƒŒƒNƒgƒŠ‚©? (ŠÂ‹«•Ï”‘Î‰)
+//åŒä¸€ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹? (ç’°å¢ƒå¤‰æ•°å¯¾å¿œ)
 //---------------------------------------------------------------------------
 bool is_same_dir(UnicodeString dir1, UnicodeString dir2)
 {
@@ -239,20 +243,20 @@ bool is_same_dir(UnicodeString dir1, UnicodeString dir2)
 }
 
 //---------------------------------------------------------------------------
-//ƒ‹[ƒg–¼(ƒhƒ‰ƒCƒu–¼‚Ü‚½‚ÍUNC‚ÌƒRƒ“ƒsƒ…[ƒ^–¼)‚ğæ“¾
+//ãƒ«ãƒ¼ãƒˆå(ãƒ‰ãƒ©ã‚¤ãƒ–åã¾ãŸã¯UNCã®ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿å)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_root_name(UnicodeString pnam)
 {
 	UnicodeString rstr = pnam;
-	if (remove_top_text(rstr, "\\\\"))
-		rstr = "\\\\" + get_tkn(rstr, '\\');
+	if (remove_top_text(rstr, L"\\\\"))
+		rstr = L"\\\\" + get_tkn(rstr, L'\\');
 	else
 		rstr = ExtractFileDrive(rstr);
 	return IncludeTrailingPathDelimiter(rstr);
 }
 
 //---------------------------------------------------------------------------
-//ÀÛ‚Ì‘å¬•¶š‚Åƒtƒ@ƒCƒ‹–¼‚ğæ“¾
+//å®Ÿéš›ã®å¤§å°æ–‡å­—ã§ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_case_name(UnicodeString fnam)
 {
@@ -261,11 +265,11 @@ UnicodeString get_case_name(UnicodeString fnam)
 	UnicodeString pnam;
 	TStringDynArray plst = split_path(fnam);
 	for (int i=0; i<plst.Length-1; i++) {
-		pnam += plst[i] + "\\";
-		if (SameStr(pnam, "\\") || SameStr(pnam, "\\\\")) continue;
+		pnam += plst[i] + L"\\";
+		if (SameStr(pnam, L"\\") || SameStr(pnam, L"\\\\")) continue;
 		UnicodeString sea_str = pnam + plst[i + 1];
 		if (SameText(IncludeTrailingPathDelimiter(sea_str), drv_nam)) continue;
-		if (sea_str.Length()>=MAX_PATH) sea_str.Insert("\\\\?\\", 1);
+		sea_str = cv_ex_filename(sea_str);
 		TSearchRec sr;
 		if (FindFirst(sea_str, faAnyFile, sr)==0) {
 			ret_str += sr.Name;
@@ -273,7 +277,7 @@ UnicodeString get_case_name(UnicodeString fnam)
 			FindClose(sr);
 		}
 		else {
-			//Œ©‚Â‚©‚ç‚È‚©‚Á‚½‚ç‚»‚Ì‚Ü‚Ü•Ô‚·
+			//è¦‹ã¤ã‹ã‚‰ãªã‹ã£ãŸã‚‰ãã®ã¾ã¾è¿”ã™
 			ret_str = fnam;
 			break;
 		}
@@ -282,26 +286,26 @@ UnicodeString get_case_name(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒ‹[ƒgƒfƒBƒŒƒNƒgƒŠ‚©?
+//ãƒ«ãƒ¼ãƒˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹?
 //---------------------------------------------------------------------------
 bool is_root_dir(UnicodeString dnam)
 {
-	if (remove_top_s(dnam, "\\\\"))
-		return !contains_PathDlmtr(ExcludeTrailingPathDelimiter(get_tkn_r(dnam, '\\')));
+	if (remove_top_s(dnam, L"\\\\"))
+		return !contains_PathDlmtr(ExcludeTrailingPathDelimiter(get_tkn_r(dnam, L'\\')));
 	else
 		return !contains_PathDlmtr(ExcludeTrailingPathDelimiter(dnam));
 }
 //---------------------------------------------------------------------------
 bool is_root_unc(UnicodeString dnam)
 {
-	if (remove_top_s(dnam, "\\\\"))
-		return !contains_PathDlmtr(ExcludeTrailingPathDelimiter(get_tkn_r(dnam, '\\')));
+	if (remove_top_s(dnam, L"\\\\"))
+		return !contains_PathDlmtr(ExcludeTrailingPathDelimiter(get_tkn_r(dnam, L'\\')));
 	else
 		return false;
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ªƒ‹[ƒg‚Ìê‡A––”ö‚Ì \ ‚ğæ‚èœ‚­
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãŒãƒ«ãƒ¼ãƒˆã®å ´åˆã€æœ«å°¾ã® \ ã‚’å–ã‚Šé™¤ã
 //---------------------------------------------------------------------------
 UnicodeString exclede_delimiter_if_root(UnicodeString dnam)
 {
@@ -313,7 +317,7 @@ UnicodeString exclede_delimiter_if_root(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu–¼(‘å•¶šA\•t‚«)‚ğæ“¾
+//ãƒ‰ãƒ©ã‚¤ãƒ–å(å¤§æ–‡å­—ã€\ä»˜ã)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_drive_str(UnicodeString dnam)
 {
@@ -321,19 +325,19 @@ UnicodeString get_drive_str(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu‚ª—LŒø‚©?
+//ãƒ‰ãƒ©ã‚¤ãƒ–ãŒæœ‰åŠ¹ã‹?
 //---------------------------------------------------------------------------
 bool drive_exists(UnicodeString drv)
 {
-	drv = get_tkn(drv, ':');	if (drv.IsEmpty())	 return false;
-	int d_n = drv[1] - _T('A');	if (d_n<0 || d_n>25) return false;
+	drv = get_tkn(drv, L':').UpperCase();	if (drv.IsEmpty()) return false;
+	int d_n = drv[1] - L'A';	if (d_n<0 || d_n>25) return false;
 	DWORD d_flag = 0x00000001 << d_n;
-	DWORD d_bit = ::GetLogicalDrives();	//—˜—p‰Â”\‚Èƒhƒ‰ƒCƒu‚ğƒrƒbƒgƒ}ƒXƒNŒ`®‚Åæ“¾
+	DWORD d_bit = ::GetLogicalDrives();	//åˆ©ç”¨å¯èƒ½ãªãƒ‰ãƒ©ã‚¤ãƒ–ã‚’ãƒ“ãƒƒãƒˆãƒã‚¹ã‚¯å½¢å¼ã§å–å¾—
 	return (d_bit & d_flag);
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu‚Ìí—Ş‚ğæ“¾
+//ãƒ‰ãƒ©ã‚¤ãƒ–ã®ç¨®é¡ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UINT get_drive_type(UnicodeString dnam)
 {
@@ -341,38 +345,40 @@ UINT get_drive_type(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒNƒ‰ƒXƒ^ƒTƒCƒY‚ğæ“¾
+//ã‚¯ãƒ©ã‚¹ã‚¿ã‚µã‚¤ã‚ºã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_ClusterSize(UnicodeString dnam)
 {
 	DWORD SecPerCl, BytePerSec, FreeCl, TotalCl;
-	if (::GetDiskFreeSpace(get_drive_str(dnam).c_str(), &SecPerCl, &BytePerSec, &FreeCl, &TotalCl))
-		return (BytePerSec * SecPerCl);
+	if (::GetDiskFreeSpace(get_drive_str(dnam).c_str(), &SecPerCl, &BytePerSec, &FreeCl, &TotalCl)) {
+		unsigned __int64 size = static_cast<unsigned __int64>(BytePerSec) * SecPerCl;
+		return static_cast<int>(std::min<unsigned __int64>(size, std::numeric_limits<int>::max()));
+	}
 	else
 		return 0;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ìƒx[ƒX–¼‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ™ãƒ¼ã‚¹åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_base_name(UnicodeString fnam)
 {
 	fnam = ExtractFileName(fnam);
 	if (fnam.IsEmpty()) return EmptyStr;
-	return StartsStr('.', fnam)? "." + ChangeFileExt(exclude_top(fnam), EmptyStr) : ChangeFileExt(fnam, EmptyStr);
+	return StartsStr(L'.', fnam)? L"." + ChangeFileExt(exclude_top(fnam), EmptyStr) : ChangeFileExt(fnam, EmptyStr);
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q‚ğæ“¾ (ƒhƒbƒgƒtƒ@ƒCƒ‹‚ğl—¶)
+//æ‹¡å¼µå­ã‚’å–å¾— (ãƒ‰ãƒƒãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã‚’è€ƒæ…®)
 //---------------------------------------------------------------------------
 UnicodeString get_extension(UnicodeString fnam)
 {
 	fnam = ExtractFileName(fnam);
 	if (fnam.IsEmpty()) return EmptyStr;
-	return ExtractFileExt(StartsStr('.', fnam)? exclude_top(fnam) : fnam);
+	return ExtractFileExt(StartsStr(L'.', fnam)? exclude_top(fnam) : fnam);
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚È‚çŠg’£q‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ãªã‚‰æ‹¡å¼µå­ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_extension_if_file(UnicodeString fnam)
 {
@@ -380,36 +386,37 @@ UnicodeString get_extension_if_file(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q‚Ìƒ`ƒFƒbƒN
+//æ‹¡å¼µå­ã®ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 UnicodeString nrm_FileExt(UnicodeString fext)
 {
 	if (fext.IsEmpty()) return EmptyStr;
-	if (!StartsStr('.', fext)) fext.Insert(".", 1);
-	if (!EndsStr('.', fext))   fext += ".";
+	if (!StartsStr(L'.', fext)) fext.Insert(L".", 1);
+	if (!EndsStr(L'.', fext))   fext += L".";
 	return fext;
 }
 //---------------------------------------------------------------------------
 bool test_FileExt(UnicodeString fext, UnicodeString list)
 {
-	if (list.IsEmpty() || fext.IsEmpty() || SameStr(fext, ".")) return false;
-	if (SameStr(list, "*") || SameStr(list, ".*")) return true;
+	if (list.IsEmpty() || fext.IsEmpty() || SameStr(fext, L".")) return false;
+	if (SameStr(list, L"*") || SameStr(list, L".*")) return true;
 	return ContainsText(nrm_FileExt(list), nrm_FileExt(fext));
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q‚Ìƒ`ƒFƒbƒN(ƒTƒCƒY§ŒÀ‘Î‰)
+//æ‹¡å¼µå­ã®ãƒã‚§ãƒƒã‚¯(ã‚µã‚¤ã‚ºåˆ¶é™å¯¾å¿œ)
 //---------------------------------------------------------------------------
 bool test_FileExtSize(UnicodeString fext, UnicodeString list, __int64 size)
 {
 	bool ret = false;
-	TStringDynArray xlst = SplitString(list, ".");
+	TStringDynArray xlst = SplitString(list, L".");
 	UnicodeString xstr;
 	for (int i=0; i<xlst.Length; i++) {
-		if (test_FileExt(fext, get_tkn(xlst[i], ':'))) xstr = xlst[i];
+		if (test_FileExt(fext, get_tkn(xlst[i], L':'))) xstr = xlst[i];
 	}
 	if (!xstr.IsEmpty()) {
-		__int64 sz = get_tkn_r(xstr, ':').ToIntDef(0) * 1048576ul;	//MB
+		int size_mb = get_tkn_r(xstr, L':').ToIntDef(0);
+		__int64 sz = static_cast<__int64>(std::max(size_mb, 0)) * 1048576;	//MB
 		ret = (size>=sz);
 	}
 
@@ -417,7 +424,7 @@ bool test_FileExtSize(UnicodeString fext, UnicodeString list, __int64 size)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ–¼‚Ì––”ö‚É \\ ‚ğ (EmptyStr ‚Ìê‡‚Í EmptyStr ‚ğ•Ô‚·)
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåã®æœ«å°¾ã« \\ ã‚’ (EmptyStr ã®å ´åˆã¯ EmptyStr ã‚’è¿”ã™)
 //---------------------------------------------------------------------------
 UnicodeString to_path_name(UnicodeString dnam)
 {
@@ -425,7 +432,7 @@ UnicodeString to_path_name(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ–¼(––”ö‚Ì \\ –³‚µ)‚ğæ“¾
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå(æœ«å°¾ã® \\ ç„¡ã—)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_dir_name(UnicodeString dnam)
 {
@@ -433,7 +440,7 @@ UnicodeString get_dir_name(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//eƒfƒBƒŒƒNƒgƒŠ‚ğæ“¾
+//è¦ªãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_parent_path(UnicodeString dnam)
 {
@@ -441,17 +448,17 @@ UnicodeString get_parent_path(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//“KØ‚ÈFTPƒpƒX‚É•ÏŠ·
+//é©åˆ‡ãªFTPãƒ‘ã‚¹ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString nrm_ftp_path(UnicodeString pnam)
 {
-	if		(pnam.IsEmpty())		pnam = "/";
-	else if (!StartsStr('/', pnam)) pnam.Insert("/", 1);
+	if		(pnam.IsEmpty())		pnam = L"/";
+	else if (!StartsStr(L'/', pnam)) pnam.Insert(L"/", 1);
 	return pnam;
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX‚ğ•ªŠ„
+//ãƒ‘ã‚¹ã‚’åˆ†å‰²
 //---------------------------------------------------------------------------
 TStringDynArray split_path(UnicodeString pnam, UnicodeString dlmt)
 {
@@ -467,37 +474,37 @@ TStringDynArray split_path(UnicodeString pnam, UnicodeString dlmt)
 TStringDynArray split_path(UnicodeString pnam)
 {
 	pnam = ExcludeTrailingPathDelimiter(pnam);
-	const _TCHAR *top_s = remove_top_s(pnam, "\\\\")? _T("\\\\") : NULL;
-	TStringDynArray ret_array = SplitString(pnam, "\\");
+	const _TCHAR *top_s = remove_top_s(pnam, L"\\\\")? L"\\\\" : nullptr;
+	TStringDynArray ret_array = SplitString(pnam, L"\\");
 	if (top_s && ret_array.Length>0) ret_array[0] = top_s + ret_array[0];
 
 	return ret_array;
 }
 
 //---------------------------------------------------------------------------
-//"UNCƒpƒX:ƒ†[ƒU–¼" ‚©‚çƒ†[ƒU–¼‚ğ•ª—£
+//"UNCãƒ‘ã‚¹:ãƒ¦ãƒ¼ã‚¶å" ã‹ã‚‰ãƒ¦ãƒ¼ã‚¶åã‚’åˆ†é›¢
 //---------------------------------------------------------------------------
 UnicodeString split_user_name(UnicodeString &dnam)
 {
 	UnicodeString unam;
-	if (StartsStr("\\\\", dnam) && dnam.Pos(":")>3) {
-		unam = get_tkn_r(dnam, ':');
-		dnam = get_tkn(dnam, ':');
+	if (StartsStr(L"\\\\", dnam) && dnam.Pos(L":")>3) {
+		unam = get_tkn_r(dnam, L':');
+		dnam = get_tkn(dnam, L':');
 	}
 	return unam;
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒsƒ…[ƒ^–¼‚©?
+//ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿åã‹?
 //---------------------------------------------------------------------------
 bool is_computer_name(UnicodeString pnam)
 {
-	if (!remove_top_s(pnam, "\\\\")) return false;
-	return (ExcludeTrailingPathDelimiter(pnam).Pos('\\')==0);
+	if (!remove_top_s(pnam, L"\\\\")) return false;
+	return (ExcludeTrailingPathDelimiter(pnam).Pos(L'\\')==0);
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ªƒAƒNƒZƒX‰Â”\‚©H
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãŒã‚¢ã‚¯ã‚»ã‚¹å¯èƒ½ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool is_dir_accessible(UnicodeString dnam)
 {
@@ -507,11 +514,8 @@ bool is_dir_accessible(UnicodeString dnam)
 	if (!contains_PathDlmtr(ExcludeTrailingPathDelimiter(dnam))) dnam = to_path_name(dnam);
 	if (dnam.IsEmpty()) return false;
 
-	if (dnam.Length()>=248) {
-		if (StartsStr("\\\\", dnam)) dnam.Insert("?\\UNC\\", 3); else dnam.Insert("\\\\?\\", 1);
-	}
 	TSearchRec sr;
-	if (FindFirst(dnam + "*.*", faAnyFile, sr)==0) {
+	if (FindFirst(cv_ex_filename(dnam + L"*.*"), faAnyFile, sr)==0) {
 		FindClose(sr);
 		return true;
 	}
@@ -520,7 +524,7 @@ bool is_dir_accessible(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu‚ªƒAƒNƒZƒX‰Â”\‚©H
+//ãƒ‰ãƒ©ã‚¤ãƒ–ãŒã‚¢ã‚¯ã‚»ã‚¹å¯èƒ½ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool is_drive_accessible(UnicodeString dnam)
 {
@@ -535,12 +539,12 @@ bool is_drive_accessible(UnicodeString dnam)
 	return res;
 }
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu‚ªƒ‰ƒCƒgƒvƒƒeƒNƒg‚³‚ê‚Ä‚¢‚é‚©H
+//ãƒ‰ãƒ©ã‚¤ãƒ–ãŒãƒ©ã‚¤ãƒˆãƒ—ãƒ­ãƒ†ã‚¯ãƒˆã•ã‚Œã¦ã„ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool is_drive_protected(UnicodeString dnam)
 {
 	bool ret = false;
-	dnam = "\\\\.\\" + ExtractFileDrive(dnam);
+	dnam = L"\\\\.\\" + ExtractFileDrive(dnam);
 	HANDLE hDevice = ::CreateFile(dnam.c_str(),
 		GENERIC_READ, FILE_SHARE_WRITE, NULL, OPEN_EXISTING, NULL, NULL);
 	if (hDevice!=INVALID_HANDLE_VALUE) {
@@ -554,7 +558,7 @@ bool is_drive_protected(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//NTFSˆ³k‘®«‚Ìİ’è
+//NTFSåœ§ç¸®å±æ€§ã®è¨­å®š
 //---------------------------------------------------------------------------
 bool set_CompressAttr(UnicodeString fnam, bool sw)
 {
@@ -562,7 +566,7 @@ bool set_CompressAttr(UnicodeString fnam, bool sw)
 	bool ret = false;
 
 	bool chg_ro = (attr & faReadOnly);
-	if (!file_SetAttr(fnam, attr & ~faReadOnly)) return false;
+	if (chg_ro && !file_SetAttr(fnam, attr & ~faReadOnly)) return false;
 
 	HANDLE hFile = ::CreateFile(cv_ex_filename(fnam).c_str(),
 		GENERIC_READ|GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
@@ -582,18 +586,15 @@ bool set_CompressAttr(UnicodeString fnam, bool sw)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì‘®«‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®å±æ€§ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int file_GetAttr(UnicodeString fnam)
 {
-	if (fnam.Length()>=MAX_PATH || EndsStr(' ', fnam)) {
-		if (StartsStr("\\\\", fnam)) fnam.Insert("?\\UNC\\", 3); else fnam.Insert("\\\\?\\", 1);
-	}
-	return ::GetFileAttributes(fnam.c_str());
+	return ::GetFileAttributes(cv_ex_filename(fnam).c_str());
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì‘®«‚ğİ’è
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®å±æ€§ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 bool file_SetAttr(UnicodeString fnam, int attr)
 {
@@ -605,12 +606,12 @@ bool file_SetAttr(UnicodeString fnam, int attr)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ì‘®«‚ğƒRƒs[
-//–ß‚è’l: false = ¸”s
-//dst_nam ‚Í–³‘®«‚Æ‚İ‚È‚·(ì¬’¼Œã‚Ìó‘Ô)
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å±æ€§ã‚’ã‚³ãƒ”ãƒ¼
+//æˆ»ã‚Šå€¤: false = å¤±æ•—
+//dst_nam ã¯ç„¡å±æ€§ã¨ã¿ãªã™(ä½œæˆç›´å¾Œã®çŠ¶æ…‹)
 //---------------------------------------------------------------------------
 bool dir_CopyAttr(UnicodeString src_nam, UnicodeString dst_nam,
-	bool remove_ro)	//“Çê—p‘®«‚ğ‰ğœ
+	bool remove_ro)	//èª­è¾¼å°‚ç”¨å±æ€§ã‚’è§£é™¤
 {
 	int attr = file_GetAttr(src_nam);	if (attr==faInvalid) return false;
 	if (remove_ro) attr &= ~faReadOnly;
@@ -619,7 +620,7 @@ bool dir_CopyAttr(UnicodeString src_nam, UnicodeString dst_nam,
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì“Ç‚İo‚µê—p‘®«‚ğ‰ğœ
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿å‡ºã—å°‚ç”¨å±æ€§ã‚’è§£é™¤
 //---------------------------------------------------------------------------
 bool set_FileWritable(UnicodeString fnam)
 {
@@ -635,7 +636,7 @@ bool set_FileWritable(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒp[ƒXƒ|ƒCƒ“ƒg?
+//ãƒªãƒ‘ãƒ¼ã‚¹ãƒã‚¤ãƒ³ãƒˆ?
 //---------------------------------------------------------------------------
 bool is_SymLink(UnicodeString fnam)
 {
@@ -645,7 +646,7 @@ bool is_SymLink(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒ“ƒNƒJƒEƒ“ƒg‚ğæ“¾(2ˆÈã‚È‚çƒn[ƒhƒŠƒ“ƒN)
+//ãƒªãƒ³ã‚¯ã‚«ã‚¦ãƒ³ãƒˆã‚’å–å¾—(2ä»¥ä¸Šãªã‚‰ãƒãƒ¼ãƒ‰ãƒªãƒ³ã‚¯)
 //---------------------------------------------------------------------------
 int get_HardLinkCount(UnicodeString fnam)
 {
@@ -660,7 +661,7 @@ int get_HardLinkCount(UnicodeString fnam)
 	return cnt;
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì“¯ˆê«ƒ`ƒFƒbƒN
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®åŒä¸€æ€§ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool is_IdenticalFile(UnicodeString fnam1, UnicodeString fnam2)
 {
@@ -678,14 +679,14 @@ bool is_IdenticalFile(UnicodeString fnam1, UnicodeString fnam2)
 		}
 	}
 
-	if (hFile1) ::CloseHandle(hFile1);
-	if (hFile2) ::CloseHandle(hFile2);
+	if (hFile1!=INVALID_HANDLE_VALUE) ::CloseHandle(hFile1);
+	if (hFile2!=INVALID_HANDLE_VALUE) ::CloseHandle(hFile2);
 
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì‘¶İƒ`ƒFƒbƒN
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®å­˜åœ¨ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool file_exists(UnicodeString fnam)
 {
@@ -705,30 +706,39 @@ bool file_exists_ico(UnicodeString fnam)
 {
 	if (fnam.IsEmpty()) return false;
 
-	int ico_idx = get_tkn_r(fnam, ',').ToIntDef(-1);
-	if (ico_idx!=-1) fnam = get_tkn(fnam, ",");
+	int ico_idx = get_tkn_r(fnam, L',').ToIntDef(-1);
+	if (ico_idx!=-1) fnam = get_tkn(fnam, L",");
 
 	return (file_GetAttr(fnam) != faInvalid);
 }
 
 //---------------------------------------------------------------------------
-//ƒƒCƒ‹ƒhƒJ[ƒh‚É‘Î‰‚µ‚½‘¶İƒ`ƒFƒbƒN
+//ãƒ¯ã‚¤ãƒ«ãƒ‰ã‚«ãƒ¼ãƒ‰ã«å¯¾å¿œã—ãŸå­˜åœ¨ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool file_exists_wc(
-	UnicodeString &fnam)	//ƒtƒ@ƒCƒ‹–¼(ƒƒCƒ‹ƒhƒJ[ƒh‰Â)
-							//Å‰‚Éƒ}ƒbƒ`‚µ‚½‚à‚Ì‚ğ•Ô‚·A‚È‚¯‚ê‚Î EmptyStr
+	UnicodeString &fnam)	//ãƒ•ã‚¡ã‚¤ãƒ«å(ãƒ¯ã‚¤ãƒ«ãƒ‰ã‚«ãƒ¼ãƒ‰å¯)
+							//æœ€åˆã«ãƒãƒƒãƒã—ãŸã‚‚ã®ã‚’è¿”ã™ã€ãªã‘ã‚Œã° EmptyStr
 {
 	UnicodeString mask = ExtractFileName(fnam);
-	if (mask.Pos('*') || mask.Pos('?')) {
-		std::unique_ptr<TStringList> lst(new TStringList());
-		get_files(ExtractFilePath(fnam), mask, lst.get());
-		fnam = (lst->Count>0)? lst->Strings[0] : EmptyStr;
+	if (mask.Pos(L'*') || mask.Pos(L'?')) {
+		UnicodeString directory = ExtractFilePath(fnam);
+		TSearchRec sr;
+		fnam = EmptyStr;
+		if (FindFirst(cv_ex_filename(directory + mask), faAnyFile, sr)==0) {
+			do {
+				if ((sr.Attr & faDirectory)==0) {
+					fnam = directory + sr.Name;
+					break;
+				}
+			} while (FindNext(sr)==0);
+			FindClose(sr);
+		}
 	}
 	return file_exists(fnam);
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ì‘¶İƒ`ƒFƒbƒN
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å­˜åœ¨ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool dir_exists(UnicodeString dnam)
 {
@@ -737,19 +747,19 @@ bool dir_exists(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//¢ŠE‹¦’è‚©‚çƒ[ƒJƒ‹‚Ì TDateTime ‚Ö
+//ä¸–ç•Œå”å®šæ™‚åˆ»ã‹ã‚‰ãƒ­ãƒ¼ã‚«ãƒ«ã® TDateTime ã¸
 //---------------------------------------------------------------------------
 TDateTime utc_to_DateTime(FILETIME *utc)
 {
-	FILETIME f_tm;
-	SYSTEMTIME st;
-	::FileTimeToLocalFileTime(utc, &f_tm);
-	::FileTimeToSystemTime(&f_tm, &st);
+	if (!utc) return 0;
+	FILETIME f_tm = {};
+	SYSTEMTIME st = {};
+	if (!::FileTimeToLocalFileTime(utc, &f_tm) || !::FileTimeToSystemTime(&f_tm, &st)) return 0;
 	return SystemTimeToDateTime(st);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ìƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğ TDateTime Œ^‚Åæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’ TDateTime å‹ã§å–å¾—
 //---------------------------------------------------------------------------
 TDateTime get_file_age(UnicodeString fnam)
 {
@@ -775,14 +785,14 @@ TDateTime get_file_age(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğİ’è
+//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 bool set_file_age(UnicodeString fnam, TDateTime dt,
-	bool force)		//“Çê—p‚Å‚à‹­§“I‚É•ÏX (default = false)
+	bool force)		//èª­è¾¼å°‚ç”¨ã§ã‚‚å¼·åˆ¶çš„ã«å¤‰æ›´ (default = false)
 {
 	bool res = false;
 
-	//“Çê—p‚È‚çˆê“I‚É‰ğœ
+	//èª­è¾¼å°‚ç”¨ãªã‚‰ä¸€æ™‚çš„ã«è§£é™¤
 	int atr = file_GetAttr(fnam);
 	bool chg_ro = force && atr!=faInvalid && (atr & faReadOnly);
 	if (chg_ro && !set_FileWritable(fnam)) chg_ro = false;
@@ -794,21 +804,21 @@ bool set_file_age(UnicodeString fnam, TDateTime dt,
 		SYSTEMTIME s_tm;
 		FILETIME l_tm, f_tm;
 		DateTimeToSystemTime(dt, s_tm);
-		//ƒVƒXƒeƒ€“ú ¨ ƒtƒ@ƒCƒ‹ ¨ ¢ŠE‹¦’è
+		//ã‚·ã‚¹ãƒ†ãƒ æ—¥æ™‚ â†’ ãƒ•ã‚¡ã‚¤ãƒ«æ™‚åˆ» â†’ ä¸–ç•Œå”å®šæ™‚åˆ»
 		if (::SystemTimeToFileTime(&s_tm, &l_tm) && ::LocalFileTimeToFileTime(&l_tm, &f_tm)) {
 			res = ::SetFileTime(hFile, NULL, NULL, &f_tm);
 		}
 		::CloseHandle(hFile);
 	}
 
-	//‘®«‚ğŒ³‚É–ß‚·
+	//å±æ€§ã‚’å…ƒã«æˆ»ã™
 	if (chg_ro) file_SetAttr(fnam, atr);
 
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒTƒCƒY‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚µã‚¤ã‚ºã‚’å–å¾—
 //---------------------------------------------------------------------------
 __int64 get_file_size(UnicodeString fnam)
 {
@@ -816,43 +826,43 @@ __int64 get_file_size(UnicodeString fnam)
 	HANDLE hFile = ::CreateFile(cv_ex_filename(fnam).c_str(),
 		GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (hFile!=INVALID_HANDLE_VALUE) {
-		DWORD size_hi;
-		DWORD size_lo = ::GetFileSize(hFile, &size_hi);
-		size = size_hi;
-		size = (size << 32) + size_lo;
+		LARGE_INTEGER file_size = {};
+		if (::GetFileSizeEx(hFile, &file_size)) size = file_size.QuadPart;
 		::CloseHandle(hFile);
 	}
 	return size;
 }
 //---------------------------------------------------------------------------
-//ˆ³kƒTƒCƒY‚ğæ“¾
+//åœ§ç¸®ã‚µã‚¤ã‚ºã‚’å–å¾—
 //---------------------------------------------------------------------------
 __int64 get_comp_size(UnicodeString fnam)
 {
 	DWORD sz_hi;
 	DWORD sz_lo = ::GetCompressedFileSize(cv_ex_filename(fnam).c_str(), &sz_hi);
 	if (sz_lo==INVALID_FILE_SIZE && GetLastError()!=NO_ERROR) return -1;
-	return ((__int64)sz_hi<<32) + sz_lo;
+	if (sz_hi>static_cast<DWORD>(std::numeric_limits<__int64>::max() >> 32)) return -1;
+	return (static_cast<__int64>(sz_hi)<<32) + sz_lo;
 }
 
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€‚Ì‹æØ‚èˆÊ’u‚ğæ“¾
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ã®åŒºåˆ‡ã‚Šä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int pos_ADS_delimiter(UnicodeString fnam)
 {
-	int p = fnam.Length() - ExtractFileName(fnam).Length();
-	return (p>2 && fnam[p]==':')? p : 0;
+	int p = LastDelimiter(L":", fnam);
+	int path_p = LastDelimiter(L"\\/", fnam);
+	return (p>std::max(path_p, 2))? p : 0;
 }
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€•t‚«ƒpƒX–¼‚©?
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ä»˜ããƒ‘ã‚¹åã‹?
 //---------------------------------------------------------------------------
 bool is_ADS_name(UnicodeString fnam)
 {
 	return (pos_ADS_delimiter(fnam)>0);
 }
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€•t‚«ƒpƒX–¼‚ğ•ª‰ğ
-//–ß‚è’l: ƒtƒ@ƒCƒ‹–¼/ fnam = :ƒXƒgƒŠ[ƒ€–¼
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ä»˜ããƒ‘ã‚¹åã‚’åˆ†è§£
+//æˆ»ã‚Šå€¤: ãƒ•ã‚¡ã‚¤ãƒ«å/ fnam = :ã‚¹ãƒˆãƒªãƒ¼ãƒ å
 //---------------------------------------------------------------------------
 UnicodeString split_ADS_name(UnicodeString &fnam)
 {
@@ -870,70 +880,83 @@ UnicodeString split_ADS_name(UnicodeString &fnam)
 }
 
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€‚Ìíœ
-//–ß‚è’l: 1=¬Œ÷/ 0=¸”s(lst->Text ‚ÉƒGƒ‰[ƒƒbƒZ[ƒW)/ -1=ADS‚È‚µ
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ã®å‰Šé™¤
+//æˆ»ã‚Šå€¤: 1=æˆåŠŸ/ 0=å¤±æ•—(lst->Text ã«ã‚¨ãƒ©ãƒ¼ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸)/ -1=ADSãªã—
 //---------------------------------------------------------------------------
 int delete_ADS(
-	UnicodeString fnam,	//[i] ƒtƒ@ƒCƒ‹–¼
-	bool force, 		//“Çê—p‚Å‚à‹­§“I‚É•ÏX		(default = false)
-	UnicodeString mask,	//ƒ}ƒXƒN						(default = "*")
-	TStringList *lst)	//[o] íœ‚µ‚½ƒXƒgƒŠ[ƒ€–¼		(default = NULL)
+	UnicodeString fnam,	//[i] ãƒ•ã‚¡ã‚¤ãƒ«å
+	bool force, 		//èª­è¾¼å°‚ç”¨ã§ã‚‚å¼·åˆ¶çš„ã«å¤‰æ›´		(default = false)
+	UnicodeString mask,	//ãƒã‚¹ã‚¯						(default = "*")
+	TStringList *lst)	//[o] å‰Šé™¤ã—ãŸã‚¹ãƒˆãƒªãƒ¼ãƒ å		(default = NULL)
 {
 	int res = -1;
 
-	//“Çê—p‚È‚çˆê“I‚É‰ğœ
+	//èª­è¾¼å°‚ç”¨ãªã‚‰ä¸€æ™‚çš„ã«è§£é™¤
 	int atr = file_GetAttr(fnam);
 	bool chg_ro = force && atr!=faInvalid && (atr & faReadOnly);
 	if (chg_ro && !set_FileWritable(fnam)) chg_ro = false;
 
 	WIN32_FIND_STREAM_DATA sd;
-	HANDLE hFS = ::FindFirstStreamW(fnam.c_str(), FindStreamInfoStandard, &sd, 0);
+	HANDLE hFS = ::FindFirstStreamW(cv_ex_filename(fnam).c_str(), FindStreamInfoStandard, &sd, 0);
 	if (hFS!=INVALID_HANDLE_VALUE) {
-		do {
-			UnicodeString snam = get_tkn(sd.cStreamName, ":$DATA");
-			remove_top_s(snam, ':');
+			do {
+			UnicodeString snam = get_tkn(sd.cStreamName, L":$DATA");
+			remove_top_s(snam, L':');
 			if (!snam.IsEmpty() && str_match(mask, snam)) {
-				if (lst) lst->Add(snam);
-				res = ::DeleteFile(cv_ex_filename(fnam + ":" + snam).c_str())? 1 : 0;
-				if (res==0) lst->Text = SysErrorMessage(GetLastError());
+				res = ::DeleteFile(cv_ex_filename(fnam + L":" + snam).c_str())? 1 : 0;
+				if (res!=0) {
+					if (lst) lst->Add(snam);
+				}
+				else if (lst) {
+					lst->Text = SysErrorMessage(GetLastError());
+				}
 			}
 		} while (::FindNextStreamW(hFS, &sd) && (res!=0));
 		::FindClose(hFS);
 	}
 
-	//‘®«‚ğŒ³‚É–ß‚·
+	//å±æ€§ã‚’å…ƒã«æˆ»ã™
 	if (chg_ro && atr!=-1) file_SetAttr(fnam, atr);
 
 	return res;
 }
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€–¼‚Ì•ÏX
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ åã®å¤‰æ›´
 //---------------------------------------------------------------------------
 bool rename_ADS(
-	UnicodeString fnam,			//"Œ³ƒtƒ@ƒCƒ‹–¼:ƒXƒgƒŠ[ƒ€–¼"
-	UnicodeString new_name)		//":VƒXƒgƒŠ[ƒ€–¼"
+	UnicodeString fnam,			//"å…ƒãƒ•ã‚¡ã‚¤ãƒ«å:ã‚¹ãƒˆãƒªãƒ¼ãƒ å"
+	UnicodeString new_name)		//":æ–°ã‚¹ãƒˆãƒªãƒ¼ãƒ å"
 {
+	if (fnam.IsEmpty() || new_name.IsEmpty()) return false;
+	const size_t name_bytes = sizeof(wchar_t) * static_cast<size_t>(new_name.Length());
+	if (name_bytes>std::numeric_limits<ULONG>::max() - sizeof(FILE_RENAME_INFORMATION)) return false;
+	const ULONG bufLen = static_cast<ULONG>(sizeof(FILE_RENAME_INFORMATION) + name_bytes);
+
 	bool res = false;
-	HMODULE hNtDll = ::GetModuleHandle(_T("ntdll.dll"));
+	HMODULE hNtDll = ::GetModuleHandle(L"ntdll.dll");
 	if (hNtDll) {
 		FUNC_NtSetInformationFile NtSetInformationFile = (FUNC_NtSetInformationFile)::GetProcAddress(hNtDll, "NtSetInformationFile");
 		if (NtSetInformationFile) {
-			HANDLE hFile = ::CreateFile(fnam.c_str(),
+			HANDLE hFile = ::CreateFile(cv_ex_filename(fnam).c_str(),
 				DELETE|SYNCHRONIZE|GENERIC_READ,
 				FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
 				NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 
 			if (hFile!=INVALID_HANDLE_VALUE) {
-			    const size_t bufLen = sizeof(FILE_RENAME_INFORMATION) + sizeof(wchar_t) * new_name.Length();
-				std::unique_ptr<BYTE[]> ri(new BYTE[bufLen]);
-				PFILE_RENAME_INFORMATION p_ri = (PFILE_RENAME_INFORMATION) ri.get();
-				p_ri->ReplaceIfExists = TRUE;
-				p_ri->RootDirectory   = NULL;
-				p_ri->FileNameLength  = sizeof(wchar_t) * new_name.Length();
-				memcpy(p_ri->FileName, new_name.c_str(), sizeof(wchar_t) * new_name.Length());
-				IO_STATUS_BLOCK iosb;
-				res = (NtSetInformationFile(hFile, &iosb, p_ri, bufLen, FileRenameInformation)>=0);
-				::CloseHandle(hFile);
+				try {
+					auto ri = std::make_unique<BYTE[]>(bufLen);
+					::ZeroMemory(ri.get(), bufLen);
+					PFILE_RENAME_INFORMATION p_ri = (PFILE_RENAME_INFORMATION) ri.get();
+					p_ri->ReplaceIfExists = TRUE;
+					p_ri->RootDirectory   = NULL;
+					p_ri->FileNameLength  = static_cast<ULONG>(name_bytes);
+					memcpy(p_ri->FileName, new_name.c_str(), name_bytes);
+					IO_STATUS_BLOCK iosb = {};
+					res = (NtSetInformationFile(hFile, &iosb, p_ri, bufLen, FileRenameInformation)>=0);
+				}
+				__finally {
+					::CloseHandle(hFile);
+				}
 			}
 		}
 	}
@@ -941,7 +964,7 @@ bool rename_ADS(
 }
 
 //---------------------------------------------------------------------------
-//w’èƒfƒBƒŒƒNƒgƒŠ‚ª‘¶İ‚µ‚È‚¢ê‡‚Íì¬
+//æŒ‡å®šãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãŒå­˜åœ¨ã—ãªã„å ´åˆã¯ä½œæˆ
 //---------------------------------------------------------------------------
 UnicodeString chk_cre_dir(UnicodeString dnam)
 {
@@ -950,18 +973,18 @@ UnicodeString chk_cre_dir(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//‹óƒfƒBƒŒƒNƒgƒŠ‚©H
+//ç©ºãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool is_EmptyDir(UnicodeString dnam,
-	bool no_file)	//true = ƒtƒ@ƒCƒ‹‚ªŠÜ‚Ü‚ê‚Ä‚¢‚È‚¢(ƒTƒCƒY=0) (default = false);
+	bool no_file)	//true = ãƒ•ã‚¡ã‚¤ãƒ«ãŒå«ã¾ã‚Œã¦ã„ãªã„(ã‚µã‚¤ã‚º=0) (default = false);
 {
 	bool e_flag = true;
 	dnam = IncludeTrailingPathDelimiter(dnam);
 	TSearchRec sr;
-	if (FindFirst(cv_ex_filename(dnam + "*"), faAnyFile, sr)==0) {
+	if (FindFirst(cv_ex_filename(dnam + L"*"), faAnyFile, sr)==0) {
 		do {
-			if (ContainsStr("..", sr.Name)) continue;
-			if (no_file && (sr.Attr & faDirectory))
+			if (SameStr(sr.Name, L".") || SameStr(sr.Name, L"..")) continue;
+			if (no_file && (sr.Attr & faDirectory) && (sr.Attr & faSymLink)==0)
 				e_flag = is_EmptyDir(dnam + sr.Name, no_file);
 			else
 				e_flag = false;
@@ -972,17 +995,18 @@ bool is_EmptyDir(UnicodeString dnam,
 }
 
 //---------------------------------------------------------------------------
-//—˜—p‰Â”\‚Èƒhƒ‰ƒCƒu‚ÌƒŠƒXƒg‚ğæ“¾
+//åˆ©ç”¨å¯èƒ½ãªãƒ‰ãƒ©ã‚¤ãƒ–ã®ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_available_drive_list(TStringList *lst)
 {
+	if (!lst) return 0;
 	lst->Clear();
-	DWORD d_bit = ::GetLogicalDrives();	//—˜—p‰Â”\‚Èƒhƒ‰ƒCƒu‚ğƒrƒbƒgƒ}ƒXƒNŒ`®‚Åæ“¾
+	DWORD d_bit = ::GetLogicalDrives();	//åˆ©ç”¨å¯èƒ½ãªãƒ‰ãƒ©ã‚¤ãƒ–ã‚’ãƒ“ãƒƒãƒˆãƒã‚¹ã‚¯å½¢å¼ã§å–å¾—
 	DWORD d_flag = 0x00000001;
 	UINT old_mode = ::SetErrorMode(SEM_FAILCRITICALERRORS);
-	for (int d_n=_T('A'); d_n <= _T('Z'); d_n++,d_flag<<=1) {
+	for (int d_n=L'A'; d_n <= L'Z'; d_n++,d_flag<<=1) {
 		if ((d_bit & d_flag)==0) continue;
-		UnicodeString drvnam; drvnam.sprintf(_T("%c:\\"), d_n);
+		UnicodeString drvnam; drvnam.sprintf(L"%c:\\", d_n);
 		if (is_drive_accessible(drvnam)) lst->Add(drvnam);
 	}
 	::SetErrorMode(old_mode);
@@ -990,50 +1014,52 @@ int get_available_drive_list(TStringList *lst)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì‘®«•¶š—ñ‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®å±æ€§æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_file_attr_str(int atr)
 {
-	UnicodeString atr_str = StringOfChar(_T('_'), 5);
+	UnicodeString atr_str = StringOfChar(L'_', 5);
 	if (atr!=faInvalid) {
-		if (atr & faReadOnly)	atr_str[1] = 'R';
-		if (atr & faHidden)		atr_str[2] = 'H';
-		if (atr & faSysFile)	atr_str[3] = 'S';
-		if (atr & faArchive)	atr_str[4] = 'A';
-		if (atr & faCompressed)	atr_str[5] = 'C';
+		if (atr & faReadOnly)	atr_str[1] = L'R';
+		if (atr & faHidden)		atr_str[2] = L'H';
+		if (atr & faSysFile)	atr_str[3] = L'S';
+		if (atr & faArchive)	atr_str[4] = L'A';
+		if (atr & faCompressed)	atr_str[5] = L'C';
 	}
 	return atr_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‰º‚Ìƒ}ƒXƒN‚ÉŠY“–‚·‚é‘Sƒtƒ@ƒCƒ‹‚ğæ“¾
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸‹ã®ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹å…¨ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_files(
-	UnicodeString pnam,	//ƒfƒBƒŒƒNƒgƒŠ–¼
-	UnicodeString mask,	//ƒ}ƒXƒN
-	TStrings *lst,		//Œ‹‰ÊŠi”[ƒŠƒXƒg
-	bool subSW)			//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚à	 (default = false)
+	UnicodeString pnam,	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	UnicodeString mask,	//ãƒã‚¹ã‚¯
+	TStrings *lst,		//çµæœæ ¼ç´ãƒªã‚¹ãƒˆ
+	bool subSW)			//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚	 (default = false)
 {
+	if (!lst) return;
 	if (!dir_exists(pnam)) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
 
-	UnicodeString mask_u = def_if_empty(mask, "*.*");
+	UnicodeString mask_u = def_if_empty(mask, L"*.*");
 
-	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ
+	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢
 	TSearchRec sr;
 	if (subSW) {
-		if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+		if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
 			do {
 				if ((sr.Attr & faDirectory)==0) continue;
-				if (ContainsStr("..", sr.Name)) continue;
-				get_all_files_ex(pnam + sr.Name, mask_u, lst, subSW);
+				if (sr.Attr & faSymLink) continue;
+				if (SameStr(sr.Name, L".") || SameStr(sr.Name, L"..")) continue;
+				get_files(pnam + sr.Name, mask_u, lst, true);
 			} while(FindNext(sr)==0);
 			FindClose(sr);
 		}
 	}
 
-	//ƒtƒ@ƒCƒ‹‚ğŒŸõ
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ¤œç´¢
 	if (FindFirst(cv_ex_filename(pnam + mask_u), faAnyFile, sr)==0) {
 		do {
 			if (sr.Attr & faDirectory) continue;
@@ -1044,41 +1070,42 @@ void get_files(
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‰º‚Ìƒ}ƒXƒN‚ÉŠY“–‚·‚é‘Sƒtƒ@ƒCƒ‹‚ÌƒŠƒXƒg‚ğ’Ç‰Áæ“¾
-//  –ß‚è’l: ƒtƒ@ƒCƒ‹”(‹óƒfƒBƒŒƒNƒgƒŠ‚Íœ‚­)
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸‹ã®ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹å…¨ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒªã‚¹ãƒˆã‚’è¿½åŠ å–å¾—
+//  æˆ»ã‚Šå€¤: ãƒ•ã‚¡ã‚¤ãƒ«æ•°(ç©ºãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯é™¤ã)
 //---------------------------------------------------------------------------
 int get_all_files_ex(
-	UnicodeString pnam,		//ƒfƒBƒŒƒNƒgƒŠ–¼
-	UnicodeString mask,		//ƒ}ƒXƒN
-	TStrings *lst,			//Œ‹‰Ê‚ğŠi”[‚·‚é TStrings
-	bool sub_sw,			//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àŒŸõ			(default = fals)
-	int sub_n,				//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ÌŠK‘w‚Ì[‚³		(default = 99)
-	UnicodeString skip_dir,	//œŠODirƒ}ƒXƒN(;‚Å‹æØ‚è•¡”‰Â)	(default = EmptyStr)
-	bool inc_hide,			//‰B‚µ‘®«‚à						(default = true)
-	bool inc_sys)			//ƒVƒXƒeƒ€‘®«‚à					(default = true)
+	UnicodeString pnam,		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	UnicodeString mask,		//ãƒã‚¹ã‚¯
+	TStrings *lst,			//çµæœã‚’æ ¼ç´ã™ã‚‹ TStrings
+	bool sub_sw,			//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚æ¤œç´¢			(default = fals)
+	int sub_n,				//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®éšå±¤ã®æ·±ã•		(default = 99)
+	UnicodeString skip_dir,	//é™¤å¤–Dirãƒã‚¹ã‚¯(;ã§åŒºåˆ‡ã‚Šè¤‡æ•°å¯)	(default = EmptyStr)
+	bool inc_hide,			//éš ã—å±æ€§ã‚‚						(default = true)
+	bool inc_sys)			//ã‚·ã‚¹ãƒ†ãƒ å±æ€§ã‚‚					(default = true)
 {
 	int fcnt = 0;
+	if (!lst) return fcnt;
 	if (!dir_exists(pnam)) return fcnt;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
-	if (mask.IsEmpty()) mask = "*.*";
+	if (mask.IsEmpty()) mask = L"*.*";
 
-	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ
+	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢
 	TSearchRec sr;
 	if (sub_sw && sub_n>0) {
 		TStringDynArray skip_dir_lst = split_strings_semicolon(skip_dir, true);
-		if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+		if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
 			do {
 				if ((sr.Attr & faDirectory)==0) continue;
+				if (sr.Attr & faSymLink) continue;
 				if (!inc_hide && (sr.Attr & faHidden))  continue;
 				if (!inc_sys  && (sr.Attr & faSysFile)) continue;
 
 				UnicodeString dnam = sr.Name;
-				if (!ContainsStr("..", dnam)) {
-					//œŠOƒfƒBƒŒƒNƒgƒŠ‚Ìƒ`ƒFƒbƒN
+				if (!SameStr(dnam, L".") && !SameStr(dnam, L"..")) {
+					//é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒã‚§ãƒƒã‚¯
 					bool skip = false;
 					for (int i=0; i<skip_dir_lst.Length; i++) {
-						UnicodeString snam = skip_dir_lst[i];
 						if (str_match(skip_dir_lst[i], dnam)) { skip = true; break; }
 					}
 
@@ -1093,7 +1120,7 @@ int get_all_files_ex(
 		}
 	}
 
-	//ƒtƒ@ƒCƒ‹‚ğŒŸõ
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ¤œç´¢
 	if (FindFirst(cv_ex_filename(pnam + mask), faAnyFile, sr)==0) {
 		do {
 			if (sr.Attr & faDirectory) continue;
@@ -1109,7 +1136,7 @@ int get_all_files_ex(
 }
 
 //---------------------------------------------------------------------------
-//‹ó‚Ìƒtƒ@ƒCƒ‹‚ğì¬
+//ç©ºã®ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 bool create_EmptyFile(UnicodeString fnam)
 {
@@ -1121,17 +1148,14 @@ bool create_EmptyFile(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ìì¬
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ä½œæˆ
 //---------------------------------------------------------------------------
 bool create_Dir(UnicodeString dnam)
 {
-	if (dnam.Length()>=248) {
-		if (StartsStr("\\\\", dnam)) dnam.Insert("?\\UNC\\", 3); else dnam.Insert("\\\\?\\", 1);
-	}
-	return ::CreateDirectory(dnam.c_str(), NULL);
+	return ::CreateDirectory(cv_ex_filename(dnam).c_str(), NULL);
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ìì¬(•¡”ŠK‘w‰Â)
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ä½œæˆ(è¤‡æ•°éšå±¤å¯)
 //---------------------------------------------------------------------------
 bool create_ForceDirs(UnicodeString dnam)
 {
@@ -1140,7 +1164,7 @@ bool create_ForceDirs(UnicodeString dnam)
 	UnicodeString pnam;
 	for (int i=0; i<plst.Length; i++) {
 		pnam += IncludeTrailingPathDelimiter(plst[i]);
-		if (SameStr(pnam, "\\") || SameStr(pnam, "\\\\") || SameStr(pnam, rnam)) continue;
+		if (SameStr(pnam, L"\\") || SameStr(pnam, L"\\\\") || SameStr(pnam, rnam)) continue;
 		if (dir_exists(pnam)) continue;
 		if (!create_Dir(pnam)) return false;
 	}
@@ -1148,41 +1172,42 @@ bool create_ForceDirs(UnicodeString dnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ìíœ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‰Šé™¤
 //---------------------------------------------------------------------------
 bool delete_Dir(
 	UnicodeString dnam,
-	bool force)			//‹­§“I‚Éíœ (default = false)
+	bool force)			//å¼·åˆ¶çš„ã«å‰Šé™¤ (default = false)
 {
 	if (force && !set_FileWritable(dnam)) return false;
 	return ::RemoveDirectory(cv_ex_filename(dnam).c_str());
 }
 //---------------------------------------------------------------------------
-//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŠÜ‚ß‚½ƒfƒBƒŒƒNƒgƒŠ‚Ìíœ
+//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å«ã‚ãŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‰Šé™¤
 //---------------------------------------------------------------------------
 bool delete_Dirs(UnicodeString pnam)
 {
 	pnam = to_path_name(pnam);
 	if (!dir_exists(pnam)) return false;
 
-	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ‚µ‚Äíœ
+	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢ã—ã¦å‰Šé™¤
 	TSearchRec sr;
-	if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+	if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
 		bool ok = true;
 		do {
-			if ((sr.Attr & faDirectory)==0 || ContainsStr("..", sr.Name)) continue;
-			ok = delete_Dirs(pnam + sr.Name);
+			if ((sr.Attr & faDirectory)==0 || SameStr(sr.Name, L".") || SameStr(sr.Name, L"..")) continue;
+			UnicodeString child_name = pnam + sr.Name;
+			ok = (sr.Attr & faSymLink)? delete_Dir(child_name, true) : delete_Dirs(child_name);
 		} while(FindNext(sr)==0 && ok);
 		FindClose(sr);
 	}
 
-	//ƒfƒBƒŒƒNƒgƒŠ‚ğíœ
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å‰Šé™¤
 	if (!set_FileWritable(pnam)) return false;
 	return delete_Dir(pnam);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌˆÚ“®
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ç§»å‹•
 //---------------------------------------------------------------------------
 bool move_File(UnicodeString old_nam, UnicodeString new_nam)
 {
@@ -1190,7 +1215,7 @@ bool move_File(UnicodeString old_nam, UnicodeString new_nam)
 				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌƒRƒs[
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 bool copy_File(UnicodeString src_nam, UnicodeString dst_nam)
 {
@@ -1198,7 +1223,7 @@ bool copy_File(UnicodeString src_nam, UnicodeString dst_nam)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‘O‚Ì•ÏX
+//ãƒ•ã‚¡ã‚¤ãƒ«åå‰ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 bool rename_File(UnicodeString old_nam, UnicodeString new_nam)
 {
@@ -1206,7 +1231,7 @@ bool rename_File(UnicodeString old_nam, UnicodeString new_nam)
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX–¼‚Ì•ÏX
+//ãƒ‘ã‚¹åã®å¤‰æ›´
 //---------------------------------------------------------------------------
 bool rename_Path(UnicodeString old_nam, UnicodeString new_nam)
 {
@@ -1220,60 +1245,89 @@ bool rename_Path(UnicodeString old_nam, UnicodeString new_nam)
 
 	bool ok = true;
 	UnicodeString o_pnam, n_pnam;
-	for (int i=0; i<o_plst.Length && ok; i++) {
-		o_pnam += IncludeTrailingPathDelimiter(o_plst[i]);
-		n_pnam += IncludeTrailingPathDelimiter(n_plst[i]);
-		if (SameStr(o_pnam, "\\") || SameStr(o_pnam, "\\\\") || SameStr(n_pnam, "\\") || SameStr(n_pnam, "\\\\")) continue;
-		if (!SameText(o_plst[i], n_plst[i])) {
-			SetCurrentDir(get_parent_path(o_pnam));
-			ok = rename_File(o_pnam, n_pnam);
+	try {
+		for (int i=0; i<o_plst.Length && ok; i++) {
+			o_pnam += IncludeTrailingPathDelimiter(o_plst[i]);
+			n_pnam += IncludeTrailingPathDelimiter(n_plst[i]);
+			if (SameStr(o_pnam, L"\\") || SameStr(o_pnam, L"\\\\") || SameStr(n_pnam, L"\\") || SameStr(n_pnam, L"\\\\")) continue;
+			if (!SameText(o_plst[i], n_plst[i])) {
+				SetCurrentDir(get_parent_path(o_pnam));
+				ok = rename_File(o_pnam, n_pnam);
+			}
+			o_pnam = n_pnam;
 		}
-		o_pnam = n_pnam;
 	}
-
-	SetCurrentDir(cur_dir);
+	__finally {
+		SetCurrentDir(cur_dir);
+	}
 
 	return ok;
 }
 
 //---------------------------------------------------------------------------
-//ƒWƒƒƒ“ƒNƒVƒ‡ƒ“‚Ìì¬
+//ã‚¸ãƒ£ãƒ³ã‚¯ã‚·ãƒ§ãƒ³ã®ä½œæˆ
 //---------------------------------------------------------------------------
 bool cre_Junction(UnicodeString pnam, UnicodeString target)
 {
-	if (!::CreateDirectory(pnam.c_str(), NULL)) return false;
+	if (pnam.IsEmpty() || target.IsEmpty()) return false;
+	if (!StartsStr(L"\\??\\", target)) {
+		if (StartsText(L"\\\\?\\UNC\\", target)) {
+			target = L"\\??\\UNC\\" + target.SubString(9, target.Length());
+		}
+		else if (StartsStr(L"\\\\?\\", target)) {
+			target = L"\\??\\" + target.SubString(5, target.Length());
+		}
+		else if (StartsStr(L"\\\\", target)) {
+			target = L"\\??\\UNC\\" + target.SubString(3, target.Length());
+		}
+		else if (!ExtractFileDrive(target).IsEmpty()) {
+			target.Insert(L"\\??\\", 1);
+		}
+		else {
+			return false;
+		}
+	}
+	const size_t substitute_bytes = static_cast<size_t>(target.Length()) * sizeof(WCHAR);
+	const size_t path_buffer_bytes = substitute_bytes + sizeof(WCHAR) * 2;
+	const size_t path_offset = FIELD_OFFSET(REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer);
+	const size_t header_size = sizeof(ULONG) + sizeof(USHORT) + sizeof(USHORT);
+	const size_t reparse_data_size = path_offset - header_size + path_buffer_bytes;
+	const size_t buffer_size = path_offset + path_buffer_bytes;
+	if (reparse_data_size>std::numeric_limits<USHORT>::max() || buffer_size>16 * 1024) return false;
 
-	int buf_size = MAX_PATH*sizeof(WCHAR) + sizeof(REPARSE_DATA_BUFFER);
-	std::unique_ptr<BYTE[]> dat_buf(new BYTE[buf_size]);
-	::ZeroMemory(dat_buf.get(), buf_size);
+	auto dat_buf = std::make_unique<BYTE[]>(buffer_size);
+	::ZeroMemory(dat_buf.get(), buffer_size);
 	REPARSE_DATA_BUFFER* reparse = (REPARSE_DATA_BUFFER*)dat_buf.get();
-
-	target.Insert("\\??\\", 1);
-	int path_len = target.Length() + 1;
 	reparse->ReparseTag = IO_REPARSE_TAG_MOUNT_POINT;
-	reparse->ReparseDataLength = (path_len + 2) * sizeof(WCHAR) + 6;
-	reparse->MountPointReparseBuffer.SubstituteNameLength = (path_len-1) * sizeof(WCHAR);
-	wcscpy((wchar_t *)reparse->MountPointReparseBuffer.PathBuffer, target.c_str());
-	reparse->MountPointReparseBuffer.PrintNameOffset = path_len * sizeof(WCHAR);
-	int data_len = reparse->ReparseDataLength + 8;
+	reparse->ReparseDataLength = static_cast<USHORT>(reparse_data_size);
+	reparse->MountPointReparseBuffer.SubstituteNameLength = static_cast<USHORT>(substitute_bytes);
+	reparse->MountPointReparseBuffer.PrintNameOffset = static_cast<USHORT>(substitute_bytes + sizeof(WCHAR));
+	memcpy(reparse->MountPointReparseBuffer.PathBuffer, target.c_str(), substitute_bytes);
 
-	HANDLE hDir = ::CreateFile(pnam.c_str(), GENERIC_WRITE,
+	UnicodeString link_name = cv_ex_filename(pnam);
+	if (!::CreateDirectory(link_name.c_str(), NULL)) return false;
+
+	HANDLE hDir = ::CreateFile(link_name.c_str(), GENERIC_WRITE,
 						0, NULL, OPEN_EXISTING,
 						FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS, NULL);
-	if (hDir==INVALID_HANDLE_VALUE) return false;
+	if (hDir==INVALID_HANDLE_VALUE) {
+		::RemoveDirectory(link_name.c_str());
+		return false;
+	}
 
-	DWORD size;
-	BOOL res = ::DeviceIoControl(hDir, FSCTL_SET_REPARSE_POINT, dat_buf.get(), data_len, NULL, 0, &size, NULL);
+	DWORD size = 0;
+	BOOL res = ::DeviceIoControl(hDir, FSCTL_SET_REPARSE_POINT, dat_buf.get(),
+		static_cast<DWORD>(buffer_size), NULL, 0, &size, NULL);
 	::CloseHandle(hDir);
 	if (res) return true;
 
-	::RemoveDirectory(pnam.c_str());
+	::RemoveDirectory(link_name.c_str());
 	return false;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒXƒgƒŠ[ƒ€‚©‚ç‚Ì“Ç‚İ‚İ
-//IƒGƒ‰[‚É EReadError —áŠO‘—o
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚¹ãƒˆãƒªãƒ¼ãƒ ã‹ã‚‰ã®èª­ã¿è¾¼ã¿
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã« EReadError ä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 BYTE fsRead_byte(TFileStream *fs)
 {
@@ -1283,7 +1337,7 @@ BYTE fsRead_byte(TFileStream *fs)
 }
 //---------------------------------------------------------------------------
 int fsRead_int2(TFileStream *fs,
-	bool be_sw)		//true = ƒrƒbƒOƒGƒ“ƒfƒBƒAƒ“ (default = false)
+	bool be_sw)		//true = ãƒ“ãƒƒã‚°ã‚¨ãƒ³ãƒ‡ã‚£ã‚¢ãƒ³ (default = false)
 {
 	BYTE xbuf[2];
 	fs->ReadBuffer(xbuf, 2);
@@ -1291,7 +1345,7 @@ int fsRead_int2(TFileStream *fs,
 }
 //---------------------------------------------------------------------------
 int fsRead_int3(TFileStream *fs,
-	bool be_sw)		//true = ƒrƒbƒOƒGƒ“ƒfƒBƒAƒ“ (default = false)
+	bool be_sw)		//true = ãƒ“ãƒƒã‚°ã‚¨ãƒ³ãƒ‡ã‚£ã‚¢ãƒ³ (default = false)
 {
 	BYTE xbuf[3];
 	fs->ReadBuffer(xbuf, 3);
@@ -1301,13 +1355,14 @@ int fsRead_int3(TFileStream *fs,
 }
 //---------------------------------------------------------------------------
 int fsRead_int4(TFileStream *fs,
-	bool be_sw)		//true = ƒrƒbƒOƒGƒ“ƒfƒBƒAƒ“ (default = false)
+	bool be_sw)		//true = ãƒ“ãƒƒã‚°ã‚¨ãƒ³ãƒ‡ã‚£ã‚¢ãƒ³ (default = false)
 {
 	BYTE xbuf[4];
 	fs->ReadBuffer(xbuf, 4);
-	return (be_sw?
-			((xbuf[0] << 24) | (xbuf[1] << 16) | (xbuf[2] << 8) | xbuf[3]) :
-			(xbuf[0] | (xbuf[1] << 8) | (xbuf[2] << 16) | (xbuf[3] << 24)));
+	unsigned int value = be_sw?
+			((static_cast<unsigned int>(xbuf[0]) << 24) | (xbuf[1] << 16) | (xbuf[2] << 8) | xbuf[3]) :
+			(xbuf[0] | (xbuf[1] << 8) | (xbuf[2] << 16) | (static_cast<unsigned int>(xbuf[3]) << 24));
+	return static_cast<int>(value);
 }
 //---------------------------------------------------------------------------
 double fsRead_double(TFileStream *fs)
@@ -1318,11 +1373,13 @@ double fsRead_double(TFileStream *fs)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒXƒgƒŠ[ƒ€‚©‚ç‚Ì•¶š—ñ“Ç‚İ‚İ
-//I“r’†‚É \0 ‚ª‚ ‚ê‚Î‚»‚êˆÈ~‚ÍØ‚èÌ‚Ä‚Ä•Ô‚·
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚¹ãƒˆãƒªãƒ¼ãƒ ã‹ã‚‰ã®æ–‡å­—åˆ—èª­ã¿è¾¼ã¿
+//ï¼é€”ä¸­ã« \0 ãŒã‚ã‚Œã°ãã‚Œä»¥é™ã¯åˆ‡ã‚Šæ¨ã¦ã¦è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString fsRead_char(TFileStream *fs, int size)
 {
+	if (!fs || size<=0 || size==std::numeric_limits<int>::max() ||
+		static_cast<__int64>(size)>fs->Size - fs->Position) return EmptyStr;
 	std::unique_ptr<BYTE[]> buf(new BYTE[size + 1]);
 	if (fs->Read(buf.get(), size)!=size) return EmptyStr;
 	buf[size] = 0;
@@ -1330,16 +1387,18 @@ UnicodeString fsRead_char(TFileStream *fs, int size)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒƒ“ƒg‚Ì“Ç‚İ‚İ
+//ã‚³ãƒ¡ãƒ³ãƒˆã®èª­ã¿è¾¼ã¿
 //  length  : 32bit
 //  comment : UTF-8[length]
-//IƒGƒ‰[‚É EReadError —áŠO‘—o
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã« EReadError ä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 UnicodeString fsRead_comment_utf8(TFileStream *fs)
 {
+	if (!fs) return EmptyStr;
 	int s_len;
 	fs->ReadBuffer(&s_len, 4);
 	if (s_len==0) return EmptyStr;
+	if (s_len<0 || static_cast<__int64>(s_len)>fs->Size - fs->Position) Abort();
 
 	TBytes Bytes;
 	Bytes.Length = s_len;
@@ -1348,15 +1407,18 @@ UnicodeString fsRead_comment_utf8(TFileStream *fs)
 }
 
 //---------------------------------------------------------------------------
-// ƒtƒ@ƒCƒ‹‚ÌŒ»İˆÊ’u‚Éw’è•¶š—ñ‚ª‚ ‚é‚©H
-// ‚ ‚ê‚Î’¼ŒãˆÊ’u‚ÖA–³‚¯‚ê‚ÎŒ»İˆÊ’u‚Ì‚Ü‚Ü
+// ãƒ•ã‚¡ã‚¤ãƒ«ã®ç¾åœ¨ä½ç½®ã«æŒ‡å®šæ–‡å­—åˆ—ãŒã‚ã‚‹ã‹ï¼Ÿ
+// ã‚ã‚Œã°ç›´å¾Œä½ç½®ã¸ã€ç„¡ã‘ã‚Œã°ç¾åœ¨ä½ç½®ã®ã¾ã¾
 //---------------------------------------------------------------------------
 bool fsRead_check_char(TFileStream *fs, const char *s)
 {
-	int size = strlen(s);
-	if (size==0) return false;
+	if (!fs || !s) return false;
+	size_t str_size = strlen(s);
+	if (str_size==0 || str_size>std::numeric_limits<int>::max()) return false;
+	int size = static_cast<int>(str_size);
+	if (static_cast<__int64>(size)>fs->Size - fs->Position) return false;
 
-	int p0 = fs->Seek(0, soFromCurrent);
+	__int64 p0 = fs->Seek(0, soFromCurrent);
 	try {
 		std::unique_ptr<BYTE[]> buf(new BYTE[size]);
 		fs->ReadBuffer(buf.get(), size);

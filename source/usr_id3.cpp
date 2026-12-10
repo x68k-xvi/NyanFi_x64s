@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// MP3 ID3ƒ^ƒOî•ñ‚Ìˆ—												//
+ï»¿//----------------------------------------------------------------------//
+// MP3 ID3ã‚¿ã‚°æƒ…å ±ã®å‡¦ç†												//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
@@ -12,23 +12,49 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-unsigned int get_SynchsafeInt(BYTE *p)
+namespace {
+
+/** @brief ID3ãƒ˜ãƒƒãƒ€ */
+struct id3_hdr {
+	char hdr_id[3];
+	BYTE maj_ver;
+	BYTE revision;
+	BYTE flag;
+	BYTE size[4];
+};
+
+/** @brief ãƒ•ãƒ¬ãƒ¼ãƒ ãƒ˜ãƒƒãƒ€(v2.3,v2.4) */
+struct id3_frm_hdr {
+	char frame_id[4];
+	BYTE size[4];
+	BYTE flag[2];
+};
+
+/** @brief ãƒ•ãƒ¬ãƒ¼ãƒ ãƒ˜ãƒƒãƒ€(v2.2) */
+struct id3_frm_hdr_2 {
+	char frame_id[3];
+	BYTE size[3];
+};
+
+//---------------------------------------------------------------------------
+unsigned int get_SynchsafeInt(const BYTE *p)
 {
 	return (unsigned int)(((p[0]&0x7f) << 21) + ((p[1]&0x7f) << 14) + ((p[2]&0x7f) << 7) + (p[3] & 0x7f));
 }
 //---------------------------------------------------------------------------
-unsigned int get_32bitInt(BYTE *p)
+unsigned int get_32bitInt(const BYTE *p)
 {
-	return (unsigned int)((p[0] << 24) + (p[1] << 16) + (p[2] << 8) + p[3]);
+	return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) |
+		   ((unsigned int)p[2] << 8) | (unsigned int)p[3];
 }
 //---------------------------------------------------------------------------
-unsigned int get_24bitInt(BYTE *p)
+unsigned int get_24bitInt(const BYTE *p)
 {
 	return (unsigned int)((p[0] << 16) + (p[1] << 8) + p[2]);
 }
 
 //---------------------------------------------------------------------------
-UnicodeString get_str_from_buf(char *c, int size)
+UnicodeString get_str_from_buf(const char *c, int size)
 {
 	std::unique_ptr<char[]> ts(new char[size + 1]);
 	char *p = ts.get();
@@ -39,26 +65,36 @@ UnicodeString get_str_from_buf(char *c, int size)
 }
 
 //---------------------------------------------------------------------------
-//ƒo[ƒWƒ‡ƒ“‚ğæ“¾‚µAæ“ªƒtƒŒ[ƒ€ƒwƒbƒ_‚Ö
-//  –ß‚è’l: 1=v1?  3=v2.3  4=v2.4
+//ãƒãƒ¼ã‚¸ãƒ§ãƒ³ã‚’å–å¾—ã—ã€å…ˆé ­ãƒ•ãƒ¬ãƒ¼ãƒ ãƒ˜ãƒƒãƒ€ã¸
+//  æˆ»ã‚Šå€¤: ID3v2ãƒ˜ãƒƒãƒ€ã‚’èªè­˜ã§ããŸå ´åˆ true
 //---------------------------------------------------------------------------
-bool ID3_getVer_toFrame(TFileStream *fs, unsigned int *last, unsigned int *majv)
+bool ID3_getVer_toFrame(TFileStream *fs, __int64 *last, unsigned int *majv)
 {
 	try {
+		if (!fs || !last || !majv || fs->Size < 10) Abort();
 		id3_hdr idhdr;
 		fs->ReadBuffer(&idhdr, 10);
 		if (idhdr.hdr_id[0]!='I' || idhdr.hdr_id[1]!='D' || idhdr.hdr_id[2]!='3') Abort();
+		for (int i=0; i<4; i++) if (idhdr.size[i] & 0x80) Abort();
 		unsigned int size = get_SynchsafeInt(&idhdr.size[0]);
-		*last = size + 10;
+		*last = (__int64)size + 10;
+		if (*last > fs->Size) Abort();
 		*majv = idhdr.maj_ver;
 		if (idhdr.maj_ver!=2 && idhdr.maj_ver!=3 && idhdr.maj_ver!=4) Abort();
 		if (idhdr.maj_ver>=3 && (idhdr.flag & 0x40)) {
-			//Šg’£ƒwƒbƒ_‚ª‚ ‚ê‚Î“Ç‚İ”ò‚Î‚·
+			//æ‹¡å¼µãƒ˜ãƒƒãƒ€ãŒã‚ã‚Œã°èª­ã¿é£›ã°ã™
 			BYTE exsz[4];
-			id3_ex_hdr exhdr;
+			if (*last - fs->Position < 4) Abort();
 			fs->ReadBuffer(&exsz[0], 4);
-			int ex_size = (idhdr.maj_ver==4)? get_SynchsafeInt(&exsz[0]) : get_32bitInt(&exsz[0]);
-			if (idhdr.maj_ver==4) ex_size-=4,
+			if (idhdr.maj_ver==4) {
+				for (int i=0; i<4; i++) if (exsz[i] & 0x80) Abort();
+			}
+			__int64 ex_size = (idhdr.maj_ver==4)? get_SynchsafeInt(&exsz[0]) : get_32bitInt(&exsz[0]);
+			if (idhdr.maj_ver==4) {
+				if (ex_size < 4) Abort();
+				ex_size -= 4;
+			}
+			if (ex_size > *last - fs->Position) Abort();
 			fs->Seek(ex_size, soFromCurrent);
 		}
 		return true;
@@ -68,26 +104,33 @@ bool ID3_getVer_toFrame(TFileStream *fs, unsigned int *last, unsigned int *majv)
 	}
 }
 
+} // namespace
+
 //---------------------------------------------------------------------------
-//MP3ƒtƒ@ƒCƒ‹‚Ì ID3 Tag v2/v1 î•ñ‚ğæ“¾
+//MP3ãƒ•ã‚¡ã‚¤ãƒ«ã® ID3 Tag v2/v1 æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool ID3_GetInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//Œ‹‰ÊƒŠƒXƒg(€–Ú=“à—e ‚ÌŒ`®‚ÅŠi”[)
-	bool id_min)			//Å¬ŒÀ‚Ìî•ñ‚ğ T??=‚ÌŒ`®‚Åæ“¾
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//çµæœãƒªã‚¹ãƒˆ(é …ç›®=å†…å®¹ ã®å½¢å¼ã§æ ¼ç´)
+	bool id_min)			//æœ€å°é™ã®æƒ…å ±ã‚’ T??=ã®å½¢å¼ã§å–å¾—
 {
 	bool ret = false;
+	if (!lst) return false;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		unsigned int maj_ver = 0, last_p = 0;
+		auto fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
+		unsigned int maj_ver = 0;
+		__int64 last_p = 0;
 		if (ID3_getVer_toFrame(fs.get(), &last_p, &maj_ver)) {
 			//ID3v2
-			lst->Add(get_PropTitle(_T("ID3ƒo[ƒWƒ‡ƒ“")).cat_sprintf(_T("2.%u"), maj_ver));
+			lst->Add(get_PropTitle(L"ID3ãƒãƒ¼ã‚¸ãƒ§ãƒ³").cat_sprintf(L"2.%u", maj_ver));
 
-			//ƒtƒŒ[ƒ€ƒwƒbƒ_
+			//ãƒ•ãƒ¬ãƒ¼ãƒ ãƒ˜ãƒƒãƒ€
 			for (;;) {
+				const int hdr_size = (maj_ver==2)? 6 : 10;
+				if (fs->Position==last_p) break;
+				if (fs->Position > last_p) Abort();
+				if (last_p - fs->Position < hdr_size) break;
 				id3_frm_hdr   frmhdr;
 				id3_frm_hdr_2 frmhdr2;
 				UnicodeString id_str;
@@ -101,58 +144,65 @@ bool ID3_GetInf(
 				}
 				if (id_str.IsEmpty()) break;
 
-				int size;
+				unsigned int size = 0;
 				switch (maj_ver) {
 				case 2: size = get_24bitInt(&frmhdr2.size[0]);		break;
 				case 3: size = get_32bitInt(&frmhdr.size[0]);		break;
-				case 4: size = get_SynchsafeInt(&frmhdr.size[0]);	break;
+				case 4:
+					for (int i=0; i<4; i++) if (frmhdr.size[i] & 0x80) Abort();
+					size = get_SynchsafeInt(&frmhdr.size[0]);
+					break;
+				}
+				if ((__int64)size > last_p - fs->Position) Abort();
+				if (maj_ver>=3 && frmhdr.flag[1]!=0) {
+					fs->Seek((__int64)size, soFromCurrent);
+					continue;
 				}
 
-				if (id_str[1]=='T')  {
-					//ƒeƒLƒXƒgƒGƒ“ƒR[ƒfƒBƒ“ƒO
+				if (id_str[1]==L'T')  {
+					if (size==0) continue;
+					//ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ³ã‚³ãƒ¼ãƒ‡ã‚£ãƒ³ã‚°
 					BYTE code = fsRead_byte(fs.get());
 					size--;
-					//•\¦–¼‚É•ÏŠ·
+					//è¡¨ç¤ºåã«å¤‰æ›
 					UnicodeString lbuf = id_str;
 					if (id_min) {
-						if		(contained_wd_i(_T("TPE1|TP1"), id_str)) lbuf = "TP1=";
-						else if (contained_wd_i(_T("TALB|TAL"), id_str)) lbuf = "TAL=";
-						else if (contained_wd_i(_T("TIT2|TT2"), id_str)) lbuf = "TT2=";
-						else if (contained_wd_i(_T("TRCK|TRK"), id_str)) lbuf = "TRK=";
-						else if (contained_wd_i(_T("TYER|TYE"), id_str)) lbuf = "TYE=";
+						if		(contained_wd_i(L"TPE1|TP1", id_str)) lbuf = L"TP1=";
+						else if (contained_wd_i(L"TALB|TAL", id_str)) lbuf = L"TAL=";
+						else if (contained_wd_i(L"TIT2|TT2", id_str)) lbuf = L"TT2=";
+						else if (contained_wd_i(L"TRCK|TRK", id_str)) lbuf = L"TRK=";
+						else if (contained_wd_i(L"TYER|TYE", id_str)) lbuf = L"TYE=";
 						else										     lbuf = EmptyStr;
 					}
 					else {
-						if		(contained_wd_i(_T("TALB|TAL"), id_str)) lbuf = "ƒAƒ‹ƒoƒ€–¼";
-						else if (contained_wd_i(_T("TCOM|TCM"), id_str)) lbuf = "ì‹ÈÒ";
-						else if (contained_wd_i(_T("TCON|TCO"), id_str)) lbuf = "ƒWƒƒƒ“ƒ‹";
-						else if (contained_wd_i(_T("TCOP|TCR"), id_str)) lbuf = "’˜ìŒ î•ñ";
-						else if (contained_wd_i(_T("TDAT|TDA"), id_str)) lbuf = "“ú•t";
-						else if (contained_wd_i(_T("TENC|TEN"), id_str)) lbuf = "ƒGƒ“ƒR[ƒh";
-						else if (contained_wd_i(_T("TIT1|TT1"), id_str)) lbuf = "ƒOƒ‹[ƒv";
-						else if (contained_wd_i(_T("TIT2|TT2"), id_str)) lbuf = "ƒ^ƒCƒgƒ‹";
-						else if (contained_wd_i(_T("TIT3|TT3"), id_str)) lbuf = "ƒTƒuƒ^ƒCƒgƒ‹";
-						else if (contained_wd_i(_T("TLEN|TLE"), id_str)) lbuf = "‹È‚Ì’·‚³";
-						else if (contained_wd_i(_T("TORY|TOR|TDOR"), id_str))
-														 	 	   		 lbuf = "Œ´‹ÈƒŠƒŠ[ƒX”N";
-						else if (contained_wd_i(_T("TPE1|TP1"), id_str)) lbuf = "ƒA[ƒeƒBƒXƒg";
-						else if (contained_wd_i(_T("TPE2|TP2"), id_str)) lbuf = "ƒoƒ“ƒh/”º‘t";
-						else if (contained_wd_i(_T("TPE3|TP3"), id_str)) lbuf = "wŠöÒ";
-						else if (contained_wd_i(_T("TPOS|TPA"), id_str)) lbuf = "ƒfƒBƒXƒN”";
-						else if (contained_wd_i(_T("TPUB|TPB"), id_str)) lbuf = "o”ÅĞ";
-						else if (contained_wd_i(_T("TRCK|TRK"), id_str)) lbuf = "ƒgƒ‰ƒbƒN”";
-						else if (contained_wd_i(_T("TRDA|TRD|TDRC"), id_str))
-															 			 lbuf = "˜^‰¹“ú";
-						else if (contained_wd_i(_T("TYER|TYE"), id_str)) lbuf = "ƒŠƒŠ[ƒX”N";
-						else											 lbuf = id_str;
+						if		(contained_wd_i(L"TALB|TAL", id_str)) lbuf = L"ã‚¢ãƒ«ãƒãƒ å";
+						else if (contained_wd_i(L"TCOM|TCM", id_str)) lbuf = L"ä½œæ›²è€…";
+						else if (contained_wd_i(L"TCON|TCO", id_str)) lbuf = L"ã‚¸ãƒ£ãƒ³ãƒ«";
+						else if (contained_wd_i(L"TCOP|TCR", id_str)) lbuf = L"è‘—ä½œæ¨©æƒ…å ±";
+						else if (contained_wd_i(L"TDAT|TDA", id_str)) lbuf = L"æ—¥ä»˜";
+						else if (contained_wd_i(L"TENC|TEN", id_str)) lbuf = L"ã‚¨ãƒ³ã‚³ãƒ¼ãƒ‰";
+						else if (contained_wd_i(L"TIT1|TT1", id_str)) lbuf = L"ã‚°ãƒ«ãƒ¼ãƒ—";
+						else if (contained_wd_i(L"TIT2|TT2", id_str)) lbuf = L"ã‚¿ã‚¤ãƒˆãƒ«";
+						else if (contained_wd_i(L"TIT3|TT3", id_str)) lbuf = L"ã‚µãƒ–ã‚¿ã‚¤ãƒˆãƒ«";
+						else if (contained_wd_i(L"TLEN|TLE", id_str)) lbuf = L"æ›²ã®é•·ã•";
+						else if (contained_wd_i(L"TORY|TOR|TDOR", id_str)) lbuf = L"åŸæ›²ãƒªãƒªãƒ¼ã‚¹å¹´";
+						else if (contained_wd_i(L"TPE1|TP1", id_str)) lbuf = L"ã‚¢ãƒ¼ãƒ†ã‚£ã‚¹ãƒˆ";
+						else if (contained_wd_i(L"TPE2|TP2", id_str)) lbuf = L"ãƒãƒ³ãƒ‰/ä¼´å¥";
+						else if (contained_wd_i(L"TPE3|TP3", id_str)) lbuf = L"æŒ‡æ®è€…";
+						else if (contained_wd_i(L"TPOS|TPA", id_str)) lbuf = L"ãƒ‡ã‚£ã‚¹ã‚¯ï¼ƒ";
+						else if (contained_wd_i(L"TPUB|TPB", id_str)) lbuf = L"å‡ºç‰ˆç¤¾";
+						else if (contained_wd_i(L"TRCK|TRK", id_str)) lbuf = L"ãƒˆãƒ©ãƒƒã‚¯ï¼ƒ";
+						else if (contained_wd_i(L"TRDA|TRD|TDRC", id_str)) lbuf = L"éŒ²éŸ³æ—¥æ™‚";
+						else if (contained_wd_i(L"TYER|TYE", id_str)) lbuf = L"ãƒªãƒªãƒ¼ã‚¹å¹´";
+						else										  lbuf = id_str;
 						lbuf = get_PropTitle(lbuf);
 					}
 
-					//•¶š—ñ
-					std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
-					if (ms->CopyFrom(fs.get(), size)<size) Abort();
+					//æ–‡å­—åˆ—
+					auto ms = std::make_unique<TMemoryStream>();
+					if (ms->CopyFrom(fs.get(), size)!=(__int64)size) Abort();
 					ms->Seek(0, soFromBeginning);
-					std::unique_ptr<TStringList> ts(new TStringList());
+					auto ts = std::make_unique<TStringList>();
 					switch (code) {
 					case 3:	 ts->LoadFromStream(ms.get(), TEncoding::UTF8); break;
 					default: ts->LoadFromStream(ms.get());
@@ -160,7 +210,7 @@ bool ID3_GetInf(
 					if (ts->Count>0 && !lbuf.IsEmpty()) lst->Add(lbuf + Trim(ts->Strings[0]));
 				}
 				else {
-					fs->Seek(size, soFromCurrent);
+					fs->Seek((__int64)size, soFromCurrent);
 				}
 				if (fs->Position>=last_p) break;
 			}
@@ -169,6 +219,7 @@ bool ID3_GetInf(
 		}
 		else {
 			//ID3v1
+			if (fs->Size<128) Abort();
 			char fbuf[128];
 			fs->Seek(-128, soFromEnd);
 			fs->ReadBuffer(fbuf, 128);
@@ -176,18 +227,18 @@ bool ID3_GetInf(
 			char *sp = sbuf.get();
 			UnicodeString tmp;
 			char *s = &fbuf[0]; memcpy(sp, s, 3); sp[ 3] = '\0'; tmp = sp;
-			if (SameText(tmp, "TAG")) {
-				add_PropLine(_T("ID3ƒo[ƒWƒ‡ƒ“"), "1", lst);
+			if (SameText(tmp, L"TAG")) {
+				add_PropLine(L"ID3ãƒãƒ¼ã‚¸ãƒ§ãƒ³", L"1", lst);
 				s = &fbuf[ 3]; memcpy(sp, s, 30); sp[30] = '\0'; tmp = sp;
-				lst->Add((id_min? UnicodeString("TT2=") : get_PropTitle(_T("ƒgƒ‰ƒbƒN–¼"))) + tmp);
+				lst->Add((id_min? UnicodeString(L"TT2=") : get_PropTitle(L"ãƒˆãƒ©ãƒƒã‚¯å")) + tmp);
 				s = &fbuf[33]; memcpy(sp, s, 30); sp[30] = '\0'; tmp = sp;
-				lst->Add((id_min? UnicodeString("TP1=") : get_PropTitle(_T("ƒA[ƒeƒBƒXƒg–¼"))) + tmp);
+				lst->Add((id_min? UnicodeString(L"TP1=") : get_PropTitle(L"ã‚¢ãƒ¼ãƒ†ã‚£ã‚¹ãƒˆå")) + tmp);
 				s = &fbuf[63]; memcpy(sp, s, 30); sp[30] = '\0'; tmp = sp;
-				lst->Add((id_min? UnicodeString("TAL=") : get_PropTitle(_T("ƒAƒ‹ƒoƒ€–¼"))) + tmp);
+				lst->Add((id_min? UnicodeString(L"TAL=") : get_PropTitle(L"ã‚¢ãƒ«ãƒãƒ å")) + tmp);
 				s = &fbuf[93]; memcpy(sp, s,  4); sp[ 4] = '\0'; tmp = sp;
-				lst->Add((id_min? UnicodeString("TYE=") : get_PropTitle(_T("ƒŠƒŠ[ƒX”N"))) + tmp);
+				lst->Add((id_min? UnicodeString(L"TYE=") : get_PropTitle(L"ãƒªãƒªãƒ¼ã‚¹å¹´")) + tmp);
 				s = &fbuf[97]; memcpy(sp, s, 30); sp[30] = '\0'; tmp = sp;
-				if (!id_min) add_PropLine(_T("ƒRƒƒ“ƒg"), tmp, lst);
+				if (!id_min) add_PropLine(L"ã‚³ãƒ¡ãƒ³ãƒˆ", tmp, lst);
 				ret = true;
 			}
 		}
@@ -199,24 +250,29 @@ bool ID3_GetInf(
 }
 
 //---------------------------------------------------------------------------
-//MP3ƒtƒ@ƒCƒ‹‚©‚ç–„‚ß‚İ‰æ‘œ‚ğƒrƒbƒgƒ}ƒbƒv‚Åæ“¾ or ƒtƒ@ƒCƒ‹‚Éo—Í
+//MP3ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰åŸ‹ã‚è¾¼ã¿ç”»åƒã‚’ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã§å–å¾— or ãƒ•ã‚¡ã‚¤ãƒ«ã«å‡ºåŠ›
 //---------------------------------------------------------------------------
 bool ID3_GetImage(
-	UnicodeString fnam,			//ƒtƒ@ƒCƒ‹–¼
-	Graphics::TBitmap *bmpimg,	//o—Íƒrƒbƒgƒ}ƒbƒv (default = NULL)
-	UnicodeString o_fnam)		//o—Íƒtƒ@ƒCƒ‹–¼	 (default = EmptyStr)
+	UnicodeString fnam,			//ãƒ•ã‚¡ã‚¤ãƒ«å
+	Graphics::TBitmap *bmpimg,	//å‡ºåŠ›ãƒ“ãƒƒãƒˆãƒãƒƒãƒ— (default = NULL)
+	UnicodeString o_fnam)		//å‡ºåŠ›ãƒ•ã‚¡ã‚¤ãƒ«å	 (default = EmptyStr)
 {
 	bool ok = false;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
 
-		//ID3v2ƒ^ƒOƒwƒbƒ_
-		unsigned int maj_ver = 0, last_p = 0;
+		//ID3v2ã‚¿ã‚°ãƒ˜ãƒƒãƒ€
+		unsigned int maj_ver = 0;
+		__int64 last_p = 0;
 		if (!ID3_getVer_toFrame(fs.get(), &last_p, &maj_ver)) Abort();
 
-		//ƒtƒŒ[ƒ€ƒwƒbƒ_
+		//ãƒ•ãƒ¬ãƒ¼ãƒ ãƒ˜ãƒƒãƒ€
 		for (;;) {
+			const int hdr_size = (maj_ver==2)? 6 : 10;
+			if (fs->Position==last_p) break;
+			if (fs->Position > last_p) Abort();
+			if (last_p - fs->Position < hdr_size) break;
 			id3_frm_hdr   frmhdr;
 			id3_frm_hdr_2 frmhdr2;
 			UnicodeString id_str;
@@ -230,83 +286,99 @@ bool ID3_GetImage(
 			}
 			if (id_str.IsEmpty()) break;
 
-			int size;
+			unsigned int size = 0;
 			switch (maj_ver) {
 			case 2: size = get_24bitInt(&frmhdr2.size[0]);		break;
 			case 3: size = get_32bitInt(&frmhdr.size[0]);		break;
-			case 4: size = get_SynchsafeInt(&frmhdr.size[0]);	break;
+			case 4:
+				for (int i=0; i<4; i++) if (frmhdr.size[i] & 0x80) Abort();
+				size = get_SynchsafeInt(&frmhdr.size[0]);
+				break;
+			}
+			if ((__int64)size > last_p - fs->Position) Abort();
+			if (maj_ver>=3 && frmhdr.flag[1]!=0) {
+				fs->Seek((__int64)size, soFromCurrent);
+				continue;
 			}
 
-			if (contained_wd_i(_T("APIC|PIC"), id_str)) {
-				//ƒeƒLƒXƒgƒGƒ“ƒR[ƒfƒBƒ“ƒO
+			if (contained_wd_i(L"APIC|PIC", id_str)) {
+				if (size==0) Abort();
+				//ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ³ã‚³ãƒ¼ãƒ‡ã‚£ãƒ³ã‚°
 				BYTE code = fsRead_byte(fs.get());
 				size--;
 				bool is_16 = (code==1 || code==2);
 
-				std::unique_ptr<char[]> tbuf(new char[32]);
-				//‰æ‘œŒ`®
+				std::unique_ptr<char[]> tbuf(new char[32]());
+				//ç”»åƒå½¢å¼
 				if (maj_ver==2) {
+					if (size < 3) Abort();
 					fs->ReadBuffer(tbuf.get(), 3);
 					tbuf[3] = '\0';
 					size -= 3;
 				}
-				//MIMIƒ^ƒCƒv
+				//MIMEã‚¿ã‚¤ãƒ—
 				else {
 					char *pb = tbuf.get();
-					for (int i=0; i<32; i++,pb++) {
+					bool terminated = false;
+					for (int i=0; i<31 && size>0; i++,pb++) {
 						fs->ReadBuffer(pb, 1);
 						size--;
-						if (*pb=='\0') break;
+						if (*pb=='\0') {
+							terminated = true;
+							break;
+						}
 					}
+					if (!terminated) Abort();
 				}
 				UnicodeString img_typ = tbuf.get();
 
-				//‰æ‘œƒ^ƒCƒv
-				BYTE pic_typ;
-				fs->ReadBuffer(&pic_typ, 1);
+				//ç”»åƒã‚¿ã‚¤ãƒ—
+				if (size==0) Abort();
+				fs->Seek(1, soFromCurrent);
 				size--;
-				//Description ‚Í“Ç‚İ”ò‚Î‚·
+				//Description ã¯èª­ã¿é£›ã°ã™
 				int nul_cnt = 0;
 				for (;;) {
+					if (size==0) Abort();
 					char d = fsRead_byte(fs.get());
 					size--;
-					if (d!='\0') continue;
-					nul_cnt++;
+					if (d=='\0') nul_cnt++;
+					else nul_cnt = 0;
 					if (!is_16 && nul_cnt==1) break;
 					if ( is_16 && nul_cnt==2) break;
 				}
-				//ƒCƒ[ƒW
-				std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
-				if (ms->CopyFrom(fs.get(), size)<size) Abort();
+				//ã‚¤ãƒ¡ãƒ¼ã‚¸
+				auto ms = std::make_unique<TMemoryStream>();
+				if (ms->CopyFrom(fs.get(), size)!=(__int64)size) Abort();
 				ms->Seek(0, soFromBeginning);
 
-				if (contained_wd_i(_T("image/jpeg|jpg"), img_typ)) {
+				if (contained_wd_i(L"image/jpeg|jpg", img_typ)) {
 					if (bmpimg) {
 						if (!WIC_get_from_memory(ms.get(), bmpimg, GUID_ContainerFormatJpeg)) Abort();
 						ok = !bmpimg->Empty;
 					}
 					else if (!o_fnam.IsEmpty()) {
-						o_fnam = ChangeFileExt(o_fnam, ".jpg");
-						ms->SaveToFile(o_fnam);
+						o_fnam = ChangeFileExt(o_fnam, L".jpg");
+						ms->SaveToFile(cv_ex_filename(o_fnam));
 						ok = true;
 					}
 				}
 
-				else if (contained_wd_i(_T("image/png|png"), img_typ)) {
+				else if (contained_wd_i(L"image/png|png", img_typ)) {
 					if (bmpimg) {
 						if (!WIC_get_from_memory(ms.get(), bmpimg, GUID_ContainerFormatPng)) Abort();
 						ok = !bmpimg->Empty;
 					}
 					else if (!o_fnam.IsEmpty()) {
-						o_fnam = ChangeFileExt(o_fnam, ".png");
-						ms->SaveToFile(o_fnam);
+						o_fnam = ChangeFileExt(o_fnam, L".png");
+						ms->SaveToFile(cv_ex_filename(o_fnam));
 						ok = true;
 					}
 				}
-				break;
+				if (ok) break;
 			}
 			else {
-				fs->Seek(size, soFromCurrent);
+				fs->Seek((__int64)size, soFromCurrent);
 			}
 			if (fs->Position>=last_p) break;
 		}

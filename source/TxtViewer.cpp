@@ -1,8 +1,9 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒeƒLƒXƒgƒrƒ…[ƒA													//
+//  ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢													//
 //----------------------------------------------------------------------//
 #include <IdURI.hpp>
+#include <vector>
 #include "htmconv.h"
 #include "usr_color.h"
 #include "usr_mmfile.h"
@@ -28,23 +29,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 
-TTxtViewer *TxtViewer;
+TTxtViewer *TxtViewer = nullptr;
 
 //---------------------------------------------------------------------------
-// TTxtViewer ƒNƒ‰ƒX
+// TTxtViewer ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 TTxtViewer::TTxtViewer(
 	TForm *frm,
-	TPaintBox *viewbox,		//•\¦—Ìˆæ
-	TScrollBar *scrbar,		//ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *sp, 	//“Æ©ƒXƒNƒ[ƒ‹ƒo[
-	TStatusBar *stthdr,		//î•ñƒwƒbƒ_
-	TPaintBox *ruler,		//ƒ‹[ƒ‰
-	TPaintBox *mgn_box)		//‰E—]”’ƒpƒlƒ‹	(default = NULL)
+	TPaintBox *viewbox,		//è¡¨ç¤ºé ˜åŸŸ
+	TScrollBar *scrbar,		//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	UsrScrollPanel *sp, 	//ç‹¬è‡ªã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	TStatusBar *stthdr,		//æƒ…å ±ãƒ˜ãƒƒãƒ€
+	TPaintBox *ruler,		//ãƒ«ãƒ¼ãƒ©
+	TPaintBox *mgn_box)		//å³ä½™ç™½ãƒ‘ãƒãƒ«	(default = nullptr)
 {
 	isReady    = false;
 	OwnerForm  = frm;
-	isExtWnd   = OwnerForm->ClassNameIs("TExTxtViewer");
+	isExtWnd   = OwnerForm->ClassNameIs(L"TExTxtViewer");
 
 	ViewBox    = viewbox;
 	ViewCanvas = ViewBox->Canvas;
@@ -79,27 +80,31 @@ TTxtViewer::TTxtViewer(
 	StickyBox->Cursor  = crHandPoint;
 	StickyBox->OnPaint = onStickyPaint;
 	StickyBox->OnClick = onStickyClick;
+	StickyLine = 0;
+	LastTopPos = 0;
 
-	ImgBuff = new Graphics::TBitmap();
+	ImgBuff = std::make_unique<Graphics::TBitmap>();
+	PaintLineBuff = std::make_unique<Graphics::TBitmap>();
+	PaintBackBuff = std::make_unique<Graphics::TBitmap>();
 
-	ColBufList	= new TStringList();
+	ColBufList = std::make_unique<TStringList>();
 
-	TxtBufList	= new TStringList();
-	TxtBufList2 = new TStringList();
+	TxtBufList  = std::make_unique<TStringList>();
+	TxtBufList2 = std::make_unique<TStringList>();
 	MaxLine 	= 0;
 
-	DispLines	= new TStringList();
+	DispLines = std::make_unique<TStringList>();
 	MaxDispLine = 0;
 
-	RemLnList	= new TStringList();
-	RemBgnList	= new TStringList();
-	RemEndList	= new TStringList();
+	RemLnList  = std::make_unique<TStringList>();
+	RemBgnList = std::make_unique<TStringList>();
+	RemEndList = std::make_unique<TStringList>();
 
-	PairPtnList	= new TStringList();
+	PairPtnList = std::make_unique<TStringList>();
 
-	MMF = new MemMapFile();
+	MMF = std::make_unique<MemMapFile>();
 
-	UseFont = new TFont();
+	UseFont = std::make_unique<TFont>();
 
 	SetColor();
 
@@ -110,11 +115,11 @@ TTxtViewer::TTxtViewer(
 	BinLineRec.LineNo  = 1;
 	BinLineRec.LineIdx = 0;
 	BinLineRec.hasCR   = true;
-	BinLineRec.topQch  = '\0';
+	BinLineRec.topQch  = L'\0';
 	BinLineRec.RemPos0 = 0;
 	BinLineRec.RemPos1 = 0;
-
-	FileRec		= NULL;
+	BinLineRec.IndentN = 0;
+	BinLineRec.StickyIdx = -1;
 
 	EmpComment	= true;
 	EmpStrings	= true;
@@ -140,10 +145,14 @@ TTxtViewer::TTxtViewer(
 	LineCount	= 0;
 	TabLength	= 0;
 	TabWidth	= 0;
+	LeftMargin	= 0;
+	CurTop		= 1;
+	CurBottom	= 0;
 	TopXpos 	= 0;
 	TopMargin	= 8;
 	SortMode	= 0;
 	SortCol 	= 0;
+	isFitWin	= false;
 
 	CurPos		= Point(0, 0);
 	CurHchX		= 0;
@@ -154,12 +163,24 @@ TTxtViewer::TTxtViewer(
 	BoxStart	= Point(0, 0);
 	BoxEnd		= BoxStart;
 	CsvCol		= -1;
+	PairPos1	= PairPos2 = Point(-1, -1);
+	PairChanged = false;
 
 	isRegEx 	= isCase = isWord = isMigemo = isBytes = false;
 	isIncSea	= false;
+	isIncMigemo = false;
 	FoundPos	= Point(-1, -1);
+	BinCodePage = 932;
 
-	Highlight	= IniFile->ReadBoolGen(_T("FindTxtDlgHighlight"));
+	Highlight	= IniFile->ReadBoolGen(L"FindTxtDlgHighlight");
+	FTopIsHeader = false;
+	isReverse	 = false;
+	TailLine	 = 0;
+
+	ReservedCase = true;
+	UsrKeywdCase = UsrKeywdCase2 = true;
+	UsrKeywdCol  = UsrKeywdCol2 = color_fgView;
+	alt_BackSlash = false;
 
 	ExtClicked	= false;
 	Selecting	= false;
@@ -175,78 +196,75 @@ TTxtViewer::TTxtViewer(
 //---------------------------------------------------------------------------
 TTxtViewer::~TTxtViewer()
 {
-	ClearDispLine();
-
-	delete ColBufList;
-	delete DispLines;
-	delete ImgBuff;
-	delete TxtBufList;
-	delete TxtBufList2;
-	delete RemLnList;
-	delete RemBgnList;
-	delete RemEndList;
-	delete PairPtnList;
-	delete MMF;
-	delete UseFont;
+	if (RulerBox) {
+		RulerBox->OnPaint = NULL;
+		RulerBox->OnDblClick = NULL;
+	}
+	if (StickyBox) {
+		StickyBox->OnPaint = NULL;
+		StickyBox->OnClick = NULL;
+	}
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetTopIsHeader(bool Value)
 {
 	USR_CsvTopIsHdr = FTopIsHeader = Value;
-	if (isCSV) write_NyanFiDef(FileName, "TopIsHeader", FTopIsHeader? "1" : "0");
+	if (isCSV) write_NyanFiDef(FileName, L"TopIsHeader", FTopIsHeader? L"1" : L"0");
 }
 
 //---------------------------------------------------------------------------
-//•â•‰æ–Ê‚ğ•Â‚¶‚é
+//è£œåŠ©ç”»é¢ã‚’é–‰ã˜ã‚‹
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::CloseAuxForm()
 {
 	bool closed = false;
-	if (CharInfoForm->Visible) { CharInfoForm->Close();	closed = true; }
-	if (CsvRecForm->Visible)   { CsvRecForm->Close();	closed = true; }
-	if (BitmapForm->Visible)   { BitmapForm->Close();	closed = true; }
-	if (InspectForm->Visible)  { InspectForm->Close();	closed = true; }
-	if (SubViewer->Visible)    { SubViewer->Close();	closed = true; }
+	if (CharInfoForm && CharInfoForm->Visible) { CharInfoForm->Close();	closed = true; }
+	if (CsvRecForm && CsvRecForm->Visible)     { CsvRecForm->Close();	closed = true; }
+	if (BitmapForm && BitmapForm->Visible)     { BitmapForm->Close();	closed = true; }
+	if (InspectForm && InspectForm->Visible)   { InspectForm->Close();	closed = true; }
+	if (SubViewer && SubViewer->Visible)       { SubViewer->Close();	closed = true; }
 	return closed;
 }
 
 //---------------------------------------------------------------------------
-//•\¦sƒŒƒR[ƒh‚ğ’Ç‰Á
+//è¡¨ç¤ºè¡Œãƒ¬ã‚³ãƒ¼ãƒ‰ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 line_rec* __fastcall TTxtViewer::AddDispLine(UnicodeString s, int lno, int lidx)
 {
-	line_rec *lp  = new line_rec;
+	DispLineRecords.emplace_back(std::make_unique<line_rec>());
+	line_rec *lp  = DispLineRecords.back().get();
 	lp->LineNo    = lno;
 	lp->LineIdx   = lidx;
-	lp->hasCR     = ends_tchs("\n\r", s);
-	lp->topQch    = '\0';
+	lp->hasCR     = ends_tchs(L"\n\r", s);
+	lp->topQch    = L'\0';
 	lp->RemPos0   = 0;
 	lp->RemPos1   = 0;
 	lp->IndentN   = 0;
 	lp->StickyIdx = -1;
 
-	//ƒCƒ“ƒfƒ“ƒgƒKƒCƒh‚Ì•\¦”
+	//ã‚¤ãƒ³ãƒ‡ãƒ³ãƒˆã‚¬ã‚¤ãƒ‰ã®è¡¨ç¤ºæ•°
 	if (!isBinary) {
 		if (Trim(s).IsEmpty()) {
 			lp->IndentN = -1;
 		}
 		else {
+			const int tab_width = std::max(TabWidth, std::max(HchWidth, 1));
 			int w = 0;
 			int i = 1;
 			while (i<=s.Length()) {
 				WideChar c = s[i++];
-				if (c=='\t') {
+				if (c==L'\t') {
 					w += HchWidth;
-					int dt = w % TabWidth;
-					if (dt>0) w += (TabWidth - dt);
+					int dt = w % tab_width;
+					if (dt>0) w += (tab_width - dt);
 				}
-				else if (c==' ') {
+				else if (c==L' ') {
 					w += HchWidth;
 				}
 				else break;
 			}
-			lp->IndentN = (w>0)? (w - HchWidth)/TabWidth : 0;
+			lp->IndentN = (w>0)? (w - HchWidth)/tab_width : 0;
 		}
 	}
 
@@ -255,7 +273,7 @@ line_rec* __fastcall TTxtViewer::AddDispLine(UnicodeString s, int lno, int lidx)
 }
 
 //---------------------------------------------------------------------------
-//w’ès‚Ì•\¦sƒŒƒR[ƒh(line_rec)‚ğæ“¾
+//æŒ‡å®šè¡Œã®è¡¨ç¤ºè¡Œãƒ¬ã‚³ãƒ¼ãƒ‰(line_rec)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 line_rec * __fastcall TTxtViewer::get_LineRec(int idx)
 {
@@ -271,28 +289,30 @@ line_rec * __fastcall TTxtViewer::get_LineRec(int idx)
 }
 
 //---------------------------------------------------------------------------
-//w’ès‚Ì•\¦•¶š—ñ‚ğæ“¾
+//æŒ‡å®šè¡Œã®è¡¨ç¤ºæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::get_DispLine(
 	int idx,
-	int b0,		//æ“¾ŠJnƒIƒtƒZƒbƒg(ƒoƒCƒiƒŠ)@(default = 0);
-	int b1)		//æ“¾I—¹ƒIƒtƒZƒbƒg(ƒoƒCƒiƒŠ)@(default = 15);
+	int b0,		//å–å¾—é–‹å§‹ã‚ªãƒ•ã‚»ãƒƒãƒˆ(ãƒã‚¤ãƒŠãƒª)ã€€(default = 0);
+	int b1)		//å–å¾—çµ‚äº†ã‚ªãƒ•ã‚»ãƒƒãƒˆ(ãƒã‚¤ãƒŠãƒª)ã€€(default = 15);
 {
 	UnicodeString lbuf;
 	if (isBinary) {
-		unsigned int adr = idx*16;
+		if (idx<0 || static_cast<unsigned int>(idx)>BinarySize/16) return lbuf;
+
+		unsigned int adr = static_cast<unsigned int>(idx)*16;
 		if (adr<BinarySize) {
-			UnicodeString abuf = " ";	//ASCII•\¦
+			UnicodeString abuf = L" ";	//ASCIIè¡¨ç¤º
 			for (int i=0; i<16; i++,adr++) {
-				if (i==8) lbuf += " ";
+				if (i==8) lbuf += L" ";
 				if (i>=b0 && i<=b1 && adr<BinarySize) {
 					unsigned char c = MMF->Bytes[adr];
-					lbuf.cat_sprintf(_T("%02X "), c);
-					abuf.cat_sprintf(_T("%c"), isprint(c)? c : '.');
+					lbuf.cat_sprintf(L"%02X ", c);
+					abuf.cat_sprintf(L"%c", isprint(c)? c : L'.');
 				}
 				else {
-					lbuf += "   ";
-					abuf += " ";
+					lbuf += L"   ";
+					abuf += L" ";
 				}
 			}
 			lbuf += abuf;
@@ -346,10 +366,7 @@ void __fastcall TTxtViewer::Clear()
 	LastTop = -1;
 	LastSel = false;
 
-	if (FileRec) {
-		del_file_rec(FileRec);
-		FileRec = NULL;
-	}
+	FileRec.reset();
 
 	SetColor();
 	TabLength = 0;
@@ -363,8 +380,8 @@ void __fastcall TTxtViewer::ClearDispLine()
 {
 	ScrPanel->ClearHitLine();
 
-	for (int i=0; i<DispLines->Count; i++) delete (line_rec*)DispLines->Objects[i];
 	DispLines->Clear();
+	DispLineRecords.clear();
 	MaxDispLine = 0;
 
 	TxtBufList2->Clear();
@@ -374,70 +391,70 @@ void __fastcall TTxtViewer::ClearDispLine()
 }
 
 //---------------------------------------------------------------------------
-//”zF‚Ìİ’è
+//é…è‰²ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetColor(TStringList *lst)
 {
 	if (!lst) return;
 
-	color_Cursor	= read_ColorList(_T("Cursor"),		col_Cursor,		lst);
-	color_selItem 	= read_ColorList(_T("selItem"),		col_selItem,	lst);
-	color_fgSelItem = read_ColorList(_T("fgSelItem"),	col_fgSelItem,	lst);
-	color_Folder	= read_ColorList(_T("Folder"),		col_Folder,		lst);
-	color_Error		= read_ColorList(_T("Error"),		col_Error,		lst);
-	color_bgView	= read_ColorList(_T("bgView"),		get_ViewBgCol(),	lst);
-	color_fgView	= read_ColorList(_T("fgView"),		get_ViewFgCol(),	lst);
-	color_Margin	= read_ColorList(_T("Margin"),		col_Margin,		lst);
-	color_bgRuler	= read_ColorList(_T("bgRuler"),		col_bgRuler,	lst);
-	color_fgRuler	= read_ColorList(_T("fgRuler"),		col_fgRuler,	lst);
-	color_bgLineNo	= read_ColorList(_T("bgLineNo"),	col_bgLineNo,	lst);
-	color_LineNo	= read_ColorList(_T("LineNo"),		col_LineNo,		lst);
-	color_Mark		= read_ColorList(_T("Mark"),		col_Mark,		lst);
-	color_bdrLine	= read_ColorList(_T("bdrLine"),		col_bdrLine,	lst);
-	color_Indent	= read_ColorList(_T("Indent"),		col_Indent,		lst);
-	color_Indent2	= read_ColorList(_T("Indent2"),		col_Indent2,	lst);
-	color_bdrFold	= read_ColorList(_T("bdrFold"),		col_bdrFold,	lst);
-	color_bdrFixed	= read_ColorList(_T("bdrFixed"),	col_bdrFixed,	lst);
-	color_Comment	= read_ColorList(_T("Comment"),		col_Comment,	lst);
-	color_Strings	= read_ColorList(_T("Strings"),		col_Strings,	lst);
-	color_Reserved	= read_ColorList(_T("Reserved"),	col_Reserved,	lst);
-	color_Symbol	= read_ColorList(_T("Symbol"),		col_Symbol,		lst);
-	color_Numeric	= read_ColorList(_T("Numeric"),		col_Numeric,	lst);
-	color_fgEmpBin1 = read_ColorList(_T("fgEmpBin1"),	col_fgEmpBin1,	lst);
-	color_fgEmpBin2 = read_ColorList(_T("fgEmpBin2"),	col_fgEmpBin2,	lst);
-	color_fgEmpBin3 = read_ColorList(_T("fgEmpBin3"),	col_fgEmpBin3,	lst);
-	color_Headline	= read_ColorList(_T("Headline"),	col_Headline,	lst);
-	color_URL		= read_ColorList(_T("URL"),			col_URL,		lst);
-	color_LocalLink = read_ColorList(_T("LocalLink"),	col_LocalLink,	lst);
-	color_fgEmp 	= read_ColorList(_T("fgEmp"),		col_fgEmp,		lst);
-	color_bgEmp 	= read_ColorList(_T("bgEmp"),		col_bgEmp,		lst);
-	color_Ruby		= read_ColorList(_T("Ruby"),		col_Ruby,		lst);
-	color_TAB		= read_ColorList(_T("TAB"),			col_TAB,		lst);
-	color_CR		= read_ColorList(_T("CR"),			col_CR,			lst);
-	color_HR		= read_ColorList(_T("HR"),			col_HR,			lst);
-	color_Ctrl		= read_ColorList(_T("Ctrl"),		col_Ctrl,		lst);
-	color_fgPair	= read_ColorList(_T("fgPair"),		col_fgPair,		lst);
+	color_Cursor	= read_ColorList(L"Cursor",		col_Cursor,		lst);
+	color_selItem 	= read_ColorList(L"selItem",	col_selItem,	lst);
+	color_fgSelItem = read_ColorList(L"fgSelItem",	col_fgSelItem,	lst);
+	color_Folder	= read_ColorList(L"Folder",		col_Folder,		lst);
+	color_Error		= read_ColorList(L"Error",		col_Error,		lst);
+	color_bgView	= read_ColorList(L"bgView",		get_ViewBgCol(),	lst);
+	color_fgView	= read_ColorList(L"fgView",		get_ViewFgCol(),	lst);
+	color_Margin	= read_ColorList(L"Margin",		col_Margin,		lst);
+	color_bgRuler	= read_ColorList(L"bgRuler",	col_bgRuler,	lst);
+	color_fgRuler	= read_ColorList(L"fgRuler",	col_fgRuler,	lst);
+	color_bgLineNo	= read_ColorList(L"bgLineNo",	col_bgLineNo,	lst);
+	color_LineNo	= read_ColorList(L"LineNo",		col_LineNo,		lst);
+	color_Mark		= read_ColorList(L"Mark",		col_Mark,		lst);
+	color_bdrLine	= read_ColorList(L"bdrLine",	col_bdrLine,	lst);
+	color_Indent	= read_ColorList(L"Indent",		col_Indent,		lst);
+	color_Indent2	= read_ColorList(L"Indent2",	col_Indent2,	lst);
+	color_bdrFold	= read_ColorList(L"bdrFold",	col_bdrFold,	lst);
+	color_bdrFixed	= read_ColorList(L"bdrFixed",	col_bdrFixed,	lst);
+	color_Comment	= read_ColorList(L"Comment",	col_Comment,	lst);
+	color_Strings	= read_ColorList(L"Strings",	col_Strings,	lst);
+	color_Reserved	= read_ColorList(L"Reserved",	col_Reserved,	lst);
+	color_Symbol	= read_ColorList(L"Symbol",		col_Symbol,		lst);
+	color_Numeric	= read_ColorList(L"Numeric",	col_Numeric,	lst);
+	color_fgEmpBin1 = read_ColorList(L"fgEmpBin1",	col_fgEmpBin1,	lst);
+	color_fgEmpBin2 = read_ColorList(L"fgEmpBin2",	col_fgEmpBin2,	lst);
+	color_fgEmpBin3 = read_ColorList(L"fgEmpBin3",	col_fgEmpBin3,	lst);
+	color_Headline	= read_ColorList(L"Headline",	col_Headline,	lst);
+	color_URL		= read_ColorList(L"URL",		col_URL,		lst);
+	color_LocalLink = read_ColorList(L"LocalLink",	col_LocalLink,	lst);
+	color_fgEmp 	= read_ColorList(L"fgEmp",		col_fgEmp,		lst);
+	color_bgEmp 	= read_ColorList(L"bgEmp",		col_bgEmp,		lst);
+	color_Ruby		= read_ColorList(L"Ruby",		col_Ruby,		lst);
+	color_TAB		= read_ColorList(L"TAB",		col_TAB,		lst);
+	color_CR		= read_ColorList(L"CR",			col_CR,			lst);
+	color_HR		= read_ColorList(L"HR",			col_HR,			lst);
+	color_Ctrl		= read_ColorList(L"Ctrl",		col_Ctrl,		lst);
+	color_fgPair	= read_ColorList(L"fgPair",		col_fgPair,		lst);
 
-	if (lst!=ColBufList) ColBufList->Assign(lst);
+	if (lst!=ColBufList.get()) ColBufList->Assign(lst);
 }
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetColor(UnicodeString prm)
 {
 	ColBufList->Clear();
 
-	if (!SameText(prm, "RS")) {
+	if (!SameText(prm, L"RS")) {
 		UnicodeString fnam = to_absolute_name(prm);
 		if (file_exists(fnam)) {
-			std::unique_ptr<UsrIniFile> inp_file(new UsrIniFile(fnam));
-			inp_file->ReadSection("Color", ColBufList);
+			auto inp_file = std::make_unique<UsrIniFile>(fnam);
+			inp_file->ReadSection(L"Color", ColBufList.get());
 		}
 	}
 
-	SetColor(ColBufList);
+	SetColor(ColBufList.get());
 }
 
 //---------------------------------------------------------------------------
-//ƒIƒvƒVƒ‡ƒ“İ’è‚É”zF‚ğ”½‰f
+//ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šã«é…è‰²ã‚’åæ˜ 
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetOptColor()
 {
@@ -482,23 +499,26 @@ void __fastcall TTxtViewer::SetOptColor()
 }
 
 //---------------------------------------------------------------------------
-//ƒƒgƒŠƒbƒN‚Ìİ’è
+//ãƒ¡ãƒˆãƒªãƒƒã‚¯ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetMetric(bool set_hi)
 {
 	isFitWin = isExtWnd? true : ViewFoldFitWin;
 
-	//ƒY[ƒ€‚ÌsŠÔ’²®
+	//ã‚ºãƒ¼ãƒ æ™‚ã®è¡Œé–“èª¿æ•´
 	int zm_InterLn = ViewTxtInterLn;
-	if (ViewBox->Font->Size != useFontSize) zm_InterLn = MulDiv(ViewTxtInterLn, ViewBox->Font->Size, useFontSize);
+	if (useFontSize!=0 && ViewBox->Font->Size!=useFontSize)
+		zm_InterLn = MulDiv(ViewTxtInterLn, ViewBox->Font->Size, useFontSize);
 	ViewCanvas->Font->Assign(ViewBox->Font);
-	FontHeight = abs(ViewCanvas->Font->Height);
-	LineHeight = FontHeight + ScaledInt(zm_InterLn, OwnerForm);
-	LineCount  = ViewBox->ClientHeight / LineHeight - 1;
+	FontHeight = std::max(abs(ViewCanvas->Font->Height), 1);
+	LineHeight = std::max(FontHeight + ScaledInt(zm_InterLn, OwnerForm), 1);
+	LineCount  = std::max(ViewBox->ClientHeight / LineHeight - 1, 0);
 
-	if (TabLength==0) TabLength = get_ViewTabWidth(get_extension(FileName));
-	HchWidth   = ViewCanvas->TextWidth("W");
-	TabWidth   = TabLength * HchWidth;
+	if (TabLength<=0) TabLength = get_ViewTabWidth(get_extension(FileName));
+	if (TabLength<=0) TabLength = 4;
+	HchWidth   = std::max(ViewCanvas->TextWidth(L"W"), 1);
+	TabWidth   = static_cast<int>(std::min<__int64>(
+		static_cast<__int64>(TabLength) * HchWidth, 0x7fffffffLL));
 
 	LeftMargin = isExtWnd? 0 : ViewLeftMargin;
 	TopXpos    = LeftMargin + MARK_WIDTH;
@@ -510,22 +530,22 @@ void __fastcall TTxtViewer::SetMetric(bool set_hi)
 
 	TopMargin = HchWidth;
 
-	//ƒXƒNƒ[ƒ‹ƒo[ˆÊ’u‚Ìİ’è
+	//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ä½ç½®ã®è¨­å®š
 	if (MarginBox) {
-		MaxFoldWd = (ViewBox->ClientWidth + MarginBox->Width - HchWidth*2 - TopXpos) / HchWidth;
-		//Ü‚è•Ô‚µˆÊ’u
+		MaxFoldWd = std::max((ViewBox->ClientWidth + MarginBox->Width - HchWidth*2 - TopXpos) / HchWidth, 1);
+		//æŠ˜ã‚Šè¿”ã—ä½ç½®
 		if (ScrBarToFoldPos && (isBinary || (!isFitWin && ViewFoldWidth>0))) {
 			int w = ViewBox->ClientWidth + MarginBox->Width;
 			w -= (TopXpos + ((isBinary? MAX_BIN_HCH_X : ViewFoldWidth) + 2) * HchWidth);
 			if (w>=0) MarginBox->Width = w;
 		}
-		//‰E’[
+		//å³ç«¯
 		else {
 			MarginBox->Width = 0;
 		}
 	}
 	else {
-		MaxFoldWd = (ViewBox->ClientWidth - HchWidth*2 - TopXpos) / HchWidth;
+		MaxFoldWd = std::max((ViewBox->ClientWidth - HchWidth*2 - TopXpos) / HchWidth, 1);
 	}
 
 	ColorPanel->ClientHeight = FontHeight;
@@ -539,7 +559,7 @@ void __fastcall TTxtViewer::SetMetric(bool set_hi)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒNƒ[ƒ‹ƒo[XV
+//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetScrBar()
 {
@@ -560,27 +580,27 @@ void __fastcall TTxtViewer::SetScrBar()
 }
 
 //---------------------------------------------------------------------------
-//”z—ñ‚ğTSVŒ`®‚É•ÏŠ·
+//é…åˆ—ã‚’TSVå½¢å¼ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::ArrayToTsv(TStringDynArray lst)
 {
 	UnicodeString ret_str;
 	for (int i=0; i<lst.Length; i++) {
-		if (i>0) ret_str += "\t";
+		if (i>0) ret_str += L"\t";
 		ret_str += lst[i];
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//CSV/TSV ‚ğŒÅ’è’·•\¦‚É®Œ`
+//CSV/TSV ã‚’å›ºå®šé•·è¡¨ç¤ºã«æ•´å½¢
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 {
 	if (txt_lst->Count==0) return;
 
-	//1s–Ú
-	bool is_tsv = ContainsStr(txt_lst->Strings[0], "\t");
+	//1è¡Œç›®
+	bool is_tsv = ContainsStr(txt_lst->Strings[0], L"\t");
 	TStringDynArray hdr_buf = is_tsv? split_strings_tab(txt_lst->Strings[0]) :
 									  get_csv_array(txt_lst->Strings[0], MAX_CSV_ITEM);
 	if (hdr_buf.Length==0) return;
@@ -594,7 +614,7 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 	}
 	if (!is_tsv) txt_lst->Strings[0] = ArrayToTsv(hdr_buf);
 
-	//2s–ÚˆÈ~
+	//2è¡Œç›®ä»¥é™
 	for (int i=1; i<txt_lst->Count; i++) {
 		UnicodeString lbuf = txt_lst->Strings[i];
 		if (i==txt_lst->Count-1 && SameStr(lbuf, TXLIMIT_MARK)) break;
@@ -602,14 +622,14 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 		TStringDynArray itm_buf = is_tsv? split_strings_tab(lbuf) : get_csv_array(lbuf, c_cnt, true);
 		itm_buf.Length = c_cnt;
 		for (int j=0; j<c_cnt; j++) {
-			//Å‘å•
+			//æœ€å¤§å¹…
 			int hlen = str_len_half(itm_buf[j]);
 			if (hlen>FixWdList[j]) FixWdList[j] = hlen;
-			//”’lƒ`ƒFƒbƒN
+			//æ•°å€¤ãƒã‚§ãƒƒã‚¯
 			if (IsNumList[j]) {
 				UnicodeString s = Trim(itm_buf[j]);
 				for (int k=1; k<=s.Length(); k++) {
-					if (!iswdigit(s[k]) && s[k]!='.' && s[k]!=',' && s[k]!='-' && s[k]!='+') {
+					if (!iswdigit(s[k]) && s[k]!=L'.' && s[k]!=L',' && s[k]!=L'-' && s[k]!=L'+') {
 						IsNumList[j] = false; break;
 					}
 				}
@@ -618,29 +638,29 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 		if (!is_tsv) txt_lst->Strings[i] = ArrayToTsv(itm_buf);
 	}
 
-	//—ñ•‚ÌÅ¬‰»
-	TStringDynArray itm_buf = get_csv_array(read_NyanFiDef(FileName, "MinFixedCols"), c_cnt);
+	//åˆ—å¹…ã®æœ€å°åŒ–
+	TStringDynArray itm_buf = get_csv_array(read_NyanFiDef(FileName, L"MinFixedCols"), c_cnt);
 	for (int i=0; i<itm_buf.Length; i++) {
 		int idx = itm_buf[i].ToIntDef(-1);
 		if (idx>=0 && idx<c_cnt) FixWdList[idx] = (idx<26)? 0 : 1;
 	}
 
-	//•§ŒÀ
-	if (ViewFixedLimit>0 && ViewFixedLimit<4) ViewFixedLimit = 4;	//***
-	if (ViewFixedLimit>0) {
+	//å¹…åˆ¶é™
+	const int fixed_limit = (ViewFixedLimit>0 && ViewFixedLimit<4)? 4 : ViewFixedLimit;
+	if (fixed_limit>0) {
 		DynamicArray<int> wd_buf = FixWdList.Copy();
-		//§ŒÀ
+		//åˆ¶é™
 		int fld_wd = !isFitWin? ViewFoldWidth : MaxFoldWd;
 		for (int i=c_cnt-1; i>=0; i--) {
 			int rec_w = 0;
 			for (int j=0; j<c_cnt; j++) rec_w += (wd_buf[j] + ((j>0)? 2 : 0));
 			if (rec_w<=fld_wd) break;
-			wd_buf[i] = std::min(wd_buf[i], ViewFixedLimit);
+			wd_buf[i] = std::min(wd_buf[i], fixed_limit);
 		}
 
 		int mgn = fld_wd;
 		for (int i=0; i<c_cnt; i++) mgn -= (wd_buf[i] + ((i>0)? 2 : 0));
-		//—]—T‚ª‚ ‚ê‚ÎÄ’²®
+		//ä½™è£•ãŒã‚ã‚Œã°å†èª¿æ•´
 		if (mgn>0) {
 			for (;;) {
 				int cnt = 0;
@@ -656,7 +676,7 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 		FixWdList = wd_buf.Copy();
 	}
 
-	//®Œ`
+	//æ•´å½¢
 	for (int i=0; i<txt_lst->Count; i++) {
 		UnicodeString lbuf = txt_lst->Strings[i];
 		if (i==txt_lst->Count-2 && lbuf.IsEmpty()) continue;
@@ -665,32 +685,32 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 		UnicodeString nbuf;
 		for (int j=0; j<c_cnt; j++) {
 			UnicodeString s = split_pre_tab(lbuf);
-			if (j>0) nbuf += "  ";
+			if (j>0) nbuf += L"  ";
 			int w_j = FixWdList[j];
 			if (w_j>=2) {
 				int dlen = w_j - str_len_half(s);
-				//È—ª
+				//çœç•¥
 				if (dlen<0) {
 					int s_w = w_j - 2;
 					for (int k=1; k<=s.Length(); k++) {
 						if (str_len_half(s.SubString(1, k)) > s_w) {
-							s = s.SubString(1, k - 1) + "c";
+							s = s.SubString(1, k - 1) + L"â€¦";
 							break;
 						}
 					}
 					dlen = w_j - str_len_half(s);
 				}
-				//‹ó”’•t‰Á
+				//ç©ºç™½ä»˜åŠ 
 				if (dlen>0) {
 					if (IsNumList[j])
-						s = StringOfChar(_T(' '), dlen) + s;
+						s = StringOfChar(L' ', dlen) + s;
 					else
-						s += StringOfChar(_T(' '), dlen);
+						s += StringOfChar(L' ', dlen);
 				}
 				nbuf += s;
 			}
 			else if (w_j>0) {
-				nbuf += " ";
+				nbuf += L" ";
 			}
 		}
 		txt_lst->Strings[i] = nbuf;
@@ -698,60 +718,60 @@ void __fastcall TTxtViewer::FormatFixed(TStringList *txt_lst)
 }
 
 //---------------------------------------------------------------------------
-//CSVŒ©o‚µƒŠƒXƒg‚ğæ“¾
+//CSVè¦‹å‡ºã—ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 TStringDynArray __fastcall TTxtViewer::GetCsvHdrList()
 {
 	UnicodeString lbuf = (TxtBufList->Count>0)? TxtBufList->Strings[0] : EmptyStr;
-	TStringDynArray ret_array = ContainsStr(lbuf, "\t")? split_strings_tab(lbuf) : get_csv_array(lbuf, MAX_CSV_ITEM);
+	TStringDynArray ret_array = ContainsStr(lbuf, L"\t")? split_strings_tab(lbuf) : get_csv_array(lbuf, MAX_CSV_ITEM);
 	if (!TopIsHeader) {
-		for (int i=0; i<ret_array.Length; i++) ret_array[i] = UnicodeString().sprintf(_T("€–Ú%u"), i + 1);
+		for (int i=0; i<ret_array.Length; i++) ret_array[i] = UnicodeString().sprintf(L"é …ç›®%u", i + 1);
 	}
 	return ret_array;
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ”‚Ìƒ}ƒbƒ`ƒpƒ^[ƒ“‚ğæ“¾
+//é–¢æ•°ã®ãƒãƒƒãƒãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::GetFuncPtns(
-	UnicodeString *nam_ptn,		//ŠÖ”–¼‚Ì‹­’²ƒpƒ^[ƒ“	(default = NULL)
-	UnicodeString *cap_str)		//ˆê———pƒLƒƒƒvƒVƒ‡ƒ“	(default = NULL)
+	UnicodeString *nam_ptn,		//é–¢æ•°åã®å¼·èª¿ãƒ‘ã‚¿ãƒ¼ãƒ³	(default = nullptr)
+	UnicodeString *cap_str)		//ä¸€è¦§ç”¨ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³	(default = nullptr)
 {
 	UnicodeString r_fnc_ptn;
 	UnicodeString r_nam_ptn;
-	UnicodeString r_cap_str = "ŠÖ”ˆê——";
+	UnicodeString r_cap_str = L"é–¢æ•°ä¸€è¦§";
 
 	UnicodeString fext = get_extension(FileName);
 
-	//ƒ†[ƒU’è‹`‚©‚çæ“¾
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©ã‹ã‚‰å–å¾—
 	if (UserHighlight->GetSection(FileName, isClip, isLog, isHtm2Txt)) {
-		r_fnc_ptn = UserHighlight->ReadKeyStr(_T("FunctionPtn"));
-		if (!r_fnc_ptn.IsEmpty()) r_nam_ptn = UserHighlight->ReadKeyStr(_T("FuncNamePtn"));
+		r_fnc_ptn = UserHighlight->ReadKeyStr(L"FunctionPtn");
+		if (!r_fnc_ptn.IsEmpty()) r_nam_ptn = UserHighlight->ReadKeyStr(L"FuncNamePtn");
 	}
-	//ƒfƒtƒHƒ‹ƒg
+	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ
 	else {
 		r_fnc_ptn = GetDefFunctionPtn(fext, r_nam_ptn, isHtm2Txt);
 	}
 
-	//ŠÖ”ˆÈŠO
+	//é–¢æ•°ä»¥å¤–
 	if (r_fnc_ptn.IsEmpty()) {
-		if (test_FileExt(fext, ".bat.cmd.qbt")) {
-			r_fnc_ptn = "^:[^:]+";
-			r_cap_str = "ƒ‰ƒxƒ‹ˆê——";
+		if (test_FileExt(fext, L".bat.cmd.qbt")) {
+			r_fnc_ptn = L"^:[^:]+";
+			r_cap_str = L"ãƒ©ãƒ™ãƒ«ä¸€è¦§";
 		}
-		else if (test_FileExt(fext, ".dfm")) {
-			r_fnc_ptn = "^\\s*object\\s";
-			r_nam_ptn = "\\s\\w+:";
-			r_cap_str = "ƒIƒuƒWƒFƒNƒgˆê——";
+		else if (test_FileExt(fext, L".dfm")) {
+			r_fnc_ptn = L"^\\s*object\\s";
+			r_nam_ptn = L"\\s\\w+:";
+			r_cap_str = L"ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆä¸€è¦§";
 		}
 		else if (isIniFmt) {
-			r_fnc_ptn = "^\\[.+\\]";
-			r_nam_ptn = "\\[.+\\]";
-			r_cap_str = "ƒZƒNƒVƒ‡ƒ“ˆê——";
+			r_fnc_ptn = L"^\\[.+\\]";
+			r_nam_ptn = L"\\[.+\\]";
+			r_cap_str = L"ã‚»ã‚¯ã‚·ãƒ§ãƒ³ä¸€è¦§";
 		}
 		else if (!HeadlinePtn.IsEmpty()) {
 			r_fnc_ptn = HeadlinePtn;
-			r_cap_str = test_FileExt(fext, ".eml")? "Œ–¼ˆê——" : isLog? "ƒ^ƒXƒNˆê——" : "Œ©o‚µˆê——";
+			r_cap_str = test_FileExt(fext, L".eml")? L"ä»¶åä¸€è¦§" : isLog? L"ã‚¿ã‚¹ã‚¯ä¸€è¦§" : L"è¦‹å‡ºã—ä¸€è¦§";
 		}
 	}
 
@@ -764,10 +784,10 @@ UnicodeString __fastcall TTxtViewer::GetFuncPtns(
 }
 
 //---------------------------------------------------------------------------
-//‰æ–Ê‚É‡‚í‚¹‚Äs“à—e‚ğİ’è
+//ç”»é¢ã«åˆã‚ã›ã¦è¡Œå†…å®¹ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::UpdateScr(
-	int lno)	//s”Ô† 0 = Œ»İs		(default = 1)
+	int lno)	//è¡Œç•ªå· 0 = ç¾åœ¨è¡Œ		(default = 1)
 {
 	isReady = false;
 	cursor_HourGlass();
@@ -788,74 +808,74 @@ void __fastcall TTxtViewer::UpdateScr(
 	UnicodeString fext = get_extension(FileName);
 	bool is_xml = false;
 	if (!isBinary && TxtBufList->Count>0) {
-		is_xml = (StartsText("<?xml ", TxtBufList->Strings[0]) || test_FileExt(fext, FEXT_XML));
+		is_xml = (StartsText(L"<?xml ", TxtBufList->Strings[0]) || test_FileExt(fext, FEXT_XML));
 	}
 
-	//Â‹ó•¶ŒÉ‚©H
-	isAozora = ChkAozora && test_FileExt(fext, ".txt") && TRegEx::IsMatch(TxtBufList->Text, "m”.*?n");
+	//é’ç©ºæ–‡åº«ã‹ï¼Ÿ
+	isAozora = ChkAozora && test_FileExt(fext, L".txt") && TRegEx::IsMatch(TxtBufList->Text, L"ï¼»ï¼ƒ.*?ï¼½");
 
 	isIniFmt = isAwstats = isNyanTxt = false;
 	if (!isBinary && !isLog && !is_xml && !isAozora) {
-		//ƒZƒNƒVƒ‡ƒ“‚ğ‚Á‚Ä‚¢‚é‚©H
-		isIniFmt = test_FileExt(fext, ".ini.inf.reg.url");
-		if (!isIniFmt && !test_FileExt(fext, _T(".txt.log") FEXT_PROGRAM FEXT_HTML)) {
+		//ã‚»ã‚¯ã‚·ãƒ§ãƒ³ã‚’æŒã£ã¦ã„ã‚‹ã‹ï¼Ÿ
+		isIniFmt = test_FileExt(fext, L".ini.inf.reg.url");
+		if (!isIniFmt && !test_FileExt(fext, L".txt.log" FEXT_PROGRAM FEXT_HTML)) {
 			TRegExOptions opt; opt << roMultiLine;
-			isIniFmt = TRegEx::IsMatch(TxtBufList->Text, "^\\[[a-zA-Z0-9_ ]+\\]$", opt);
+			isIniFmt = TRegEx::IsMatch(TxtBufList->Text, L"^\\[[a-zA-Z0-9_ ]+\\]$", opt);
 		}
-		//AWStatsƒf[‚©H
-		if (test_FileExt(fext, ".txt") && StartsStr("awstats", ExtractFileName(FileName))) {
-			isAwstats = StartsStr("AWSTATS DATA FILE", TxtBufList->Text);
+		//AWStatsãƒ‡ãƒ¼ã‹ï¼Ÿ
+		if (test_FileExt(fext, L".txt") && StartsStr(L"awstats", ExtractFileName(FileName))) {
+			isAwstats = StartsStr(L"AWSTATS DATA FILE", TxtBufList->Text);
 		}
-		//NyanFi—pƒeƒLƒXƒg‚©H
+		//NyanFiç”¨ãƒ†ã‚­ã‚¹ãƒˆã‹ï¼Ÿ
 		if (!isIniFmt) {
 			UnicodeString lbuf = get_top_line(FileName);
-			isNyanTxt = SameText(lbuf, ";[MenuFile]") || SameText(lbuf, ";[ResultList]");
+			isNyanTxt = SameText(lbuf, L";[MenuFile]") || SameText(lbuf, L";[ResultList]");
 		}
 	}
 
-	//Œ©o‚µƒpƒ^[ƒ“‚ğİ’è
+	//è¦‹å‡ºã—ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’è¨­å®š
 	HeadlinePtn = EmptyStr;
 	if (EmpHeadline && !isBinary) {
-		//Šg’£qˆË‘¶
+		//æ‹¡å¼µå­ä¾å­˜
 		HeadlinePtn = UserHighlight->GetDefHeadlnPtn(fext);
-		//“à—e/ƒ‚[ƒhˆË‘¶
+		//å†…å®¹/ãƒ¢ãƒ¼ãƒ‰ä¾å­˜
 		if (HeadlinePtn.IsEmpty()) {
 			if (isAozora) {
-				HeadlinePtn = "m”.*?(‘å|’†)Œ©o‚µn|^@*?([‚O-‚X]+|[ˆê“ñOlŒÜ˜Zµ”ª‹ã\ˆë“óQE•SZ]+)$";
+				HeadlinePtn = L"ï¼»ï¼ƒ.*?(å¤§|ä¸­)è¦‹å‡ºã—ï¼½|^ã€€*?([ï¼-ï¼™]+|[ä¸€äºŒä¸‰å››äº”å…­ä¸ƒå…«ä¹åå£±å¼å‚æ‹¾ç™¾ã€‡]+)$";
 			}
 			else if (isAwstats) {
-				HeadlinePtn = "^BEGIN_.+?";
+				HeadlinePtn = L"^BEGIN_.+?";
 			}
 			else if (isLog) {
-				HeadlinePtn = "^.>\\d{2}:\\d{2}:\\d{2}\\s(NyanFi|.+(ŠJn|Ú‘±))";
+				HeadlinePtn = L"^.>\\d{2}:\\d{2}:\\d{2}\\s(NyanFi|.+(é–‹å§‹|æ¥ç¶š))";
 			}
 			else if (test_HtmlExt(fext)) {
 				if (isHtm2Txt) {
 					if (ToMarkdown) {
-						HeadlinePtn = "^#+\\s";
+						HeadlinePtn = L"^#+\\s";
 					}
 					else if (!HtmHdrStr.IsEmpty()) {
-						HeadlinePtn = "^(";
+						HeadlinePtn = L"^(";
 						UnicodeString hbuf = HtmHdrStr;
 						for (int i=0; i<6; i++) {
-							UnicodeString hc = split_tkn(hbuf, ';');
+							UnicodeString hc = split_tkn(hbuf, L';');
 							if (!hc.IsEmpty()) {
-								if (i>0) HeadlinePtn += "|";
+								if (i>0) HeadlinePtn += L"|";
 								HeadlinePtn += hc;
 							}
 						}
-						HeadlinePtn += ").+";
+						HeadlinePtn += L").+";
 					}
 				}
 				else {
-					HeadlinePtn = "<[hH][1-6]";
+					HeadlinePtn = L"<[hH][1-6]";
 				}
 			}
 			else if (isIniFmt) {
-				HeadlinePtn = "^\\[.+?\\]";
+				HeadlinePtn = L"^\\[.+?\\]";
 			}
 			else {
-				HeadlinePtn = HeadlineList->Values[get_tkn_r(fext, '.').LowerCase()];
+				HeadlinePtn = HeadlineList->Values[get_tkn_r(fext, L'.').LowerCase()];
 			}
 		}
 
@@ -863,7 +883,7 @@ void __fastcall TTxtViewer::UpdateScr(
 	}
 
 	//--------------------------
-	//\•¶‹­’²‚ğæ“¾
+	//æ§‹æ–‡å¼·èª¿ã‚’å–å¾—
 	//--------------------------
 	RemLnList->Clear();  RemBgnList->Clear();  RemEndList->Clear();
 	ReservedPtn   = EmptyStr;
@@ -883,203 +903,203 @@ void __fastcall TTxtViewer::UpdateScr(
 	alt_BackSlash = AltBackSlash;
 	PairPtnList->Clear();
 
-	//ŠÖ”ƒ}ƒbƒ`ƒpƒ^[ƒ“
+	//é–¢æ•°ãƒãƒƒãƒãƒ‘ã‚¿ãƒ¼ãƒ³
 	FuncPtn    = !isBinary? GetFuncPtns(&FuncNamPtn) : EmptyStr;
-	FuncBrkPtn = test_FileExt(fext, FEXT_PROGRAM)? "^(\\}|end)" : "";	//***
+	FuncBrkPtn = test_FileExt(fext, FEXT_PROGRAM)? L"^(\\}|end)" : L"";	//***
 
-	//ƒ†[ƒU’è‹`‚Ìæ“¾
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©ã®å–å¾—
 	bool usr_hl = UserHighlight->GetSection(FileName, isClip, isLog, isHtm2Txt);
 
-	//ƒtƒHƒ“ƒg
-	useFontName = usr_hl? UserHighlight->ReadKeyStr(_T("FontName")) : ViewerFont->Name;
+	//ãƒ•ã‚©ãƒ³ãƒˆ
+	useFontName = usr_hl? UserHighlight->ReadKeyStr(L"FontName") : ViewerFont->Name;
 	if (useFontName.IsEmpty()) useFontName = ViewerFont->Name;
-	useFontSize = usr_hl? UserHighlight->ReadKeyInt(_T("FontSize")) : ViewerFont->Size;
+	useFontSize = usr_hl? UserHighlight->ReadKeyInt(L"FontSize") : ViewerFont->Size;
 	if (useFontSize==0) useFontSize = ViewerFont->Size;
 
 	UseFont->Assign(ViewerFont);
 	UseFont->Name = useFontName;
 	UseFont->Size = useFontSize;
-	AssignScaledFont(ViewBox, UseFont);
+	AssignScaledFont(ViewBox, UseFont.get());
 	useFontSize = ViewBox->Font->Size;
 
 	if (!isBinary) {
 		if (usr_hl) {
 			UnicodeString key;
-			//sƒRƒƒ“ƒg
+			//è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
 			for (int i=1; ; i++) {
-				UnicodeString vstr = UserHighlight->ReadKeyStr(key.sprintf(_T("Comment%u"), i).c_str());
+				UnicodeString vstr = UserHighlight->ReadKeyStr(key.sprintf(L"Comment%u", i).c_str());
 				if (vstr.IsEmpty()) break;
 				RemLnList->Add(vstr);
 			}
-			//ƒuƒƒbƒNƒRƒƒ“ƒg
+			//ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆ
 			for (int i=1; ; i++) {
-				UnicodeString b_str = UserHighlight->ReadKeyStr(key.sprintf(_T("CommentBgn%u"), i).c_str());
-				UnicodeString e_str = UserHighlight->ReadKeyStr(key.sprintf(_T("CommentEnd%u"), i).c_str());
+				UnicodeString b_str = UserHighlight->ReadKeyStr(key.sprintf(L"CommentBgn%u", i).c_str());
+				UnicodeString e_str = UserHighlight->ReadKeyStr(key.sprintf(L"CommentEnd%u", i).c_str());
 				if (b_str.IsEmpty() || e_str.IsEmpty()) break;
 				RemBgnList->Add(b_str);
 				RemEndList->Add(e_str);
 			}
 
-			ReservedPtn   = UserHighlight->ReadRegExPtn(_T("ReservedPtn"));
-			ReservedCase  = UserHighlight->ReadKeyBool( _T("ReservedCase"),	true);
-			NumericPtn	  = UserHighlight->ReadRegExPtn(_T("NumericPtn"));
-			SymbolChs	  = UserHighlight->ReadKeyStr(  _T("Symbol"));
-			QuotStr 	  = UserHighlight->ReadKeyStr(  _T("Strings"));
-			useEsc		  = UserHighlight->ReadKeyBool( _T("UseEsc"),		true);
-			UsrKeyword	  = UserHighlight->ReadRegExPtn(_T("KeywordPtn"));
-			UsrKeywdCase  = UserHighlight->ReadKeyBool( _T("KeywordCase"),	true);
-			UsrKeyword2   = UserHighlight->ReadRegExPtn(_T("KeywordPtn2"));
-			UsrKeywdCase2 = UserHighlight->ReadKeyBool( _T("KeywordCase2"),	true);
+			ReservedPtn   = UserHighlight->ReadRegExPtn(L"ReservedPtn");
+			ReservedCase  = UserHighlight->ReadKeyBool( L"ReservedCase",	true);
+			NumericPtn	  = UserHighlight->ReadRegExPtn(L"NumericPtn");
+			SymbolChs	  = UserHighlight->ReadKeyStr(  L"Symbol");
+			QuotStr 	  = UserHighlight->ReadKeyStr(  L"Strings");
+			useEsc		  = UserHighlight->ReadKeyBool( L"UseEsc",		true);
+			UsrKeyword	  = UserHighlight->ReadRegExPtn(L"KeywordPtn");
+			UsrKeywdCase  = UserHighlight->ReadKeyBool( L"KeywordCase",	true);
+			UsrKeyword2   = UserHighlight->ReadRegExPtn(L"KeywordPtn2");
+			UsrKeywdCase2 = UserHighlight->ReadKeyBool( L"KeywordCase2",	true);
 
-			//SearchPair —pƒpƒ^[ƒ“
+			//SearchPair ç”¨ãƒ‘ã‚¿ãƒ¼ãƒ³
 			UnicodeString bgn_ptn, end_ptn, tmp;
 			for (int i=1; ; i++) {
-				tmp.sprintf(_T("PairBeginPtn%u"), i);
+				tmp.sprintf(L"PairBeginPtn%u", i);
 				bgn_ptn = UserHighlight->ReadRegExPtn(tmp.c_str());
-				tmp.sprintf(_T("PairEndPtn%u"), i);
+				tmp.sprintf(L"PairEndPtn%u", i);
 				end_ptn = UserHighlight->ReadRegExPtn(tmp.c_str());
 				if (bgn_ptn.IsEmpty() || end_ptn.IsEmpty()) break;
-				PairPtnList->Add(bgn_ptn + "\t" + end_ptn);
+				PairPtnList->Add(bgn_ptn + L"\t" + end_ptn);
 			}
 
-			//Œ©o‚µs
-			UnicodeString lbuf = UserHighlight->ReadRegExPtn(_T("HeadlinePtn"));
+			//è¦‹å‡ºã—è¡Œ
+			UnicodeString lbuf = UserHighlight->ReadRegExPtn(L"HeadlinePtn");
 			if (!lbuf.IsEmpty()) HeadlinePtn = lbuf;
 
-			//”zF
-			UnicodeString col_fnam = UserHighlight->ReadKeyStr(_T("ColorIniFile"));
+			//é…è‰²
+			UnicodeString col_fnam = UserHighlight->ReadKeyStr(L"ColorIniFile");
 			if (!col_fnam.IsEmpty()) SetColor(col_fnam);
-			color_Comment  = UserHighlight->ReadColorRGB6H(_T("CommentCol"),	color_Comment);
-			color_Reserved = UserHighlight->ReadColorRGB6H(_T("ReservedCol"),	color_Reserved);
-			color_Numeric  = UserHighlight->ReadColorRGB6H(_T("NumericCol"),	color_Numeric);
-			color_Symbol   = UserHighlight->ReadColorRGB6H(_T("SymbolCol"),		color_Symbol);
-			color_Strings  = UserHighlight->ReadColorRGB6H(_T("StringsCol"),	color_Strings);
-			color_Headline = UserHighlight->ReadColorRGB6H(_T("HeadlineCol"),	color_Headline);
-			UsrKeywdCol    = UserHighlight->ReadColorRGB6H(_T("KeywordCol"),	color_fgView);
-			UsrKeywdCol2   = UserHighlight->ReadColorRGB6H(_T("KeywordCol2"),	color_fgView);
+			color_Comment  = UserHighlight->ReadColorRGB6H(L"CommentCol",	color_Comment);
+			color_Reserved = UserHighlight->ReadColorRGB6H(L"ReservedCol",	color_Reserved);
+			color_Numeric  = UserHighlight->ReadColorRGB6H(L"NumericCol",	color_Numeric);
+			color_Symbol   = UserHighlight->ReadColorRGB6H(L"SymbolCol",		color_Symbol);
+			color_Strings  = UserHighlight->ReadColorRGB6H(L"StringsCol",	color_Strings);
+			color_Headline = UserHighlight->ReadColorRGB6H(L"HeadlineCol",	color_Headline);
+			UsrKeywdCol    = UserHighlight->ReadColorRGB6H(L"KeywordCol",	color_fgView);
+			UsrKeywdCol2   = UserHighlight->ReadColorRGB6H(L"KeywordCol2",	color_fgView);
 
-			//‚»‚Ì‘¼
-			if (UserHighlight->KeyExists(UserHighlight->CurSection, _T("AltBackSlash")))
-				alt_BackSlash = UserHighlight->ReadKeyBool(_T("AltBackSlash"));
+			//ãã®ä»–
+			if (UserHighlight->KeyExists(UserHighlight->CurSection, L"AltBackSlash"))
+				alt_BackSlash = UserHighlight->ReadKeyBool(L"AltBackSlash");
 		}
-		//ƒfƒtƒHƒ‹ƒg
+		//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ
 		else {
-			//ƒRƒƒ“ƒg
+			//ã‚³ãƒ¡ãƒ³ãƒˆ
 			if (EmpComment) {
 				if (isAwstats)
-					RemLnList->Add("#");
-				else if (test_FileExt(fext, ".bat.cmd"))
-					RemLnList->Add("$BAT");
-				else if (test_FileExt(fext, ".nbt.qbt"))
-					RemLnList->Add("$QBT");
+					RemLnList->Add(L"#");
+				else if (test_FileExt(fext, L".bat.cmd"))
+					RemLnList->Add(L"$BAT");
+				else if (test_FileExt(fext, L".nbt.qbt"))
+					RemLnList->Add(L"$QBT");
 				else if (isIniFmt || isNyanTxt)
-					RemLnList->Add("$INI");
+					RemLnList->Add(L"$INI");
 				else
-					UserHighlight->GetCommentList(FileName, RemLnList, RemBgnList, RemEndList, isHtm2Txt, true);
+					UserHighlight->GetCommentList(FileName, RemLnList.get(), RemBgnList.get(), RemEndList.get(), isHtm2Txt, true);
 			}
 
-			//—\–ñŒê
+			//äºˆç´„èª
 			if (EmpReserved) ReservedPtn = GetDefReservedPtn(fext, ReservedCase, is_xml, isLog, isHtm2Txt);
-			//”’l
+			//æ•°å€¤
 			if (EmpNumeric)  NumericPtn  = GetDefNumericPtn(fext);
-			//ƒVƒ“ƒ{ƒ‹
+			//ã‚·ãƒ³ãƒœãƒ«
 			if (EmpSymbol)   SymbolChs   = GetDefSymbolChars(fext, is_xml, isHtm2Txt);
 
-			//ˆø—p•„
+			//å¼•ç”¨ç¬¦
 			if (EmpStrings) {
 				QuotStr = GetDefQuotChars(fext, useEsc, is_xml, isIniFmt, isHtm2Txt);
-				if (test_FileExt(fext, FEXT_C_SH _T(".idl.cs.hs.js.jsx.java.vhd"))) CharPtn = "'\\\\?.'";
+				if (test_FileExt(fext, FEXT_C_SH L".idl.cs.hs.js.jsx.java.vhd")) CharPtn = L"'\\\\?.'";
 			}
 
-			//SearchPair —pƒpƒ^[ƒ“
-			GetSearchPairPtn(fext, PairPtnList);
+			//SearchPair ç”¨ãƒ‘ã‚¿ãƒ¼ãƒ³
+			GetSearchPairPtn(fext, PairPtnList.get());
 
 			SetColor();
 		}
 
-		//ƒ‹ƒr
+		//ãƒ«ãƒ“
 		if (EmpRuby) {
 			if (isAozora)
-				RubyPtn = "s.*?t|b";
+				RubyPtn = L"ã€Š.*?ã€‹|ï½œ";
 			else if (test_HtmlExt(fext) && isHtm2Txt)
-				RubyPtn = "(\\(|i)[‚Ÿ-‚ñƒ@-ƒ–]+(\\)|j)";
+				RubyPtn = L"(\\(|ï¼ˆ)[ã-ã‚“ã‚¡-ãƒ¶]+(\\)|ï¼‰)";
 		}
 	}
 
 	//--------------------------
-	//‹­’²•\¦ƒpƒ^[ƒ“‚ğİ’è
+	//å¼·èª¿è¡¨ç¤ºãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’è¨­å®š
 	//--------------------------
-	//0									—\–ñŒê
+	//0									äºˆç´„èª
 	EmPtn[0] = ReservedPtn;
 	EmBgC[0] = col_None;
 	EmFgC[0] = color_Reserved;
 	//1									URL
-	EmPtn[1] = "(" URL_MATCH_PTN ")|(" MAIL_MATCH_PTN ")";
+	EmPtn[1] = L"(" URL_MATCH_PTN L")|(" MAIL_MATCH_PTN L")";
 	EmBgC[1] = col_None;
 	EmFgC[1] = color_URL;
-	//2									ŒŸõ‹­’²Œê
+	//2									æ¤œç´¢å¼·èª¿èª
 	EmPtn[2] = EmptyStr;
 	EmBgC[2] = color_bgEmp;
 	EmFgC[2] = color_fgEmp;
 
 	//3
-	if (isLog && UserHighlight->CurSection.IsEmpty()) {	//ƒfƒBƒŒƒNƒgƒŠ
-		EmPtn[3] = "(([a-zA-Z]:|\\\\)\\\\([^/*?\"<>|]+\\\\)*)|(\\[.*?\\])";
+	if (isLog && UserHighlight->CurSection.IsEmpty()) {	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
+		EmPtn[3] = L"(([a-zA-Z]:|\\\\)\\\\([^/*?\"<>|]+\\\\)*)|(\\[.*?\\])";
 		EmFgC[3] = color_Folder;
 	}
-	else if (!CharPtn.IsEmpty()) {		//•¶š
+	else if (!CharPtn.IsEmpty()) {		//æ–‡å­—
 		EmPtn[3] = CharPtn;
 		EmFgC[3] = color_Strings;
 	}
-	else if (isBinary) {				//ƒoƒCƒiƒŠ‹­’²3
+	else if (isBinary) {				//ãƒã‚¤ãƒŠãƒªå¼·èª¿3
 		EmPtn[3] = EmpBinPtn3;
 		EmFgC[3] = color_fgEmpBin3;
 	}
-	else {								//ƒ[ƒJƒ‹ƒtƒ@ƒCƒ‹
+	else {								//ãƒ­ãƒ¼ã‚«ãƒ«ãƒ•ã‚¡ã‚¤ãƒ«
 		EmPtn[3] = LOCAL_FILE_PTN;
 		EmFgC[3] = color_LocalLink;
 	}
 	EmBgC[3] = col_None;
 
 	//4
-	if (isBinary) {						//ƒoƒCƒiƒŠ‹­’²2
+	if (isBinary) {						//ãƒã‚¤ãƒŠãƒªå¼·èª¿2
 		EmPtn[4] = EmpBinPtn2;
 		EmFgC[4] = color_fgEmpBin2;
 	}
-	else if (!NumericPtn.IsEmpty())	{	//”’l
+	else if (!NumericPtn.IsEmpty())	{	//æ•°å€¤
 		EmPtn[4] = NumericPtn;
 		EmFgC[4] = color_Numeric;
 	}
-	else if (isLog) {					//ƒƒO‚ÌƒfƒoƒbƒOî•ñ
-		EmPtn[4] = "^.>       !( .+)?";
+	else if (isLog) {					//ãƒ­ã‚°ã®ãƒ‡ãƒãƒƒã‚°æƒ…å ±
+		EmPtn[4] = L"^.>       !( .+)?";
 		EmFgC[4] = AdjustColor(color_fgView, ADJCOL_FGLIST);
 	}
-	else {								//ƒ‹ƒr
+	else {								//ãƒ«ãƒ“
 		EmPtn[4] = RubyPtn;
 		EmFgC[4] = color_Ruby;
 	}
 	EmBgC[4] = col_None;
 
 	//5
-	if (isBinary) {						//ƒoƒCƒiƒŠ‹­’²1
+	if (isBinary) {						//ãƒã‚¤ãƒŠãƒªå¼·èª¿1
 		EmPtn[5] = EmpBinPtn1;
 		EmFgC[5] = color_fgEmpBin1;
 	}
-	else if (isLog && UserHighlight->CurSection.IsEmpty()) {	//ƒƒO‚ÌƒGƒ‰[“™
-		EmPtn[5] = "(^.>([ECW]|(     [45]\\d{2})) .*)|(\\b(ERR|NG):\\d+)";
+	else if (isLog && UserHighlight->CurSection.IsEmpty()) {	//ãƒ­ã‚°ã®ã‚¨ãƒ©ãƒ¼ç­‰
+		EmPtn[5] = L"(^.>([ECW]|(     [45]\\d{2})) .*)|(\\b(ERR|NG):\\d+)";
 		EmFgC[5] = color_Error;
 	}
-	else if (isAozora) {				//Â‹ó•¶ŒÉ
-		EmPtn[5] = "¦|m”.*?n";
+	else if (isAozora) {				//é’ç©ºæ–‡åº«
+		EmPtn[5] = L"â€»|ï¼»ï¼ƒ.*?ï¼½";
 		EmFgC[5] = color_Comment;
 	}
-	else {								//ƒ†[ƒU’è‹`ƒL[ƒ[ƒh
+	else {								//ãƒ¦ãƒ¼ã‚¶å®šç¾©ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰
 		EmPtn[5] = UsrKeyword;
 		EmFgC[5] = UsrKeywdCol;
 	}
 	EmBgC[5] = col_None;
 
-	//6									ƒ†[ƒU’è‹`ƒL[ƒ[ƒh2
+	//6									ãƒ¦ãƒ¼ã‚¶å®šç¾©ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰2
 	EmPtn[6] = UsrKeyword2;
 	EmFgC[6] = UsrKeywdCol2;
 	EmBgC[6] = col_None;
@@ -1091,17 +1111,17 @@ void __fastcall TTxtViewer::UpdateScr(
 	LastTop  = -1;
 	LastSel  = false;
 
-	//•\¦ƒoƒbƒtƒ@‚ğİ’è
-	//ƒoƒCƒiƒŠƒ_ƒ“ƒv
+	//è¡¨ç¤ºãƒãƒƒãƒ•ã‚¡ã‚’è¨­å®š
+	//ãƒã‚¤ãƒŠãƒªãƒ€ãƒ³ãƒ—
 	if (isBinary) {
 		MaxHchX = MAX_BIN_HCH_X;
 	}
-	//ƒeƒLƒXƒg
+	//ãƒ†ã‚­ã‚¹ãƒˆ
 	else {
 		ClearDispLine();
 
-		int maxWd;	//•\¦sÅ‘å•
-		int hch_mgn = (!JpWrapChar2.IsEmpty() || !JpWrapChar2.IsEmpty())? 2 : 1;
+		int maxWd;	//è¡¨ç¤ºè¡Œæœ€å¤§å¹…
+		int hch_mgn = (!JpWrapChar1.IsEmpty() || !JpWrapChar2.IsEmpty())? 2 : 1;
 		if (!isFitWin && ViewFoldWidth>0) {
 			maxWd	= (ViewFoldWidth - hch_mgn) * HchWidth;
 			MaxHchX = ViewFoldWidth;
@@ -1114,12 +1134,12 @@ void __fastcall TTxtViewer::UpdateScr(
 
 		isLimited = isContinue = false;
 
-		std::unique_ptr<TStringList> txt_buf(new TStringList());
-		txt_buf->Assign(TxtBufList);
+		auto txt_buf = std::make_unique<TStringList>();
+		txt_buf->Assign(TxtBufList.get());
 
-		//HTML¨ƒeƒLƒXƒg•ÏŠ·
+		//HTMLâ†’ãƒ†ã‚­ã‚¹ãƒˆå¤‰æ›
 		if (test_HtmlExt(fext) && isHtm2Txt) {
-			std::unique_ptr<HtmConv> htmcnv(new HtmConv());
+			auto htmcnv = std::make_unique<HtmConv>();
 			ini_HtmConv_def(htmcnv.get(), FileName);
 			htmcnv->LineWidth = MaxHchX;
 			htmcnv->InsHdrInf = true;
@@ -1129,12 +1149,13 @@ void __fastcall TTxtViewer::UpdateScr(
 			TxtBufList2->Assign(htmcnv->TxtBuf);
 			txt_buf->Assign(htmcnv->TxtBuf);
 		}
-		//.json ƒtƒ@ƒCƒ‹‚ğ®Œ`
-		else if (test_FileExt(fext, ".json")) {
+		//.json ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ•´å½¢
+		else if (test_FileExt(fext, L".json")) {
 			if (FormatJson) {
 				try {
-					std::unique_ptr<TStringList> jbuf(new TStringList());
-					format_Json(TJSONObject::ParseJSONValue(txt_buf->Text, false, true), jbuf.get());	//RaiseExc = true
+					auto jbuf = std::make_unique<TStringList>();
+					std::unique_ptr<TJSONValue> json(TJSONObject::ParseJSONValue(txt_buf->Text, false, true));
+					format_Json(json.get(), jbuf.get());	//RaiseExc = true
 					for (int i=0; i<jbuf->Count; i++) jbuf->Objects[i] = (TObject*)(NativeInt)i;
 					TxtBufList2->Assign(jbuf.get());
 					txt_buf->Assign(jbuf.get());
@@ -1147,72 +1168,72 @@ void __fastcall TTxtViewer::UpdateScr(
 				}
 			}
 		}
-		//.dfm ƒtƒ@ƒCƒ‹“à‚Ì•¶š—ñ‚ğƒfƒR[ƒh
-		else if (test_FileExt(fext, ".dfm")) {
+		//.dfm ãƒ•ã‚¡ã‚¤ãƒ«å†…ã®æ–‡å­—åˆ—ã‚’ãƒ‡ã‚³ãƒ¼ãƒ‰
+		else if (test_FileExt(fext, L".dfm")) {
 			if (DecodeDfmStr) conv_DfmText(txt_buf.get());
 		}
-		//CSV/TSV(ŒÅ’è’·•\¦)
+		//CSV/TSV(å›ºå®šé•·è¡¨ç¤º)
 		else if (test_FileExt(fext, FEXT_CSV)) {
 			isCSV = true;
-			isTSV = (txt_buf->Count>0 && ContainsStr(txt_buf->Strings[0], "\t"));
+			isTSV = (txt_buf->Count>0 && ContainsStr(txt_buf->Strings[0], L"\t"));
 			bool ok = false;
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			auto fbuf = std::make_unique<TStringList>();
 			if (load_NyanFiDef(FileName, fbuf.get())) {
-				UnicodeString v = fbuf->Values["TopIsHeader"];
+				UnicodeString v = fbuf->Values[L"TopIsHeader"];
 				if (!v.IsEmpty()) {
-					TopIsHeader = SameStr(v, "1");
+					TopIsHeader = SameStr(v, L"1");
 					ok = true;
 				}
 			}
 			if (!ok) {
-				fbuf->Values["TopIsHeader"] = FTopIsHeader? "1" : "0";
+				fbuf->Values[L"TopIsHeader"] = FTopIsHeader? L"1" : L"0";
 				save_NyanFiDef(FileName, fbuf.get());
 			}
 			if (isFixedLen) FormatFixed(txt_buf.get());
 		}
-		//Â‹ó•¶ŒÉŒ`®
+		//é’ç©ºæ–‡åº«å½¢å¼
 		else if (isAozora) {
 			int ind_n   = 0;
 			for (int i=0; i<txt_buf->Count; i++) {
 				UnicodeString lbuf = txt_buf->Strings[i];
-				if (StartsStr("m”", lbuf)) {
-					//1sš‰º‚°
-					if (TRegEx::IsMatch(lbuf, "m”[‚P-‚X]+š‰º‚°n")) {
-						lbuf  = TRegEx::Replace(lbuf, "m”([‚P-‚X]+)š‰º‚°n", "\\1\t");
+				if (StartsStr(L"ï¼»ï¼ƒ", lbuf)) {
+					//1è¡Œå­—ä¸‹ã’
+					if (TRegEx::IsMatch(lbuf, L"ï¼»ï¼ƒ[ï¼‘-ï¼™]+å­—ä¸‹ã’ï¼½")) {
+						lbuf  = TRegEx::Replace(lbuf, L"ï¼»ï¼ƒ([ï¼‘-ï¼™]+)å­—ä¸‹ã’ï¼½", L"\\1\t");
 						ind_n = to_HalfWidth(get_pre_tab(lbuf)).ToIntDef(0);
 						if (ind_n>0)
-							txt_buf->Strings[i] = StringOfChar(_T('@'), ind_n) + get_post_tab(lbuf);
+							txt_buf->Strings[i] = StringOfChar(L'ã€€', ind_n) + get_post_tab(lbuf);
 					}
-					//šã‚°
-					else if (TRegEx::IsMatch(lbuf, "m”’n‚©‚ç[‚P-‚X]+šã‚°n")) {
-						lbuf  = TRegEx::Replace(lbuf, "m”’n‚©‚ç([‚P-‚X]+)šã‚°n", "\\1\t");
+					//å­—ä¸Šã’
+					else if (TRegEx::IsMatch(lbuf, L"ï¼»ï¼ƒåœ°ã‹ã‚‰[ï¼‘-ï¼™]+å­—ä¸Šã’ï¼½")) {
+						lbuf  = TRegEx::Replace(lbuf, L"ï¼»ï¼ƒåœ°ã‹ã‚‰([ï¼‘-ï¼™]+)å­—ä¸Šã’ï¼½", L"\\1\t");
 						ind_n = to_HalfWidth(get_pre_tab(lbuf)).ToIntDef(0);
 						if (ind_n>0) {
 							lbuf  = get_post_tab(lbuf);
 							ind_n = MaxHchX/2 - lbuf.Length()-ind_n;
-							if (ind_n>0) txt_buf->Strings[i] = StringOfChar(_T('@'), ind_n) + lbuf;
+							if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'ã€€', ind_n) + lbuf;
 						}
 					}
-					//’n•t‚«
-					else if (SameStr(lbuf, "m”’n•t‚«n")) {
+					//åœ°ä»˜ã
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒåœ°ä»˜ãï¼½")) {
 						lbuf.Delete(1, 6);
 						ind_n = MaxHchX/2 - lbuf.Length();
-						if (ind_n>0) txt_buf->Strings[i] = StringOfChar(_T('@'), ind_n) + lbuf;
+						if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'ã€€', ind_n) + lbuf;
 					}
-					//‰ü’šA‰üƒy[ƒW
-					else if (SameStr(lbuf, "m”‰ü’šn") || SameStr(lbuf, "m”‰üƒy[ƒWn")) {
-						txt_buf->Strings[i] = StringOfChar(_T('„Ÿ'), MaxHchX/2);
+					//æ”¹ä¸ã€æ”¹ãƒšãƒ¼ã‚¸
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒæ”¹ä¸ï¼½") || SameStr(lbuf, L"ï¼»ï¼ƒæ”¹ãƒšãƒ¼ã‚¸ï¼½")) {
+						txt_buf->Strings[i] = StringOfChar(L'â”€', MaxHchX/2);
 					}
 				}
-				//Œrü
+				//ç½«ç·š
 				else {
-					if (i<30 && TRegEx::IsMatch(lbuf, "^-{10,}$"))
-						txt_buf->Strings[i] = StringOfChar(_T('„Ÿ'), MaxHchX/2);
+					if (i<30 && TRegEx::IsMatch(lbuf, L"^-{10,}$"))
+						txt_buf->Strings[i] = StringOfChar(L'â”€', MaxHchX/2);
 				}
 			}
 		}
 
-		//ƒ‹ƒr”ñ•\¦
+		//ãƒ«ãƒ“éè¡¨ç¤º
 		if (!ShowRuby && !RubyPtn.IsEmpty()) {
 			for (int i=0; i<txt_buf->Count; i++)
 				txt_buf->Strings[i] = TRegEx::Replace(txt_buf->Strings[i], RubyPtn, EmptyStr);
@@ -1223,9 +1244,9 @@ void __fastcall TTxtViewer::UpdateScr(
 		if (lno>MaxLine) lno = MaxLine;
 
 		bool isNrm	= true;
-		int  ind_n	= -1;	//š‰º‚°
-		int  ind_n2 = -1;	//Ü‚è•Ô‚µŒã‚Ìš‰º‚°
-		int  alr_n	= -1;	//’n‚©‚ç‚Ìšã‚°
+		int  ind_n	= -1;	//å­—ä¸‹ã’
+		int  ind_n2 = -1;	//æŠ˜ã‚Šè¿”ã—å¾Œã®å­—ä¸‹ã’
+		int  alr_n	= -1;	//åœ°ã‹ã‚‰ã®å­—ä¸Šã’
 
 		bool q_in_rem = false;
 		if (!QuotStr.IsEmpty()) {
@@ -1246,43 +1267,43 @@ void __fastcall TTxtViewer::UpdateScr(
 			int org_lno  = (int)txt_buf->Objects[i] + 1;
 			int lbuf_len = lbuf.Length();
 
-			//•¶š—ñ‚Ì‰ğÍ
-			std::unique_ptr<WideChar []> qch_buf(new WideChar[lbuf_len + 1]);
+			//æ–‡å­—åˆ—ã®è§£æ
+			auto qch_buf = std::make_unique<WideChar[]>(lbuf_len + 1);
 			WideChar *qch_ln = qch_buf.get();
-			WideChar qch = '\0';
+			WideChar qch = L'\0';
 			if (!QuotStr.IsEmpty()) {
 				bool isEsc = false;
 				for (int j=1; j<=lbuf_len; j++) {
 					WideChar cj = lbuf[j];
 					if		(isEsc)				 isEsc = false;
-					else if (useEsc && cj=='\\') isEsc = true;
-					else if (ContainsText(QuotStr, cj))	qch = (qch==cj)? '\0' : cj;
+					else if (useEsc && cj==L'\\') isEsc = true;
+					else if (ContainsText(QuotStr, cj))	qch = (qch==cj)? L'\0' : cj;
 					qch_ln[j] = qch;
 				}
 			}
 			else {
-				for (int j=1; j<=lbuf_len; j++) qch_ln[j] = '\0';
+				for (int j=1; j<=lbuf_len; j++) qch_ln[j] = L'\0';
 			}
 
-			//ƒRƒƒ“ƒg‚Ì‰ğÍ
+			//ã‚³ãƒ¡ãƒ³ãƒˆã®è§£æ
 			int RemPos0 = 0, RemPos1 = 0;
 			if (RemLnList->Count>0 || RemBgnList->Count>0) {
 				UnicodeString tbuf = TrimLeft(lbuf);
 				bool ok = false;
 				if (RemLnList->Count>0) {
 					ok = true;
-					if (SameStr(RemLnList->Strings[0], "$BAT")) {
-						if (StartsText("REM", tbuf) || StartsText("@REM",tbuf) || StartsStr("::", tbuf)) {
+					if (SameStr(RemLnList->Strings[0], L"$BAT")) {
+						if (StartsText(L"REM", tbuf) || StartsText(L"@REM",tbuf) || StartsStr(L"::", tbuf)) {
 							RemPos0 = 1;  RemPos1 = lbuf_len;
 						}
 					}
-					else if (SameStr(RemLnList->Strings[0], "$QBT")) {
-						if (StartsText("REM", tbuf) || StartsStr(';', tbuf)) {
+					else if (SameStr(RemLnList->Strings[0], L"$QBT")) {
+						if (StartsText(L"REM", tbuf) || StartsStr(L';', tbuf)) {
 							RemPos0 = 1;  RemPos1 = lbuf_len;
 						}
 					}
-					else if (SameStr(RemLnList->Strings[0], "$INI")) {
-						if (StartsStr(';', lbuf)) {
+					else if (SameStr(RemLnList->Strings[0], L"$INI")) {
+						if (StartsStr(L';', lbuf)) {
 							RemPos0 = 1;  RemPos1 = lbuf_len;
 						}
 					}
@@ -1296,9 +1317,9 @@ void __fastcall TTxtViewer::UpdateScr(
 					while (j<=lbuf_len) {
 						bool matched = false;
 						WideChar qch = qch_ln[j];
-						//•¶š—ñ“à‚Å‚Í‚È‚¢
-						if (qch=='\0') {
-							//1sƒRƒƒ“ƒg
+						//æ–‡å­—åˆ—å†…ã§ã¯ãªã„
+						if (qch==L'\0') {
+							//1è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
 							if (isNrm) {
 								for (int i_r=0; i_r<RemLnList->Count; i_r++) {
 									int rn = RemLnList->Strings[i_r].Length();
@@ -1337,8 +1358,8 @@ void __fastcall TTxtViewer::UpdateScr(
 							}
 						}
 
-						//•¡”sƒRƒƒ“ƒg
-						if (qch=='\0' || q_in_rem) {
+						//è¤‡æ•°è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
+						if (qch==L'\0' || q_in_rem) {
 							for (int i_r=0; !matched && i_r<RemBgnList->Count; i_r++) {
 								if (isNrm) {
 									int rn = RemBgnList->Strings[i_r].Length();
@@ -1381,61 +1402,61 @@ void __fastcall TTxtViewer::UpdateScr(
 				}
 			}
 
-			//Â‹ó•¶ŒÉ‚ÌƒuƒƒbƒNˆ—
+			//é’ç©ºæ–‡åº«ã®ãƒ–ãƒ­ãƒƒã‚¯å‡¦ç†
 			if (isAozora) {
-				if (StartsStr("m”", lbuf)) {
-					//š‰º‚°
-					if (TRegEx::IsMatch(lbuf, "m”‚±‚±‚©‚ç[‚P-‚X]+š‰º‚°n")) {
+				if (StartsStr(L"ï¼»ï¼ƒ", lbuf)) {
+					//å­—ä¸‹ã’
+					if (TRegEx::IsMatch(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰[ï¼‘-ï¼™]+å­—ä¸‹ã’ï¼½")) {
 						UnicodeString nbuf = to_HalfWidth(
-							TRegEx::Replace(lbuf, "m”‚±‚±‚©‚ç([‚P-‚X]+)š‰º‚°n", "\\1"));
+							TRegEx::Replace(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰([ï¼‘-ï¼™]+)å­—ä¸‹ã’ï¼½", L"\\1"));
 						ind_n = nbuf.ToIntDef(0);
 						lbuf  = EmptyStr;
 					}
-					else if (TRegEx::IsMatch(lbuf, "m”‚±‚±‚©‚ç[‚P-‚X]+š‰º‚°AÜ‚è•Ô‚µ‚Ä[‚P-‚X]+š‰º‚°n")) {
+					else if (TRegEx::IsMatch(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰[ï¼‘-ï¼™]+å­—ä¸‹ã’ã€æŠ˜ã‚Šè¿”ã—ã¦[ï¼‘-ï¼™]+å­—ä¸‹ã’ï¼½")) {
 						UnicodeString nbuf = to_HalfWidth(
-							TRegEx::Replace(lbuf, "m”‚±‚±‚©‚ç([‚P-‚X]+)š‰º‚°AÜ‚è•Ô‚µ‚Ä([‚P-‚X]+)š‰º‚°n", "\\1,\\2"));
-						ind_n  = split_tkn(nbuf, ',').ToIntDef(0);
+							TRegEx::Replace(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰([ï¼‘-ï¼™]+)å­—ä¸‹ã’ã€æŠ˜ã‚Šè¿”ã—ã¦([ï¼‘-ï¼™]+)å­—ä¸‹ã’ï¼½", L"\\1,\\2"));
+						ind_n  = split_tkn(nbuf, L',').ToIntDef(0);
 						ind_n2 = nbuf.ToIntDef(0);
 						lbuf   = EmptyStr;
 					}
-					else if (SameStr(lbuf, "m”‚±‚±‚Åš‰º‚°I‚í‚èn")) {
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒã“ã“ã§å­—ä¸‹ã’çµ‚ã‚ã‚Šï¼½")) {
 						ind_n = ind_n2 = -1;
 						lbuf  = EmptyStr;
 					}
-					//’n•t‚«
-					else if (SameStr(lbuf, "m”‚±‚±‚©‚ç’n•t‚«n")) {
+					//åœ°ä»˜ã
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰åœ°ä»˜ãï¼½")) {
 						alr_n = 0;
 						lbuf  = EmptyStr;
 					}
-					else if (SameStr(lbuf, "m”‚±‚±‚Å’n•t‚«I‚í‚èn")) {
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒã“ã“ã§åœ°ä»˜ãçµ‚ã‚ã‚Šï¼½")) {
 						alr_n = -1;
 						lbuf  = EmptyStr;
 					}
-					//šã‚°
-					else if (TRegEx::IsMatch(lbuf, "m”‚±‚±‚©‚ç’n‚©‚ç[‚P-‚X]+šã‚°n")) {
+					//å­—ä¸Šã’
+					else if (TRegEx::IsMatch(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰åœ°ã‹ã‚‰[ï¼‘-ï¼™]+å­—ä¸Šã’ï¼½")) {
 						UnicodeString nbuf = to_HalfWidth(
-							TRegEx::Replace(lbuf, "m”‚±‚±‚©‚ç’n‚©‚ç([‚P-‚X]+)šã‚°n", "\\1"));
+							TRegEx::Replace(lbuf, L"ï¼»ï¼ƒã“ã“ã‹ã‚‰åœ°ã‹ã‚‰([ï¼‘-ï¼™]+)å­—ä¸Šã’ï¼½", L"\\1"));
 						alr_n = nbuf.ToIntDef(0);
 						lbuf  = EmptyStr;
 					}
-					else if (SameStr(lbuf, "m”‚±‚±‚Åšã‚°I‚í‚èn")) {
+					else if (SameStr(lbuf, L"ï¼»ï¼ƒã“ã“ã§å­—ä¸Šã’çµ‚ã‚ã‚Šï¼½")) {
 						alr_n = -1;
 						lbuf  = EmptyStr;
 					}
 				}
 
-				if (ind_n>0) lbuf.Insert(StringOfChar(_T('@'), ind_n), 1);
+				if (ind_n>0) lbuf.Insert(StringOfChar(L'ã€€', ind_n), 1);
 				if (alr_n>=0) {
 					int n = MaxHchX/2 - lbuf_len - alr_n;
-					if (n>0) lbuf = StringOfChar(_T('@'), n) + lbuf;
+					if (n>0) lbuf = StringOfChar(L'ã€€', n) + lbuf;
 				}
 			}
 
 			//--------------------------
-			//•\¦ƒoƒbƒtƒ@‚ğİ’è
+			//è¡¨ç¤ºãƒãƒƒãƒ•ã‚¡ã‚’è¨­å®š
 			//--------------------------
 			if (lbuf.IsEmpty()) {
-				AddDispLine("\n", org_lno);
+				AddDispLine(L"\n", org_lno);
 			}
 			else if ((i==MaxLine-1) && SameStr(lbuf, TXLIMIT_MARK)) {
 				isLimited = isContinue = true;
@@ -1453,22 +1474,22 @@ void __fastcall TTxtViewer::UpdateScr(
 						if (w>maxWd) break;
 					}
 
-					//‹Ö‘¥ˆ—
+					//ç¦å‰‡å‡¦ç†
 					if (n<tmp_len) {
 						WideChar c0 = tmp_buf[n];
 						WideChar c1 = tmp_buf[n + 1];
-						//’Ç‚¢o‚µ
+						//è¿½ã„å‡ºã—
 						if (JpWrapChar2.Pos(c0)) {
-							n--;
+							n = std::max(n - 1, 1);
 						}
-						//‚Ô‚ç‰º‚°
+						//ã¶ã‚‰ä¸‹ã’
 						else if (JpWrapChar1.Pos(c1)) {
 							n++;
 						}
-						//ƒ[ƒhƒ‰ƒbƒv
+						//ãƒ¯ãƒ¼ãƒ‰ãƒ©ãƒƒãƒ—
 						else if (WordWrap && isalnum(c0)) {
-							if (c1==' ') {
-								n++;			//‚Ô‚ç‰º‚°
+							if (c1==L' ') {
+								n++;			//ã¶ã‚‰ä¸‹ã’
 							}
 							else if (isalnum(c1)) {
 								for (int i=n-1; i>1; i--) {
@@ -1484,13 +1505,13 @@ void __fastcall TTxtViewer::UpdateScr(
 					UnicodeString sbuf = tmp_buf.SubString(1, n);
 					tmp_buf.Delete(1, n);
 
-					if (ind_n2>0 && !tmp_buf.IsEmpty()) tmp_buf.Insert(StringOfChar(_T('@'), ind_n2), 1);
-					if (tmp_buf.IsEmpty()) sbuf += "\n";
+					if (ind_n2>0 && !tmp_buf.IsEmpty()) tmp_buf.Insert(StringOfChar(L'ã€€', ind_n2), 1);
+					if (tmp_buf.IsEmpty()) sbuf += L"\n";
 					line_rec *lp = AddDispLine(sbuf, org_lno, idx++);
 
-					//æ“ª‚ª•¶š—ñ‚©‚ğİ’è
+					//å…ˆé ­ãŒæ–‡å­—åˆ—ã‹ã‚’è¨­å®š
 					if (ofs<lbuf_len) lp->topQch = qch_ln[1 + ofs];
-					//ƒRƒƒ“ƒg”ÍˆÍİ’è
+					//ã‚³ãƒ¡ãƒ³ãƒˆç¯„å›²è¨­å®š
 					if (RemPos0>0) {
 						lp->RemPos0 = (RemPos0 <= n+ofs)? std::max(RemPos0-ofs, 1) : 0;
 						lp->RemPos1 = (RemPos1 <= n+ofs)? std::max(RemPos1-ofs, 0) : (lp->RemPos0>0)? n : 0;
@@ -1522,12 +1543,12 @@ void __fastcall TTxtViewer::UpdateScr(
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒg“à—e‚ğİ’è
+//ãƒ†ã‚­ã‚¹ãƒˆå†…å®¹ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::AssignText(
 	TStrings *lst,
-	int lno,			//s”Ô† (default = 1)  0:—š—ğ‚ğQÆ
-	int sort_mode)		//ƒ\[ƒgƒ‚[ƒh 0:‰ğœ/ 1:¸‡/ -1:~‡
+	int lno,			//è¡Œç•ªå· (default = 1)  0:å±¥æ­´ã‚’å‚ç…§
+	int sort_mode)		//ã‚½ãƒ¼ãƒˆãƒ¢ãƒ¼ãƒ‰ 0:è§£é™¤/ 1:æ˜‡é †/ -1:é™é †
 {
 	isText = isBinary = isXDoc2Txt = false;
 	isCSV  = isTSV    = false;
@@ -1535,7 +1556,7 @@ void __fastcall TTxtViewer::AssignText(
 
 	isText = true;
 	UnicodeString fext = get_extension(FileName);
-	isLog  = !isClip && (FileName.IsEmpty() || str_match(ExePath + "tasklog*.txt", FileName));
+	isLog  = !isClip && (FileName.IsEmpty() || str_match(ExePath + L"tasklog*.txt", FileName));
 	isXDoc2Txt = UseXd2tx && xd2tx_TestExt(fext);
 
 	if (lst) {
@@ -1544,21 +1565,21 @@ void __fastcall TTxtViewer::AssignText(
 		for (int i=0; i<TxtBufList->Count; i++) TxtBufList->Objects[i] = (TObject*)(NativeInt)i;
 	}
 	else {
-		//ƒ\[ƒg
+		//ã‚½ãƒ¼ãƒˆ
 		cursor_HourGlass();
 		SortMode = sort_mode;
 		if (SortMode==0) {
 			TxtBufList->CustomSort(comp_ObjectsOrder);
 		}
 		else {
-			//CSV/TSVw’è—ñ
+			//CSV/TSVæŒ‡å®šåˆ—
 			if (CsvCol>=0) {
 				USR_CsvCol		= CsvCol;
 				USR_CsvSortMode = SortMode;
-				bool is_tsv = (TxtBufList->Count>0 && ContainsStr(TxtBufList->Strings[0], "\t"));
+				bool is_tsv = (TxtBufList->Count>0 && ContainsStr(TxtBufList->Strings[0], L"\t"));
 				TxtBufList->CustomSort(is_tsv? comp_TsvNaturalOrder : comp_CsvNaturalOrder);
 			}
-			//’Êí
+			//é€šå¸¸
 			else {
 				TxtBufList->CustomSort((SortMode==1)? comp_AscendOrder : comp_DescendOrder);
 			}
@@ -1566,7 +1587,7 @@ void __fastcall TTxtViewer::AssignText(
 		cursor_Default();
 	}
 
-	//—š—ğ‚©‚çsˆÊ’u‚ğ•œŒ³
+	//å±¥æ­´ã‹ã‚‰è¡Œä½ç½®ã‚’å¾©å…ƒ
 	if (lno==0) {
 		TStringDynArray itm_buf = record_of_csv_list(TextViewHistory, FileName, 0, 3);
 		if (itm_buf.Length==3) {
@@ -1581,12 +1602,12 @@ void __fastcall TTxtViewer::AssignText(
 }
 
 //---------------------------------------------------------------------------
-//ƒoƒCƒiƒŠƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚ñ‚Å“à—e‚ğİ’è
+//ãƒã‚¤ãƒŠãƒªãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã‚“ã§å†…å®¹ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::AssignBin(
-	__int64 top_adr,		//æ“ªƒAƒhƒŒƒX	(default = 0)
-	bool reload,			//Ä“Ç‚İ‚İ	(default = false: —š—ğ‚©‚çƒ}[ƒN‚ğ•œŒ³)
-	unsigned int adr)		//ˆÚ“®ƒAƒhƒŒƒX	(default = 0)
+	__int64 top_adr,		//å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹	(default = 0)
+	bool reload,			//å†èª­ã¿è¾¼ã¿	(default = false: å±¥æ­´ã‹ã‚‰ãƒãƒ¼ã‚¯ã‚’å¾©å…ƒ)
+	unsigned int adr)		//ç§»å‹•ã‚¢ãƒ‰ãƒ¬ã‚¹	(default = 0)
 {
 	isText = isBinary = isXDoc2Txt = false;
 	if (!ViewBox) return false;
@@ -1598,10 +1619,10 @@ bool __fastcall TTxtViewer::AssignBin(
 		TxtBufList->Clear();
 		ClearDispLine();
 
-		//ƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş
+		//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã‚€
 		TopAddress	= top_adr;
 		MMF->MapEnabled = BinMemMaped;
-		if (!MMF->OpenRO(FileName, TopAddress, ViewBinLimitSize)) Abort();
+		if (!MMF->OpenRO(FileName, TopAddress, std::max(ViewBinLimitSize, 1))) Abort();
 		BinFileSize = MMF->FileSize;
 		BinarySize	= MMF->BuffSize;
 		isLimited	= BinarySize < BinFileSize;
@@ -1610,7 +1631,7 @@ bool __fastcall TTxtViewer::AssignBin(
 		if (BinarySize%16) MaxDispLine++;
 		MaxLine = MaxDispLine - 1;
 
-		//—š—ğ‚©‚çƒ}[ƒN‚ğ•œŒ³
+		//å±¥æ­´ã‹ã‚‰ãƒãƒ¼ã‚¯ã‚’å¾©å…ƒ
 		if (!reload) {
 			TStringDynArray itm_buf = record_of_csv_list(TextViewHistory, FileName, 0, 3);
 			if (itm_buf.Length==3) MarkListStr = itm_buf[2];
@@ -1619,9 +1640,10 @@ bool __fastcall TTxtViewer::AssignBin(
 		UpdateScr();
 		FuncListDlg->ClearList();
 
-		//ƒrƒbƒgƒ}ƒbƒvƒrƒ…[‚ÌXV
-		if (BitmapForm->Visible) {
-			BitmapForm->BitmapBox->ClientHeight = BinarySize/BitmapForm->MapWidth + 1;
+		//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼ã®æ›´æ–°
+		if (BitmapForm && BitmapForm->Visible) {
+			const int map_width = std::max(BitmapForm->MapWidth, 1);
+			BitmapForm->BitmapBox->ClientHeight = BinarySize/map_width + 1;
 			BitmapForm->BitmapBox->Invalidate();
 		}
 		cursor_Default();
@@ -1639,22 +1661,23 @@ bool __fastcall TTxtViewer::AssignBin(
 }
 
 //---------------------------------------------------------------------------
-//––”ö‚ª‰üs‚©H
+//æœ«å°¾ãŒæ”¹è¡Œã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::has_CR(UnicodeString s)
 {
-	return ends_tchs("\n\r", s);
+	return ends_tchs(L"\n\r", s);
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚ğl—¶‚µ‚Ä1•¶š•ª‚Ì•\¦•‚ğ’Ç‰Á
+//ã‚¿ãƒ–ã‚’è€ƒæ…®ã—ã¦1æ–‡å­—åˆ†ã®è¡¨ç¤ºå¹…ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::add_CharWidth(WideChar c, int w)
 {
-	if (c=='\t') {
+	if (c==L'\t') {
+		const int tab_width = std::max(TabWidth, std::max(HchWidth, 1));
 		w += HchWidth;
-		int dt = w % TabWidth;
-		if (dt>0) w += (TabWidth - dt);
+		int dt = w % tab_width;
+		if (dt>0) w += (tab_width - dt);
 	}
 	else {
 		w += ViewCanvas->TextWidth(c);
@@ -1662,18 +1685,19 @@ int __fastcall TTxtViewer::add_CharWidth(WideChar c, int w)
 	return w;
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚ğl—¶‚µ‚Ä•¶š—ñ‚Ì•\¦•‚ğæ“¾
+//ã‚¿ãƒ–ã‚’è€ƒæ…®ã—ã¦æ–‡å­—åˆ—ã®è¡¨ç¤ºå¹…ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::get_StrWidth(UnicodeString s)
 {
+	const int tab_width = std::max(TabWidth, std::max(HchWidth, 1));
 	int w = 0;
 	int i = 1;
 	while (i<=s.Length()) {
 		WideChar c = s[i];
-		if (c=='\t') {
+		if (c==L'\t') {
 			w += HchWidth;
-			int dt = w % TabWidth;
-			if (dt>0) w += (TabWidth - dt);
+			int dt = w % tab_width;
+			if (dt>0) w += (tab_width - dt);
 			i++;
 		}
 		else {
@@ -1691,7 +1715,7 @@ int __fastcall TTxtViewer::get_StrWidth(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹s‚Ì––”öˆÊ’u‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«è¡Œã®æœ«å°¾ä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::get_CurEndPos()
 {
@@ -1702,20 +1726,20 @@ int __fastcall TTxtViewer::get_CurEndPos()
 }
 
 //---------------------------------------------------------------------------
-//Œ…ˆÊ’u‚©‚ç”¼ŠpŠ·ZˆÊ’u‚Ö‚Ì•ÏŠ·(ƒ^ƒu‚ğl—¶)
+//æ¡ä½ç½®ã‹ã‚‰åŠè§’æ›ç®—ä½ç½®ã¸ã®å¤‰æ›(ã‚¿ãƒ–ã‚’è€ƒæ…®)
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::cv_PosX_to_HchX(int px)
 {
 	UnicodeString lbuf = get_CurLine();
-	if (isBoxMode) lbuf += StringOfChar(_T(' '), MaxHchX);
+	if (isBoxMode) lbuf += StringOfChar(L' ', MaxHchX);
 	lbuf = lbuf.SubString(1, px);
 
 	int w = 0;
 	while (!lbuf.IsEmpty()) {
-		int p_t = lbuf.Pos('\t');
+		int p_t = lbuf.Pos(L'\t');
 		if (p_t>0) {
 			if (p_t>1) w += ViewCanvas->TextWidth(lbuf.SubString(1, p_t - 1));
-			w = add_CharWidth('\t', w);
+			w = add_CharWidth(L'\t', w);
 			lbuf.Delete(1, p_t);
 		}
 		else {
@@ -1724,13 +1748,13 @@ int __fastcall TTxtViewer::cv_PosX_to_HchX(int px)
 		}
 	}
 
-	int x = w/HchWidth;
+	int x = w/std::max(HchWidth, 1);
 	if (isBoxMode) x = std::min(x, MaxHchX);
 	return x;
 }
 
 //---------------------------------------------------------------------------
-//CSV—ñˆÊ’u‚ğİ’è
+//CSVåˆ—ä½ç½®ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::set_CurCsvCol()
 {
@@ -1745,7 +1769,7 @@ void __fastcall TTxtViewer::set_CurCsvCol()
 	}
 }
 //---------------------------------------------------------------------------
-//CSV—ñˆÊ’u‚©‚çŒ…‚ğİ’è (ƒŒƒR[ƒh‚Ì1s–Ú‚Å‚Ì‚İ—LŒø)
+//CSVåˆ—ä½ç½®ã‹ã‚‰æ¡ã‚’è¨­å®š (ãƒ¬ã‚³ãƒ¼ãƒ‰ã®1è¡Œç›®ã§ã®ã¿æœ‰åŠ¹)
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::set_PosFromCol(int col)
 {
@@ -1776,7 +1800,7 @@ bool __fastcall TTxtViewer::set_PosFromCol(int col)
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğ––”ö‚ğİ’è
+//é¸æŠæœ«å°¾ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::set_SelEnd()
 {
@@ -1785,7 +1809,7 @@ void __fastcall TTxtViewer::set_SelEnd()
 }
 
 //---------------------------------------------------------------------------
-//Œ…ˆÊ’u‚ªŒ»İs‚Ì•¶š”‚æ‚è‘å‚«‚¢ê‡‚ÌˆÊ’u’²®
+//æ¡ä½ç½®ãŒç¾åœ¨è¡Œã®æ–‡å­—æ•°ã‚ˆã‚Šå¤§ãã„å ´åˆã®ä½ç½®èª¿æ•´
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::adjust_PosX()
 {
@@ -1806,7 +1830,7 @@ void __fastcall TTxtViewer::adjust_PosX()
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚ª‰ºˆÊƒTƒƒQ[ƒg‚¾‚Á‚½‚ç¶‚Ö
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ãŒä¸‹ä½ã‚µãƒ­ã‚²ãƒ¼ãƒˆã ã£ãŸã‚‰å·¦ã¸
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::to_Lead_if_Trail(bool sel)
 {
@@ -1814,61 +1838,62 @@ void __fastcall TTxtViewer::to_Lead_if_Trail(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒuA––”ö‚Ì‰üs‚ğŠÜ‚Ş•¶š—ñ‚Ì•\¦
+//ã‚¿ãƒ–ã€æœ«å°¾ã®æ”¹è¡Œã‚’å«ã‚€æ–‡å­—åˆ—ã®è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::TabTextOut(
-	UnicodeString s,	//•\¦•¶š—ñ
+	UnicodeString s,	//è¡¨ç¤ºæ–‡å­—åˆ—
 	TCanvas *cv,
-	int &x,				//[io] XŠJnˆÊ’u (XV)
-	int max_x)			//Å‘å•
+	int &x,				//[io] Xé–‹å§‹ä½ç½® (æ›´æ–°)
+	int max_x)			//æœ€å¤§å¹…
 {
 	TColor fgcol = cv->Font->Color;
 	int y = 0;
-	int f_h = cv->TextHeight("Q");
+	int f_h = cv->TextHeight(L"Q");
 
 	while (!s.IsEmpty()) {
-		//§Œä•¶š‚ÌˆÊ’u‚ğæ“¾
+		//åˆ¶å¾¡æ–‡å­—ã®ä½ç½®ã‚’å–å¾—
 		int ctrl_p = 0;
 		for (int i=1; i<=s.Length() && ctrl_p==0; i++)
-			if (iscntrl(s[i]) && s[i]!=_T('\r') && s[i]!=_T('\n')) ctrl_p = i;
+			if (iscntrl(s[i]) && s[i]!=L'\r' && s[i]!=L'\n') ctrl_p = i;
 
 		if (ctrl_p>0) {
 			char ctrl_ch = s[ctrl_p];
 			if (ctrl_p>1) {
-				//ƒ^ƒu•¶š‘O‚Ì•¶š—ñ(’Êí•\¦)
+				//ã‚¿ãƒ–æ–‡å­—å‰ã®æ–‡å­—åˆ—(é€šå¸¸è¡¨ç¤º)
 				UnicodeString sbuf = s.SubString(1, ctrl_p - 1);
 				TRect rc = Rect(x, y, x + cv->TextWidth(sbuf), f_h);
-				//Œrü
+				//ç½«ç·š
 				int hr_w = is_RuledLine(sbuf);
 				if (hr_w>0) {
 					cv->FillRect(rc);
 					draw_Line(cv, rc.Left, rc.Top + rc.Height()/2, rc.Right, rc.Top + rc.Height()/2, hr_w, color_HR);
 				}
-				//•¶š
+				//æ–‡å­—
 				else {
-					cv->TextRect(rc, x, y, alt_BackSlash? ReplaceStr(s, "\\", _T("\u2216")) : s);
+					cv->TextRect(rc, x, y, alt_BackSlash? ReplaceStr(s, L"\\", L"\u2216") : s);
 				}
 				x += rc.Width();
 			}
-			//ƒ^ƒu•¶š
-			if (ctrl_ch==_T('\t')) {
-				if (ShowTAB) draw_TAB(cv, x, y, HchWidth, f_h); else cv->TextOut(x, y, " ");
+			//ã‚¿ãƒ–æ–‡å­—
+			if (ctrl_ch==L'\t') {
+				const int tab_width = std::max(TabWidth, std::max(HchWidth, 1));
+				if (ShowTAB) draw_TAB(cv, x, y, HchWidth, f_h); else cv->TextOut(x, y, L" ");
 				x += HchWidth;
-				int dt = (x - TopXpos) % TabWidth;
+				int dt = (x - TopXpos) % tab_width;
 				if (dt>0) {
-					int x1 = x + TabWidth - dt;
+					int x1 = (tab_width - dt>=max_x - x)? max_x : x + tab_width - dt;
 					while (x<x1) {
-						cv->TextOut(x, y, " ");
+						cv->TextOut(x, y, L" ");
 						x += HchWidth;
 						if (x>=max_x) break;
 					}
 				}
 				s.Delete(1, ctrl_p);
 			}
-			//‚»‚Ì‘¼‚Ì§Œä•¶š
+			//ãã®ä»–ã®åˆ¶å¾¡æ–‡å­—
 			else {
 				cv->Font->Color = col_Ctrl;
-				UnicodeString ctrl_str;  ctrl_str.sprintf(_T("%c"), ctrl_ch + 0x40);
+				UnicodeString ctrl_str;  ctrl_str.sprintf(L"%c", ctrl_ch + 0x40);
 				TRect rc = Rect(x, y, x + cv->TextWidth(ctrl_str), f_h);
 				cv->TextRect(rc, x, y, ctrl_str);
 				x += cv->TextWidth(ctrl_str);
@@ -1877,25 +1902,25 @@ void __fastcall TTxtViewer::TabTextOut(
 			}
 		}
 		else {
-			//’Êí•\¦
+			//é€šå¸¸è¡¨ç¤º
 			bool has_cr = has_CR(s);
 			if (has_cr) delete_end(s);
 			TRect rc = Rect(x, y, x + cv->TextWidth(s), f_h);
-			//Œrü
+			//ç½«ç·š
 			int hr_w = is_RuledLine(s);
 			if (hr_w>0) {
 				cv->FillRect(rc);
 				draw_Line(cv, rc.Left, rc.Top + rc.Height()/2, rc.Right, rc.Top + rc.Height()/2, hr_w, color_HR);
 			}
-			//•¶š
+			//æ–‡å­—
 			else {
-				cv->TextRect(rc, x, y, alt_BackSlash? ReplaceStr(s, "\\", _T("\u2216")) : s);
+				cv->TextRect(rc, x, y, alt_BackSlash? ReplaceStr(s, L"\\", L"\u2216") : s);
 			}
 			x += rc.Width();
 
-			//‰üs
+			//æ”¹è¡Œ
 			if (has_cr) {
-				if (ShowCR) draw_CR(cv, x, y, HchWidth, f_h); else cv->TextOut(x, y, " ");
+				if (ShowCR) draw_CR(cv, x, y, HchWidth, f_h); else cv->TextOut(x, y, L" ");
 			}
 			s = EmptyStr;
 		}
@@ -1903,7 +1928,7 @@ void __fastcall TTxtViewer::TabTextOut(
 }
 
 //---------------------------------------------------------------------------
-//ŒÅ’è’·•\¦‚Ì—ñƒAƒ‹ƒtƒ@ƒuƒŒƒ“ƒh
+//å›ºå®šé•·è¡¨ç¤ºã®åˆ—ã‚¢ãƒ«ãƒ•ã‚¡ãƒ–ãƒ¬ãƒ³ãƒ‰
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::AlphaBlendCsvCol(TCanvas *cv, int max_x, int y, int h)
 {
@@ -1919,14 +1944,18 @@ void __fastcall TTxtViewer::AlphaBlendCsvCol(TCanvas *cv, int max_x, int y, int 
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ
+//æç”»
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::PaintText()
 {
 	if (!isReady || !ViewBox->Parent->Showing) return;
 
-	std::unique_ptr<Graphics::TBitmap> tmp_bmp(new Graphics::TBitmap());
-	tmp_bmp->SetSize(ViewBox->ClientWidth - (ScrBar->Visible? 1 : 0), LineHeight);
+	const int bmp_width = ViewBox->ClientWidth - (ScrBar->Visible? 1 : 0);
+	if (bmp_width<=0 || ViewBox->ClientHeight<=0 || LineHeight<=0) return;
+
+	Graphics::TBitmap *tmp_bmp = PaintLineBuff.get();
+	if (tmp_bmp->Width!=bmp_width || tmp_bmp->Height!=LineHeight)
+		tmp_bmp->SetSize(bmp_width, LineHeight);
 	TRect    tmp_rc	= Rect(0, 0, tmp_bmp->Width, tmp_bmp->Height);
 	TCanvas *tmp_cv = tmp_bmp->Canvas;
 	TRect    img_rc = Rect(0, 0, tmp_bmp->Width, ceil(1.0 * ViewBox->ClientHeight / LineHeight) * LineHeight);
@@ -1939,9 +1968,9 @@ void __fastcall TTxtViewer::PaintText()
 	int btm_idx	= top_idx + LineCount + 1;
 	int adr_len = get_AddrStr(BinFileSize - 1).Length();
 
-	WideChar strQch = '\0';
+	WideChar strQch = L'\0';
 
-	//‹­’²•\¦î•ñ
+	//å¼·èª¿è¡¨ç¤ºæƒ…å ±
 	bool mt_Case[MAX_EM_PTN] = {ReservedCase, false, false, false, false, false, UsrKeywdCase2};
 	mt_Case[2] = isIncSea? IncSeaCaseSens : isCase;
 	mt_Case[5] = (!isBinary && !isAozora && !isLog)? UsrKeywdCase : false;
@@ -1952,7 +1981,7 @@ void __fastcall TTxtViewer::PaintText()
 	int  mt_Len[MAX_EM_PTN]  = {0, 0, 0, 0, 0, 0, 0};
 	int  mt_Idx[MAX_EM_PTN]  = {0, 0, 0, 0, 0, 0, 0};
 
-	EmPtn[2] = !isBytes && Highlight? RegExPtn : EmptyStr;	//ŒŸõ‹­’²Œê
+	EmPtn[2] = !isBytes && Highlight? RegExPtn : EmptyStr;	//æ¤œç´¢å¼·èª¿èª
 
 	int csr_yp = -1;
 	int csr_xp = 0;
@@ -1960,13 +1989,15 @@ void __fastcall TTxtViewer::PaintText()
 	int csr_lw = std::max(CursorWidth, 1);
 	int csr_yl = FontHeight + csr_lw + 1;
 
-	//ƒoƒbƒtƒ@‚³‚ê‚Ä‚¢‚é•”•ª‚ğ•`‰æ
-	std::unique_ptr<Graphics::TBitmap> buf_bmp(new Graphics::TBitmap());
-	buf_bmp->SetSize(img_rc.Width(), img_rc.Height());
+	//ãƒãƒƒãƒ•ã‚¡ã•ã‚Œã¦ã„ã‚‹éƒ¨åˆ†ã‚’æç”»
+	Graphics::TBitmap *buf_bmp = PaintBackBuff.get();
+	if (buf_bmp->Width!=img_rc.Width() || buf_bmp->Height!=img_rc.Height())
+		buf_bmp->SetSize(img_rc.Width(), img_rc.Height());
 	TCanvas *buf_cv = buf_bmp->Canvas;
 
 	int  buf_idx0, buf_idx1;
-	bool buffered = (LastTop!=-1 && !ImgBuff->Empty && (abs(d_idx)<3));
+	bool buffered = (LastTop!=-1 && !ImgBuff->Empty &&
+		ImgBuff->Width==img_rc.Width() && ImgBuff->Height==img_rc.Height() && (abs(d_idx)<3));
 	if (buffered) {
 		TRect v_rc = img_rc;  OffsetRect(v_rc, 0, -(d_idx * LineHeight));
 		buf_cv->CopyRect( v_rc, ImgBuff->Canvas, img_rc);
@@ -1975,18 +2006,18 @@ void __fastcall TTxtViewer::PaintText()
 		buf_idx1 = btm_idx - d_idx - 1;
 	}
 
-	//s“à—e‚Ì•`‰æ
+	//è¡Œå†…å®¹ã®æç”»
 	int v_yp = 0;
 	for (int i=top_idx; i<=btm_idx; i++, v_yp+=LineHeight) {
-		//—]”’
+		//ä½™ç™½
 		tmp_cv->Brush->Color = color_Margin;
 		TRect bg_rc = tmp_rc;
 		int rc_xp = 0;
 		bg_rc.Right = rc_xp = LeftMargin;
 		tmp_cv->FillRect(bg_rc);
 
-		//s”Ô†”wŒi
-		if ((ShowLineNo || isBinary)) {
+		//è¡Œç•ªå·èƒŒæ™¯
+		if (ShowLineNo || isBinary) {
 			tmp_cv->Brush->Color = color_bgLineNo;
 			bg_rc = tmp_rc;
 			bg_rc.Left	= rc_xp;
@@ -1994,7 +2025,7 @@ void __fastcall TTxtViewer::PaintText()
 			tmp_cv->FillRect(bg_rc);
 		}
 
-		//”wŒi
+		//èƒŒæ™¯
 		tmp_cv->Brush->Color = color_bgView;
 		bg_rc = tmp_rc;
 		bg_rc.Left = rc_xp;
@@ -2005,7 +2036,7 @@ void __fastcall TTxtViewer::PaintText()
 			rc_xp = (MarginBox && MarginBox->Width>0)? tmp_rc.Right : fld_xp + ScaledInt(4, OwnerForm);
 			bg_rc.Right = rc_xp;
 			tmp_cv->FillRect(bg_rc);
-			//‰E—]”’
+			//å³ä½™ç™½
 			if (rc_xp<tmp_rc.Right) {
 				tmp_cv->Brush->Color = color_Margin;
 				bg_rc = tmp_rc;
@@ -2020,12 +2051,12 @@ void __fastcall TTxtViewer::PaintText()
 			UnicodeString lbuf = get_DispLine(i);
 			int lbuf_len = lbuf.Length();
 
-			//ƒJ[ƒ\ƒ‹ˆÊ’uæ“¾
+			//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®å–å¾—
 			if (CurPos.y==i) {
 				csr_yp = v_yp;
 				csr_xp = TopXpos - 1 +
 							(isBoxMode? CurHchX * HchWidth : get_StrWidth(lbuf.SubString(1, CurPos.x )));
-				//‘Î‰ƒAƒhƒŒƒXƒJ[ƒ\ƒ‹(ƒoƒCƒiƒŠ)
+				//å¯¾å¿œã‚¢ãƒ‰ãƒ¬ã‚¹ã‚«ãƒ¼ã‚½ãƒ«(ãƒã‚¤ãƒŠãƒª)
 				if (isBinary) {
 					int ofs = get_OfsR(CurPos.x);
 					csr_bp = (CurPos.x<50)? (ofs + 50) : (ofs * 3 + ((ofs>7)? 1 : 0));
@@ -2034,19 +2065,19 @@ void __fastcall TTxtViewer::PaintText()
 				}
 			}
 
-			//•s—v‚È•`‰æ‚ÍƒXƒLƒbƒv
+			//ä¸è¦ãªæç”»ã¯ã‚¹ã‚­ãƒƒãƒ—
 			if (buffered && i>buf_idx0 && i<buf_idx1) {
-				//sƒJ[ƒ\ƒ‹‚ğˆê’U•`‰æ‚µ‚Ä‚¨‚­
+				//è¡Œã‚«ãƒ¼ã‚½ãƒ«ã‚’ä¸€æ—¦æç”»ã—ã¦ãŠã
 				if (CurPos.y==i && ShowLineCursor) {
 					draw_Line(ViewCanvas, LeftMargin + 1, v_yp + csr_yl,
 								fld_xp - ScaledInt(2, OwnerForm), v_yp + csr_yl, csr_lw, color_Cursor);
 				}
-				//‘I‘ğ‚È‚µ
+				//é¸æŠãªã—
 				if (SelStart==SelEnd) {
 					if (!LastSel) continue;
 					if (LastPos.y==CurPos.y && CurPos.y!=i) continue;
 				}
-				//‘I‘ğ’†
+				//é¸æŠä¸­
 				else {
 					if (LastPos.y==CurPos.y && CurPos.y!=i) {
 						int y0 = std::min(SelStart.y, SelEnd.y);
@@ -2058,28 +2089,28 @@ void __fastcall TTxtViewer::PaintText()
 
 			int xp = TopXpos;
 			if (i==MaxDispLine-1) {
-				//ƒtƒ@ƒCƒ‹‚ÌI‚í‚è
-				out_Text(tmp_cv, xp, 0, isContinue? _T("ccc ‘±‚­ ccc") : _T("[EOF]"), color_LineNo);
+				//ãƒ•ã‚¡ã‚¤ãƒ«ã®çµ‚ã‚ã‚Š
+				out_Text(tmp_cv, xp, 0, isContinue? L"â€¦â€¦â€¦ ç¶šã â€¦â€¦â€¦" : L"[EOF]", color_LineNo);
 			}
 			else {
 				if (lp->LineIdx==0) {
 					int x0 = LeftMargin + MARK_WIDTH;
-					//s”Ô†/ƒAƒhƒŒƒX
+					//è¡Œç•ªå·/ã‚¢ãƒ‰ãƒ¬ã‚¹
 					if ((ShowLineNo || isBinary)) {
 						UnicodeString ln_str;
-						//ƒAƒhƒŒƒX
+						//ã‚¢ãƒ‰ãƒ¬ã‚¹
 						if (isBinary) {
 							if (lp->LineNo>0) ln_str = get_AddrStr(TopAddress + i*16, adr_len);
 						}
-						//s”Ô†
+						//è¡Œç•ªå·
 						else {
-							if (lp->LineNo>0) ln_str.sprintf(_T("%6u"), lp->LineNo);
+							if (lp->LineNo>0) ln_str.sprintf(L"%6u", lp->LineNo);
 						}
 						tmp_cv->Brush->Color = color_bgLineNo;
 						tmp_cv->Font->Color  = color_LineNo;
 						tmp_cv->TextOut(x0, 0, ln_str);
 					}
-					//ƒ}[ƒN
+					//ãƒãƒ¼ã‚¯
 					if (IsMarked(lp->LineNo)) {
 						tmp_cv->Brush->Color = color_Mark;
 						tmp_cv->FillRect(Rect(LeftMargin, tmp_rc.Top, x0 - 2, tmp_rc.Top + FontHeight + 1));
@@ -2087,11 +2118,11 @@ void __fastcall TTxtViewer::PaintText()
 					tmp_cv->Brush->Color = color_bgView;
 				}
 
-				//“à—e
+				//å†…å®¹
 				int q0 = -1, q1 = -1;
-				//‘I‘ğ’†
+				//é¸æŠä¸­
 				if (SelStart!=SelEnd) {
-					//” Œ`‘I‘ğ
+					//ç®±å½¢é¸æŠ
 					if (isBoxMode) {
 						TPoint sp0 = BoxStart;
 						TPoint sp1 = BoxEnd;
@@ -2112,7 +2143,7 @@ void __fastcall TTxtViewer::PaintText()
 							}
 						}
 					}
-					//’Êí‘I‘ğ
+					//é€šå¸¸é¸æŠ
 					else {
 						TPoint sp0 = SelStart;
 						TPoint sp1 = SelEnd;
@@ -2133,10 +2164,12 @@ void __fastcall TTxtViewer::PaintText()
 					}
 				}
 
-				//‘®«ƒoƒbƒtƒ@
-				TColor curFgCol[4096], curBgCol[4096];
+				//å±æ€§ãƒãƒƒãƒ•ã‚¡
+				const int color_buf_len = std::max(lbuf_len, 1) + 1;
+				std::vector<TColor> curFgCol(color_buf_len, color_fgView);
+				std::vector<TColor> curBgCol(color_buf_len, color_bgView);
 
-				//‘I‘ğF
+				//é¸æŠè‰²
 				for (int j=1; j<=lbuf_len; j++) {
 					curFgCol[j] = color_fgView;
 					curBgCol[j] = (q0<=j && j<=q1)? color_selItem : color_bgView;
@@ -2144,23 +2177,23 @@ void __fastcall TTxtViewer::PaintText()
 
 				UnicodeString lbuf2 = lbuf;
 				if (isText) {
-					//Œ»İs‚©‚ç‰üss––‚Ü‚Å‚Ì“à—e‚ğæ“¾
+					//ç¾åœ¨è¡Œã‹ã‚‰æ”¹è¡Œè¡Œæœ«ã¾ã§ã®å†…å®¹ã‚’å–å¾—
 					for (int i2=i+1; i2<MaxDispLine; i2++) {
 						if (has_CR(lbuf2)) break;
 						if (get_LineRec(i2)->LineIdx==0) break;
-						lbuf2.cat_sprintf(_T("%s"), get_DispLine(i2).c_str());
+						lbuf2.cat_sprintf(L"%s", get_DispLine(i2).c_str());
 						if (lbuf2.Length()>4096) break;		//***
 					}
 
-					//Œ©o‚µ
+					//è¦‹å‡ºã—
 					if (!HeadlinePtn.IsEmpty()) {
-						if (lp->LineIdx==0 || HeadlinePtn[1]!='^') {
+						if (lp->LineIdx==0 || HeadlinePtn[1]!=L'^') {
 							TMatch mt = TRegEx::Match(lbuf, HeadlinePtn);
 							if (mt.Success) {
-								int mlen = isLog? mt.Length : lbuf_len;
+								int mlen = std::min(isLog? mt.Length : lbuf_len, lbuf_len);
 								for (int j=1; j<=mlen; j++) curFgCol[j] = color_Headline;
 								if (isLog) {
-									int p = lbuf.Pos("--->");
+									int p = lbuf.Pos(L"--->");
 									if (p>0) {
 										for (int j=0; j<4; j++) curFgCol[p++] = color_Symbol;
 									}
@@ -2169,36 +2202,39 @@ void __fastcall TTxtViewer::PaintText()
 						}
 					}
 
-					//ƒRƒƒ“ƒg
-					if (lp->RemPos0>0) for (int j=lp->RemPos0; j<=lp->RemPos1; j++) curFgCol[j] = color_Comment;
+					//ã‚³ãƒ¡ãƒ³ãƒˆ
+					if (lp->RemPos0>0) {
+						for (int j=std::max(lp->RemPos0, 1); j<=std::min(lp->RemPos1, lbuf_len); j++)
+							curFgCol[j] = color_Comment;
+					}
 
-					//•¶š—ñ
+					//æ–‡å­—åˆ—
 					if (!QuotStr.IsEmpty()) {
 						if (!lbuf.IsEmpty()) {
 							bool isEsc = false;
 							WideChar c1 = lbuf[1];
 							bool isQ = ContainsText(QuotStr, c1);
-							if (useEsc && c1=='\\') isEsc = true;
+							if (useEsc && c1==L'\\') isEsc = true;
 							strQch = lp->topQch;
-							if (curFgCol[1]!=color_Comment && (strQch!='\0' || isQ)) curFgCol[1] = color_Strings;
+							if (curFgCol[1]!=color_Comment && (strQch!=L'\0' || isQ)) curFgCol[1] = color_Strings;
 							for (int j=2; j<=lbuf_len; j++) {
 								WideChar cj = lbuf[j];
 								bool isQ = ContainsText(QuotStr, cj);
 								if		(isEsc)				 isEsc = false;
-								else if (useEsc && cj=='\\') isEsc = true;
-								else if (isQ)				 strQch = (strQch==cj)? '\0' : cj;
+								else if (useEsc && cj==L'\\') isEsc = true;
+								else if (isQ)				 strQch = (strQch==cj)? L'\0' : cj;
 								TColor *fg = &curFgCol[j];
 								if (*fg==color_Comment) continue;
-								if (strQch!='\0' || isQ) *fg = color_Strings;
+								if (strQch!=L'\0' || isQ) *fg = color_Strings;
 							}
-							if (lp->hasCR) strQch = '\0';
+							if (lp->hasCR) strQch = L'\0';
 						}
 						else {
-							strQch = '\0';
+							strQch = L'\0';
 						}
 					}
 
-					//ƒVƒ“ƒ{ƒ‹
+					//ã‚·ãƒ³ãƒœãƒ«
 					if (!SymbolChs.IsEmpty()) {
 						for (int j=1; j<=lbuf_len; j++) {
 							TColor *fg = &curFgCol[j];
@@ -2208,11 +2244,11 @@ void __fastcall TTxtViewer::PaintText()
 					}
 				}
 
-				//—\–ñŒêAURLAƒ[ƒJƒ‹ƒtƒ@ƒCƒ‹Aƒ}ƒbƒ`Œê‚Ì‹­’²•\¦
+				//äºˆç´„èªã€URLã€ãƒ­ãƒ¼ã‚«ãƒ«ãƒ•ã‚¡ã‚¤ãƒ«ã€ãƒãƒƒãƒèªã®å¼·èª¿è¡¨ç¤º
 				for (int i_p=0; i_p<MAX_EM_PTN; i_p++) {
 					if (EmPtn[i_p].IsEmpty()) continue;
 
-					//‘Os‚©‚ç‚Ì‘±‚«‚ğˆ—
+					//å‰è¡Œã‹ã‚‰ã®ç¶šãã‚’å‡¦ç†
 					if (mt_Idx[i_p]>0 && mt_Len[i_p]>0) {
 						if (mt_Idx[i_p]<=lbuf_len) {
 							for (int i_x=mt_Idx[i_p]; mt_Len[i_p]>0 && i_x<=lbuf_len; i_x++,mt_Len[i_p]--) {
@@ -2230,9 +2266,9 @@ void __fastcall TTxtViewer::PaintText()
 						if (lp->hasCR) mt_Len[i_p] = 0;
 					}
 
-					//³‹K•\Œ»‚Å‹­’²Œê‚ğŒŸõ
-					if (!lbuf2.IsEmpty() && (lp->LineIdx==0 || EmPtn[i_p][1]!='^')) {
-						if (i_p==1 && lbuf2.Pos(':')==0) continue;	//URL ˆ—ŠÔ’Zk‚Ì‚½‚ß‚Ì‘Oƒ`ƒFƒbƒN
+					//æ­£è¦è¡¨ç¾ã§å¼·èª¿èªã‚’æ¤œç´¢
+					if (!lbuf2.IsEmpty() && (lp->LineIdx==0 || EmPtn[i_p][1]!=L'^')) {
+						if (i_p==1 && lbuf2.Pos(L':')==0) continue;	//URL å‡¦ç†æ™‚é–“çŸ­ç¸®ã®ãŸã‚ã®å‰ãƒã‚§ãƒƒã‚¯
 
 						TRegExOptions opt;
 						if (!mt_Case[i_p]) opt << roIgnoreCase;
@@ -2249,18 +2285,18 @@ void __fastcall TTxtViewer::PaintText()
 
 							if (mt_Idx[i_p]<=lbuf_len) {
 								for (int i_x=mt_Idx[i_p]; mt_Len[i_p]>0 && i_x<=lbuf_len; i_x++,mt_Len[i_p]--) {
-									//•¶š
+									//æ–‡å­—
 									TColor *fg = &curFgCol[i_x];
-									if (EmFgC[i_p]==color_URL)	//URL—Dæ
+									if (EmFgC[i_p]==color_URL)	//URLå„ªå…ˆ
 										*fg = EmFgC[i_p];
 									else if (*fg!=color_Comment && *fg!=color_Strings && *fg!=color_URL && (isText || i_x<50))
 										*fg = EmFgC[i_p];
-									//”wŒi
+									//èƒŒæ™¯
 									TColor *bg = &curBgCol[i_x];
 									if (EmBgC[i_p]!=col_None && *bg!=color_selItem) *bg = EmBgC[i_p];
 								}
 								if (mt_Len[i_p]>0) {
-									mt_Idx[i_p] = 1; break;		//Ÿs‚É‘±‚­
+									mt_Idx[i_p] = 1; break;		//æ¬¡è¡Œã«ç¶šã
 								}
 								else {
 									mt_Idx[i_p] = 0;
@@ -2273,41 +2309,42 @@ void __fastcall TTxtViewer::PaintText()
 					}
 				}
 
-				//INIƒtƒ@ƒCƒ‹‚ÌƒL[–¼‚Æ”’l‚ğ‹­’²•\¦
+				//INIãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚­ãƒ¼åã¨æ•°å€¤ã‚’å¼·èª¿è¡¨ç¤º
 				if (isIniFmt && lp->LineIdx==0) {
-					int p = lbuf.Pos('=');
+					int p = lbuf.Pos(L'=');
 					if (p>1 && curFgCol[1]!=color_Comment && curFgCol[1]!=color_Headline) {
-						//ƒL[
+						//ã‚­ãƒ¼
 						for (int i_x=1; i_x<p; i_x++) curFgCol[i_x] = color_Reserved;
 						// =
 						curFgCol[p++] = color_Symbol;
-						//”’l
+						//æ•°å€¤
 						UnicodeString sbuf = TrimRight(lbuf);
 						if ((sbuf.Length() - p + 1) <= 20) {
 							bool flag = true;
 							for (int i_x=p; i_x<=sbuf.Length() && flag; i_x++)
-								flag = iswdigit(sbuf[i_x]) || (i_x==p && sbuf[i_x]=='-');
+								flag = iswdigit(sbuf[i_x]) || (i_x==p && sbuf[i_x]==L'-');
 							if (flag) for (int i_x=p; i_x<=sbuf.Length(); i_x++) curFgCol[i_x] = color_Numeric;
 						}
 					}
 				}
 
-				//ƒoƒCƒiƒŠ‹­’²‚ğASCII•”•ª‚É”½‰f
+				//ãƒã‚¤ãƒŠãƒªå¼·èª¿ã‚’ASCIIéƒ¨åˆ†ã«åæ˜ 
 				if (isBinary) {
 					int i_x = 1;
 					for (int i_h=0; i_h<16; i_h++) {
-						if (curFgCol[i_x]==curFgCol[i_x + 1]) curFgCol[51 + i_h] = curFgCol[i_x];
+						if (i_x + 1<=lbuf_len && 51 + i_h<=lbuf_len && curFgCol[i_x]==curFgCol[i_x + 1])
+							curFgCol[51 + i_h] = curFgCol[i_x];
 						i_x += 3; if (i_h==7) i_x++;
 					}
 				}
 
-				//‘Î‰‚·‚éŠ‡ŒÊ
+				//å¯¾å¿œã™ã‚‹æ‹¬å¼§
 				if (color_fgPair!=col_None) {
 					if (i==PairPos1.y && PairPos1.x<lbuf_len) curFgCol[PairPos1.x + 1] = color_fgPair;
 					if (i==PairPos2.y && PairPos2.x<lbuf_len) curFgCol[PairPos2.x + 1] = color_fgPair;
 				}
 
-				//•¶š—ñ•`‰æ
+				//æ–‡å­—åˆ—æç”»
 				if (color_fgSelItem!=col_None) {
 					for (int j=1; j<=lbuf_len; j++)
 						if (curBgCol[j]==color_selItem) curFgCol[j] = color_fgSelItem;
@@ -2319,7 +2356,7 @@ void __fastcall TTxtViewer::PaintText()
 					TColor *fg = &curFgCol[j];
 					TColor *bg = &curBgCol[j];
 					if (*fg==tmp_cv->Font->Color && *bg==tmp_cv->Brush->Color) {
-						sbuf.cat_sprintf(_T("%c"), lbuf[j]);
+						sbuf.cat_sprintf(L"%c", lbuf[j]);
 					}
 					else {
 						TabTextOut(sbuf, tmp_cv, xp, fld_xp);
@@ -2330,7 +2367,7 @@ void __fastcall TTxtViewer::PaintText()
 				}
 				if (!sbuf.IsEmpty()) TabTextOut(sbuf, tmp_cv, xp, fld_xp);
 
-				//ŒÅ’è’·•\¦‚ÌcŒrü
+				//å›ºå®šé•·è¡¨ç¤ºã®ç¸¦ç½«ç·š
 				if (isFixedLen && lp->LineIdx==0 && FixWdList.Length>0 && !lbuf.IsEmpty() && color_bdrFixed!=col_None) {
 					int v_xp = TopXpos;
 					for (int j=0; j<FixWdList.Length-1; j++) {
@@ -2340,7 +2377,7 @@ void __fastcall TTxtViewer::PaintText()
 						v_xp += HchWidth;
 					}
 				}
-				//ƒCƒ“ƒfƒ“ƒgƒKƒCƒh
+				//ã‚¤ãƒ³ãƒ‡ãƒ³ãƒˆã‚¬ã‚¤ãƒ‰
 				else if (!isBinary && ShowIndent) {
 					int i_n = (lp->IndentN==-1 && i>0)? get_LineRec(i - 1)->IndentN : lp->IndentN;
 					if (i_n>0) {
@@ -2356,17 +2393,17 @@ void __fastcall TTxtViewer::PaintText()
 			}
 		}
 
-		//s”Ô†‹«ŠEü
+		//è¡Œç•ªå·å¢ƒç•Œç·š
 		if ((ShowLineNo || isBinary) && color_bdrLine!=col_None)
 			draw_Line(tmp_cv, TopXpos - TopMargin, 0, TopXpos - TopMargin, LineHeight, 1, color_bdrLine);
-		//Ü‚è•Ô‚µ‹«ŠEü
+		//æŠ˜ã‚Šè¿”ã—å¢ƒç•Œç·š
 		if (!isFitWin && color_bdrFold!=col_None)
 			draw_Line(tmp_cv, fld_xp, 0, fld_xp, LineHeight, 1, color_bdrFold);
 
-		//ƒoƒbƒtƒ@‚É•`‰æ
+		//ãƒãƒƒãƒ•ã‚¡ã«æç”»
 		TRect v_rc = tmp_rc;  OffsetRect(v_rc, 0, v_yp);
 		buf_cv->CopyRect(v_rc, tmp_bmp->Canvas, tmp_rc);
-		//sƒJ[ƒ\ƒ‹‚ğˆê’U•`‰æ‚µ‚Ä‚¨‚­
+		//è¡Œã‚«ãƒ¼ã‚½ãƒ«ã‚’ä¸€æ—¦æç”»ã—ã¦ãŠã
 		if (CurPos.y==i && ShowLineCursor) {
 			draw_Line(tmp_cv, LeftMargin + 1, csr_yl,
 						fld_xp - ScaledInt(2, OwnerForm), csr_yl, csr_lw, color_Cursor);
@@ -2374,22 +2411,22 @@ void __fastcall TTxtViewer::PaintText()
 		ViewCanvas->CopyRect(v_rc, tmp_cv, tmp_rc);
 	}
 
-	//Œ»İ‚Ì‰æ–Ê‚ğƒoƒbƒtƒ@‚ÉƒRƒs[
+	//ç¾åœ¨ã®ç”»é¢ã‚’ãƒãƒƒãƒ•ã‚¡ã«ã‚³ãƒ”ãƒ¼
 	ImgBuff->SetSize(img_rc.Width(), img_rc.Height());
 	ImgBuff->Canvas->CopyRect(img_rc, buf_cv, img_rc);
 
 	if (csr_yp>=0) {
 		int yp_l = csr_yp + csr_yl;
-		//sƒJ[ƒ\ƒ‹
+		//è¡Œã‚«ãƒ¼ã‚½ãƒ«
 		if (ShowLineCursor) {
 			draw_Line(ViewCanvas, LeftMargin + 1, yp_l,
 						fld_xp - ScaledInt(2, OwnerForm), yp_l, csr_lw, color_Cursor);
 		}
-		//Œ…ƒJ[ƒ\ƒ‹
+		//æ¡ã‚«ãƒ¼ã‚½ãƒ«
 		draw_Line(ViewCanvas, csr_xp, csr_yp, csr_xp, yp_l - 1, 2, color_Cursor);
-		//‘Î‰ƒAƒhƒŒƒXƒJ[ƒ\ƒ‹
+		//å¯¾å¿œã‚¢ãƒ‰ãƒ¬ã‚¹ã‚«ãƒ¼ã‚½ãƒ«
 		if (isBinary) draw_Line(ViewCanvas, csr_bp, yp_l - LineHeight/2, csr_bp, yp_l - 1, 1, color_Cursor);
-		//ŒÅ’è’·•\¦‚ÌƒZƒ‹”wŒiƒAƒ‹ƒtƒ@
+		//å›ºå®šé•·è¡¨ç¤ºã®ã‚»ãƒ«èƒŒæ™¯ã‚¢ãƒ«ãƒ•ã‚¡
 		if (CellAlpha>0 && get_LineRec(CurPos.y)->LineIdx==0 && !get_DispLine(CurPos.y).IsEmpty())
 			AlphaBlendCsvCol(ViewCanvas, fld_xp, csr_yp, LineHeight);
 	}
@@ -2402,7 +2439,7 @@ void __fastcall TTxtViewer::PaintText()
 }
 
 //---------------------------------------------------------------------------
-//ƒ‹[ƒ‰‚Ì•`‰æ
+//ãƒ«ãƒ¼ãƒ©ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 {
@@ -2419,7 +2456,7 @@ void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 	cv->Font->Color = color_fgRuler;
 	int xp = TopXpos - 1;
 
-	//ŒÅ’è’·•\¦
+	//å›ºå®šé•·è¡¨ç¤º
 	if (isCSV && isFixedLen && FixWdList.Length>0) {
 		cv->Font->Height = RulerBox->ClientHeight - 2;
 		UnicodeString al_str;
@@ -2429,38 +2466,38 @@ void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 				cv->MoveTo(xp, rc.Top + ScaledInt(2, OwnerForm));
 				cv->LineTo(xp, rc.Bottom - 1);
 			}
-			al_str = al_str.IsEmpty()? UnicodeString("A") : get_NextAlStr(al_str);
+			al_str = al_str.IsEmpty()? UnicodeString(L"A") : get_NextAlStr(al_str);
 			cv->TextOut(xp + ScaledInt(4, OwnerForm), rc.Top, al_str);
 			xp += ((FixWdList[i] + 2) * HchWidth);
 			cv->MoveTo(xp, rc.Top + ScaledInt(2, OwnerForm));
 			cv->LineTo(xp, rc.Bottom - 1);
 		}
 
-		//ŒÅ’è’·•\¦‚ÌƒZƒ‹”wŒiƒAƒ‹ƒtƒ@
+		//å›ºå®šé•·è¡¨ç¤ºã®ã‚»ãƒ«èƒŒæ™¯ã‚¢ãƒ«ãƒ•ã‚¡
 		if (CellAlpha>0) AlphaBlendCsvCol(cv, rc.Right, rc.Top + 1, rc.Height() - 2);
 	}
-	//ƒoƒCƒiƒŠ
+	//ãƒã‚¤ãƒŠãƒª
 	else if (isBinary) {
 		cv->Font->Assign(ViewBox->Font);
 		cv->Font->Color  = color_fgRuler;
 		cv->Font->Height = std::min(RulerBox->ClientHeight, abs(cv->Font->Height)) - 2;
 		UnicodeString tmp;
 		for (int i=0; i<16; i++) {
-			tmp.sprintf(_T("+%X"), i);
+			tmp.sprintf(L"+%X", i);
 			cv->TextOut(xp + HchWidth*2 - cv->TextWidth(tmp), rc.Top, tmp);
 			xp += HchWidth * ((i==7)? 4 : 3);
 		}
 		xp += HchWidth;
 		for (int i=0; i<16; i++) {
-			tmp.sprintf(_T("%X"), i);
+			tmp.sprintf(L"%X", i);
 			cv->TextOut(xp + HchWidth - cv->TextWidth(tmp), rc.Top, tmp);
 			xp += HchWidth;
 		}
 	}
-	//’Êí•\¦
+	//é€šå¸¸è¡¨ç¤º
 	else {
 		cv->Font->Height = ScaledInt(-10, OwnerForm);
-		//–Ú·
+		//ç›®ç››
 		for (int i=0; i<MaxFoldWd; i++) {
 			if (i%10==0) {
 				cv->MoveTo(xp, rc.Top + ScaledInt(2, OwnerForm));
@@ -2475,7 +2512,7 @@ void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 		}
 	}
 
-	//Ü‚è•Ô‚µˆÊ’u
+	//æŠ˜ã‚Šè¿”ã—ä½ç½®
 	if (!isFitWin && !isBinary) {
 		xp = TopXpos + ViewFoldWidth * HchWidth - 1;
 		TPoint mkp[3] = {Point(xp, rc.Bottom - ScaledInt(1, OwnerForm)),
@@ -2486,7 +2523,7 @@ void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 		cv->Polygon(mkp, 2);
 	}
 
-	//ƒJ[ƒ\ƒ‹ˆÊ’u
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®
 	if (!isCSV || !isFixedLen || CellAlpha==0) {
 		xp = TopXpos + cv_PosX_to_HchX(CurPos.x) * HchWidth - 1;
 		draw_Line(cv, xp, rc.Top + ScaledInt(1, OwnerForm), xp, rc.Bottom, ScaledInt(2, OwnerForm), color_fgRuler);
@@ -2494,7 +2531,7 @@ void __fastcall TTxtViewer::onRulerPaint(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒeƒBƒbƒL[‚Ì•`‰æ
+//ã‚¹ãƒ†ã‚£ãƒƒã‚­ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 {
@@ -2504,14 +2541,14 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 	cv->Font->Assign(ViewBox->Font);
 	TRect bg_rc = StickyBox->ClientRect;
 
-	//—]”’
+	//ä½™ç™½
 	if (LeftMargin>0) {
 		cv->Brush->Color = color_Margin;
 		bg_rc.Right = LeftMargin;
 		cv->FillRect(bg_rc);
 	}
 
-	//s”Ô†
+	//è¡Œç•ªå·
 	if (ShowLineNo) {
 		cv->Brush->Color = AdjustColor(color_bgLineNo, ADJCOL_BGLTL);
 		bg_rc.Left	= LeftMargin;
@@ -2519,11 +2556,11 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 		cv->FillRect(bg_rc);
 		if (StickyLine>0) {
 			cv->Font->Color = color_LineNo;
-			cv->TextOut(LeftMargin + MARK_WIDTH, 0, UnicodeString().sprintf(_T("%6u"), StickyLine));
+			cv->TextOut(LeftMargin + MARK_WIDTH, 0, UnicodeString().sprintf(L"%6u", StickyLine));
 		}
 	}
 
-	//”wŒi
+	//èƒŒæ™¯
 	cv->Brush->Color = AdjustColor(color_bgView, ADJCOL_BGLTL);
 	bg_rc.Left  = TopXpos - TopMargin;
 	bg_rc.Right = StickyBox->ClientWidth;
@@ -2534,7 +2571,7 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 		int s_len = StickyStr.Length();
 		for (int i=1; i<=s_len; i++) FgCol[i] = color_fgView;
 
-		//—\–ñŒê
+		//äºˆç´„èª
 		if (!ReservedPtn.IsEmpty()) {
 			TMatchCollection mts = TRegEx::Matches(StickyStr, ReservedPtn);
 			for (int i=0; i<mts.Count; i++) {
@@ -2544,8 +2581,8 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 			}
 		}
 
-		//ŠÖ”–¼‹­’²
-		std::unique_ptr<TStringList> elist(new TStringList());
+		//é–¢æ•°åå¼·èª¿
+		auto elist = std::make_unique<TStringList>();
 		if (!FuncNamPtn.IsEmpty()) {
 			TRegExOptions opt; opt << roIgnoreCase;
 			TMatch mt = TRegEx::Match(StickyStr, FuncNamPtn, opt);
@@ -2554,7 +2591,7 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 			}
 		}
 
-		//ƒVƒ“ƒ{ƒ‹
+		//ã‚·ãƒ³ãƒœãƒ«
 		if (!SymbolChs.IsEmpty()) {
 			for (int i=1; i<=s_len; i++) {
 				if (StickyStr.IsDelimiter(SymbolChs, i)) FgCol[i] = color_Symbol;
@@ -2569,7 +2606,7 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 		for (int i=1; i<=s_len; i++) {
 			TColor *fg = &FgCol[i];
 			if (*fg==cv->Font->Color) {
-				sbuf.cat_sprintf(_T("%c"), StickyStr[i]);
+				sbuf.cat_sprintf(L"%c", StickyStr[i]);
 			}
 			else {
 				TabTextOut(sbuf, cv, xp, max_xp);
@@ -2587,7 +2624,7 @@ void __fastcall TTxtViewer::onStickyClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Ä•`‰æ—v‹
+//å†æç”»è¦æ±‚
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::Repaint(bool force)
 {
@@ -2604,12 +2641,12 @@ void __fastcall TTxtViewer::Repaint(bool force)
 }
 
 //---------------------------------------------------------------------------
-//sEŒ…î•ñ‚Ì³‹K‰»
+//è¡Œãƒ»æ¡æƒ…å ±ã®æ­£è¦åŒ–
 //---------------------------------------------------------------------------
 TPoint __fastcall TTxtViewer::nrm_Pos(TPoint p)
 {
 	if (p.x<0) {
-		//Œ»İs‚æ‚è‘O
+		//ç¾åœ¨è¡Œã‚ˆã‚Šå‰
 		for (;;) {
 			p.y--;
 			if (p.y<0) {
@@ -2637,7 +2674,7 @@ TPoint __fastcall TTxtViewer::nrm_Pos(TPoint p)
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğó‘Ô‚Ì‰Šú‰»
+//é¸æŠçŠ¶æ…‹ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::IniSelected(bool sel)
 {
@@ -2650,7 +2687,7 @@ void __fastcall TTxtViewer::IniSelected(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//‰æ–ÊˆÊ’u‚©‚çsEŒ…‚ğİ’è
+//ç”»é¢ä½ç½®ã‹ã‚‰è¡Œãƒ»æ¡ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetPosFromPt(int x, int y)
 {
@@ -2660,12 +2697,12 @@ void __fastcall TTxtViewer::SetPosFromPt(int x, int y)
 	if (x<0) x = 0;
 	if (y<0) y = 0;
 
-	//s
+	//è¡Œ
 	int n = y / LineHeight;
 	if (n>=MaxDispLine) n = MaxDispLine - 1;
 	CurPos.y = n;
 
-	//Œ…
+	//æ¡
 	int xp = -1;
 	UnicodeString lbuf = get_CurLine();
 	for (int i=1; i<=lbuf.Length(); i++) {
@@ -2678,7 +2715,7 @@ void __fastcall TTxtViewer::SetPosFromPt(int x, int y)
 	}
 
 	if (xp==-1) {
-		ExtClicked = true;		//s––‚æ‚èŒã‚ªƒNƒŠƒbƒN‚³‚ê‚½
+		ExtClicked = true;		//è¡Œæœ«ã‚ˆã‚Šå¾ŒãŒã‚¯ãƒªãƒƒã‚¯ã•ã‚ŒãŸ
 		xp = lbuf.Length();
 	}
 	else {
@@ -2691,7 +2728,7 @@ void __fastcall TTxtViewer::SetPosFromPt(int x, int y)
 	set_CurCsvCol();
 }
 //---------------------------------------------------------------------------
-//ƒ|ƒCƒ“ƒg‚ª‘I‘ğ”ÍˆÍ“à‚É‚ ‚é‚©?
+//ãƒã‚¤ãƒ³ãƒˆãŒé¸æŠç¯„å›²å†…ã«ã‚ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::PtInSelected(int x, int y)
 {
@@ -2701,11 +2738,11 @@ bool __fastcall TTxtViewer::PtInSelected(int x, int y)
 	x -= TopXpos;
 	if (y<0 || x<0) return false;
 
-	//s
+	//è¡Œ
 	int py = y / LineHeight;
 	if (py<SelStart.y || py>SelEnd.y) return false;
 
-	//Œ…
+	//æ¡
 	UnicodeString lbuf = get_DispLine(py);
 	int px = -1;
 	for (int i=1; i<=lbuf.Length(); i++) {
@@ -2728,8 +2765,7 @@ void __fastcall TTxtViewer::UpdatePos(
 	bool up_pos,		// (default = false)
 	bool force)			// (default = false)
 {
-	LineCount = ViewBox->ClientHeight / LineHeight - 1;
-	int last_top = CurTop;
+	LineCount = std::max(ViewBox->ClientHeight / std::max(LineHeight, 1) - 1, 0);
 
 	if (up_pos) {
 		CurTop = CurPos.y - 5;
@@ -2767,7 +2803,7 @@ void __fastcall TTxtViewer::UpdatePos(
 
 	Repaint(force);
 
-	//ƒCƒ[ƒWƒvƒŒƒrƒ…[
+	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 	if (SubViewer->Visible) {
 		UnicodeString fnam = GetCurImgFile();
 		if (!fnam.IsEmpty() && !SameText(SubViewer->FileName, fnam)) SubViewer->DrawImage(fnam);
@@ -2775,15 +2811,15 @@ void __fastcall TTxtViewer::UpdatePos(
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒeƒBƒbƒL[‚ğXV
+//ã‚¹ãƒ†ã‚£ãƒƒã‚­ãƒ¼ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::UpdateSticky()
 {
 	StickyStr  = EmptyStr;
 	StickyLine = 0;
 	if (isReady && ShowSticky && !FuncPtn.IsEmpty() && CurTop>1) {
-		bool has_par = ContainsStr(FuncPtn, "\\(");
-		bool non_tab = StartsStr('^', FuncPtn) && !StartsStr("^\\s*", FuncPtn);
+		bool has_par = ContainsStr(FuncPtn, L"\\(");
+		bool non_tab = StartsStr(L'^', FuncPtn) && !StartsStr(L"^\\s*", FuncPtn);
 		TRegExOptions opt; opt << roIgnoreCase;
 		int s_idx = -1;
 		int r_idx = -1;
@@ -2799,8 +2835,8 @@ void __fastcall TTxtViewer::UpdateSticky()
 
 			UnicodeString lbuf = TrimRight(get_DispLine(i));
 			if (!FuncBrkPtn.IsEmpty() && TRegEx::IsMatch(lbuf, FuncBrkPtn, opt)) break;
-			if (non_tab && (StartsStr('\t', lbuf) || StartsStr(' ', lbuf))) continue;
-			if (has_par && (!ContainsStr(lbuf, "(") || ContainsStr(lbuf, "="))) continue;
+			if (non_tab && (StartsStr(L'\t', lbuf) || StartsStr(L' ', lbuf))) continue;
+			if (has_par && (!ContainsStr(lbuf, L"(") || ContainsStr(lbuf, L"="))) continue;
 			if (TRegEx::IsMatch(lbuf, FuncPtn, opt)) {
 				StickyStr  = lbuf;
 				StickyLine = rp->LineNo;
@@ -2827,7 +2863,7 @@ void __fastcall TTxtViewer::UpdateSticky()
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹‚ª•\¦”ÍˆÍŠO‚É‚È‚Á‚Ä‚¢‚½‚çAŒ©‚¦‚éˆÊ’u‚ÖˆÚ“®
+//ã‚«ãƒ¼ã‚½ãƒ«ãŒè¡¨ç¤ºç¯„å›²å¤–ã«ãªã£ã¦ã„ãŸã‚‰ã€è¦‹ãˆã‚‹ä½ç½®ã¸ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::UpdateVisible()
 {
@@ -2837,33 +2873,33 @@ void __fastcall TTxtViewer::UpdateVisible()
 }
 
 //---------------------------------------------------------------------------
-//î•ñƒwƒbƒ_‚Ìƒpƒlƒ‹•‚ğ’²®
+//æƒ…å ±ãƒ˜ãƒƒãƒ€ã®ãƒ‘ãƒãƒ«å¹…ã‚’èª¿æ•´
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::AdjustSttHdr()
 {
 	SttHeader->Panels->Items[0]->Width = SttHeader->ClientWidth
-		- set_SttBarPanelWidth(SttHeader, 1, "UTF-16(BE) BOM•t")
-		- set_SttBarPanelWidth(SttHeader, 2, "CR/LF")
-		- set_SttBarPanelWidth(SttHeader, 3, ".TXT:CLIPBOARD")
-		- set_SttBarPanelWidth(SttHeader, 4, "00000s 0000Œ… 00—ñ 0000š‘I‘ğ");
+		- set_SttBarPanelWidth(SttHeader, 1, L"UTF-16(BE) BOMä»˜")
+		- set_SttBarPanelWidth(SttHeader, 2, L"CR/LF")
+		- set_SttBarPanelWidth(SttHeader, 3, L".TXT:CLIPBOARD")
+		- set_SttBarPanelWidth(SttHeader, 4, L"00000è¡Œ 0000æ¡ 00åˆ— 0000å­—é¸æŠ");
 }
 
 //---------------------------------------------------------------------------
-//ó‘Ô•\¦‚ğİ’è
+//çŠ¶æ…‹è¡¨ç¤ºã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 {
 	if (!isReady) return;
 
-	//ƒ‹[ƒ‰
+	//ãƒ«ãƒ¼ãƒ©
 	if (RulerBox && RulerBox->Visible) RulerBox->Repaint();
 
-	//ƒXƒe[ƒ^ƒX
+	//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹
 	if (SttHeader) {
-		//ƒtƒ@ƒCƒ‹î•ñ/ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+		//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±/ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 		if (msg.IsEmpty() && isIncSea) {
-			msg.sprintf(_T(" %s \t%s"), (isIncMigemo? _T(" Migemo ") : _T(" ƒT[ƒ` ")), IncSeaWord.c_str());
-			//ˆÊ’u/ƒqƒbƒgs”
+			msg.sprintf(L" %s \t%s", (isIncMigemo? L" Migemo " : L" ã‚µãƒ¼ãƒ "), IncSeaWord.c_str());
+			//ä½ç½®/ãƒ’ãƒƒãƒˆè¡Œæ•°
 			int hit_cnt = ScrPanel->HitLines->Count;
 			if (hit_cnt>1) {
 				int cnt = 0, pos = 0;
@@ -2874,96 +2910,96 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 						break;
 					}
 				}
-				if (pos>0) msg.cat_sprintf(_T("\t%u/%u(s)"), pos, hit_cnt - 1);
+				if (pos>0) msg.cat_sprintf(L"\t%u/%u(è¡Œ)", pos, hit_cnt - 1);
 			}
 		}
 
 		SttHeader->Panels->Items[0]->Text = !msg.IsEmpty()? msg : SttHdrInf;
 
-		//•¶šƒR[ƒh
+		//æ–‡å­—ã‚³ãƒ¼ãƒ‰
 		UnicodeString fext = get_extension(FileName);
 		UnicodeString sttstr =
-			(!isXDoc2Txt && !test_FileExt(fext, ".rtf") && isText)?
-				get_NameOfCodePage(TxtBufList->Encoding->CodePage, false, HasBOM) : UnicodeString("----");
+			(!isXDoc2Txt && !test_FileExt(fext, L".rtf") && isText)?
+				get_NameOfCodePage(TxtBufList->Encoding->CodePage, false, HasBOM) : UnicodeString(L"----");
 		SttHeader->Panels->Items[1]->Text = sttstr;
 
-		//‰üsƒR[ƒh
-		SttHeader->Panels->Items[2]->Text = !isXDoc2Txt? LineBreakStr : UnicodeString("--");
+		//æ”¹è¡Œã‚³ãƒ¼ãƒ‰
+		SttHeader->Panels->Items[2]->Text = !isXDoc2Txt? LineBreakStr : UnicodeString(L"--");
 
-		//í•Ê
+		//ç¨®åˆ¥
 		if (isXDoc2Txt) {
-			sttstr = "XD2TX";
+			sttstr = L"XD2TX";
 		}
 		else if (isBinary) {
-			sttstr = "BINARY";
+			sttstr = L"BINARY";
 		}
 		else if (test_HtmlExt(fext)) {
-			sttstr.sprintf(_T("%s"), isHtm2Txt? (ToMarkdown? _T("MARKDOWN") : _T("TEXT")) : _T("SOURCE"));
+			sttstr.sprintf(L"%s", isHtm2Txt? (ToMarkdown? L"MARKDOWN" : L"TEXT") : L"SOURCE");
 		}
-		else if (test_FileExt(fext, ".md")) {
-			sttstr = "MARKDOWN";
+		else if (test_FileExt(fext, L".md")) {
+			sttstr = L"MARKDOWN";
 		}
 		else if (isCSV) {
-			sttstr.sprintf(_T("%s"), isTSV? _T("TSV") : _T("CSV"));
-			if (isFixedLen) sttstr.Insert("FIXED - ", 1);
+			sttstr.sprintf(L"%s", isTSV? L"TSV" : L"CSV");
+			if (isFixedLen) sttstr.Insert(L"FIXED - ", 1);
 		}
-		else if (test_FileExt(fext, ".rtf.wri")) {
-			sttstr = "PLAIN";
+		else if (test_FileExt(fext, L".rtf.wri")) {
+			sttstr = L"PLAIN";
 		}
 		else if (isJsonFmt) {
-			sttstr = "JSON(®Œ`)";
+			sttstr = L"JSON(æ•´å½¢)";
 		}
 		else if (!JsonErrMsg.IsEmpty()) {
-			sttstr = "JSON(•s³)";
+			sttstr = L"JSON(ä¸æ­£)";
 		}
 		else if (isAozora) {
-			sttstr = "Â‹ó•¶ŒÉ";
+			sttstr = L"é’ç©ºæ–‡åº«";
 		}
 		else if (isLog) {
-			sttstr = "LOG";
+			sttstr = L"LOG";
 		}
 		else if (isTail) {
-			sttstr = "TAIL";
+			sttstr = L"TAIL";
 		}
 		else {
-			sttstr = "TEXT";
+			sttstr = L"TEXT";
 		}
 
-		//ƒ†[ƒU‘®ƒZƒNƒVƒ‡ƒ“(ƒfƒoƒbƒO•\¦)
+		//ãƒ¦ãƒ¼ã‚¶æ›¸å¼ã‚»ã‚¯ã‚·ãƒ§ãƒ³(ãƒ‡ãƒãƒƒã‚°è¡¨ç¤º)
 		if (LogDebugInf) {
 			UnicodeString sct = UserHighlight->CurSection;
 			if (!sct.IsEmpty()) {
-				if (sct.Pos(':')) {
-					sct = get_tkn_r(sct, ':');
-					if (sct.IsEmpty()) sct = "*";
+				if (sct.Pos(L':')) {
+					sct = get_tkn_r(sct, L':');
+					if (sct.IsEmpty()) sct = L"*";
 				}
-				sttstr.cat_sprintf(_T(":%s"), sct.c_str());
+				sttstr.cat_sprintf(L":%s", sct.c_str());
 			}
 		}
 
 		SttHeader->Panels->Items[3]->Text = sttstr;
 
 		sttstr = EmptyStr;
-		//ƒAƒhƒŒƒX
+		//ã‚¢ãƒ‰ãƒ¬ã‚¹
 		if (isBinary) {
 			__int64 adr = get_CurAddrA();
-			sttstr.sprintf(_T("%s/%s"), get_AddrStr(adr).c_str(), get_AddrStr(BinFileSize - 1).c_str());
+			sttstr.sprintf(L"%s/%s", get_AddrStr(adr).c_str(), get_AddrStr(BinFileSize - 1).c_str());
 		}
-		//sŒ…
+		//è¡Œæ¡
 		else {
 			TPoint clp = get_CurLinePos();
-			sttstr.cat_sprintf(_T("%5us %4uŒ…"), clp.y, clp.x);
-			if (isCSV && CsvCol>=0) sttstr.cat_sprintf(_T("  %u—ñ"), CsvCol + 1);
-			//‘I‘ğó‘Ô
+			sttstr.cat_sprintf(L"%5uè¡Œ %4uæ¡", clp.y, clp.x);
+			if (isCSV && CsvCol>=0) sttstr.cat_sprintf(L"  %uåˆ—", CsvCol + 1);
+			//é¸æŠçŠ¶æ…‹
 			if (SelStart!=SelEnd) {
 				if (!isBoxMode && SelStart.x==0 && SelEnd.x==0)
-					sttstr.cat_sprintf(_T(" %4us‘I‘ğ"), abs((int)(SelEnd.y - SelStart.y)));
+					sttstr.cat_sprintf(L" %4uè¡Œé¸æŠ", abs((int)(SelEnd.y - SelStart.y)));
 				else
-					sttstr.cat_sprintf(_T(" %4uš‘I‘ğ"), str_len_unicode(get_SelText()));
+					sttstr.cat_sprintf(L" %4uå­—é¸æŠ", str_len_unicode(get_SelText()));
 			}
 			else if (isCSV && isFixedLen && TopIsHeader && TxtBufList->Count>0) {
 				UnicodeString top_str = TxtBufList->Strings[0];
-				sttstr.cat_sprintf(_T(" [%s]"), (isTSV? get_tsv_item(top_str, CsvCol) : get_csv_item(top_str, CsvCol)).c_str());
+				sttstr.cat_sprintf(L" [%s]", (isTSV? get_tsv_item(top_str, CsvCol) : get_csv_item(top_str, CsvCol)).c_str());
 			}
 		}
 
@@ -2971,18 +3007,18 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 		if (isIncSea) SttHeader->Repaint();
 	}
 
-	//ƒJƒ‰[
+	//ã‚«ãƒ©ãƒ¼
 	if (isText && TxtColorHint && SelStart==SelEnd) {
 		int xp;
 		UnicodeString colstr = GetCurWord(
-				"(#[0-9a-fA-F]{3}\\b)|(#[0-9a-fA-F]{6}\\b)|"
-				"(0x|\\$)[0-9a-fA-F]{6,8}|"
-				"(=[0-9a-fA-F]{6})", NULL, &xp);
+				L"(#[0-9a-fA-F]{3}\\b)|(#[0-9a-fA-F]{6}\\b)|"
+				L"(0x|\\$)[0-9a-fA-F]{6,8}|"
+				L"(=[0-9a-fA-F]{6})", NULL, &xp);
 
-		colstr = ReplaceStr(colstr, "$", "0x");
+		colstr = ReplaceStr(colstr, L"$", L"0x");
 		int col = -1;
 		//HTML
-		if (remove_top_s(colstr, '#')) {
+		if (remove_top_s(colstr, L'#')) {
 			UnicodeString r_str, g_str, b_str;
 			if (colstr.Length()==6) {
 				r_str = colstr.SubString(1, 2);
@@ -2994,15 +3030,15 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 				g_str = StringOfChar(colstr[2], 2);
 				b_str = StringOfChar(colstr[3], 2);
 			}
-			colstr.sprintf(_T("0x00%s%s%s"), b_str.c_str(), g_str.c_str(), r_str.c_str());
+			colstr.sprintf(L"0x00%s%s%s", b_str.c_str(), g_str.c_str(), r_str.c_str());
 			col = colstr.ToIntDef(-1);
 		}
 		//COLORREF
-		else if (StartsStr("0x", colstr)) {
+		else if (StartsStr(L"0x", colstr)) {
 			col = colstr.ToIntDef(-1);
 		}
 		//Swatchbook.INI (RRBBGG)
-		else if (remove_top_s(colstr, '=') && SameText(ExtractFileName(FileName), SWATCH_FILE)) {
+		else if (remove_top_s(colstr, L'=') && SameText(ExtractFileName(FileName), SWATCH_FILE)) {
 			col = (int)xRRGGBB_to_col(colstr);
 		}
 
@@ -3017,23 +3053,23 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 		}
 	}
 
-	//•¶šî•ñ
+	//æ–‡å­—æƒ…å ±
 	if (isText && CharInfoForm->Visible) {
 		UnicodeString chstr, inf;
 		UnicodeString s = get_SelText();
 		if (!s.IsEmpty()) {
-			TMatch mt = TRegEx::Match(s, "&[a-zA-Z]+[0-9]*;");
+			TMatch mt = TRegEx::Match(s, L"&[a-zA-Z]+[0-9]*;");
 			if (mt.Success) {
 				s = ChEntRef_to_NumChRef(mt.Value);
-				inf = mt.Value + " (•¶šÀ‘ÌQÆ)";
+				inf = mt.Value + L" (æ–‡å­—å®Ÿä½“å‚ç…§)";
 			}
-			int		   uc = extract_UnicodePoint(s, "&#([0-9]{1,7});", true);
-			if (uc==0) uc = extract_UnicodePoint(s, "&#x([0-9a-fA-F]{1,5});");
-			if (uc==0) uc = extract_UnicodePoint(s, "\\\\u([0-9a-fA-F]{4})");
-			if (uc==0) uc = extract_UnicodePoint(s, "\\\\U([0-9a-fA-F]{8})");
+			int		   uc = extract_UnicodePoint(s, L"&#([0-9]{1,7});", true);
+			if (uc==0) uc = extract_UnicodePoint(s, L"&#x([0-9a-fA-F]{1,5});");
+			if (uc==0) uc = extract_UnicodePoint(s, L"\\\\u([0-9a-fA-F]{4})");
+			if (uc==0) uc = extract_UnicodePoint(s, L"\\\\U([0-9a-fA-F]{8})");
 			if (uc>0) {
 				chstr = UnicodePointToStr(uc);
-				if (inf.IsEmpty()) inf = s + (StartsStr("&#", s)? " (”’l•¶šQÆ)" : " (ƒ†ƒjƒo[ƒTƒ‹•¶š–¼)");
+				if (inf.IsEmpty()) inf = s + (StartsStr(L"&#", s)? L" (æ•°å€¤æ–‡å­—å‚ç…§)" : L" (ãƒ¦ãƒ‹ãƒãƒ¼ã‚µãƒ«æ–‡å­—å)");
 			}
 		}
 
@@ -3052,13 +3088,13 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 		CharInfoForm->UpdateChar(chstr, inf);
 	}
 
-	//CSV/TSVƒŒƒR[ƒh
+	//CSV/TSVãƒ¬ã‚³ãƒ¼ãƒ‰
 	if (isText && CsvRecForm->Visible) {
 		line_rec *lp = get_LineRec(CurPos.y);
-		if (lp->LineIdx==0 && lp->LineNo>0) CsvRecForm->UpdateRecord(TxtBufList, lp->LineNo - 1, CsvCol);
+		if (lp->LineIdx==0 && lp->LineNo>0) CsvRecForm->UpdateRecord(TxtBufList.get(), lp->LineNo - 1, CsvCol);
 	}
 
-	//ƒCƒ“ƒXƒyƒNƒ^
+	//ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿
 	if (isBinary) {
 		if (InspectForm->Visible) {
 			__int64 adr = get_CurAddrA();
@@ -3079,7 +3115,7 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 }
 
 //---------------------------------------------------------------------------
-//î•ñƒwƒbƒ_‚Ì•`‰æ
+//æƒ…å ±ãƒ˜ãƒƒãƒ€ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SttHeaderDrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel, TRect Rect)
 {
@@ -3094,17 +3130,17 @@ void __fastcall TTxtViewer::SttHeaderDrawPanel(TStatusBar *StatusBar, TStatusPan
 
 	int xp = Rect.Left;
 	const int yp = Rect.Top;
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 	if (inc_flag) {
 		UnicodeString s = Panel->Text;
 		out_TextEx(cv, xp, yp, split_pre_tab(s), color_fgEmp, color_bgEmp);
 		xp += ScaledInt(4, OwnerForm);
 		out_TextEx(cv, xp, yp, split_pre_tab(s), get_ViewFgCol());
 
-		//‹^—ƒLƒƒƒŒƒbƒg
+		//ç–‘ä¼¼ã‚­ãƒ£ãƒ¬ãƒƒãƒˆ
 		if (UserModule->BlinkTimer->Tag>0) draw_Caret(cv, xp, yp + ScaledInt(2, OwnerForm));
 
-		//sˆÊ’u/ƒqƒbƒgs”
+		//è¡Œä½ç½®/ãƒ’ãƒƒãƒˆè¡Œæ•°
 		if (!s.IsEmpty()) {
 			int ws = cv->TextWidth(s);
 			int w8 = get_CharWidth_Font(cv->Font, 8);
@@ -3119,26 +3155,26 @@ void __fastcall TTxtViewer::SttHeaderDrawPanel(TStatusBar *StatusBar, TStatusPan
 		cv->TextOut(xp + 2, yp, Panel->Text);
 	}
 
-	//‘I‘ğƒtƒ@ƒCƒ‹”
+	//é¸æŠãƒ•ã‚¡ã‚¤ãƒ«æ•°
 	if (Panel->Index==0 && sel_flag) {
 		int sel_cnt = GetSelCount(GetCurList(true));
 		if (sel_cnt>0) {
-			UnicodeString tmp; tmp.sprintf(_T("‘I‘ğ %u"), sel_cnt);
+			UnicodeString tmp; tmp.sprintf(L"é¸æŠ %u", sel_cnt);
 			cv->TextOut(Rect.Right - (cv->TextWidth(tmp) + 4), Rect.Top, tmp);
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒgƒOƒ‹“®ì‚ÌƒRƒ}ƒ“ƒh‚ğƒpƒ‰ƒ[ƒ^‚Åİ’è
+//ãƒˆã‚°ãƒ«å‹•ä½œã®ã‚³ãƒãƒ³ãƒ‰ã‚’ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã§è¨­å®š
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SetToggleSw(bool &sw, UnicodeString prm)
 {
-	sw = SameText(prm, "ON")? true : SameText(prm, "OFF")? false : !sw;
+	sw = SameText(prm, L"ON")? true : SameText(prm, L"OFF")? false : !sw;
 	return sw;
 }
 //---------------------------------------------------------------------------
-//HtmlToText ‚ÌƒIƒvƒVƒ‡ƒ“İ’è
+//HtmlToText ã®ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetHtmlToText(UnicodeString prm)
 {
@@ -3146,16 +3182,16 @@ void __fastcall TTxtViewer::SetHtmlToText(UnicodeString prm)
 	UnicodeString tgl_prm;
 	for (int i=0; i<lst.Length; i++) {
 		UnicodeString s = lst[i];
-		if (contained_wd_i("ON|OFF", s)) tgl_prm = s;
-		else if (SameText(s, "MD"))	 ToMarkdown = true;
-		else if (SameText(s, "^MD")) ToMarkdown = !ToMarkdown;
-		else if (SameText(s, "TX"))	 ToMarkdown = false;
+		if (contained_wd_i(L"ON|OFF", s)) tgl_prm = s;
+		else if (SameText(s, L"MD"))	 ToMarkdown = true;
+		else if (SameText(s, L"^MD")) ToMarkdown = !ToMarkdown;
+		else if (SameText(s, L"TX"))	 ToMarkdown = false;
 	}
 	SetToggleSw(isHtm2Txt, tgl_prm);
 }
 
 //---------------------------------------------------------------------------
-//ƒ}ƒEƒX‘€ì
+//ãƒã‚¦ã‚¹æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::onMouseDown(int x, int y)
 {
@@ -3180,7 +3216,7 @@ void __fastcall TTxtViewer::onMouseDown(int x, int y)
 		SetSttInf();
 		Selecting = true;
 
-		//ƒCƒ[ƒWƒvƒŒƒrƒ…[
+		//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 		if (SubViewer->Visible) {
 			UnicodeString fnam = GetCurImgFile();
 			if (!fnam.IsEmpty() && !SameText(SubViewer->FileName, fnam)) SubViewer->DrawImage(fnam);
@@ -3213,27 +3249,27 @@ void __fastcall TTxtViewer::onMouseUp()
 void __fastcall TTxtViewer::onDblClick()
 {
 	TPoint p = ViewBox->ScreenToClient(Mouse->CursorPos);
-	//¶‘¤—]”’/s”Ô†
+	//å·¦å´ä½™ç™½/è¡Œç•ªå·
 	if (p.x<TopXpos) {
-		//s‘I‘ğ(‰üs’PˆÊ)
+		//è¡Œé¸æŠ(æ”¹è¡Œå˜ä½)
 		SelLine(true);
 	}
-	//–{•¶
+	//æœ¬æ–‡
 	else {
-		//URL‚ğŠJ‚­/ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì’PŒê‘I‘ğ
+		//URLã‚’é–‹ã/ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®å˜èªé¸æŠ
 		UnicodeString url = ClickableUrl? get_CurUrl() : EmptyStr;
 		if (!url.IsEmpty()) Execute_ex(url); else SelCurWord();
 	}
 
 	SetSttInf();
-	SelSkip = true;	//DblClickŒã‚Ì‘I‘ğ‚ğ‰ñ”ğ
+	SelSkip = true;	//DblClickå¾Œã®é¸æŠã‚’å›é¿
 }
 //---------------------------------------------------------------------------
-//ƒ‹[ƒ‰‚Ìƒ}ƒEƒX‘€ì
+//ãƒ«ãƒ¼ãƒ©ã®ãƒã‚¦ã‚¹æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::onRulerDblClick(TObject *Sender)
 {
-	if (!RulerBox || isBinary) return;
+	if (!RulerBox || isBinary || HchWidth<=0) return;
 
 	TPoint p = RulerBox->ScreenToClient(Mouse->CursorPos);
 	int wd = (p.x >= TopXpos)? (p.x - TopXpos)/HchWidth : 0;
@@ -3244,7 +3280,7 @@ void __fastcall TTxtViewer::onRulerDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÚ“®
+//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::CursorLeft(bool sel)
 {
@@ -3287,8 +3323,8 @@ void __fastcall TTxtViewer::CursorLeft(bool sel)
 }
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::CursorRight(
-	bool sel,			//‘I‘ğ					(default = false)
-	bool skip_end)		//s––•¶š‚©‚çŸs“ª‚Ö	(default = false)
+	bool sel,			//é¸æŠ					(default = false)
+	bool skip_end)		//è¡Œæœ«æ–‡å­—ã‹ã‚‰æ¬¡è¡Œé ­ã¸	(default = false)
 {
 	if (isBinary && !sel && isContinue && get_CurAddrR()==BinarySize-1) {
 		CursorDown(); LineTop();
@@ -3324,7 +3360,7 @@ void __fastcall TTxtViewer::CursorRight(
 			int n = CurPos.x + dx;
 			if (n > (get_CurEndPos() - (skip_end? 1 : 0))) {
 				if (CurPos.y < MaxDispLine - (CsvRecForm->Visible? 2 : 1)) {
-					CurPos.y++;	//Ÿs‚Ö
+					CurPos.y++;	//æ¬¡è¡Œã¸
 					n = 0;
 				}
 				else {
@@ -3432,7 +3468,7 @@ void __fastcall TTxtViewer::MovePage(bool is_down, bool sel)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒNƒ[ƒ‹‚Ì•\¦’²®
+//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«æ™‚ã®è¡¨ç¤ºèª¿æ•´
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::ScrollAdjust()
 {
@@ -3440,7 +3476,7 @@ void __fastcall TTxtViewer::ScrollAdjust()
 	CurTop	  = ScrBar->Position;
 	CurBottom = CurTop + LineCount;
 
-	//ƒJ[ƒ\ƒ‹‚ğí‚É‰Â‹—Ìˆæ‚É
+	//ã‚«ãƒ¼ã‚½ãƒ«ã‚’å¸¸ã«å¯è¦–é ˜åŸŸã«
 	if (TvCursorVisible) {
 		if (CurPos.y < CurTop-1)
 			CurPos.y = CurTop - 1;
@@ -3457,18 +3493,18 @@ void __fastcall TTxtViewer::ScrollAdjust()
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒNƒ[ƒ‹
+//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::MoveScroll(
-	bool is_down,		//‰º•ûŒü
-	UnicodeString prm,	//ƒpƒ‰ƒ[ƒ^
-	bool move_csr)		//ƒJ[ƒ\ƒ‹‚àˆÚ“® (default = false)
+	bool is_down,		//ä¸‹æ–¹å‘
+	UnicodeString prm,	//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
+	bool move_csr)		//ã‚«ãƒ¼ã‚½ãƒ«ã‚‚ç§»å‹• (default = false)
 {
 	if (is_down && CurBottom>=MaxDispLine) return;
 	if (!is_down && CurTop<=1) return;
 
 	int last_top = CurTop;
-	if (prm.IsEmpty()) prm = "MW";
+	if (prm.IsEmpty()) prm = L"MW";
 	int n = get_MovePrm(prm);
 	CurTop += is_down? n : -n;
 
@@ -3493,7 +3529,7 @@ void __fastcall TTxtViewer::MoveScroll(
 }
 
 //---------------------------------------------------------------------------
-//s“ª‚ÉˆÚ“®
+//è¡Œé ­ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::LineTop(bool sel)
 {
@@ -3504,10 +3540,10 @@ void __fastcall TTxtViewer::LineTop(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//s“ª‚ÉˆÚ“®
+//è¡Œé ­ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::MoveLineTop(
-	bool is_next,	//true = Ÿ/ false = ‘O
+	bool is_next,	//true = æ¬¡/ false = å‰
 	bool sel)
 {
 	IniSelected(sel);
@@ -3524,7 +3560,7 @@ void __fastcall TTxtViewer::MoveLineTop(
 }
 
 //---------------------------------------------------------------------------
-//s––‚ÉˆÚ“®
+//è¡Œæœ«ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::LineEnd(bool sel)
 {
@@ -3536,7 +3572,7 @@ void __fastcall TTxtViewer::LineEnd(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//æ“ª‚ÉˆÚ“®
+//å…ˆé ­ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::TextTop(bool sel)
 {
@@ -3555,7 +3591,7 @@ void __fastcall TTxtViewer::TextTop(bool sel)
 	if (BitmapForm->Visible) BitmapForm->MapScrBox->VertScrollBar->Position = 0;
 }
 //---------------------------------------------------------------------------
-//ÅŒã”ö‚ÉˆÚ“®
+//æœ€å¾Œå°¾ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::TextEnd(bool sel)
 {
@@ -3577,17 +3613,17 @@ void __fastcall TTxtViewer::TextEnd(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//ƒNƒŠƒbƒvƒ{[ƒh‚ÉƒRƒs[
+//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ã«ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::ClipCopy(
-	bool append)	//true = ’Ç‰ÁƒRƒs[ (default = false)
+	bool append)	//true = è¿½åŠ ã‚³ãƒ”ãƒ¼ (default = false)
 {
 	if (SelStart==SelEnd) return;
 
 	UnicodeString sel_str;
 
 	if (isBinary && !isBoxMode) {
-		std::unique_ptr<TStringList> sel_lst(new TStringList());
+		auto sel_lst = std::make_unique<TStringList>();
 		GetDumpList(sel_lst.get());
 		sel_str = sel_lst->Text;
 	}
@@ -3596,7 +3632,7 @@ void __fastcall TTxtViewer::ClipCopy(
 	}
 
 	if (!sel_str.IsEmpty()) {
-		if (append) sel_str.Insert(GetClipboardText(), 1);	//’Ç‰Á
+		if (append) sel_str.Insert(GetClipboardText(), 1);	//è¿½åŠ 
 		copy_to_Clipboard(sel_str);
 		IniSelected();
 		SetSttInf();
@@ -3605,7 +3641,7 @@ void __fastcall TTxtViewer::ClipCopy(
 }
 
 //---------------------------------------------------------------------------
-//Ÿ‚Ì’PŒê‚ÉˆÚ“®
+//æ¬¡ã®å˜èªã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::WordRight(bool sel)
 {
@@ -3658,7 +3694,7 @@ void __fastcall TTxtViewer::WordRight(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//‘O‚Ì’PŒê‚ÉˆÚ“®
+//å‰ã®å˜èªã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::WordLeft(bool sel)
 {
@@ -3710,24 +3746,25 @@ void __fastcall TTxtViewer::WordLeft(bool sel)
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğ•¶š—ñ‚ğæ“¾
+//é¸æŠæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::get_SelText(
-	bool clr_sel)	//æ“¾ŒãA‘I‘ğó‘Ô‚ğƒNƒŠƒA (default = false)
+	bool clr_sel,			//å–å¾—å¾Œã€é¸æŠçŠ¶æ…‹ã‚’ã‚¯ãƒªã‚¢ (default = false)
+	bool first_line_only)	//é¸æŠç¯„å›²ã®å…ˆé ­è¡Œã®ã¿å–å¾— (default = false)
 {
 	if (SelStart==SelEnd) return EmptyStr;
 
 	UnicodeString sel_str;
-	//1s
+	//1è¡Œ
 	if (SelStart.y==SelEnd.y) {
 		TPoint sp0 = SelStart;
 		TPoint sp1 = SelEnd;
 		if (sp0.x>sp1.x) std::swap(sp0, sp1);
 		sel_str = get_DispLine(sp0.y).SubString(sp0.x + 1, sp1.x - sp0.x);
 	}
-	//•¡”s
+	//è¤‡æ•°è¡Œ
 	else {
-		//” Œ`‘I‘ğ
+		//ç®±å½¢é¸æŠ
 		if (isBoxMode) {
 			TPoint sp0 = BoxStart;
 			TPoint sp1 = BoxEnd;
@@ -3745,13 +3782,14 @@ UnicodeString __fastcall TTxtViewer::get_SelText(
 					WideChar c = lbuf[j];
 					w = add_CharWidth(c, w);
 					if (w>wp1) break;
-					if (w>wp0) sbuf.cat_sprintf(_T("%c"), c);
+					if (w>wp0) sbuf.cat_sprintf(L"%c", c);
 				}
-				if (!has_CR(sbuf)) sbuf += "\r\n";
+				if (!has_CR(sbuf)) sbuf += L"\r\n";
 				sel_str += sbuf;
+				if (first_line_only) break;
 			}
 		}
-		//’Êí‘I‘ğ
+		//é€šå¸¸é¸æŠ
 		else {
 			TPoint sp0 = SelStart;
 			TPoint sp1 = SelEnd;
@@ -3765,8 +3803,9 @@ UnicodeString __fastcall TTxtViewer::get_SelText(
 				if (i==sp1.y) {
 					if (sp1.x<lbuf.Length()) lbuf = lbuf.SubString(1, sp1.x);
 				}
-				sel_str += ReplaceStr(lbuf, "\n", "\r\n");
-				if (isBinary) sel_str += "\r\n";
+				sel_str += ReplaceStr(lbuf, L"\n", L"\r\n");
+				if (isBinary) sel_str += L"\r\n";
+				if (first_line_only) break;
 			}
 		}
 	}
@@ -3780,12 +3819,12 @@ UnicodeString __fastcall TTxtViewer::get_SelText(
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u/s‚©‚çURL‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®/è¡Œã‹ã‚‰URLã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::get_CurUrl()
 {
 	UnicodeString lbuf = get_SelText();
-	//ŒÅ’è’·•\¦
+	//å›ºå®šé•·è¡¨ç¤º
 	if (isCSV && isFixedLen && CsvCol>=0) {
 		line_rec *lp = get_LineRec(CurPos.y);
 		if (lp->LineNo>0) {
@@ -3793,7 +3832,7 @@ UnicodeString __fastcall TTxtViewer::get_CurUrl()
 			lbuf = isTSV? get_tsv_item(lbuf, CsvCol) : get_csv_item(lbuf, CsvCol);
 		}
 	}
-	//’Êí•\¦
+	//é€šå¸¸è¡¨ç¤º
 	else {
 		lbuf = get_CurLine(true);
 	}
@@ -3801,21 +3840,21 @@ UnicodeString __fastcall TTxtViewer::get_CurUrl()
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì•¶š‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®æ–‡å­—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 WideChar __fastcall TTxtViewer::get_CurChar()
 {
-	WideChar chstr = '\0';
+	WideChar chstr = L'\0';
 	UnicodeString lnstr = get_DispLine(CurPos.y);
 	if (CurPos.x<lnstr.Length()) chstr = lnstr[CurPos.x + 1];
 	return chstr;
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹s‚Ì•¶š—ñ‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«è¡Œã®æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::get_CurLine(
-	bool to_cr)		//‰üs‚Ü‚Åæ“¾ (default = false)
+	bool to_cr)		//æ”¹è¡Œã¾ã§å–å¾— (default = false)
 {
 	UnicodeString lnstr;
 	if (isBinary || !to_cr) {
@@ -3830,7 +3869,7 @@ UnicodeString __fastcall TTxtViewer::get_CurLine(
 	return lnstr;
 }
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹s‚Ìs”Ô†‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«è¡Œã®è¡Œç•ªå·ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::get_CurLineNo()
 {
@@ -3845,21 +3884,25 @@ int __fastcall TTxtViewer::get_CurLineNo()
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ìâ‘ÎƒAƒhƒŒƒX‚ğæ“¾ (ƒoƒCƒiƒŠ)
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®çµ¶å¯¾ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’å–å¾— (ãƒã‚¤ãƒŠãƒª)
 //---------------------------------------------------------------------------
 __int64 __fastcall TTxtViewer::get_CurAddrA()
 {
 	return TopAddress + get_CurAddrR();
 }
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì‘Š‘ÎƒAƒhƒŒƒX‚ğæ“¾ (ƒoƒCƒiƒŠ)
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ç›¸å¯¾ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’å–å¾— (ãƒã‚¤ãƒŠãƒª)
 //---------------------------------------------------------------------------
 unsigned int __fastcall TTxtViewer::get_CurAddrR()
 {
-	return std::min<unsigned int>(CurPos.y*16 + get_OfsR(CurPos.x), BinarySize - 1);
+	if (BinarySize==0) return 0;
+	const long line = (CurPos.y>0)? CurPos.y : 0;
+	unsigned __int64 adr = static_cast<unsigned __int64>(line)*16
+		+ get_OfsR(CurPos.x);
+	return static_cast<unsigned int>(std::min<unsigned __int64>(adr, BinarySize - 1));
 }
 //---------------------------------------------------------------------------
-//s“ª‚©‚ç‚ÌƒIƒtƒZƒbƒg‚ğæ“¾ (ƒoƒCƒiƒŠ)
+//è¡Œé ­ã‹ã‚‰ã®ã‚ªãƒ•ã‚»ãƒƒãƒˆã‚’å–å¾— (ãƒã‚¤ãƒŠãƒª)
 //---------------------------------------------------------------------------
 unsigned int __fastcall TTxtViewer::get_OfsR(int xp)
 {
@@ -3876,7 +3919,7 @@ unsigned int __fastcall TTxtViewer::get_OfsR(int xp)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ìs(y)EŒ…(x)‚ğæ“¾ (ƒeƒLƒXƒg)
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®è¡Œ(y)ãƒ»æ¡(x)ã‚’å–å¾— (ãƒ†ã‚­ã‚¹ãƒˆ)
 //---------------------------------------------------------------------------
 TPoint __fastcall TTxtViewer::get_CurLinePos()
 {
@@ -3896,7 +3939,7 @@ TPoint __fastcall TTxtViewer::get_CurLinePos()
 }
 
 //---------------------------------------------------------------------------
-//‘S‚Ä‘I‘ğ
+//å…¨ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SelectAll()
 {
@@ -3911,12 +3954,12 @@ void __fastcall TTxtViewer::SelectAll()
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì’PŒê‚ğæ“¾/‘I‘ğ
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®å˜èªã‚’å–å¾—/é¸æŠ
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::GetCurWord(
-	UnicodeString ptn,		//ƒ}ƒbƒ`ƒpƒ^[ƒ“	(default = EmptyStr)
-	int *p_s,				//ŠJnˆÊ’u			(default = NULL)
-	int *p_e)				//I—¹ˆÊ’u			(default = NULL)
+	UnicodeString ptn,		//ãƒãƒƒãƒãƒ‘ã‚¿ãƒ¼ãƒ³	(default = EmptyStr)
+	int *p_s,				//é–‹å§‹ä½ç½®			(default = nullptr)
+	int *p_e)				//çµ‚äº†ä½ç½®			(default = nullptr)
 {
 	UnicodeString lbuf = get_CurLine(true);
 	line_rec *lp = get_LineRec(CurPos.y);
@@ -3946,10 +3989,10 @@ UnicodeString __fastcall TTxtViewer::GetCurWord(
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì’PŒê‚ğ‘I‘ğ
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®å˜èªã‚’é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SelCurWord(
-	bool append)	//’Ç‰Á	(default = false)
+	bool append)	//è¿½åŠ 	(default = false)
 {
 	if (SelEnd!=CurPos) {
 		IniSelected();
@@ -3969,7 +4012,7 @@ void __fastcall TTxtViewer::SelCurWord(
 	}
 
 	if (!lbuf.IsEmpty()) {
-		TMatchCollection mts = TRegEx::Matches(lbuf, WORD_MATCH_PTN _T("|."));
+		TMatchCollection mts = TRegEx::Matches(lbuf, WORD_MATCH_PTN L"|.");
 		for (int i=0; i<mts.Count; i++) {
 			int p0 = mts.Item[i].Index - 1 - ofs;
 			int p1 = p0 + mts.Item[i].Length;
@@ -3986,7 +4029,7 @@ void __fastcall TTxtViewer::SelCurWord(
 }
 
 //---------------------------------------------------------------------------
-//‰üs’PˆÊ‚Ås‘S‘Ì‚ğ‘I‘ğ
+//æ”¹è¡Œå˜ä½ã§è¡Œå…¨ä½“ã‚’é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SelLine(bool cr)
 {
@@ -4010,32 +4053,32 @@ void __fastcall TTxtViewer::SelLine(bool cr)
 }
 
 //---------------------------------------------------------------------------
-//ƒR[ƒhƒy[ƒW‚Ì•ÏX
-// –ß‚è’l : 0 = •s³‚Èw’è
+//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã®å¤‰æ›´
+// æˆ»ã‚Šå€¤ : 0 = ä¸æ­£ãªæŒ‡å®š
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::saveDef_CodePage(int code_page)
 {
 	if (code_page>0 && code_page!=TxtBufList->Encoding->CodePage) {
-		write_NyanFiDef(FileName, "CodePage", IntToStr(code_page));
+		write_NyanFiDef(FileName, L"CodePage", IntToStr(code_page));
 	}
 }
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::change_CodePage(UnicodeString prm)
 {
-	std::unique_ptr<TStringList> cp_lst(new TStringList());
+	auto cp_lst = std::make_unique<TStringList>();
 	cp_lst->Text =
-		"932\n"		//Shift_JIS
-		"50220\n"	//JIS(ISO-2022-JP)
-		"20932\n"	//EUC-JP
-		"1252\n"	//Latin-1
-		"65001\n"	//UTF-8
-		"1200\n";	//UTF-16
+		L"932\n"		//Shift_JIS
+		L"50220\n"	//JIS(ISO-2022-JP)
+		L"20932\n"	//EUC-JP
+		L"1252\n"	//Latin-1
+		L"65001\n"	//UTF-8
+		L"1200\n";	//UTF-16
 
 	int code_page;
 	if (!prm.IsEmpty()) {
 		code_page = (cp_lst->IndexOf(prm)==-1)? 0 : prm.ToIntDef(932);
 	}
-	//–³w’è‚È‚çŸ‚ÌƒR[ƒhƒy[ƒW‚ÉØ‚è‘Ö‚¦
+	//ç„¡æŒ‡å®šãªã‚‰æ¬¡ã®ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã«åˆ‡ã‚Šæ›¿ãˆ
 	else {
 		int pn = cp_lst->IndexOf(IntToStr((int)TxtBufList->Encoding->CodePage));
 		code_page = (pn!=-1)? cp_lst->Strings[(pn + 1)%cp_lst->Count].ToIntDef(932) : 932;
@@ -4046,12 +4089,12 @@ int __fastcall TTxtViewer::change_CodePage(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì‰æ‘œƒtƒ@ƒCƒ‹–¼‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::GetCurImgFile()
 {
-	UnicodeString fnam = GetCurWord("[^\"(=*?<>|i ]+\\.\\w+\\b");
-	remove_top_text(fnam, "file:///");
+	UnicodeString fnam = GetCurWord(L"[^\"(=*?<>|ï¼ˆ ]+\\.\\w+\\b");
+	remove_top_text(fnam, L"file:///");
 	fnam = slash_to_yen(fnam);
 	fnam = to_absolute_name(fnam, ExtractFilePath(FileName));
 	UnicodeString fext = get_extension(fnam);
@@ -4060,13 +4103,13 @@ UnicodeString __fastcall TTxtViewer::GetCurImgFile()
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒ‰ƒ[ƒ^‚©‚çˆÚ“®s”‚ğæ“¾
+//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã‹ã‚‰ç§»å‹•è¡Œæ•°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::get_MovePrm(UnicodeString prm)
 {
 	int n = 1;
 	if (!prm.IsEmpty()) {
-		switch (idx_of_word_i("HP|FP|MW", prm)) {
+		switch (idx_of_word_i(L"HP|FP|MW", prm)) {
 		case  0: n = (LineCount + 1)/2;	break;
 		case  1: n = LineCount + 1;		break;
 		case  2: n = ViewWheelScrLn;	break;
@@ -4077,36 +4120,51 @@ int __fastcall TTxtViewer::get_MovePrm(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒoƒCƒg•¶š—ñ(ƒXƒy[ƒX‹æØ‚è‚Ì2Œ…16i)‚É•ÏŠ·
-// –ß‚è’l : ƒoƒCƒg”
+//ãƒã‚¤ãƒˆæ–‡å­—åˆ—(ã‚¹ãƒšãƒ¼ã‚¹åŒºåˆ‡ã‚Šã®2æ¡16é€²)ã«å¤‰æ›
+// æˆ»ã‚Šå€¤ : ãƒã‚¤ãƒˆæ•°
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::to_Bytes(
 	UnicodeString s,
-	bool &case_sw,		//ˆø—p•„‚ÅˆÍ‚Ü‚ê‚½•¶š—ñ‚Ì‘å¬•¶š‚ğ‹æ•Ê
+	bool &case_sw,		//å¼•ç”¨ç¬¦ã§å›²ã¾ã‚ŒãŸæ–‡å­—åˆ—ã®å¤§å°æ–‡å­—ã‚’åŒºåˆ¥
 	int code_page)
 {
-	int len = s.Length();
-	if (len==0) return 0;
+	FindByte0.Length = 0;
+	FindByte1.Length = 0;
+	FindMask.Length  = 0;
+	if (s.IsEmpty()) return 0;
 
-	//•¶š—ñ
+	//æ–‡å­—åˆ—
 	if (is_quot(s)) {
 		s = exclude_quot(s);
-		std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(code_page));
+		std::unique_ptr<TEncoding> enc;
+		try {
+			enc.reset(TEncoding::GetEncoding(code_page));
+		}
+		catch (...) {
+			beep_Warn();
+			return 0;
+		}
 		if (!case_sw) {
 			FindByte0 = enc->GetBytes(s.UpperCase());
 			FindByte1 = enc->GetBytes(s.LowerCase());
+			if (FindByte0.Length!=FindByte1.Length) {
+				case_sw = true;
+				FindByte0 = enc->GetBytes(s);
+				FindByte1.Length = 0;
+			}
 		}
 		else {
 			FindByte0 = enc->GetBytes(s);
+			FindByte1.Length = 0;
 		}
 
 		FindMask.Length = FindByte0.Length;
 		for (int i=0; i<FindMask.Length; i++) FindMask[i] = 0xff;
 	}
-	//”’l
+	//æ•°å€¤
 	else {
 		case_sw = true;
-		TStringDynArray b_lst = SplitString(Trim(s), " ");
+		TStringDynArray b_lst = SplitString(Trim(s), L" ");
 		FindByte0.Length = b_lst.Length;
 		FindMask.Length  = b_lst.Length;
 		try {
@@ -4114,24 +4172,24 @@ int __fastcall TTxtViewer::to_Bytes(
 				UnicodeString s = b_lst[i];
 				//HEX
 				if (s.Length()==2) {
-					//ƒƒCƒ‹ƒhƒJ[ƒh ? ‚©‚çƒ}ƒXƒNİ’è
+					//ãƒ¯ã‚¤ãƒ«ãƒ‰ã‚«ãƒ¼ãƒ‰ ? ã‹ã‚‰ãƒã‚¹ã‚¯è¨­å®š
 					BYTE m = 0xff;
-					if (s[1]=='?') m &= 0x0f;
-					if (s[2]=='?') m &= 0xf0;
+					if (s[1]==L'?') m &= 0x0f;
+					if (s[2]==L'?') m &= 0xf0;
 					FindMask[i] = m;
-					s = ReplaceStr(s, "?", "0");
-					//ŒŸõ’l‚ğİ’è
-					FindByte0[i] = ("0x" + s).ToInt();
+					s = ReplaceStr(s, L"?", L"0");
+					//æ¤œç´¢å€¤ã‚’è¨­å®š
+					FindByte0[i] = (L"0x" + s).ToInt();
 				}
 				//BIT
 				else if (s.Length()==8) {
 					BYTE b = 0;
 					BYTE m = 0;
-					for (int i=1; i<=8; i++) {
+					for (int j=1; j<=8; j++) {
 						b <<= 1;  m <<= 1;
-						if		(s[i]=='1') { b |= 0x01;  m |= 0x01; }
-						else if (s[i]=='0') m |= 0x01;
-						else if (s[i]!='?') Abort();
+						if		(s[j]==L'1') { b |= 0x01;  m |= 0x01; }
+						else if (s[j]==L'0') m |= 0x01;
+						else if (s[j]!=L'?') Abort();
 					}
 					FindByte0[i] = b;
 					FindMask[i]  = m;
@@ -4141,6 +4199,8 @@ int __fastcall TTxtViewer::to_Bytes(
 		}
 		catch (...) {
 			FindByte0.Length = 0;
+			FindByte1.Length = 0;
+			FindMask.Length  = 0;
 			beep_Warn();
 		}
 	}
@@ -4148,20 +4208,20 @@ int __fastcall TTxtViewer::to_Bytes(
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñŒŸõ
+//æ–‡å­—åˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchCore(
-	bool is_down,		//‰º•ûŒü
-	UnicodeString kwd,	//ŒŸõŒê
-	SearchOption opt)	//ƒIƒvƒVƒ‡ƒ“
+	bool is_down,		//ä¸‹æ–¹å‘
+	UnicodeString kwd,	//æ¤œç´¢èª
+	SearchOption opt)	//ã‚ªãƒ—ã‚·ãƒ§ãƒ³
 {
 	LastFound = false;
 
 	if (!kwd.IsEmpty() && (!opt.Contains(soRegEx) || chk_RegExPtn(kwd))) {
-		//ƒoƒCƒg—ñŒŸõ
+		//ãƒã‚¤ãƒˆåˆ—æ¤œç´¢
 		if (isBinary && opt.Contains(soBytes)) {
 			LastFound = is_down? SearchDownBytes(kwd, opt.Contains(soCaseSens)) : SearchUpBytes(kwd, opt.Contains(soCaseSens));
-			//ƒqƒbƒgsƒŠƒXƒg‚ÌXV
+			//ãƒ’ãƒƒãƒˆè¡Œãƒªã‚¹ãƒˆã®æ›´æ–°
 			bool case_sw = opt.Contains(soCaseSens);
 			if (ScrPanel->KeyWordChanged(kwd, MaxDispLine, opt.Contains(soCaseSens), opt.Contains(soWord), BinCodePage)
 				&& to_Bytes(kwd, case_sw, BinCodePage)>0)
@@ -4191,7 +4251,7 @@ bool __fastcall TTxtViewer::SearchCore(
 				cursor_Default();
 			}
 		}
-		//•¶š—ñŒŸõ
+		//æ–‡å­—åˆ—æ¤œç´¢
 		else {
 			cursor_HourGlass();
 			TRegExOptions x_opt;
@@ -4225,7 +4285,7 @@ bool __fastcall TTxtViewer::SearchCore(
 				int match_len;
 				if (opt.Contains(soRegEx)) {
 					if (is_down) {
-						if (StartsStr('^', kwd) && p>1) {
+						if (StartsStr(L'^', kwd) && p>1) {
 							match_p = 0;
 						}
 						else {
@@ -4278,7 +4338,7 @@ bool __fastcall TTxtViewer::SearchCore(
 			}
 			cursor_Default();
 
-			//ƒqƒbƒgsƒŠƒXƒg‚ÌXV
+			//ãƒ’ãƒƒãƒˆè¡Œãƒªã‚¹ãƒˆã®æ›´æ–°
 			if (ScrPanel->KeyWordChanged(kwd, MaxDispLine, opt.Contains(soCaseSens), opt.Contains(soWord))) {
 				cursor_HourGlass();
 				for (int i=0; i<MaxDispLine; i++) {
@@ -4310,16 +4370,16 @@ bool __fastcall TTxtViewer::SearchCore(
 }
 
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚É•¶š—ñŒŸõ
+//ä¸‹æ–¹å‘ã«æ–‡å­—åˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchDown(
-	UnicodeString kwd,	//ŒŸõŒê
-	SearchOption opt)	//ƒIƒvƒVƒ‡ƒ“
+	UnicodeString kwd,	//æ¤œç´¢èª
+	SearchOption opt)	//ã‚ªãƒ—ã‚·ãƒ§ãƒ³
 {
 	return SearchCore(true, kwd, opt);
 }
 //---------------------------------------------------------------------------
-//ã•ûŒü‚É•¶š—ñŒŸõ
+//ä¸Šæ–¹å‘ã«æ–‡å­—åˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchUp(UnicodeString kwd, SearchOption opt)
 {
@@ -4327,7 +4387,7 @@ bool __fastcall TTxtViewer::SearchUp(UnicodeString kwd, SearchOption opt)
 }
 
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚ÉƒoƒCƒg—ñŒŸõ
+//ä¸‹æ–¹å‘ã«ãƒã‚¤ãƒˆåˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchDownBytes(UnicodeString kwd, bool case_sw)
 {
@@ -4335,7 +4395,12 @@ bool __fastcall TTxtViewer::SearchDownBytes(UnicodeString kwd, bool case_sw)
 
 	cursor_HourGlass();
 	bool found = false;
-	unsigned int adr = get_CurAddrR() + 1;
+	unsigned int adr = get_CurAddrR();
+	if (BinarySize==0 || adr>=BinarySize-1) {
+		cursor_Default();
+		return false;
+	}
+	adr++;
 	int p = 0;
 	while (adr<BinarySize) {
 		if (case_sw? ((MMF->Bytes[adr] & FindMask[p])==(FindByte0[p] & FindMask[p])) :
@@ -4358,7 +4423,7 @@ bool __fastcall TTxtViewer::SearchDownBytes(UnicodeString kwd, bool case_sw)
 }
 
 //---------------------------------------------------------------------------
-//ã•ûŒü‚ÉƒoƒCƒg—ñŒŸõ
+//ä¸Šæ–¹å‘ã«ãƒã‚¤ãƒˆåˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchUpBytes(UnicodeString kwd, bool case_sw)
 {
@@ -4388,11 +4453,11 @@ bool __fastcall TTxtViewer::SearchUpBytes(UnicodeString kwd, bool case_sw)
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğ•¶š—ñ‚ğŒŸõ
+//é¸æŠæ–‡å­—åˆ—ã‚’æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchSel(
-	bool up_sw,		//true = ã•ûŒü/ false = ‰º•ûŒü
-	bool em_sw)		//true = ƒ}ƒbƒ`Œê‚ğ‹­’²•\¦
+	bool up_sw,		//true = ä¸Šæ–¹å‘/ false = ä¸‹æ–¹å‘
+	bool em_sw)		//true = ãƒãƒƒãƒèªã‚’å¼·èª¿è¡¨ç¤º
 {
 	UnicodeString s = get_SelText();
 	if (!s.IsEmpty()) LastSelWord = s; else s = LastSelWord;
@@ -4409,12 +4474,12 @@ bool __fastcall TTxtViewer::SearchSel(
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì‘Î‰‚·‚éŠ‡ŒÊ‚ğİ’è
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®å¯¾å¿œã™ã‚‹æ‹¬å¼§ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::UpdatePairPos()
 {
-	UnicodeString br_str = "ikmoqsuwy({[¢";
-	UnicodeString kt_str = "jlnprtvxz)}]£";
+	UnicodeString br_str = L"ï¼ˆã€”ï¼»ï½›ã€ˆã€Šã€Œã€ã€({[ï½¢";
+	UnicodeString kt_str = L"ï¼‰ã€•ï¼½ï½ã€‰ã€‹ã€ã€ã€‘)}]ï½£";
 
 	WideChar bk_ch = get_CurChar();
 	int p_b = br_str.Pos(bk_ch);
@@ -4424,7 +4489,7 @@ bool __fastcall TTxtViewer::UpdatePairPos()
 	TPoint lst_pos1 = PairPos1;
 	TPoint lst_pos2 = PairPos2;
 
-	//Š‡ŒÊŠJ‚« ¨ Š‡ŒÊ•Â‚¶
+	//æ‹¬å¼§é–‹ã â†’ æ‹¬å¼§é–‰ã˜
 	if (p_b>0) {
 		PairPos1 = CurPos;
 		WideChar b_ch = bk_ch;
@@ -4449,7 +4514,7 @@ bool __fastcall TTxtViewer::UpdatePairPos()
 			}
 		}
 	}
-	//Š‡ŒÊ•Â‚¶ ¨ Š‡ŒÊŠJ‚«
+	//æ‹¬å¼§é–‰ã˜ â†’ æ‹¬å¼§é–‹ã
 	else if (p_k>0) {
 		PairPos2 = CurPos;
 		WideChar b_ch = br_str[p_k];
@@ -4483,7 +4548,7 @@ bool __fastcall TTxtViewer::UpdatePairPos()
 }
 
 //---------------------------------------------------------------------------
-//‘Î‰‚·‚és—v‘f‚ğŒŸõ
+//å¯¾å¿œã™ã‚‹è¡Œè¦ç´ ã‚’æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchPairCore(UnicodeString bgn_ptn, UnicodeString end_ptn)
 {
@@ -4541,35 +4606,35 @@ bool __fastcall TTxtViewer::SearchPairCore(UnicodeString bgn_ptn, UnicodeString 
 
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::SearchPair(
-	UnicodeString prm)	// "/ŠJn³‹K•\Œ»/;/I—¹³‹K•\Œ»/"
+	UnicodeString prm)	// L"/é–‹å§‹æ­£è¦è¡¨ç¾/;/çµ‚äº†æ­£è¦è¡¨ç¾/"
 {
-	//Š‡ŒÊ
+	//æ‹¬å¼§
 	bool found = UpdatePairPos();
 	if (found) CurPos = (PairPos2==CurPos)? PairPos1 : PairPos2;
 
-	//HTML ƒuƒƒbƒN
+	//HTML ãƒ–ãƒ­ãƒƒã‚¯
 	if (!found && test_HtmlExt(get_extension(FileName)) && !isHtm2Txt) {
 		int p_s, p_e;
 		UnicodeString tag_str =
 			GetCurWord(
-				"</?(head|body|div|header|footer|nav|main|section|article|aside|table|ul|ol|form|script).*?>",
+				L"</?(head|body|div|header|footer|nav|main|section|article|aside|table|ul|ol|form|script).*?>",
 				&p_s, &p_e);
 
 		if (!tag_str.IsEmpty()) {
-			//ŠJn ¨ I—¹ƒ^ƒO
-			if (tag_str[2]!='/') {
-				UnicodeString b_str = get_tkn(get_tkn(tag_str, '>'), ' ');
-				UnicodeString e_str = b_str + ">";	e_str.Insert("/", 2);
+			//é–‹å§‹ â†’ çµ‚äº†ã‚¿ã‚°
+			if (tag_str[2]!=L'/') {
+				UnicodeString b_str = get_tkn(get_tkn(tag_str, L'>'), L' ');
+				UnicodeString e_str = b_str + L">";	e_str.Insert(L"/", 2);
 				int lvl = 0;
 				for (int i=CurPos.y; !found && i<MaxDispLine; i++) {
 					UnicodeString lbuf = get_DispLine(i);
 					int p = (i==CurPos.y)? p_e : 1;
 					for (int j=p; !found && j<lbuf.Length(); j++) {
 						UnicodeString s = lbuf.SubString(j, lbuf.Length() - j + 1);
-						if (!has_CR(lbuf) && StartsStr("<", s) && !s.Pos(">") && i<(MaxDispLine - 1)) {
-							UnicodeString tmp = get_tkn(get_DispLine(i + 1), '<');
-							int q = tmp.Pos(">");
-							s += (q>0)? tmp.SubString(1, q) : get_tkn(tmp, ' ');
+						if (!has_CR(lbuf) && StartsStr(L"<", s) && !s.Pos(L">") && i<(MaxDispLine - 1)) {
+							UnicodeString tmp = get_tkn(get_DispLine(i + 1), L'<');
+							int q = tmp.Pos(L">");
+							s += (q>0)? tmp.SubString(1, q) : get_tkn(tmp, L' ');
 						}
 
 						if (StartsText(e_str, s)) {
@@ -4587,10 +4652,10 @@ bool __fastcall TTxtViewer::SearchPair(
 					}
 				}
 			}
-			//I—¹ ¨ ŠJnƒ^ƒO
+			//çµ‚äº† â†’ é–‹å§‹ã‚¿ã‚°
 			else {
 				UnicodeString e_str = tag_str;
-				UnicodeString b_str = get_tkn(tag_str, ">");	b_str.Delete(2, 1);
+				UnicodeString b_str = get_tkn(tag_str, L">");	b_str.Delete(2, 1);
 				int lvl = 0;
 				for (int i=CurPos.y; !found && i>=0; i--) {
 					UnicodeString lbuf = get_DispLine(i);
@@ -4626,9 +4691,9 @@ bool __fastcall TTxtViewer::SearchPair(
 		}
 	}
 
-	//s‘Î‰(ƒpƒ‰ƒ[ƒ^w’è)
+	//è¡Œå¯¾å¿œ(ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿æŒ‡å®š)
 	if (!found && !prm.IsEmpty()) {
-		int p = prm.Pos("/;/");
+		int p = prm.Pos(L"/;/");
 		if (p>2) {
 			UnicodeString bgn_ptn = prm.SubString(1, p);
 			p += 2;
@@ -4643,7 +4708,7 @@ bool __fastcall TTxtViewer::SearchPair(
 		}
 	}
 
-	//s‘Î‰(ƒfƒtƒHƒ‹ƒg/ƒ†[ƒU’è‹`)
+	//è¡Œå¯¾å¿œ(ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ/ãƒ¦ãƒ¼ã‚¶å®šç¾©)
 	if (!found && PairPtnList->Count>0) {
 		for (int i=0; i<PairPtnList->Count && !found; i++) {
 			UnicodeString ptn = PairPtnList->Strings[i];
@@ -4667,11 +4732,11 @@ bool __fastcall TTxtViewer::SearchPair(
 }
 
 //---------------------------------------------------------------------------
-//w’ès”Ô†‚ÉˆÚ“®
+//æŒ‡å®šè¡Œç•ªå·ã«ç§»å‹•
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::ToLine(
-	int lno, 	//s”Ô†
-	int col)	//—ñ”Ô†	(ŒÅ’è’·•\¦	default = -1)
+	int lno, 	//è¡Œç•ªå·
+	int col)	//åˆ—ç•ªå·	(å›ºå®šé•·è¡¨ç¤º	default = -1)
 {
 	if (lno<=0) return false;
 
@@ -4690,7 +4755,7 @@ bool __fastcall TTxtViewer::ToLine(
 	return jumped;
 }
 //---------------------------------------------------------------------------
-//TopAddress ‚©‚ç‚Ì‘Š‘ÎƒAƒhƒŒƒX‚ÉˆÚ“®
+//TopAddress ã‹ã‚‰ã®ç›¸å¯¾ã‚¢ãƒ‰ãƒ¬ã‚¹ã«ç§»å‹•
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::ToAddrR(unsigned int adr)
 {
@@ -4713,7 +4778,7 @@ bool __fastcall TTxtViewer::ToAddrR(unsigned int adr)
 	return found;
 }
 //---------------------------------------------------------------------------
-//â‘ÎƒAƒhƒŒƒX‚ÉˆÚ“®
+//çµ¶å¯¾ã‚¢ãƒ‰ãƒ¬ã‚¹ã«ç§»å‹•
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::ToAddrA(__int64 adr)
 {
@@ -4723,6 +4788,7 @@ bool __fastcall TTxtViewer::ToAddrA(__int64 adr)
 		found = ToAddrR(adr_r);
 	}
 	else if (adr<BinFileSize) {
+		if (ViewBinLimitSize<=0) return false;
 		int ofs = adr%ViewBinLimitSize;
 		adr -= ofs;
 		found = AssignBin(adr, true, ofs);
@@ -4736,22 +4802,22 @@ void __fastcall TTxtViewer::JumpLine(UnicodeString ln_str)
 	try {
 		bool jumped = false;
 		UnicodeString msg;
-		//ƒoƒCƒiƒŠ
+		//ãƒã‚¤ãƒŠãƒª
 		if (isBinary) {
 			if (ln_str.IsEmpty()) {
 				InputExDlg->IpuntExMode = INPEX_JUMP_ADDR;
 				InputExDlg->InputEdit->EditLabel->Caption
-					= UnicodeString().sprintf(_T("0`%s (%llu)"), get_AddrStr(BinFileSize - 1).c_str(), BinFileSize - 1);
+					= UnicodeString().sprintf(L"0ï½%s (%llu)", get_AddrStr(BinFileSize - 1).c_str(), BinFileSize - 1);
 				ln_str = (InputExDlg->ShowModal()==mrOk)? InputExDlg->InputEdit->Text : EmptyStr;
 			}
 
-			remove_text(ln_str, ":");
-			if (ln_str.IsEmpty()) throw EAbort(EmptyStr);	//ƒLƒƒƒ“ƒZƒ‹
+			remove_text(ln_str, L":");
+			if (ln_str.IsEmpty()) throw EAbort(EmptyStr);	//ã‚­ãƒ£ãƒ³ã‚»ãƒ«
 
-			bool is_rel = starts_tchs("+-", ln_str);	//‘Š‘Îw’è‚©?
+			bool is_rel = starts_tchs(L"+-", ln_str);	//ç›¸å¯¾æŒ‡å®šã‹?
 			int rel_sig = 0;
 			if (is_rel) {
-				rel_sig = (ln_str[1]=='-')? -1 : 1;
+				rel_sig = (ln_str[1]==L'-')? -1 : 1;
 				ln_str.Delete(1, 1);
 			}
 			__int64 inp_adr = StrToInt64Def(ln_str, -1);
@@ -4759,18 +4825,18 @@ void __fastcall TTxtViewer::JumpLine(UnicodeString ln_str)
 			if (is_rel) inp_adr = get_CurAddrA() + rel_sig * inp_adr;
 			jumped = ToAddrA(inp_adr);
 		}
-		//ƒeƒLƒXƒg
+		//ãƒ†ã‚­ã‚¹ãƒˆ
 		else {
-			if (SameText(ln_str, "ST")) {
+			if (SameText(ln_str, L"ST")) {
 				ToLine(StickyLine);
 				jumped = true;
 			}
 			else {
 				InputExDlg->IpuntExMode = INPEX_JUMP_LINE;
-				InputExDlg->InputEdit->EditLabel->Caption = msg.sprintf(_T("s”Ô†(1`%u)"), MaxLine);
+				InputExDlg->InputEdit->EditLabel->Caption = msg.sprintf(L"è¡Œç•ªå·(1ï½%u)", MaxLine);
 				ln_str = (InputExDlg->ShowModal()==mrOk)? InputExDlg->InputEdit->Text : EmptyStr;
-				if (ln_str.IsEmpty()) throw EAbort(EmptyStr);	//ƒLƒƒƒ“ƒZƒ‹
-				if (contains_wd_i(ln_str, "+|=")) throw EAbort(EmptyStr);
+				if (ln_str.IsEmpty()) throw EAbort(EmptyStr);	//ã‚­ãƒ£ãƒ³ã‚»ãƒ«
+				if (contains_wd_i(ln_str, L"+|=")) throw EAbort(EmptyStr);
 
 				int inp_n = ln_str.ToIntDef(-1);
 				if (inp_n==-1)				   UserAbort(USTR_IllegalParam);
@@ -4787,7 +4853,7 @@ void __fastcall TTxtViewer::JumpLine(UnicodeString ln_str)
 			}
 		}
 
-		if (!jumped) throw EAbort(LoadUsrMsg(USTR_NotFound, _T("ˆÚ“®æ")));
+		if (!jumped) throw EAbort(LoadUsrMsg(USTR_NotFound, L"ç§»å‹•å…ˆ"));
 	}
 	catch (EAbort &e) {
 		GlobalErrMsg = e.Message;
@@ -4795,37 +4861,37 @@ void __fastcall TTxtViewer::JumpLine(UnicodeString ln_str)
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒN (ƒgƒOƒ‹)
+//ãƒãƒ¼ã‚¯ (ãƒˆã‚°ãƒ«)
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::MarkLine(int lno)
 {
-	//İ’è
+	//è¨­å®š
 	if (!IsMarked(lno)) {
-		MarkListStr.cat_sprintf(_T("%u;"), lno);
+		MarkListStr.cat_sprintf(L"%u;", lno);
 	}
-	//‰ğœ
+	//è§£é™¤
 	else if (!MarkListStr.IsEmpty()) {
 		UnicodeString s0, s1;
-		MarkListStr = ReplaceStr(s0.sprintf(_T(";%s"), MarkListStr.c_str()), s1.sprintf(_T(";%u;"), lno), ";");
-		remove_top_s(MarkListStr, ';');
+		MarkListStr = ReplaceStr(s0.sprintf(L";%s", MarkListStr.c_str()), s1.sprintf(L";%u;", lno), L";");
+		remove_top_s(MarkListStr, L';');
 	}
 	Repaint(true);
 }
 //---------------------------------------------------------------------------
-//ƒ}[ƒN‚³‚ê‚Ä‚¢‚é‚©H
+//ãƒãƒ¼ã‚¯ã•ã‚Œã¦ã„ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::IsMarked(
-	int lno)	//s”Ô† (default = 0: Œ»İs)
+	int lno)	//è¡Œç•ªå· (default = 0: ç¾åœ¨è¡Œ)
 {
 	if (!isReady) return false;
 
 	if (lno==0) lno = get_CurLineNo();
 	UnicodeString s0, s1;
-	return ContainsText(s0.sprintf(_T(";%s"), MarkListStr.c_str()), s1.sprintf(_T(";%u;"), lno));
+	return ContainsText(s0.sprintf(L";%s", MarkListStr.c_str()), s1.sprintf(L";%u;", lno));
 }
 
 //---------------------------------------------------------------------------
-//‰{———š—ğ‚É’Ç‰Á
+//é–²è¦§å±¥æ­´ã«è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::add_ViewHistory()
 {
@@ -4838,14 +4904,14 @@ void __fastcall TTxtViewer::add_ViewHistory()
 	}
 
 	UnicodeString lbuf;
-	lbuf.sprintf(_T("%s,%u,"), add_quot_if_spc(FileName).c_str(), get_CurLineNo());
+	lbuf.sprintf(L"%s,%u,", add_quot_if_spc(FileName).c_str(), get_CurLineNo());
 	lbuf += MarkListStr;
 	TextViewHistory->Insert(0, lbuf);
 }
 
 //---------------------------------------------------------------------------
-//ƒ_ƒ“ƒvƒŠƒXƒg‚ğæ“¾
-//‘I‘ğ’†‚È‚ç‚»‚Ì”ÍˆÍA‚»‚¤‚Å‚È‚¢ê‡‘S‘Ì
+//ãƒ€ãƒ³ãƒ—ãƒªã‚¹ãƒˆã‚’å–å¾—
+//é¸æŠä¸­ãªã‚‰ãã®ç¯„å›²ã€ãã†ã§ãªã„å ´åˆå…¨ä½“
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::GetDumpList(TStringList *lst)
 {
@@ -4853,7 +4919,7 @@ void __fastcall TTxtViewer::GetDumpList(TStringList *lst)
 
 	TPoint sp0, sp1;
 	int ofs0, ofs1;
-	//‘I‘ğ”ÍˆÍ
+	//é¸æŠç¯„å›²
 	if (SelStart!=SelEnd) {
 		sp0 = SelStart;
 		sp1 = SelEnd;
@@ -4863,7 +4929,7 @@ void __fastcall TTxtViewer::GetDumpList(TStringList *lst)
 		ofs0 = get_OfsR(sp0.x);
 		ofs1 = (sp1.x<48 || (sp1.x>=50 && sp1.x<66))? get_OfsR(sp1.x) - 1 : 15;
 	}
-	//‘S‘Ì
+	//å…¨ä½“
 	else {
 		sp0 = Point(0, 0);
 		sp1 = Point(48, MaxDispLine - 1);
@@ -4873,51 +4939,51 @@ void __fastcall TTxtViewer::GetDumpList(TStringList *lst)
 
 	int adr_len  = get_AddrStr(TopAddress + sp1.y*16).Length();
 	UnicodeString hdstr;
-	hdstr.sprintf(_T("%-*s"), adr_len + 2, _T("ADDRESS"));
-	hdstr += "+0 +1 +2 +3 +4 +5 +6 +7  +8 +9 +A +B +C +D +E +F  0123456789ABCDEF";
+	hdstr.sprintf(L"%-*s", adr_len + 2, L"ADDRESS");
+	hdstr += L"+0 +1 +2 +3 +4 +5 +6 +7  +8 +9 +A +B +C +D +E +F  0123456789ABCDEF";
 	lst->Add(hdstr);
-	lst->Add(StringOfChar(_T('-'), adr_len + 68));
+	lst->Add(StringOfChar(L'-', adr_len + 68));
 
 	for (int i=sp0.y; i<=sp1.y; i++) {
 		UnicodeString lbuf = get_DispLine(i, (i==sp0.y)? ofs0 : 0,  (i==sp1.y)? ofs1 : 15);
 		if (lbuf.IsEmpty()) break;
-		lbuf.Insert(get_AddrStr(TopAddress + i*16, adr_len) + "  ", 1);
+		lbuf.Insert(get_AddrStr(TopAddress + i*16, adr_len) + L"  ", 1);
 		lst->Add(lbuf);
 	}
 	cursor_Default();
 }
 
 //---------------------------------------------------------------------------
-//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::IncSearch(UnicodeString keystr)
 {
-	UnicodeString CmdStr = KeyFuncList->Values["S:" + keystr];
+	UnicodeString CmdStr = KeyFuncList->Values[L"S:" + keystr];
 	bool chg_wd = false;
 
-	//ƒT[ƒ`ƒ‚[ƒh‚©‚ç”²‚¯‚é
-	if (SameText(CmdStr, "IncSearchExit") || equal_ESC(keystr)) {
+	//ã‚µãƒ¼ãƒãƒ¢ãƒ¼ãƒ‰ã‹ã‚‰æŠœã‘ã‚‹
+	if (SameText(CmdStr, L"IncSearchExit") || equal_ESC(keystr)) {
 		isIncSea   = false;
 		IncSeaWord = EmptyStr;
 		UserModule->SetBlinkTimer(NULL);
 	}
-	//ƒL[ƒ[ƒh‚ğƒNƒŠƒA
-	else if (SameText(CmdStr, "ClearIncKeyword")) {
+	//ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰ã‚’ã‚¯ãƒªã‚¢
+	else if (SameText(CmdStr, L"ClearIncKeyword")) {
 		IncSeaWord = EmptyStr;
 		chg_wd = true;
 	}
-	//Migemoƒ‚[ƒhØ‘Ö
-	else if (SameText(CmdStr, "MigemoMode")) {
+	//Migemoãƒ¢ãƒ¼ãƒ‰åˆ‡æ›¿
+	else if (SameText(CmdStr, L"MigemoMode")) {
 		isIncMigemo = (!isIncMigemo && usr_Migemo->DictReady);
 		IncSeaWord	= EmptyStr;
 		chg_wd = true;
 	}
-	else if (SameText(CmdStr, "NormalMode")) {
+	else if (SameText(CmdStr, L"NormalMode")) {
 		isIncMigemo = false;
 		IncSeaWord	= EmptyStr;
 		chg_wd = true;
 	}
-	//ƒL[ƒ[ƒhXV
+	//ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰æ›´æ–°
 	else {
 		chg_wd = update_IncSeaWord(IncSeaWord, keystr);
 	}
@@ -4926,11 +4992,11 @@ void __fastcall TTxtViewer::IncSearch(UnicodeString keystr)
 
 	bool found = false;
 	if (isIncSea && !RegExPtn.IsEmpty()) {
-		bool csr_up   = (SameText(CmdStr, "IncSearchUp")   || equal_UP(keystr));
-		bool csr_down = (contained_wd_i("IncSearchDown|IncSearchTop", CmdStr) || equal_DOWN(keystr));
-		if (SameText(CmdStr, "IncSearchTop")) TextTop();
+		bool csr_up   = (SameText(CmdStr, L"IncSearchUp")   || equal_UP(keystr));
+		bool csr_down = (contained_wd_i(L"IncSearchDown|IncSearchTop", CmdStr) || equal_DOWN(keystr));
+		if (SameText(CmdStr, L"IncSearchTop")) TextTop();
 
-		//‰º•ûŒü‚ÖƒT[ƒ`
+		//ä¸‹æ–¹å‘ã¸ã‚µãƒ¼ãƒ
 		if (chg_wd || csr_down) {
 			if (chg_wd) Repaint(true);
 			SearchOption opt;
@@ -4938,7 +5004,7 @@ void __fastcall TTxtViewer::IncSearch(UnicodeString keystr)
 			if (isIncMigemo)    opt << soRegEx;
 			if (chg_wd)			opt << soFromPos;
 			found = SearchDown((isIncMigemo? RegExPtn : IncSeaWord), opt);
-			//’Êíƒ‚[ƒh‚ÅŒ©‚Â‚©‚ç‚È‚¢ê‡AŒx‚µ‚Äˆê•¶šŒã‘Ş
+			//é€šå¸¸ãƒ¢ãƒ¼ãƒ‰ã§è¦‹ã¤ã‹ã‚‰ãªã„å ´åˆã€è­¦å‘Šã—ã¦ä¸€æ–‡å­—å¾Œé€€
 			if (!found && chg_wd && !isIncMigemo) {
 				SttHeader->Tag = SHOW_WARN_TAG;
 				SetSttInf();
@@ -4947,7 +5013,7 @@ void __fastcall TTxtViewer::IncSearch(UnicodeString keystr)
 				delete_end(IncSeaWord);
 			}
 		}
-		//ã•ûŒü‚ÖƒT[ƒ`
+		//ä¸Šæ–¹å‘ã¸ã‚µãƒ¼ãƒ
 		else if (csr_up) {
 			SearchOption opt;
 			if (IncSeaCaseSens)	opt << soCaseSens;
@@ -4973,39 +5039,39 @@ void __fastcall TTxtViewer::IncSearch(UnicodeString keystr)
 }
 
 //---------------------------------------------------------------------------
-//•W€ƒL[‘€ì‚É‘Î‰‚·‚éƒRƒ}ƒ“ƒh‚ğæ“¾
+//æ¨™æº–ã‚­ãƒ¼æ“ä½œã«å¯¾å¿œã™ã‚‹ã‚³ãƒãƒ³ãƒ‰ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TTxtViewer::GetStdKeyCommand(UnicodeString keystr)
 {
-	bool is_sel = remove_top_text(keystr, "Shift+");
+	bool is_sel = remove_top_text(keystr, L"Shift+");
 	UnicodeString ret_str =
-		SameText(keystr, "DOWN") ? "CursorDown" :
-		SameText(keystr, "UP")	 ? "CursorUp" :
-		SameText(keystr, "LEFT") ? "CursorLeft" :
-		SameText(keystr, "RIGHT")? "CursorRight" :
-		SameText(keystr, "PGDN") ? "PageDown" :
-		SameText(keystr, "PGUP") ? "PageUp" :
-		SameText(keystr, "HOME") ? "TextTop" :
-		SameText(keystr, "END")  ? "TextEnd" : "";
+		SameText(keystr, L"DOWN") ? L"CursorDown" :
+		SameText(keystr, L"UP")	 ? L"CursorUp" :
+		SameText(keystr, L"LEFT") ? L"CursorLeft" :
+		SameText(keystr, L"RIGHT")? L"CursorRight" :
+		SameText(keystr, L"PGDN") ? L"PageDown" :
+		SameText(keystr, L"PGUP") ? L"PageUp" :
+		SameText(keystr, L"HOME") ? L"TextTop" :
+		SameText(keystr, L"END")  ? L"TextEnd" : L"";
 
-	if (!ret_str.IsEmpty() && is_sel) ret_str += "Sel";
+	if (!ret_str.IsEmpty() && is_sel) ret_str += L"Sel";
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//‹¤’ÊƒRƒ}ƒ“ƒh‚ÌƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
+//å…±é€šã‚³ãƒãƒ³ãƒ‰ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTxtViewer::GetComCmdIndex(UnicodeString cmd)
 {
 	return idx_of_word_i(
-		"CursorDown|CursorDownSel|CursorUp|CursorUpSel|PageDown|PageDownSel|PageUp|PageUpSel|CursorLeft|CursorLeftSel|"	  // 0` 9
-		"CursorRight|CursorRightSel|LineTop|LineTopSel|LineEnd|LineEndSel|TextTop|TextTopSel|TextEnd|TextEndSel|"		  //10`19
-		"WordLeft|WordRight|ScrollUp|ScrollDown|ScrollCursorUp|ScrollCursorDown|SearchPair|SelCurWord|SelLine|SelLineCR|" //20`29
-		"SelectAll|JumpLine|SelectMode|FindSelDown|FindSelUp", cmd);													  //30`34
+		L"CursorDown|CursorDownSel|CursorUp|CursorUpSel|PageDown|PageDownSel|PageUp|PageUpSel|CursorLeft|CursorLeftSel|"	  // 0ï½ 9
+		L"CursorRight|CursorRightSel|LineTop|LineTopSel|LineEnd|LineEndSel|TextTop|TextTopSel|TextEnd|TextEndSel|"		  //10ï½19
+		L"WordLeft|WordRight|ScrollUp|ScrollDown|ScrollCursorUp|ScrollCursorDown|SearchPair|SelCurWord|SelLine|SelLineCR|" //20ï½29
+		L"SelectAll|JumpLine|SelectMode|FindSelDown|FindSelUp", cmd);													  //30ï½34
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh‚ğÀs
+//ã‚³ãƒãƒ³ãƒ‰ã‚’å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 {
@@ -5021,14 +5087,14 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 	prm = extract_ExeParam(prm);
 	if (!IsCmdAvailable(cmd)) return false;
 
-	AddCmdHistory(cmd, prm, "V");
-		 isClip? UnicodeString("<ƒNƒŠƒbƒvƒ{[ƒh>") :
-		  isLog? UnicodeString("<ƒ^ƒXƒNƒƒO>") : FileName;
+	AddCmdHistory(cmd, prm, L"V");
+		 isClip? UnicodeString(L"<ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰>") :
+		  isLog? UnicodeString(L"<ã‚¿ã‚¹ã‚¯ãƒ­ã‚°>") : FileName;
 
 	int cur_lno = get_CurLineNo();
 
 	//-------------------------------
-	//‹¤’Ê‚ÌƒRƒ}ƒ“ƒh
+	//å…±é€šã®ã‚³ãƒãƒ³ãƒ‰
 	//-------------------------------
 	int idx = GetComCmdIndex(cmd);
 	if (idx!=-1) {
@@ -5060,24 +5126,24 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 		case 24: MoveScroll(false, prm, true);	break;
 		case 25: MoveScroll(true,  prm, true);	break;
 		case 26: SearchPair(prm);				break;
-		case 27: SelCurWord(SameText(prm, "EX"));	break;
+		case 27: SelCurWord(SameText(prm, L"EX"));	break;
 		case 28: SelLine();						break;
 		case 29: SelLine(true);					break;
 		case 30: SelectAll();					break;
 		case 31: JumpLine(prm);					break;
 		case 32: isSelMode = !isSelMode;		break;
-		case 33: SearchSel(false, SameText(prm, "EM"));	break;
-		case 34: SearchSel(true,  SameText(prm, "EM"));	break;
+		case 33: SearchSel(false, SameText(prm, L"EM"));	break;
+		case 34: SearchSel(true,  SameText(prm, L"EM"));	break;
 		}
 	}
-	//”zF‚Ìİ’è
-	else if (SameText(cmd, "SetColor")) {
+	//é…è‰²ã®è¨­å®š
+	else if (SameText(cmd, L"SetColor")) {
 		if (!prm.IsEmpty()) {
 			SetColor(prm);
 		}
 		else {
-			if (!ColorDlg) ColorDlg = new TColorDlg(Application->MainForm);	//‰‰ñ‚É“®“Iì¬
-			UnicodeString col_fnam = to_absolute_name(UserHighlight->ReadKeyStr(_T("ColorIniFile")));
+			if (!ColorDlg) ColorDlg = new TColorDlg(Application->MainForm);	//åˆå›ã«å‹•çš„ä½œæˆ
+			UnicodeString col_fnam = to_absolute_name(UserHighlight->ReadKeyStr(L"ColorIniFile"));
 			if (isExtWnd) {
 				TExTxtViewer *xtv = dynamic_cast<TExTxtViewer *>(OwnerForm);
 				if (xtv) {
@@ -5093,70 +5159,70 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 		}
 		Repaint(true);
 	}
-	//ƒ‹[ƒ‰‚ğ•\¦
-	else if (SameText(cmd, "ShowRuler")) {
+	//ãƒ«ãƒ¼ãƒ©ã‚’è¡¨ç¤º
+	else if (SameText(cmd, L"ShowRuler")) {
 		if (RulerBox) {
 			RulerBox->Visible = SetToggleSw(ShowTextRuler, prm);
 			Application->ProcessMessages();
 			SetMetric(true);
 		}
 	}
-	//s”Ô†‚ğ•\¦
-	else if (SameText(cmd, "ShowLineNo")) {
+	//è¡Œç•ªå·ã‚’è¡¨ç¤º
+	else if (SameText(cmd, L"ShowLineNo")) {
 		SetToggleSw(ShowLineNo, prm);
 		SetMetric(true);
 	}
-	//ƒ^ƒu‚ğ•\¦
-	else if (SameText(cmd, "ShowTAB")) {
+	//ã‚¿ãƒ–ã‚’è¡¨ç¤º
+	else if (SameText(cmd, L"ShowTAB")) {
 		SetToggleSw(ShowTAB, prm);
 		Repaint(true);
 	}
-	//‰üs‚ğ•\¦
-	else if (SameText(cmd, "ShowCR")) {
+	//æ”¹è¡Œã‚’è¡¨ç¤º
+	else if (SameText(cmd, L"ShowCR")) {
 		SetToggleSw(ShowCR, prm);
 		Repaint(true);
 	}
-	//ƒCƒ“ƒfƒ“ƒgƒKƒCƒh‚ğ•\¦
-	else if (SameText(cmd, "ShowIndent")) {
+	//ã‚¤ãƒ³ãƒ‡ãƒ³ãƒˆã‚¬ã‚¤ãƒ‰ã‚’è¡¨ç¤º
+	else if (SameText(cmd, L"ShowIndent")) {
 		SetToggleSw(ShowIndent, prm);
 		Repaint(true);
 	}
-	//ƒY[ƒ€
-	else if (contained_wd_i("ZoomIn|ZoomOut", cmd)) {
+	//ã‚ºãƒ¼ãƒ 
+	else if (contained_wd_i(L"ZoomIn|ZoomOut", cmd)) {
 		int d_sz = std::min(prm.ToIntDef(1), 12);
 		ViewBox->Font->Size =
-			SameText(cmd, "ZoomIn") ? std::min(ViewBox->Font->Size + d_sz, MAX_FNTZOOM_SZ)
+			SameText(cmd, L"ZoomIn") ? std::min(ViewBox->Font->Size + d_sz, MAX_FNTZOOM_SZ)
 									: std::max(ViewBox->Font->Size - d_sz, MIN_FNTZOOM_SZ);
 		SetMetric(true);
 	}
-	else if (SameText(cmd, "ZoomReset")) {
-		AssignScaledFont(ViewBox, UseFont);
+	else if (SameText(cmd, L"ZoomReset")) {
+		AssignScaledFont(ViewBox, UseFont.get());
 		SetMetric(true);
 	}
-	//ƒtƒHƒ“ƒgƒTƒCƒY•ÏX
-	else if (SameText(cmd, "SetFontSize")) {
-		bool x_sw = remove_top_s(prm, '^');
+	//ãƒ•ã‚©ãƒ³ãƒˆã‚µã‚¤ã‚ºå¤‰æ›´
+	else if (SameText(cmd, L"SetFontSize")) {
+		bool x_sw = remove_top_s(prm, L'^');
 		if (!prm.IsEmpty()) {
-			//¦‹N“®Œã‚ÉƒXƒP[ƒŠƒ“ƒO‚ª•Ï‰»‚µ‚Ä‚à Font->PixelsPerInch ‚ª•Ï‚í‚ç‚È‚¢‚½‚ß•ÏŠ·‚ª•K—v
+			//â€»èµ·å‹•å¾Œã«ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ãŒå¤‰åŒ–ã—ã¦ã‚‚ Font->PixelsPerInch ãŒå¤‰ã‚ã‚‰ãªã„ãŸã‚å¤‰æ›ãŒå¿…è¦
 			int fsz_set = MulDiv(prm.ToIntDef(useFontSize), GetCurPPI(), ViewBox->Font->PixelsPerInch);
 				fsz_set = std::clamp(fsz_set, MIN_FNTZOOM_SZ, MAX_FNTZOOM_SZ);
 			if (x_sw && ViewBox->Font->Size==fsz_set)
-				AssignScaledFont(ViewBox, UseFont);
+				AssignScaledFont(ViewBox, UseFont.get());
 			else
 				ViewBox->Font->Size = fsz_set;
 			SetMetric(true);
 		}
 	}
-	else if (SameText(cmd, "BoxSelMode")) {
+	else if (SameText(cmd, L"BoxSelMode")) {
 		isBoxMode = !isBoxMode;
 		isSelMode = isBoxMode;
 	}
-	else if (SameText(cmd, "Highlight")) {
+	else if (SameText(cmd, L"Highlight")) {
 		SetToggleSw(Highlight, prm);
 		Repaint(true);
 	}
-	//ÄŒŸõ
-	else if (contained_wd_i("FindDown|FindUp", cmd)) {
+	//å†æ¤œç´¢
+	else if (contained_wd_i(L"FindDown|FindUp", cmd)) {
 		if (!prm.IsEmpty()) {
 			UnicodeString ptn;
 			if (is_regex_slash(prm)) {
@@ -5179,21 +5245,21 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 		if (isWord)				opt << soWord;
 		if (isRegEx||isMigemo)	opt << soRegEx;
 		if (isBytes)			opt << soBytes;
-		if (SameText(cmd, "FindDown"))
+		if (SameText(cmd, L"FindDown"))
 			SearchDown((isRegEx||isMigemo)? RegExPtn : FindWord, opt);
 		else
 			SearchUp((isRegEx||isMigemo)? RegExPtn : FindWord, opt);
 	}
-	//ƒ}[ƒN
-	else if (SameText(cmd, "Mark")) {
+	//ãƒãƒ¼ã‚¯
+	else if (SameText(cmd, L"Mark")) {
 		MarkLine(cur_lno);
 	}
-	else if (SameText(cmd, "ClearMark")) {
+	else if (SameText(cmd, L"ClearMark")) {
 		MarkListStr = EmptyStr;
 		Repaint(true);
 	}
-	//ƒ}[ƒN‚ğŒŸõ
-	else if (SameText(cmd, "FindMarkDown")) {
+	//ãƒãƒ¼ã‚¯ã‚’æ¤œç´¢
+	else if (SameText(cmd, L"FindMarkDown")) {
 		TStringDynArray m_lst = split_strings_semicolon(MarkListStr);
 		int f_lno = 0;
 		for (int i=0; i<m_lst.Length; i++) {
@@ -5209,7 +5275,7 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 		}
 		else if (!XCMD_IsBusy) beep_Warn();
 	}
-	else if (SameText(cmd, "FindMarkUp")) {
+	else if (SameText(cmd, L"FindMarkUp")) {
 		TStringDynArray m_lst = split_strings_semicolon(MarkListStr);
 		int f_lno = 0;
 		for (int i=0; i<m_lst.Length; i++) {
@@ -5226,55 +5292,55 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 		else if (!XCMD_IsBusy) beep_Warn();
 	}
 	//-------------------------------
-	//ƒeƒLƒXƒg•\¦‚Ì‚İ‚ÌƒRƒ}ƒ“ƒh
+	//ãƒ†ã‚­ã‚¹ãƒˆè¡¨ç¤ºã®ã¿ã®ã‚³ãƒãƒ³ãƒ‰
 	//-------------------------------
 	else if (isText) {
-		//HTML¨ƒeƒLƒXƒg•ÏŠ·
-		if (SameText(cmd, "HtmlToText")) {
+		//HTMLâ†’ãƒ†ã‚­ã‚¹ãƒˆå¤‰æ›
+		if (SameText(cmd, L"HtmlToText")) {
 			SetHtmlToText(prm);
-			if (isExtWnd) TxtViewer->isHtm2Txt = isHtm2Txt;		//“à•”ƒrƒ…[ƒA‚É”½‰f
+			if (isExtWnd) TxtViewer->isHtm2Txt = isHtm2Txt;		//å†…éƒ¨ãƒ“ãƒ¥ãƒ¼ã‚¢ã«åæ˜ 
 			AssignText();
 		}
-		//CSV/TSV‚ğŒÅ’è’·•\¦
-		else if (SameText(cmd, "FixedLen")) {
+		//CSV/TSVã‚’å›ºå®šé•·è¡¨ç¤º
+		else if (SameText(cmd, L"FixedLen")) {
 			int lmt = extract_int_def(prm);
 			if (lmt>0) {
 				ViewFixedLimit = std::max(lmt, 4);
-				prm = "ON";
+				prm = L"ON";
 			}
 			SetToggleSw(isFixedLen, prm);
-			if (isExtWnd) TxtViewer->isFixedLen = isFixedLen;	//“à•”ƒrƒ…[ƒA‚É”½‰f
+			if (isExtWnd) TxtViewer->isFixedLen = isFixedLen;	//å†…éƒ¨ãƒ“ãƒ¥ãƒ¼ã‚¢ã«åæ˜ 
 			AssignText(NULL, cur_lno);
 		}
-		//ƒ‹ƒr‚ğ•\¦
-		else if (SameText(cmd, "ShowRuby")) {
+		//ãƒ«ãƒ“ã‚’è¡¨ç¤º
+		else if (SameText(cmd, L"ShowRuby")) {
 			SetToggleSw(ShowRuby, prm);
 			AssignText();
 		}
-		//ƒ\[ƒg
-		else if (SameText(cmd, "Sort")) {
+		//ã‚½ãƒ¼ãƒˆ
+		else if (SameText(cmd, L"Sort")) {
 			int xp = CurPos.x;
 			int yi = get_LineRec(CurPos.y)->LineIdx;
-			AssignText(NULL, cur_lno, SameText(prm, "AO")? 1 : SameText(prm, "DO")? -1 : 0);
+			AssignText(NULL, cur_lno, SameText(prm, L"AO")? 1 : SameText(prm, L"DO")? -1 : 0);
 			CurPos.x = xp;
 			CurPos.y += yi;
 			CurHchX  = cv_PosX_to_HchX(CurPos.x);
 			UpdatePos();
 		}
-		//ƒŠƒ“ƒNæ‚ğŒŸõ
-		else if (SameText(cmd, "FindLinkDown")) {
+		//ãƒªãƒ³ã‚¯å…ˆã‚’æ¤œç´¢
+		else if (SameText(cmd, L"FindLinkDown")) {
 			SearchOption opt; opt << soRegEx;
 			SearchDown(LINK_MATCH_PTN, opt);
 		}
-		else if (SameText(cmd, "FindLinkUp")) {
+		else if (SameText(cmd, L"FindLinkUp")) {
 			SearchOption opt; opt << soRegEx;
 			SearchUp(LINK_MATCH_PTN, opt);;
 		}
-		else if (SameText(cmd, "SetUserDefStr")) {
+		else if (SameText(cmd, L"SetUserDefStr")) {
 			FuncListDlg->UserDefStr = prm;
 		}
-		//URL‚ğŠJ‚­
-		else if (SameText(cmd, "OpenURL")) {
+		//URLã‚’é–‹ã
+		else if (SameText(cmd, L"OpenURL")) {
 			UnicodeString url;
 			if (!prm.IsEmpty()) {
 				try {
@@ -5287,49 +5353,49 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 			else {
 				url = get_CurUrl();
 			}
-			if (!url.IsEmpty()) Execute_ex(url); else GlobalErrMsg = LoadUsrMsg(USTR_NotFound, _T("URL"));
+			if (!url.IsEmpty()) Execute_ex(url); else GlobalErrMsg = LoadUsrMsg(USTR_NotFound, L"URL");
 		}
-		//Web ‚ÅŒŸõ
-		else if (SameText(cmd, "WebSearch")) {
-			UnicodeString kwd = SameText(prm, "CB")? GetClipboardText(true) :
-													 get_tkn(def_if_empty(prm, get_SelText()), "\r\n");
-			if (kwd.IsEmpty()) kwd = inputbox_dir(get_WebSeaCaption().c_str(), _T("WebSearch"));
+		//Web ã§æ¤œç´¢
+		else if (SameText(cmd, L"WebSearch")) {
+			UnicodeString kwd = SameText(prm, L"CB")? GetClipboardText(true) :
+													 get_tkn(def_if_empty(prm, get_SelText()), L"\r\n");
+			if (kwd.IsEmpty()) kwd = inputbox_dir(get_WebSeaCaption().c_str(), L"WebSearch");
 			if (!kwd.IsEmpty() && !exe_WebSearch(kwd)) GlobalErrMsg = LoadUsrMsg(USTR_FaildProc);
 		}
-		//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ì’PŒê‚Ìƒwƒ‹ƒv
-		else if (SameText(cmd, "HelpCurWord")) {
-			UnicodeString s = get_tkn(get_SelText(), "\r\n");
+		//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®å˜èªã®ãƒ˜ãƒ«ãƒ—
+		else if (SameText(cmd, L"HelpCurWord")) {
+			UnicodeString s = get_tkn(get_SelText(), L"\r\n");
 			if (s.IsEmpty()) s = GetCurWord();
 			HtmlHelpKeyword(prm, s);
 		}
-		//•¶šî•ñ‚ğ•\¦
-		else if (SameText(cmd, "CharInfo")) {
+		//æ–‡å­—æƒ…å ±ã‚’è¡¨ç¤º
+		else if (SameText(cmd, L"CharInfo")) {
 			bool sw = CharInfoForm->Visible;
 			CharInfoForm->Visible = SetToggleSw(sw, prm);
 		}
-		//CSV/TSV€–Ú‚ÌWŒv
-		else if (SameText(cmd, "CsvCalc")) {
+		//CSV/TSVé …ç›®ã®é›†è¨ˆ
+		else if (SameText(cmd, L"CsvCalc")) {
 			FileInfoDlg->isCalcItem  = true;
-			FileInfoDlg->DataList	 = TxtBufList;
+			FileInfoDlg->DataList	 = TxtBufList.get();
 			FileInfoDlg->TopIsHeader = TopIsHeader;
 			FileInfoDlg->CsvCol 	 = CsvCol;
 			FileInfoDlg->ShowModal();
 		}
-		//CSV/TSV€–Ú‚ÌƒOƒ‰ƒt
-		else if (SameText(cmd, "CsvGraph")) {
-			GraphForm->DataList    = TxtBufList;
+		//CSV/TSVé …ç›®ã®ã‚°ãƒ©ãƒ•
+		else if (SameText(cmd, L"CsvGraph")) {
+			GraphForm->DataList    = TxtBufList.get();
 			GraphForm->TopIsHeader = TopIsHeader;
 			GraphForm->CsvCol	   = CsvCol;
 			GraphForm->ShowModal();
 		}
-		//CSV/TSVƒŒƒR[ƒh•\¦
-		else if (SameText(cmd, "CsvRecord")) {
+		//CSV/TSVãƒ¬ã‚³ãƒ¼ãƒ‰è¡¨ç¤º
+		else if (SameText(cmd, L"CsvRecord")) {
 			bool sw = CsvRecForm->Visible;
 			CsvRecForm->Visible = SetToggleSw(sw, prm);
 			if (CsvRecForm->Visible && get_LineRec(CurPos.y)->LineIdx>0) ToLine(get_CurLineNo());
 		}
-		//ƒCƒ[ƒWƒvƒŒƒrƒ…[
-		else if (SameText(cmd, "ImgPreview")) {
+		//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
+		else if (SameText(cmd, L"ImgPreview")) {
 			UnicodeString fnam = GetCurImgFile();
 			if (!SubViewer->Visible && !fnam.IsEmpty()) {
 				SubViewer->Show();
@@ -5343,36 +5409,36 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 					SubViewer->DrawImage(fnam);
 			}
 		}
-		//ƒGƒ‰[ŒŸõ
-		else if (contained_wd_i("NextErr|PrevErr", cmd)) {
+		//ã‚¨ãƒ©ãƒ¼æ¤œç´¢
+		else if (contained_wd_i(L"NextErr|PrevErr", cmd)) {
 			if (isLog) {
-				UnicodeString ptn = "^.>([ECW]|(     [45]\\d{2})) .*";
+				UnicodeString ptn = L"^.>([ECW]|(     [45]\\d{2})) .*";
 				SearchOption opt; opt << soCaseSens << soRegEx;
-				if (SameText(cmd, "NextErr")) SearchDown(ptn, opt); else SearchUp(ptn, opt);
+				if (SameText(cmd, L"NextErr")) SearchDown(ptn, opt); else SearchUp(ptn, opt);
 			}
 		}
-		//–³Œø
-		else if (contained_wd_i("BitmapView|Inspector", cmd)) {
+		//ç„¡åŠ¹
+		else if (contained_wd_i(L"BitmapView|Inspector", cmd)) {
 			GlobalErrMsg = LoadUsrMsg(USTR_InvalidCmd);
 		}
 		else handled = false;
 	}
 	//-------------------------------
-	//ƒoƒCƒiƒŠ‚Ì‚İ‚ÌƒRƒ}ƒ“ƒh
+	//ãƒã‚¤ãƒŠãƒªã®ã¿ã®ã‚³ãƒãƒ³ãƒ‰
 	//-------------------------------
 	else if (isBinary) {
-		//ƒrƒbƒgƒ}ƒbƒvƒrƒ…[
-		if (SameText(cmd, "BitmapView")) {
+		//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼
+		if (SameText(cmd, L"BitmapView")) {
 			bool sw = BitmapForm->Visible;
 			BitmapForm->Visible = SetToggleSw(sw, prm);
 		}
-		//ƒCƒ“ƒXƒyƒNƒ^
-		else if (SameText(cmd, "Inspector")) {
+		//ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿
+		else if (SameText(cmd, L"Inspector")) {
 			bool sw = InspectForm->Visible;
 			InspectForm->Visible = SetToggleSw(sw, prm);
 		}
-		//–³Œø
-		else if (contained_wd_i("HtmlToText|ShowRuby|FindLinkDown|FindLinkUp|OpenURL|CharInfo", cmd)) {
+		//ç„¡åŠ¹
+		else if (contained_wd_i(L"HtmlToText|ShowRuby|FindLinkDown|FindLinkUp|OpenURL|CharInfo", cmd)) {
 			GlobalErrMsg = LoadUsrMsg(USTR_InvalidCmd);
 		}
 		else handled = false;
@@ -5384,58 +5450,58 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒgƒrƒ…[ƒA‚Å—˜—p‰Â”\‚ÈƒRƒ}ƒ“ƒh‚©?
+//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã§åˆ©ç”¨å¯èƒ½ãªã‚³ãƒãƒ³ãƒ‰ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::IsCmdAvailable(UnicodeString cmd)
 {
 	cmd = get_CmdStr(cmd);
 
-	//•ÊƒEƒBƒ“ƒhƒEŒÅ—L‚Ì”»’è
+	//åˆ¥ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦å›ºæœ‰ã®åˆ¤å®š
 	if (isExtWnd) {
-		//—LŒø
+		//æœ‰åŠ¹
 		if (contained_wd_i(
-			"AppList|BackViewHist|BinaryEdit|Calculator|ChangeCodePage|ChangeViewMode|ClipCopy|Close|"
-			"FileEdit|FindText|IncSearch|NextFile|OptionDlg|PrevFile|RegExChecker|ReloadFile|SaveDump|"
-			"SwitchSameName|SwitchSrcHdr|TagJump|TagJumpDirect|TagView|TagViewDirect", cmd))
+			L"AppList|BackViewHist|BinaryEdit|Calculator|ChangeCodePage|ChangeViewMode|ClipCopy|Close|"
+			L"FileEdit|FindText|IncSearch|NextFile|OptionDlg|PrevFile|RegExChecker|ReloadFile|SaveDump|"
+			L"SwitchSameName|SwitchSrcHdr|TagJump|TagJumpDirect|TagView|TagViewDirect", cmd))
 		{
 			return true;
 		}
-		//–³Œø
+		//ç„¡åŠ¹
 		if (contained_wd_i(
-			"BitmapView|CharInfo|CsvCalc|CsvGraph|CsvRecord|Inspector|ImgPreview||"
-			"ListFileInfo|ShowFileInfo ", cmd))
+			L"BitmapView|CharInfo|CsvCalc|CsvGraph|CsvRecord|Inspector|ImgPreview||"
+			L"ListFileInfo|ShowFileInfo ", cmd))
 		{
 			return false;
 		}
 	}
 
-	//‹¤’ÊƒRƒ}ƒ“ƒh
+	//å…±é€šã‚³ãƒãƒ³ãƒ‰
 	if (GetComCmdIndex(cmd)!=-1) return true;
 
 	if (contained_wd_i(
-		"BoxSelMode|ClearMark|FindDown|FindUp|FindMarkDown|FindMarkUp|Highlight|Mark|SetColor|SetFontSize|"
-		"ShowCR|ShowLineNo|ShowRuler|ShowTAB|ZoomIn|ZoomOut|ZoomReset", cmd))
+		L"BoxSelMode|ClearMark|FindDown|FindUp|FindMarkDown|FindMarkUp|Highlight|Mark|SetColor|SetFontSize|"
+		L"ShowCR|ShowLineNo|ShowRuler|ShowTAB|ZoomIn|ZoomOut|ZoomReset", cmd))
 	{
 		return true;
 	}
 
-	//ƒeƒLƒXƒg•\¦‚Ì‚İ‚ÌƒRƒ}ƒ“ƒh
+	//ãƒ†ã‚­ã‚¹ãƒˆè¡¨ç¤ºã®ã¿ã®ã‚³ãƒãƒ³ãƒ‰
 	if (isText) {
 		return(contained_wd_i(
-			"CharInfo|CsvCalc|CsvGraph|CsvRecord|FindLinkDown|FindLinkUp|FixedLen|HelpCurWord|HtmlToText|ImgPreview|"
-			"OpenURL|SetUserDefStr|ShowIndent|ShowRuby|Sort|WebSearch", cmd));
+			L"CharInfo|CsvCalc|CsvGraph|CsvRecord|FindLinkDown|FindLinkUp|FixedLen|HelpCurWord|HtmlToText|ImgPreview|"
+			L"OpenURL|SetUserDefStr|ShowIndent|ShowRuby|Sort|WebSearch", cmd));
 	}
 
-	//ƒoƒCƒiƒŠ‚Ì‚İ‚ÌƒRƒ}ƒ“ƒh
+	//ãƒã‚¤ãƒŠãƒªã®ã¿ã®ã‚³ãƒãƒ³ãƒ‰
 	if (isBinary) {
-		return(contained_wd_i("BitmapView|Inspector", cmd));
+		return(contained_wd_i(L"BitmapView|Inspector", cmd));
 	}
 
 	return false;
 }
 
 //---------------------------------------------------------------------------
-//ƒ‚[ƒhŒÅ—L‚Ì‹Ö~ƒRƒ}ƒ“ƒh‚©H
+//ãƒ¢ãƒ¼ãƒ‰å›ºæœ‰ã®ç¦æ­¢ã‚³ãƒãƒ³ãƒ‰ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool __fastcall TTxtViewer::IsCmdInhibited(UnicodeString cmd)
 {
@@ -5443,13 +5509,13 @@ bool __fastcall TTxtViewer::IsCmdInhibited(UnicodeString cmd)
 
 	if (isBinary) {
 		return(contained_wd_i(
-			"ChangeCodePage|CharInfo|CsvCalc|CsvGraph|CsvRecord|FindLinkDown|FindLinkUp|FixedLen|"
-			"HelpCurWord|HtmlToText|ImgPreview|OpenURL|SetUserDefStr|ShowRuby|Sort|WebSearch|"
-			"FunctionList|UserDefList|MarkList|TagJump|TagJumpDirect|TagView|TagViewDirect", cmd));
+			L"ChangeCodePage|CharInfo|CsvCalc|CsvGraph|CsvRecord|FindLinkDown|FindLinkUp|FixedLen|"
+			L"HelpCurWord|HtmlToText|ImgPreview|OpenURL|SetUserDefStr|ShowRuby|Sort|WebSearch|"
+			L"FunctionList|UserDefList|MarkList|TagJump|TagJumpDirect|TagView|TagViewDirect", cmd));
 	}
 
 	if (isText) {
-		return(contained_wd_i("BitmapView|Inspector|SaveDump", cmd));
+		return(contained_wd_i(L"BitmapView|Inspector|SaveDump", cmd));
 	}
 
 	return false;

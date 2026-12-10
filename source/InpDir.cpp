@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒfƒBƒŒƒNƒgƒŠ‚ğŠJ‚­/ WebŒŸõ											//
+//  ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’é–‹ã/ Webæ¤œç´¢											//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,11 +10,14 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TInpDirDlg *InpDirDlg;
+TInpDirDlg *InpDirDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TInpDirDlg::TInpDirDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  isWebSea(false),
+	  ItemList(std::make_unique<TStringList>()),
+	  InhFilter(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -23,13 +26,11 @@ void __fastcall TInpDirDlg::FormCreate(TObject *Sender)
 	UserModule->SetUsrPopupMenu(this);
 
 	InpDirComboBox->Tag = CBTAG_HISTORY;
-
-	ItemList = new TStringList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::FormShow(TObject *Sender)
 {
-	isWebSea = SameText(CommandStr, "WebSearch");
+	isWebSea = SameText(CommandStr, L"WebSearch");
 
 	ClientHeight = TopPanel->Height + BottomPanel->Height;
 	Constraints->MaxHeight = Height;
@@ -37,7 +38,7 @@ void __fastcall TInpDirDlg::FormShow(TObject *Sender)
 	Constraints->MinWidth  = SCALED_THIS(360);
 
 	IniFile->LoadPosInfo(this, DialogCenter);
-	CmpByKeyCheckBox->Checked = IniFile->ReadBoolGen(_T("InpDirDlgCmpByKey"));
+	CmpByKeyCheckBox->Checked = IniFile->ReadBoolGen(L"InpDirDlgCmpByKey");
 	CmpByKeyPanel->Visible	  = !isWebSea;
 
 	InpDirComboBox->Text = EmptyStr;
@@ -76,7 +77,7 @@ void __fastcall TInpDirDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 		}
 		else {
 			UnicodeString dnam = to_absolute_name(cv_env_str(InpDirComboBox->Text), InitialPath);
-			if (file_exists(dnam)) add_ComboBox_history(InpDirComboBox, dnam);
+			if (dir_exists(dnam)) add_ComboBox_history(InpDirComboBox, dnam);
 		}
 	}
 }
@@ -84,27 +85,20 @@ void __fastcall TInpDirDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 void __fastcall TInpDirDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("InpDirDlgCmpByKey"), CmpByKeyCheckBox);
+	IniFile->WriteBoolGen(L"InpDirDlgCmpByKey", CmpByKeyCheckBox);
 	(isWebSea? WebSeaHistory : InputDirHistory)->Assign(InpDirComboBox->Items);
 
 	ItemList->Clear();
 	InitialPath = EmptyStr;
-	NoCheck = false;
 }
-//---------------------------------------------------------------------------
-void __fastcall TInpDirDlg::FormDestroy(TObject *Sender)
-{
-	delete ItemList;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#InputDir"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#InputDir");
 }
 
 //---------------------------------------------------------------------------
-//QÆ
+//å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::RefDirBtnClick(TObject *Sender)
 {
@@ -113,7 +107,7 @@ void __fastcall TInpDirDlg::RefDirBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“ü—Í•¶š—ñ‚ğƒpƒX–¼‚É•ÏŠ·
+//å…¥åŠ›æ–‡å­—åˆ—ã‚’ãƒ‘ã‚¹åã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TInpDirDlg::GetInpWord(bool path_sw)
 {
@@ -121,44 +115,69 @@ UnicodeString __fastcall TInpDirDlg::GetInpWord(bool path_sw)
 	wd = to_absolute_name(cv_env_str(slash_to_yen(wd)), InitialPath);
 	if (wd.IsEmpty()) wd = InitialPath;
 
-	if (ExtractFileDrive(wd).IsEmpty() || SameStr(wd, "\\\\")) wd = EmptyStr;
+	if (ExtractFileDrive(wd).IsEmpty() || SameStr(wd, L"\\\\")) wd = EmptyStr;
 	if (path_sw && !wd.IsEmpty()) wd = IncludeTrailingPathDelimiter(ExtractFilePath(wd));
 
 	return wd;
 }
 
 //---------------------------------------------------------------------------
-//Œó•âƒŠƒXƒg‚ğİ’è
+//å€™è£œãƒªã‚¹ãƒˆã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::SetList()
 {
 	if (isWebSea) return;
 
-	ItemList->Clear();
-	if (!check_if_unc(InpDirComboBox->Text)) return;
+	if (!check_if_unc(InpDirComboBox->Text)) {
+		ItemList->Clear();
+		CurSeaPath = EmptyStr;
+		return;
+	}
 
 	UnicodeString pnam = GetInpWord(true);
+	if (pnam.IsEmpty()) {
+		ItemList->Clear();
+		CurSeaPath = EmptyStr;
+		return;
+	}
+
 	if (!SameText(CurSeaPath, pnam)) {
+		ItemList->Clear();
 		cursor_HourGlass();
-		TSearchRec sr;
-		UnicodeString sea_str = pnam + "*";
-		if (sea_str.Length()>=MAX_PATH) sea_str.Insert("\\\\?\\", 1);
-		if (FindFirst(sea_str, faAnyFile, sr)==0) {
-			do {
-				if ((sr.Attr & faDirectory)==0) continue;
-				UnicodeString fnam = sr.Name;  if (ContainsStr("..", fnam)) continue;
-				ItemList->Add(pnam + fnam);
-			} while(FindNext(sr)==0);
-			FindClose(sr);
-			CurSeaPath = pnam;
+		try {
+			TSearchRec sr;
+			UnicodeString sea_str = pnam + L"*";
+			if (sea_str.Length()>=MAX_PATH) {
+				if (StartsStr(L"\\\\", sea_str)) {
+					sea_str.Delete(1, 2);
+					sea_str.Insert(L"\\\\?\\UNC\\", 1);
+				}
+				else
+					sea_str.Insert(L"\\\\?\\", 1);
+			}
+			if (FindFirst(sea_str, faAnyFile, sr)==0) {
+				try {
+					do {
+						if ((sr.Attr & faDirectory)==0
+							|| SameStr(sr.Name, L".") || SameStr(sr.Name, L"..")) continue;
+						ItemList->Add(pnam + sr.Name);
+					} while(FindNext(sr)==0);
+					CurSeaPath = pnam;
+				}
+				__finally {
+					FindClose(sr);
+				}
+			}
+			else
+				CurSeaPath = EmptyStr;
 		}
-		else
-			CurSeaPath = EmptyStr;
-		cursor_Default();
+		__finally {
+			cursor_Default();
+		}
 	}
 }
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::Filter()
 {
@@ -168,31 +187,38 @@ void __fastcall TInpDirDlg::Filter()
 		InhFilter = false; return;
 	}
 
-	//ƒL[ƒ[ƒhæ“¾
+	//ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰å–å¾—
 	UnicodeString kwd = GetInpWord();
 	try {
 		if (kwd.IsEmpty() || ItemList->Count==0) Abort();
 
-		//i‚è‚İ
-		std::unique_ptr<TStringList> lst(new TStringList());
-		lst->Assign(ItemList);
-		int i=0;
-		while (i<lst->Count) if (!StartsText(kwd, lst->Strings[i])) lst->Delete(i); else i++;
+		//çµã‚Šè¾¼ã¿
+		auto lst = std::make_unique<TStringList>();
+		lst->Capacity = ItemList->Count;
+		for (int i=0; i<ItemList->Count; i++) {
+			const UnicodeString &item = ItemList->Strings[i];
+			if (StartsText(kwd, item)) lst->Add(item);
+		}
 		if (lst->Count==0) Abort();
 
-		//— ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä
+		//è£ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦
 		cursor_Default();
 		SubComboBox->LockDrawing();
-		SubComboBox->DroppedDown = false;
-		SubComboBox->Items->Assign(lst.get());
-		SubComboBox->DroppedDown = !CmpByKeyCheckBox->Checked && !InpDirComboBox->Text.IsEmpty();
-		SubComboBox->ItemIndex	 = 0;
-		SubComboBox->Enabled	 = true;
-		SubComboBox->UnlockDrawing();
-		Screen->Cursor = crArrow;	//¦ƒhƒƒbƒvƒ_ƒEƒ“‚ÉƒJ[ƒ\ƒ‹‚ªÁ‚¦‚éŒ»Û‚Ö‚Ì‘Îô
+		try {
+			SubComboBox->DroppedDown = false;
+			SubComboBox->Items->Assign(lst.get());
+			SubComboBox->DroppedDown = !CmpByKeyCheckBox->Checked && !InpDirComboBox->Text.IsEmpty();
+			SubComboBox->ItemIndex	 = 0;
+			SubComboBox->Enabled	 = true;
+		}
+		__finally {
+			SubComboBox->UnlockDrawing();
+		}
+		Screen->Cursor = crArrow;	//â€»ãƒ‰ãƒ­ãƒƒãƒ—ãƒ€ã‚¦ãƒ³æ™‚ã«ã‚«ãƒ¼ã‚½ãƒ«ãŒæ¶ˆãˆã‚‹ç¾è±¡ã¸ã®å¯¾ç­–
 	}
 	catch (...) {
 		SubComboBox->DroppedDown = false;
+		SubComboBox->Enabled = false;
 		SubComboBox->Clear();
 		cursor_Default();
 	}
@@ -205,7 +231,7 @@ void __fastcall TInpDirDlg::Filter()
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::InpDirComboBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -213,7 +239,7 @@ void __fastcall TInpDirDlg::InpDirComboBoxKeyDown(TObject *Sender, WORD &Key, TS
 
 	TComboBox *cp_inp  = InpDirComboBox;
 	TComboBox *cp_down = SubComboBox->DroppedDown? SubComboBox :
-					  InpDirComboBox->DroppedDown? InpDirComboBox : NULL;
+					  InpDirComboBox->DroppedDown? InpDirComboBox : nullptr;
 
 	bool handled = true;
 	if (Key==VK_RETURN) {
@@ -310,7 +336,7 @@ void __fastcall TInpDirDlg::SubComboBoxCloseUp(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TInpDirDlg::OkActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !InpDirComboBox->Text.IsEmpty();
+	static_cast<TAction*>(Sender)->Enabled = !InpDirComboBox->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
 

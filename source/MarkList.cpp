@@ -1,7 +1,9 @@
-//----------------------------------------------------------------------//
-// ƒRƒ“ƒgƒ[ƒ‹‚ÌŒŸõ•ƒ}[ƒN/ƒGƒ‰[˜g									//
+ï»¿//----------------------------------------------------------------------//
+// ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã®æ¤œç´¢ï¼†ãƒãƒ¼ã‚¯/ã‚¨ãƒ©ãƒ¼æ 									//
 //																		//
 //----------------------------------------------------------------------//
+#include <memory>
+
 #include "usr_scale.h"
 #include "MarkList.h"
 
@@ -9,12 +11,11 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//	ƒ}[ƒNƒŠƒXƒg (TList ‚©‚çŒp³)
+//	ãƒãƒ¼ã‚¯ãƒªã‚¹ãƒˆ (TList ã‹ã‚‰ç¶™æ‰¿)
 //---------------------------------------------------------------------------
-__fastcall MarkList::MarkList(Classes::TComponent* AOwner): TList()
+__fastcall MarkList::MarkList(TForm *AOwner): TList()
 {
-	MarkOwner = (TForm*)AOwner;
-
+	MarkOwner = AOwner;
 	MarkColor = clYellow;
 }
 //---------------------------------------------------------------------------
@@ -24,7 +25,7 @@ __fastcall MarkList::~MarkList()
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒN‚ğ‚·‚×‚ÄƒNƒŠƒA
+//ãƒãƒ¼ã‚¯ã‚’ã™ã¹ã¦ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall MarkList::ClearAll()
 {
@@ -33,34 +34,41 @@ void __fastcall MarkList::ClearAll()
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒgƒ[ƒ‹‚ÌŒŸõ
-//ƒLƒƒƒvƒVƒ‡ƒ“‚ÉŒŸõŒê‚ªŠÜ‚Ü‚ê‚éƒRƒ“ƒgƒ[ƒ‹‚ğƒ}[ƒN
+//ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã®æ¤œç´¢
+//ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³ã«æ¤œç´¢èªãŒå«ã¾ã‚Œã‚‹ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã‚’ãƒãƒ¼ã‚¯
 //---------------------------------------------------------------------------
 int __fastcall MarkList::SearchControl(TWinControl *ctrl, UnicodeString wd)
 {
+	if (!MarkOwner || !ctrl || wd.IsEmpty()) return 0;
+
+	return SearchControlCore(ctrl, wd);
+}
+
+//---------------------------------------------------------------------------
+int __fastcall MarkList::SearchControlCore(TWinControl *ctrl, const UnicodeString &wd)
+{
 	int cnt = 0;
-	wd = wd.UpperCase();
 	double scale = MarkOwner->CurrentPPI / 96.0;
 
 	for (int i=0; i<ctrl->ControlCount; i++) {
 		TControl *cp = ctrl->Controls[i];
-		if (cp->ClassNameIs("TShape")) continue;
+		if (cp->ClassNameIs(L"TShape")) continue;
 
 		UnicodeString capstr;
-		if 		(cp->ClassNameIs("TLabel"))			capstr = ((TLabel*)cp)->Caption;
-		else if (cp->ClassNameIs("TLabeledEdit"))	capstr = ((TLabeledEdit*)cp)->EditLabel->Caption;
-		else if (cp->ClassNameIs("TGroupBox"))		capstr = ((TGroupBox*)cp)->Caption;
-		else if (cp->ClassNameIs("TCheckBox"))		capstr = ((TCheckBox*)cp)->Caption;
-		else if (cp->ClassNameIs("TButton"))		capstr = ((TButton*)cp)->Caption;
+		if 		(cp->ClassNameIs(L"TLabel"))		capstr = ((TLabel*)cp)->Caption;
+		else if (cp->ClassNameIs(L"TLabeledEdit"))	capstr = ((TLabeledEdit*)cp)->EditLabel->Caption;
+		else if (cp->ClassNameIs(L"TGroupBox"))		capstr = ((TGroupBox*)cp)->Caption;
+		else if (cp->ClassNameIs(L"TCheckBox"))		capstr = ((TCheckBox*)cp)->Caption;
+		else if (cp->ClassNameIs(L"TButton"))		capstr = ((TButton*)cp)->Caption;
 
 		if (ContainsText(capstr, wd)) {
-			TShape *sp = new TShape(MarkOwner);
+			auto sp = std::make_unique<TShape>(nullptr);
 			sp->Parent = NULL;
 			sp->Tag = (NativeInt)ctrl;
 			TRect rc = cp->BoundsRect;
 			InflateRect(rc, 2, 2);
 
-			//¦100%‚ğ’´‚¦‚éê‡‚Ì•â³
+			//â€»100%ã‚’è¶…ãˆã‚‹å ´åˆã®è£œæ­£
 			if (scale>1.0) {
 				rc.Left   /= scale;
 				rc.Top	  /= scale;
@@ -73,18 +81,19 @@ int __fastcall MarkList::SearchControl(TWinControl *ctrl, UnicodeString wd)
 			sp->Pen->Width	 = ScaledInt(2, MarkOwner);
 			sp->Brush->Style = bsClear;
 			sp->Visible 	 = false;
-			Add(sp);
+			Add(sp.get());
+			sp.release();
 			cnt++;
 		}
 
 		TWinControl *wp = dynamic_cast<TWinControl *>(cp);	if (!wp) continue;
-		if (wp->ControlCount>0) cnt += SearchControl(wp, wd);
+		if (wp->ControlCount>0) cnt += SearchControlCore(wp, wd);
 	}
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõƒ}[ƒN‚ğ•\¦
+//æ¤œç´¢ãƒãƒ¼ã‚¯ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall MarkList::ShowMark()
 {
@@ -97,21 +106,31 @@ void __fastcall MarkList::ShowMark()
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒ‰[˜g‚ğ•\¦
+//ã‚¨ãƒ©ãƒ¼æ ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall MarkList::SetErrFrame(TForm *Owner, TWinControl *cp, bool sw_show)
 {
-	TShape *sp = NULL;
+	if (!Owner || !cp) return;
+
+	TShape *sp = nullptr;
 	for (int i=0; i<Count && !sp; i++) {
 		if ((TWinControl*)(Items[i]->Tag)==cp) sp = Items[i];
 	}
+	//ã‚¨ãƒ©ãƒ¼ãªã—ã®ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã«ã¯æ ã‚’ä½œã‚‰ãªã„ã€‚æ—¢å­˜ã®æ ãŒã‚ã‚Œã°éè¡¨ç¤ºã«ã™ã‚‹ã€‚
+	if (!sw_show) {
+		if (sp) sp->Visible = false;
+		return;
+	}
 	if (!sp) {
-		sp = new TShape(Owner);
+		auto new_shape = std::make_unique<TShape>(nullptr);
+		sp = new_shape.get();
 		sp->Tag = (NativeInt)cp;
 		sp->Parent = cp->Parent;
 		Add(sp);
+		new_shape.release();
 	}
 
+	sp->Parent = cp->Parent;
 	TRect rc = cp->BoundsRect;
 	int s1 = ScaledInt(1, Owner);
 	InflateRect(rc, s1, s1);

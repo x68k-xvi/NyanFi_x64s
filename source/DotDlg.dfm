@@ -14,7 +14,6 @@ object DotNyanDlg: TDotNyanDlg
   Position = poDesigned
   ShowHint = True
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnShow = FormShow
   DesignSize = (
     678

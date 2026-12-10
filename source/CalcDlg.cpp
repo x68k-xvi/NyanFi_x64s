@@ -1,22 +1,23 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  “d‘ì																//
+//  é›»å“																//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
 #include "Global.h"
 #include "CalcDlg.h"
+#include <limits>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TCalculator *Calculator = NULL;
+TCalculator *Calculator = nullptr;
 
-bool Calculating = false;	//ŒvZ’†
+bool Calculating = false;	//è¨ˆç®—ä¸­
 
 //---------------------------------------------------------------------------
-//ƒ†[ƒU[‚É‚æ‚éZpƒGƒ‰[ƒnƒ“ƒhƒ‰
-//  ŒvZ’†‚ÍƒGƒ‰[‚ğ—}~
+//ãƒ¦ãƒ¼ã‚¶ãƒ¼ã«ã‚ˆã‚‹ç®—è¡“ã‚¨ãƒ©ãƒ¼ãƒãƒ³ãƒ‰ãƒ©
+//  è¨ˆç®—ä¸­ã¯ã‚¨ãƒ©ãƒ¼ã‚’æŠ‘æ­¢
 //---------------------------------------------------------------------------
 int _matherrl(struct _exceptionl *e)
 {
@@ -24,10 +25,12 @@ int _matherrl(struct _exceptionl *e)
 }
 
 //---------------------------------------------------------------------------
-//TCalculator ƒNƒ‰ƒX
+//TCalculator ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 __fastcall TCalculator::TCalculator(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ConstList(std::make_unique<TStringList>()),
+	  FuncList(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
@@ -35,8 +38,6 @@ void __fastcall TCalculator::FormCreate(TObject *Sender)
 {
 	UserModule->SetUsrPopupMenu(this);
 
-	ConstList = new TStringList();
-	FuncList  = new TStringList();
 	DefConstCount = 0;
 
 	LineEdit->Tag	  = EDTAG_NO_CALC;
@@ -69,8 +70,8 @@ void __fastcall TCalculator::FormShow(TObject *Sender)
 	Constraints->MinHeight = hi + Height - ClientHeight;
 	Constraints->MaxHeight = hi + Height - ClientHeight;
 
-	IniFile->LoadComboBoxItems(HistComboBox, _T("CalculatorHistory"));
-	AngleMode = IniFile->ReadIntGen(_T("CalculatorAngMode"), 0);
+	IniFile->LoadComboBoxItems(HistComboBox, L"CalculatorHistory");
+	AngleMode = IniFile->ReadIntGen(L"CalculatorAngMode", 0);
 	InitUsrDef();
 
 	SetLineEdit(InitialLine);
@@ -84,81 +85,79 @@ void __fastcall TCalculator::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteIntGen(_T("CalculatorAngMode"),	AngleMode);
-	IniFile->SaveComboBoxItems(HistComboBox, _T("CalculatorHistory"));
+	IniFile->WriteIntGen(L"CalculatorAngMode",	AngleMode);
+	IniFile->SaveComboBoxItems(HistComboBox, L"CalculatorHistory");
 
 	InitialLine = EmptyStr;
 }
-//---------------------------------------------------------------------------
-void __fastcall TCalculator::FormDestroy(TObject *Sender)
-{
-	delete ConstList;
-	delete FuncList;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ƒ†[ƒU’è‹`‚Ì‰Šú‰»
+//ãƒ¦ãƒ¼ã‚¶å®šç¾©ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::InitUsrDef()
 {
-	//ŠÖ”
-	std::unique_ptr<UsrIniFile> def_file(new UsrIniFile(ExePath + CALC_INI_FILE));
-	def_file->ReadSection("Function", FuncList);
+	//é–¢æ•°
+	auto def_file = std::make_unique<UsrIniFile>(ExePath + CALC_INI_FILE);
+	def_file->ReadSection(L"Function", FuncList.get());
 
-	//’è”
+	//å®šæ•°
 	ConstList->Text =
-		"pi=3.14159265358979323846	‰~ü—¦\n"
-		"e=2.71828182845904523536	©‘R‘Î”‚Ì’ê\n"
-		"c=299792458	^‹ó’†‚ÌŒõ‘¬“x [m*sec^-1]\n"
-		"g=9.80665	d—Í‰Á‘¬“x [m/sec^2]\n"
-		"h=6.6260755E-34	ƒvƒ‰ƒ“ƒN’è” [Js]\n"
-		"ec=1.60217733E-19	‘f“d‰× [C]\n"
-		"u0=1.25663706E-6	^‹ó‚Ì“§¥—¦ [H/m]\n"
-		"e0=8.85418782E-12	^‹ó‚Ì—U“d—¦ [F/m]\n"
-		"k=1.380658E-23	ƒ{ƒ‹ƒcƒ}ƒ“’è” [J/K]\n"
-		"NA=6.0221367E+23	ƒAƒ{ƒKƒhƒ’è”[1/mol]\n"
-		"Now=hh:nn:ss	Œ»İ\n";
+		L"pi=3.14159265358979323846	å††å‘¨ç‡\n"
+		L"e=2.71828182845904523536	è‡ªç„¶å¯¾æ•°ã®åº•\n"
+		L"c=299792458	çœŸç©ºä¸­ã®å…‰é€Ÿåº¦ [m*sec^-1]\n"
+		L"g=9.80665	é‡åŠ›åŠ é€Ÿåº¦ [m/sec^2]\n"
+		L"h=6.6260755E-34	ãƒ—ãƒ©ãƒ³ã‚¯å®šæ•° [Js]\n"
+		L"ec=1.60217733E-19	ç´ é›»è· [C]\n"
+		L"u0=1.25663706E-6	çœŸç©ºã®é€ç£ç‡ [H/m]\n"
+		L"e0=8.85418782E-12	çœŸç©ºã®èª˜é›»ç‡ [F/m]\n"
+		L"k=1.380658E-23	ãƒœãƒ«ãƒ„ãƒãƒ³å®šæ•° [J/K]\n"
+		L"NA=6.0221367E+23	ã‚¢ãƒœã‚¬ãƒ‰ãƒ­å®šæ•°[1/mol]\n"
+		L"Now=hh:nn:ss	ç¾åœ¨æ™‚åˆ»\n";
 	DefConstCount = ConstList->Count;
 
-	std::unique_ptr<TStringList> c_lst(new TStringList());
-	def_file->ReadSection("Constant", c_lst.get());
+	auto c_lst = std::make_unique<TStringList>();
+	def_file->ReadSection(L"Constant", c_lst.get());
 	ConstList->AddStrings(c_lst.get());
 
-	HideDefConst = def_file->ReadBool("Option", "HideDefConst");
+	HideDefConst = def_file->ReadBool(L"Option", L"HideDefConst");
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª hh:nn[:ss] Œ`®‚©?
+//æ–‡å­—åˆ—ãŒ hh:nn[:ss] å½¢å¼ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::IsTimeStr(UnicodeString s)
 {
-	TRegExOptions opt; opt << roIgnoreCase;
-	return TRegEx::IsMatch(s, "^(\\+|-)?(\\d+(:[0-5][0-9]){1,2}|Now)$", opt);
+	static TRegEx time_regex(
+		L"^(\\+|-)?(\\d+(:[0-5][0-9]){1,2}|Now)$",
+		TRegExOptions() << roIgnoreCase << roCompiled);
+	return time_regex.IsMatch(s);
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª16i”‚©?
+//æ–‡å­—åˆ—ãŒ16é€²æ•°ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::IsHexStr(UnicodeString s)
 {
-	TRegExOptions opt; opt << roIgnoreCase;
-	return TRegEx::IsMatch(s, "^0x[0-9a-f]+$", opt);
+	static TRegEx hex_regex(
+		L"^0x[0-9a-f]+$", TRegExOptions() << roIgnoreCase << roCompiled);
+	return hex_regex.IsMatch(s);
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª16i/10i®”‚©?
+//æ–‡å­—åˆ—ãŒ16é€²/10é€²æ•´æ•°ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::IsHexOrInt(UnicodeString s)
 {
-	TRegExOptions opt; opt << roIgnoreCase;
-	return TRegEx::IsMatch(s, "^((0x[0-9a-f]+)|((\\+|-)?[0-9][0-9,]*))$", opt);
+	static TRegEx hex_or_int_regex(
+		L"^((0x[0-9a-f]+)|((\\+|-)?[0-9][0-9,]*))$",
+		TRegExOptions() << roIgnoreCase << roCompiled);
+	return hex_or_int_regex.IsMatch(s);
 }
 
 //---------------------------------------------------------------------------
-//long double ‚ª®”‚©?
+//long double ãŒæ•´æ•°ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::DoubleIsInt(long double v, long double &ip)
 {
@@ -172,86 +171,91 @@ bool __fastcall TCalculator::DoubleIsInt(long double v)
 }
 
 //---------------------------------------------------------------------------
-//long double ’l‚ğ•¶š—ñ‚É•ÏŠ·
+//long double å€¤ã‚’æ–‡å­—åˆ—ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TCalculator::LongDoubleToStr(
-	long double v,	//’l
-	bool is_x,		//16i•\‹L	(default = false)
-	bool is_t,		//ŠÔ		(default = false)
-	bool is_ans)	//Œ‹‰Ê—p‚É2Œ…Œ¸‚ç‚·	(default = false)
+	long double v,	//å€¤
+	bool is_x,		//16é€²è¡¨è¨˜	(default = false)
+	bool is_t,		//æ™‚é–“		(default = false)
+	bool is_ans)	//çµæœç”¨ã«2æ¡æ¸›ã‚‰ã™	(default = false)
 {
 	UnicodeString ret_str;
 
 	long double ip;
 	if (DoubleIsInt(v, ip)) {
 		if (KommaFlag) {
-			ret_str = FormatFloat(",0", ip);
+			ret_str = FormatFloat(L",0", ip);
 		}
 		else if (is_x) {
-			ret_str.sprintf(_T("0x%llx"), (__int64)ip);
+			ret_str.sprintf(L"0x%llx", (__int64)ip);
 		}
 		else if (is_t) {
-			int sig = (ip<0)? -1 : 1;
-			int ss = fabsl(ip);
-			int hh = ss/3600;  ss -= hh*3600;
-			int mm = ss/60;	   ss -= mm*60;
-			hh *= sig;
-			ret_str.sprintf(_T("%d:%02u:%02u"), hh,mm,ss);
+			bool neg = (ip<0);
+			unsigned __int64 ss = neg? (unsigned __int64)(-(ip + 1)) + 1 : (unsigned __int64)ip;
+			unsigned __int64 hh = ss/3600;  ss -= hh*3600;
+			unsigned __int64 mm = ss/60;	  ss -= mm*60;
+			ret_str.sprintf(neg? L"-%llu:%02llu:%02llu" : L"%llu:%02llu:%02llu", hh, mm, ss);
 		}
 		else {
-			ret_str.sprintf(_T("%lld"), (__int64)ip);
+			ret_str.sprintf(L"%lld", (__int64)ip);
 		}
 	}
 	else {
-		ret_str.sprintf(_T("%.*LG"), OutDigit - (is_ans? 2 : 0), v);
+		ret_str.sprintf(L"%.*LG", OutDigit - (is_ans? 2 : 0), v);
 	}
 
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//”’l•¶š—ñ‚Ì•]‰¿
-//IƒGƒ‰[‚ÉƒTƒCƒŒƒ“ƒg—áŠO‘—o
+//æ•°å€¤æ–‡å­—åˆ—ã®è©•ä¾¡
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã«ã‚µã‚¤ãƒ¬ãƒ³ãƒˆä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 long double __fastcall TCalculator::EvalNumStr(UnicodeString s)
 {
 	long double v = 0;
 
 	try {
-		//’è”‚ğ‰ğŒˆ
+		//å®šæ•°ã‚’è§£æ±º
 		UnicodeString c = ConstList->Values[s];
 		if (!c.IsEmpty()) {
 			s = get_pre_tab(c);
-			if (SameText(s, "hh:nn:ss")) s = FormatDateTime("hh:nn:ss", Now());
+			if (SameText(s, L"hh:nn:ss")) s = FormatDateTime(L"hh:nn:ss", Now());
 		}
-		s = ReplaceStr(s, ",", "");
+		s = ReplaceStr(s, L",", L"");
 
-		//16i”
+		//16é€²æ•°
 		if (IsHexStr(s)) {
 			v = (long double)StrToInt64(s);
 		}
-		//ŠÔ(ms)
+		//æ™‚é–“(ms)
 		else if (IsTimeStr(s)) {
-			int hh = split_tkn(s, ':').ToInt();
-			int mm = split_tkn(s, ':').ToInt();
+			bool neg = remove_top_s(s, L'-');
+			remove_top_s(s, L'+');
+			if (SameText(s, L"Now")) {
+				s = FormatDateTime(L"hh:nn:ss", Now());
+			}
+			int hh = split_tkn(s, L':').ToInt();
+			int mm = split_tkn(s, L':').ToInt();
 			int ss = s.IsEmpty()? 0 : s.ToInt();
-			v = hh*3600 + mm * 60 + ss;
+			v = (long double)hh*3600 + mm * 60 + ss;
+			if (neg) v = -v;
 		}
-		//‚»‚Ì‘¼
+		//ãã®ä»–
 		else {
-			bool is_fct = remove_end_s(s, '!');
+			bool is_fct = remove_end_s(s, L'!');
 			wchar_t *topptr = s.c_str();
 			wchar_t *endptr;
 			v = wcstold(topptr, &endptr);
 			if ((topptr += s.Length()) != endptr) Abort();
 			if (is_IllegalVal(v)) Abort();
 
-			//ŠKæ
+			//éšä¹—
 			if (is_fct) {
 				long double ip;
 				if (!DoubleIsInt(v, ip)) Abort();
+				if (ip<0 || ip>1754) Abort();
 				int n = (int)ip;
-				if (n<0) Abort();
 				if (n==0) {
 					v = 1;
 				}
@@ -266,7 +270,7 @@ long double __fastcall TCalculator::EvalNumStr(UnicodeString s)
 		}
 	}
 	catch (...) {
-		ErrMsg = "ˆÙí’l‚Ü‚½‚ÍƒI[ƒo[ƒtƒ[";
+		ErrMsg = L"ç•°å¸¸å€¤ã¾ãŸã¯ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼";
 		Abort();
 	}
 
@@ -274,64 +278,64 @@ long double __fastcall TCalculator::EvalNumStr(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ”‚Ì•]‰¿
-//IƒGƒ‰[‚ÉƒTƒCƒŒƒ“ƒg—áŠO‘—o
+//é–¢æ•°ã®è©•ä¾¡
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã«ã‚µã‚¤ãƒ¬ãƒ³ãƒˆä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 long double __fastcall TCalculator::EvalFunc(UnicodeString s)
 {
 	UnicodeString buf = Trim(s);
 
-	long double sig = remove_top_s(buf, '-')? -1.0 : 1.0;
-	remove_top_s(buf, '+');
+	long double sig = remove_top_s(buf, L'-')? -1.0 : 1.0;
+	remove_top_s(buf, L'+');
 
 	long double ans = 0;
 
 	try {
-		int p =buf.Pos(' ');
+		int p =buf.Pos(L' ');
 		if (p>0) {
-			UnicodeString func = get_tkn(buf, ' ');
-			long double   regA = EvalNumStr(Trim(get_tkn_r(buf, ' ')));
+			UnicodeString func = get_tkn(buf, L' ');
+			long double   regA = EvalNumStr(Trim(get_tkn_r(buf, L' ')));
 
 			bool handled = true;
-			//OŠpŠÖ”
-			if (contained_wd_i("SIN|COS|TAN", func)) {
+			//ä¸‰è§’é–¢æ•°
+			if (contained_wd_i(L"SIN|COS|TAN", func)) {
 				regA = (AngleMode==0)? regA/180*M_PI : (AngleMode==2)? regA /200*M_PI : regA;
-				if		(SameText(func, "SIN")) ans = sinl(regA);
-				else if (SameText(func, "COS")) ans = cosl(regA);
-				else if (SameText(func, "TAN")) ans = tanl(regA);
+				if		(SameText(func, L"SIN")) ans = sinl(regA);
+				else if (SameText(func, L"COS")) ans = cosl(regA);
+				else if (SameText(func, L"TAN")) ans = tanl(regA);
 				else handled = false;
 			}
-			else if (contained_wd_i("ASIN|ACOS|ATAN", func)) {
-				if		(SameText(func, "ASIN")) ans = asinl(regA);
-				else if (SameText(func, "ACOS")) ans = acosl(regA);
-				else if (SameText(func, "ATAN")) ans = atanl(regA);
+			else if (contained_wd_i(L"ASIN|ACOS|ATAN", func)) {
+				if		(SameText(func, L"ASIN")) ans = asinl(regA);
+				else if (SameText(func, L"ACOS")) ans = acosl(regA);
+				else if (SameText(func, L"ATAN")) ans = atanl(regA);
 				else handled = false;
 				ans = (AngleMode==0)? ans/M_PI*180 : (AngleMode==2)? ans/M_PI*100 : ans;
 			}
-			//‘o‹ÈüŠÖ”
-			else if (SameText(func ,"SINH")) ans = sinhl(regA);
-			else if (SameText(func ,"COSH")) ans = coshl(regA);
-			else if (SameText(func ,"TANH")) ans = tanhl(regA);
-			//‘Î”
-			else if (SameText(func, "LN"))  ans = logl(regA);
-			else if (SameText(func, "LOG")) ans = log10l(regA);
-			//‚»‚Ì‘¼
-			else if (SameText(func, "ABS"))   ans = fabsl(regA);
-			else if (SameText(func, "CEIL"))  ans = Ceil(regA);
-			else if (SameText(func, "FLOOR")) ans = Floor(regA);
+			//åŒæ›²ç·šé–¢æ•°
+			else if (SameText(func ,L"SINH")) ans = sinhl(regA);
+			else if (SameText(func ,L"COSH")) ans = coshl(regA);
+			else if (SameText(func ,L"TANH")) ans = tanhl(regA);
+			//å¯¾æ•°
+			else if (SameText(func, L"LN"))  ans = logl(regA);
+			else if (SameText(func, L"LOG")) ans = log10l(regA);
+			//ãã®ä»–
+			else if (SameText(func, L"ABS"))   ans = fabsl(regA);
+			else if (SameText(func, L"CEIL"))  ans = Ceil(regA);
+			else if (SameText(func, L"FLOOR")) ans = Floor(regA);
 			else handled = false;
 
 			if (!handled) {
-				ErrMsg = "•s–¾‚ÈŠÖ”";  Abort();
+				ErrMsg = L"ä¸æ˜ãªé–¢æ•°";  Abort();
 			}
 			else if (is_IllegalVal(ans)) {
-				ErrMsg = "ˆÙí’l‚Ü‚½‚ÍƒI[ƒo[ƒtƒ[";  Abort();
+				ErrMsg = L"ç•°å¸¸å€¤ã¾ãŸã¯ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼";  Abort();
 			}
 		}
 		else {
-			//ŠKæ‚Ì–‘Oƒ`ƒFƒbƒN
-			if (EndsStr('!', s) && sig==-1) {
-				ErrMsg = "’è‹`ˆæƒGƒ‰[";  Abort();
+			//éšä¹—ã®äº‹å‰ãƒã‚§ãƒƒã‚¯
+			if (EndsStr(L'!', s) && sig==-1) {
+				ErrMsg = L"å®šç¾©åŸŸã‚¨ãƒ©ãƒ¼";  Abort();
 			}
 			ans = EvalNumStr(buf);
 		}
@@ -345,13 +349,13 @@ long double __fastcall TCalculator::EvalFunc(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//w’èˆÊ’u‚Ì‰‰Z€–Ú‚ğ•]‰¿
-//IƒGƒ‰[‚ÉƒTƒCƒŒƒ“ƒg—áŠO‘—o
+//æŒ‡å®šä½ç½®ã®æ¼”ç®—é …ç›®ã‚’è©•ä¾¡
+//ï¼ã‚¨ãƒ©ãƒ¼æ™‚ã«ã‚µã‚¤ãƒ¬ãƒ³ãƒˆä¾‹å¤–é€å‡º
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::EvalOpeItem(
-	TStringList *o_lst,		//‰‰ZqƒŠƒXƒg
-	TStringList *m_lst,		//ƒƒ‚ƒŠƒŠƒXƒg
-	int p)					//‰‰ZˆÊ’u
+	TStringList *o_lst,		//æ¼”ç®—å­ãƒªã‚¹ãƒˆ
+	TStringList *m_lst,		//ãƒ¡ãƒ¢ãƒªãƒªã‚¹ãƒˆ
+	int p)					//æ¼”ç®—ä½ç½®
 {
 	if (p>=o_lst->Count) Abort();
 	if (o_lst->Strings[p].IsEmpty()) Abort();
@@ -376,48 +380,55 @@ void __fastcall TCalculator::EvalOpeItem(
 	bool is_t  = false;
 
 	try {
-		if (SameStr(ope, "+")) {
+		if (SameStr(ope, L"+")) {
 			ans  = regA + regB;
 			is_t = is_tA || is_tB;
 		}
-		else if (SameStr(ope, "-")) {
+		else if (SameStr(ope, L"-")) {
 			ans = regA - regB;
 			is_t = is_tA || is_tB;
 		}
-		else if (SameStr(ope, "*")) {
+		else if (SameStr(ope, L"*")) {
 			ans = regA * regB;
 			is_t = (is_tA && !is_tB) || (!is_tA && is_tB);
 		}
-		else if (SameStr(ope, "/")) {
+		else if (SameStr(ope, L"/")) {
 			if (regB==0) {
-				ErrMsg = "0‚É‚æ‚éŠ„‚èZ";  Abort();
+				ErrMsg = L"0ã«ã‚ˆã‚‹å‰²ã‚Šç®—";  Abort();
 			}
 			ans = regA / regB;
 			is_t = is_tA && !is_tB;
 		}
-		else if (SameStr(ope, "%")) {
+		else if (SameStr(ope, L"%")) {
+			if (regB==0) {
+				ErrMsg = L"0ã«ã‚ˆã‚‹å‰²ã‚Šç®—";  Abort();
+			}
 			ans = fmodl(regA, regB);
 		}
-		else if (SameStr(ope, "^")) {
+		else if (SameStr(ope, L"^")) {
 			if ((regA<0 && !DoubleIsInt(regB)) || (regA==0 && regB<=0)) {
-				ErrMsg = "’è‹`ˆæƒGƒ‰[";  Abort();
+				ErrMsg = L"å®šç¾©åŸŸã‚¨ãƒ©ãƒ¼";  Abort();
 			}
 			ans = powl(regA, regB);
 		}
-		else if (ope.IsDelimiter("&|O‚f‚k", 1)) {
+		else if (ope.IsDelimiter(L"&|ï¼¾ï¼§ï¼¬", 1)) {
 			long double ipA, ipB;
 			if (!DoubleIsInt(regA, ipA) || !DoubleIsInt(regB, ipB)) {
-				ErrMsg = "’l‚ª®”‚Å‚È‚¢‚©ƒI[ƒo[ƒtƒ[";  Abort();
+				ErrMsg = L"å€¤ãŒæ•´æ•°ã§ãªã„ã‹ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼";  Abort();
+			}
+			if (ipA<-std::numeric_limits<int>::max() || ipA>std::numeric_limits<int>::max()
+			 || ipB<-std::numeric_limits<int>::max() || ipB>std::numeric_limits<int>::max()) {
+				ErrMsg = L"å€¤ãŒæ•´æ•°ã§ãªã„ã‹ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼";  Abort();
 			}
 			int iA = (int)ipA;
 			int iB = (int)ipB;
-			//Å‘åŒö–ñ”/Å¬Œö”{”
-			if (SameStr(ope, "‚f") || SameStr(ope, "‚k")) {
+			//æœ€å¤§å…¬ç´„æ•°/æœ€å°å…¬å€æ•°
+			if (SameStr(ope, L"ï¼§") || SameStr(ope, L"ï¼¬")) {
 				if (iA==0 || iB==0) {
-					ErrMsg = "’è‹`ˆæƒGƒ‰[";  Abort();
+					ErrMsg = L"å®šç¾©åŸŸã‚¨ãƒ©ãƒ¼";  Abort();
 				}
-				//ƒ†[ƒNƒŠƒbƒh‚ÌŒİœ–@
-				int a = iA; int b = iB;
+				//ãƒ¦ãƒ¼ã‚¯ãƒªãƒƒãƒ‰ã®äº’é™¤æ³•
+				int a = abs(iA); int b = abs(iB);
 				if (a<b) std::swap(a, b);
 				for (;;) {
 					int r = a%b;
@@ -426,19 +437,19 @@ void __fastcall TCalculator::EvalOpeItem(
 				}
 				ans = b;	//GCD
 
-				if (SameStr(ope, "‚k")) ans = (iA * iB)/ans;	//LCM
+				if (SameStr(ope, L"ï¼¬")) ans = ((long double)iA * iB)/ans;	//LCM
 			}
-			//ƒrƒbƒg‰‰Z
+			//ãƒ“ãƒƒãƒˆæ¼”ç®—
 			else {
-				ans = SameStr(ope, "&")? (iA & iB) : SameStr(ope, "O")? (iA ^ iB) : (iA | iB);
+				ans = SameStr(ope, L"&")? (iA & iB) : SameStr(ope, L"ï¼¾")? (iA ^ iB) : (iA | iB);
 			}
 		}
 
 		if (is_IllegalVal(ans)) {
-			ErrMsg = "ˆÙí’l‚Ü‚½‚ÍƒI[ƒo[ƒtƒ[";  Abort();
+			ErrMsg = L"ç•°å¸¸å€¤ã¾ãŸã¯ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼";  Abort();
 		}
 
-		//•b–¢–‚ÍlÌŒÜ“ü
+		//ç§’æœªæº€ã¯å››æ¨äº”å…¥
 		if (is_t) ans = (ans>=0.0)? Floor(ans + 0.5) : -Floor(-ans + 0.5);
 	}
 	catch (...) {
@@ -452,14 +463,14 @@ void __fastcall TCalculator::EvalOpeItem(
 }
 
 //---------------------------------------------------------------------------
-//•”•ª®‚Ì•]‰¿
+//éƒ¨åˆ†å¼ã®è©•ä¾¡
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 {
-	//®‚ğ‰‰Z€–Ú‚É•ª‰ğ
-	std::unique_ptr<TStringList> ope_lst(new TStringList());
-	std::unique_ptr<TStringList> mem_lst(new TStringList());
-	ope_lst->Add("+");	//‚±‚ê‚Íƒ_ƒ~[‚Åg‚í‚ê‚È‚¢
+	//å¼ã‚’æ¼”ç®—é …ç›®ã«åˆ†è§£
+	auto ope_lst = std::make_unique<TStringList>();
+	auto mem_lst = std::make_unique<TStringList>();
+	ope_lst->Add(L"+");	//ã“ã‚Œã¯ãƒ€ãƒŸãƒ¼ã§ä½¿ã‚ã‚Œãªã„
 
 	UnicodeString lbuf = Trim(s);
 	UnicodeString mbuf;
@@ -468,22 +479,22 @@ UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 		WideChar c = lbuf[i];
 
 		if (flag==0) {
-			if (c!=' ') {
+			if (c!=L' ') {
 				mbuf = c;
 				flag = 1;
 			}
 		}
 		else if (flag==1) {
-			if (UnicodeString("+-").Pos(c)) {
+			if (UnicodeString(L"+-").Pos(c)) {
 				UnicodeString tmp = Trim(mbuf);
-				if (StartsStr("+", tmp) || StartsStr("-", tmp)) tmp = Trim(tmp.Delete(1, 1));
+				if (StartsStr(L"+", tmp) || StartsStr(L"-", tmp)) tmp = Trim(tmp.Delete(1, 1));
 
-				if (contained_wd_i("SIN|COS|TAN|ASIN|ACOS|ATAN|SINH|COSH|TANH|LOG|LN|ABS|CEIL|FLOOR", tmp)) {
+				if (contained_wd_i(L"SIN|COS|TAN|ASIN|ACOS|ATAN|SINH|COSH|TANH|LOG|LN|ABS|CEIL|FLOOR", tmp)) {
 					flag = 2;
 				}
 				else {
 					int n = tmp.Length();
-					if (n>1 && EndsText("E", tmp) && iswdigit(tmp[n - 1])) flag = 2;
+					if (n>1 && EndsText(L"E", tmp) && iswdigit(tmp[n - 1])) flag = 2;
 				}
 
 				if (flag==2) {
@@ -495,7 +506,7 @@ UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 					flag = 0;
 				}
 			}
-			else if (UnicodeString("*/%^&O|‚f‚k").Pos(c)) {
+			else if (UnicodeString(L"*/%^&ï¼¾|ï¼§ï¼¬").Pos(c)) {
 				mem_lst->Add(Trim(mbuf)); ope_lst->Add(c); mbuf = EmptyStr;
 				flag = 0;
 			}
@@ -507,13 +518,13 @@ UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 
 	if (!mbuf.IsEmpty()) mem_lst->Add(Trim(mbuf));
 
-	//ŒvZ
+	//è¨ˆç®—
 	UnicodeString ret_str;
 	try {
 		if (mem_lst->Count<ope_lst->Count) Abort();
 
 		for (;;) {
-			//Œ‹‰Ê
+			//çµæœ
 			if (mem_lst->Count==1) {
 				UnicodeString mem = mem_lst->Strings[0];
 				if (IsHexStr(mem) || IsTimeStr(mem))
@@ -522,29 +533,29 @@ UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 					ret_str = LongDoubleToStr(EvalFunc(mem), false, false, true);
 				break;
 			}
-			//¶‘¤‚©‚ç—Dæ‡ˆÊ‚É]‚Á‚ÄŒvZ
+			//å·¦å´ã‹ã‚‰å„ªå…ˆé †ä½ã«å¾“ã£ã¦è¨ˆç®—
 			else {
 				// ^
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("^", ope_lst->Strings[i]))  EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"^", ope_lst->Strings[i]))  EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// * / %
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("*/%", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"*/%", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// + -
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("*+-", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"*+-", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// &
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("&", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"&", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// xor
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("O", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"ï¼¾", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// |
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("|", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"|", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 				// gcd, lcm
 				for (int i=1; i<ope_lst->Count; i++)
-					if (ContainsStr("‚f‚k", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
+					if (ContainsStr(L"ï¼§ï¼¬", ope_lst->Strings[i])) EvalOpeItem(ope_lst.get(), mem_lst.get(), i);
 			}
 		}
 	}
@@ -557,18 +568,18 @@ UnicodeString __fastcall TCalculator::EvalExpr(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ŒvZs‚Ì•]‰¿
+//è¨ˆç®—è¡Œã®è©•ä¾¡
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TCalculator::EvalLine(UnicodeString s)
 {
 	UnicodeString lbuf = Trim(s);
 
 	TRegExOptions opt;  opt<<roIgnoreCase;
-	lbuf = TRegEx::Replace(lbuf, "\\b([a-z]\\w*)\\(", "\\1 (", opt);
+	lbuf = TRegEx::Replace(lbuf, L"\\b([a-z]\\w*)\\(", L"\\1 (", opt);
 
 	while (!isError) {
-		//ˆê”Ô“à‘¤‚ÌŠ‡ŒÊ
-		TMatch mt = TRegEx::Match(lbuf, "\\([^()]+\\)");
+		//ä¸€ç•ªå†…å´ã®æ‹¬å¼§
+		TMatch mt = TRegEx::Match(lbuf, L"\\([^()]+\\)");
 		if (mt.Success) {
 			int idx = mt.Index;
 			int len = mt.Length;
@@ -581,10 +592,10 @@ UnicodeString __fastcall TCalculator::EvalLine(UnicodeString s)
 			}
 			lbuf = Trim(rbuf + ebuf + lbuf.Delete(1, len));
 		}
-		//Š‡ŒÊ–³‚µ
+		//æ‹¬å¼§ç„¡ã—
 		else {
-			if (lbuf.Pos('(') || lbuf.Pos(')')) {
-				ErrMsg  = "•s³‚ÈŠ‡ŒÊ";
+			if (lbuf.Pos(L'(') || lbuf.Pos(L')')) {
+				ErrMsg  = L"ä¸æ­£ãªæ‹¬å¼§";
 				isError = true;
 			}
 			else {
@@ -600,81 +611,81 @@ UnicodeString __fastcall TCalculator::EvalLine(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//®‚ğŒvZ
+//å¼ã‚’è¨ˆç®—
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::CalcLine(
-	UnicodeString s,	//ŒvZ®
-	bool use_cb)		//ƒNƒŠƒbƒvƒ{[ƒh‚ğ‰î‚µ‚ÄÀs
+	UnicodeString s,	//è¨ˆç®—å¼
+	bool use_cb)		//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ã‚’ä»‹ã—ã¦å®Ÿè¡Œ
 {
 	s = SetLineStr(s);
 
 	UnicodeString exline = s;
-	exline = Trim(get_tkn(exline, '='));
+	exline = Trim(get_tkn(exline, L'='));
 
 	InitUsrDef();
 
-	//ƒ†[ƒU’è‹`ŠÖ”‚Ì“WŠJ
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©é–¢æ•°ã®å±•é–‹
 	try {
 		for (int i=0; i<FuncList->Count; i++) {
 			UnicodeString fnc = FuncList->Names[i];
 			UnicodeString def = get_pre_tab(FuncList->ValueFromIndex[i]);
 
-			TStringDynArray p_lst = SplitString(get_in_paren(fnc), ",");
-			if (p_lst.Length==0) TextAbort(_T("ŠÖ”‚Ìˆø”‚ª–¢’è‹`"));
+			TStringDynArray p_lst = SplitString(get_in_paren(fnc), L",");
+			if (p_lst.Length==0) TextAbort(L"é–¢æ•°ã®å¼•æ•°ãŒæœªå®šç¾©");
 
-			fnc = get_tkn(fnc, '(') + "(";
-			if (pos_i(fnc, def)) TextAbort(_T("•s³‚ÈŠÖ”’è‹`"));
+			fnc = get_tkn(fnc, L'(') + L"(";
+			if (pos_i(fnc, def)) TextAbort(L"ä¸æ­£ãªé–¢æ•°å®šç¾©");
 
 			for (;;) {
 				int p0 = pos_i(fnc, exline);  if (p0==0) break;
 
-				//ŠÖ”•”•ª‚ğ’Šo
+				//é–¢æ•°éƒ¨åˆ†ã‚’æŠ½å‡º
 				int lvl = 1;
 				int p1 = p0 + fnc.Length();
 				UnicodeString fstr = fnc;
 				UnicodeString pstr;
 				while (p1<=exline.Length()) {
 					WideChar c = exline[p1];
-					fstr.cat_sprintf(_T("%c"), c);
-					if (c=='(') {
+					fstr.cat_sprintf(L"%c", c);
+					if (c==L'(') {
 						lvl++;
 					}
-					else if (c==')') {
+					else if (c==L')') {
 						lvl--;
 						if (lvl==0) break;
 					}
-					pstr.cat_sprintf(_T("%c"), c);
+					pstr.cat_sprintf(L"%c", c);
 					p1++;
 				}
-				if (lvl!=0) TextAbort(_T("•s³‚ÈŠ‡ŒÊ"));
+				if (lvl!=0) TextAbort(L"ä¸æ­£ãªæ‹¬å¼§");
 
-				//ŠÖ”•”•ª‚©‚çˆø”•”•ª‚ğ’Šo
-				std::unique_ptr<TStringList> q_lst(new TStringList());
+				//é–¢æ•°éƒ¨åˆ†ã‹ã‚‰å¼•æ•°éƒ¨åˆ†ã‚’æŠ½å‡º
+				auto q_lst = std::make_unique<TStringList>();
 				lvl = 0;
 				UnicodeString pbuf;
 				for (int j=1; j<=pstr.Length(); j++) {
 					WideChar c = pstr[j];
-					if (c==',' && lvl==0) {
+					if (c==L',' && lvl==0) {
 						q_lst->Add(pbuf);
 						pbuf = EmptyStr;
 					}
 					else {
-						if (c=='(') lvl++; else if (c==')') lvl--;
-						pbuf.cat_sprintf(_T("%c"), c);
+						if (c==L'(') lvl++; else if (c==L')') lvl--;
+						pbuf.cat_sprintf(L"%c", c);
 					}
 				}
 				if (!pbuf.IsEmpty()) q_lst->Add(pbuf);
 
-				if (p_lst.Length!=q_lst->Count) TextAbort(_T("ˆø”‚ª•sˆê’v"));
+				if (p_lst.Length!=q_lst->Count) TextAbort(L"å¼•æ•°ãŒä¸ä¸€è‡´");
 
-				//ŠÖ”’è‹`‚Éˆö”•”•ª‚ğİ’è
+				//é–¢æ•°å®šç¾©ã«å› æ•°éƒ¨åˆ†ã‚’è¨­å®š
 				UnicodeString dbuf = def;
 				for (int j=0; j<q_lst->Count; j++) {
-					dbuf = ReplaceText(dbuf, p_lst[j], "(" + q_lst->Strings[j] + ")");
+					dbuf = ReplaceText(dbuf, p_lst[j], L"(" + q_lst->Strings[j] + L")");
 				}
 
-				//ŠÖ”•”•ª‚Ì’uŠ·
-				exline = ReplaceText(exline, fstr, "(" + dbuf + ")");
+				//é–¢æ•°éƒ¨åˆ†ã®ç½®æ›
+				exline = ReplaceText(exline, fstr, L"(" + dbuf + L")");
 			}
 		}
 	}
@@ -683,20 +694,20 @@ void __fastcall TCalculator::CalcLine(
 		return;
 	}
 
-	//‰‰Zq‚ğ1•¶š‚É“à•”’uŠ·
-	exline = ReplaceText(exline, " AND ", "&");
-	exline = ReplaceText(exline, " XOR ", "O");
-	exline = ReplaceText(exline, " OR ", "|");
-	exline = ReplaceText(exline, " GCD ", "‚f");
-	exline = ReplaceText(exline, " LCM ", "‚k");
+	//æ¼”ç®—å­ã‚’1æ–‡å­—ã«å†…éƒ¨ç½®æ›
+	exline = ReplaceText(exline, L" AND ", L"&");
+	exline = ReplaceText(exline, L" XOR ", L"ï¼¾");
+	exline = ReplaceText(exline, L" OR ", L"|");
+	exline = ReplaceText(exline, L" GCD ", L"ï¼§");
+	exline = ReplaceText(exline, L" LCM ", L"ï¼¬");
 
-	//ƒJƒ“ƒ}‚Ìœ‹
-	KommaFlag = (exline.Pos(',')>0);
-	exline = ReplaceStr(exline, ",", "");
+	//ã‚«ãƒ³ãƒã®é™¤å»
+	KommaFlag = (exline.Pos(L',')>0);
+	exline = ReplaceStr(exline, L",", L"");
 
 	UnicodeString answer;
 
-	//•‚“®¬”“_—áŠO‚ğˆê“I‚Éƒ}ƒXƒN
+	//æµ®å‹•å°æ•°ç‚¹ä¾‹å¤–ã‚’ä¸€æ™‚çš„ã«ãƒã‚¹ã‚¯
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	TFPUExceptionMask tmpMask;
 	tmpMask<<exInvalidOp<<exDenormalized<<exZeroDivide<<exOverflow<<exUnderflow<<exPrecision;
@@ -706,21 +717,21 @@ void __fastcall TCalculator::CalcLine(
 		Calculating = true;
 		isError = false;
 		try {
-			if (TRegEx::IsMatch(exline, "[^\\-^+*/%&O|‚f‚k:()!,.\\w\\s]")) {
-				ErrMsg = "•s³‚È•¶š";
+			if (TRegEx::IsMatch(exline, L"[^\\-^+*/%&ï¼¾|ï¼§ï¼¬:()!,.\\w\\s]")) {
+				ErrMsg = L"ä¸æ­£ãªæ–‡å­—";
 				Abort();
 			}
 
-			//Œ»İ
-			if (SameText(exline, "Now"))
-				answer = FormatDateTime("hh:nn:ss", Now());
-			//’P“Æ‚Ì®” (16i/10i•ÏŠ·)
+			//ç¾åœ¨æ™‚åˆ»
+			if (SameText(exline, L"Now"))
+				answer = FormatDateTime(L"hh:nn:ss", Now());
+			//å˜ç‹¬ã®æ•´æ•° (16é€²/10é€²å¤‰æ›)
 			else if (IsHexOrInt(exline))
 				answer = LongDoubleToStr(EvalNumStr(exline), !IsHexStr(exline));
-			//’P“Æ‚ÌŠÔ (•b‚É•ÏŠ·)
-			else if (IsTimeStr(s))
+			//å˜ç‹¬ã®æ™‚é–“ (ç§’ã«å¤‰æ›)
+			else if (IsTimeStr(exline))
 				answer = LongDoubleToStr(EvalNumStr(exline));
-			//®
+			//å¼
 			else
 				answer = EvalLine(exline);
 		}
@@ -733,22 +744,22 @@ void __fastcall TCalculator::CalcLine(
 		SetExceptionMask(orgMask);
 	}
 
-	//Œ‹‰Ê•\¦
+	//çµæœè¡¨ç¤º
 	if (!isError) {
 		if (use_cb) {
 			OutputLine = answer;
 		}
 		else {
 			add_ComboBox_history(HistComboBox,
-				Trim(get_tkn(s, '=')).cat_sprintf(_T(" = %s"), answer.c_str()));
+				Trim(get_tkn(s, L'=')).cat_sprintf(L" = %s", answer.c_str()));
 			SetLineEdit(answer);
 		}
 	}
-	//ƒGƒ‰[•\¦
+	//ã‚¨ãƒ©ãƒ¼è¡¨ç¤º
 	else {
 		if (use_cb) {
-			if (ErrMsg.IsEmpty()) ErrMsg = "“ü—Í“à—e‚ÌŒë‚è";
-			OutputLine.sprintf(_T("ERR: %s [%s]"), ErrMsg.c_str(), s.c_str());
+			if (ErrMsg.IsEmpty()) ErrMsg = L"å…¥åŠ›å†…å®¹ã®èª¤ã‚Š";
+			OutputLine.sprintf(L"ERR: %s [%s]", ErrMsg.c_str(), s.c_str());
 		}
 		else {
 			ShowError();
@@ -757,12 +768,12 @@ void __fastcall TCalculator::CalcLine(
 }
 
 //---------------------------------------------------------------------------
-//“ü—Ís‚ğİ’è(•¡”s‚È‚ç + ‚Å˜AŒ‹)
+//å…¥åŠ›è¡Œã‚’è¨­å®š(è¤‡æ•°è¡Œãªã‚‰ + ã§é€£çµ)
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TCalculator::SetLineStr(UnicodeString s)
 {
-	//•¡”s‚Ìê‡ + ‚Å˜AŒ‹
-	std::unique_ptr<TStringList> lst(new TStringList());
+	//è¤‡æ•°è¡Œã®å ´åˆ + ã§é€£çµ
+	auto lst = std::make_unique<TStringList>();
 	lst->Text = s;
 	if (lst->Count>1) {
 		s = EmptyStr;
@@ -772,7 +783,7 @@ UnicodeString __fastcall TCalculator::SetLineStr(UnicodeString s)
 			if (s.IsEmpty())
 				s = lbuf;
 			else
-				s.cat_sprintf(_T("+%s"), Trim(lbuf).c_str());
+				s.cat_sprintf(L"+%s", Trim(lbuf).c_str());
 		}
 	}
 	else {
@@ -782,7 +793,7 @@ UnicodeString __fastcall TCalculator::SetLineStr(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//“ü—Í—“‚Ìİ’è
+//å…¥åŠ›æ¬„ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::SetLineEdit(UnicodeString s)
 {
@@ -792,13 +803,13 @@ void __fastcall TCalculator::SetLineEdit(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒ‰[‚ğ•\¦
+//ã‚¨ãƒ©ãƒ¼ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::ShowError(_TCHAR *msg)
 {
 	UnicodeString s = msg;
 	if (s.IsEmpty()) s = ErrMsg;
-	if (s.IsEmpty()) s = "“ü—Í“à—e‚ÌŒë‚è";
+	if (s.IsEmpty()) s = L"å…¥åŠ›å†…å®¹ã®èª¤ã‚Š";
 
 	if (LineEdit->Focused()) {
 		UnicodeString lbuf = LineEdit->Text;
@@ -825,11 +836,11 @@ void __fastcall TCalculator::ShowError(_TCHAR *msg)
 }
 
 //---------------------------------------------------------------------------
-//ŒvZ®‚É•¶š—ñ‚ğ’Ç‰Á
+//è¨ˆç®—å¼ã«æ–‡å­—åˆ—ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::AppendToLine(UnicodeString s)
 {
-	int p = s.Pos('(');
+	int p = s.Pos(L'(');
 	if (p>0) p = s.Length() - p;
 
 	if (HistComboBox->Focused()) {
@@ -845,16 +856,16 @@ void __fastcall TCalculator::AppendToLine(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//“ü—Í—“‚Å‚ÌƒL[‘€ì
+//å…¥åŠ›æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::LineEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (contained_wd_i(KeysStr_CsrDown, KeyStr)) KeyStr = "DOWN";
+	if (contained_wd_i(KeysStr_CsrDown, KeyStr)) KeyStr = L"DOWN";
 
 	bool handled = true;
 	if		(equal_ENTER(KeyStr))		CalcLine(Trim(LineEdit->Text));
-	else if (SameText(KeyStr, "DOWN"))	HistComboBox->SetFocus();
+	else if (SameText(KeyStr, L"DOWN"))	HistComboBox->SetFocus();
 	else handled = false;
 
 	if (handled) Key = 0;
@@ -866,7 +877,7 @@ void __fastcall TCalculator::LineEditKeyPress(TObject *Sender, System::WideChar 
 	if (Key==VK_RETURN) Key = 0;
 }
 //---------------------------------------------------------------------------
-//—š—ğ—“‚Å‚ÌƒL[‘€ì
+//å±¥æ­´æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::HistComboBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -874,7 +885,7 @@ void __fastcall TCalculator::HistComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 
 	bool handled = true;
 	if (equal_ENTER(KeyStr)) {
-		CalcLine(Trim(get_tkn(HistComboBox->Text, '=')));
+		CalcLine(Trim(get_tkn(HistComboBox->Text, L'=')));
 	}
 	else if (contained_wd_i(KeysStr_CsrUp,   KeyStr) && !HistComboBox->DroppedDown) {
 		LineEdit->SetFocus();
@@ -882,10 +893,10 @@ void __fastcall TCalculator::HistComboBoxKeyDown(TObject *Sender, WORD &Key, TSh
 	else if (contained_wd_i(KeysStr_CsrDown, KeyStr) && !HistComboBox->DroppedDown) {
 		HistComboBox->DroppedDown = true;
 	}
-	else if (SameText(KeyStr, "BKSP")) {
+	else if (SameText(KeyStr, L"BKSP")) {
 		UnicodeString lbuf = HistComboBox->Text;
-		if (lbuf.Pos('=')) {
-			lbuf = Trim(get_tkn(lbuf, '=')) + " ";
+		if (lbuf.Pos(L'=')) {
+			lbuf = Trim(get_tkn(lbuf, L'=')) + L" ";
 			HistComboBox->Text = lbuf;
 			HistComboBox->SelStart = lbuf.Length();
 		}
@@ -903,7 +914,7 @@ void __fastcall TCalculator::AngleActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::AngleActionUpdate(TObject *Sender)
 {
-	((TAction *)Sender)->Caption = (AngleMode==1)? "RAD" : (AngleMode==2)? "GRAD" : "DEG";
+	((TAction *)Sender)->Caption = (AngleMode==1)? L"RAD" : (AngleMode==2)? L"GRAD" : L"DEG";
 }
 
 //---------------------------------------------------------------------------
@@ -913,7 +924,7 @@ void __fastcall TCalculator::RefDefBtnClick(TObject *Sender)
 {
 	ConstPopupMenu->Items->Clear();
 
-	//’è”
+	//å®šæ•°
 	TMenuItem *mp;
 	for (int i=HideDefConst? DefConstCount : 0; i<ConstList->Count; i++) {
 		mp = new TMenuItem(ConstPopupMenu);
@@ -922,10 +933,10 @@ void __fastcall TCalculator::RefDefBtnClick(TObject *Sender)
 		ConstPopupMenu->Items->Add(mp);
 	}
 
-	//ŠÖ”
+	//é–¢æ•°
 	if (FuncList->Count>0) {
 		mp = new TMenuItem(ConstPopupMenu);
-		mp->Caption = "-";
+		mp->Caption = L"-";
 		ConstPopupMenu->Items->Add(mp);
 		for (int i=0; i<FuncList->Count; i++) {
 			mp = new TMenuItem(ConstPopupMenu);
@@ -935,9 +946,9 @@ void __fastcall TCalculator::RefDefBtnClick(TObject *Sender)
 		}
 	}
 
-	//•ÒW
+	//ç·¨é›†
 	mp = new TMenuItem(ConstPopupMenu);
-	mp->Caption = "-";
+	mp->Caption = L"-";
 	ConstPopupMenu->Items->Add(mp);
 	mp = new TMenuItem(ConstPopupMenu);
 	mp->Action = EditDefAction;
@@ -950,22 +961,21 @@ void __fastcall TCalculator::RefDefBtnClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::RefDefItemClick(TObject *Sender)
 {
-	AppendToLine(ReplaceStr(get_tkn(((TMenuItem*)Sender)->Caption, '='), "&", ""));
+	AppendToLine(ReplaceStr(get_tkn(((TMenuItem*)Sender)->Caption, L'='), L"&", L""));
 }
 
 //---------------------------------------------------------------------------
-//’è‹`ƒtƒ@ƒCƒ‹‚Ì•ÒW
+//å®šç¾©ãƒ•ã‚¡ã‚¤ãƒ«ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::EditDefActionExecute(TObject *Sender)
 {
 	UnicodeString fnam = ExePath + CALC_INI_FILE;
-	std::unique_ptr<UsrIniFile> def_file(new UsrIniFile(fnam));
+	auto def_file = std::make_unique<UsrIniFile>(fnam);
 	if (def_file->SectionList->Count==0) {
-		//V‹Kì¬
-		std::unique_ptr<TStringList> dummy(new TStringList());
-		def_file->WriteString("Constant", "Tax",    "0.08\tÁ”ïÅ");
-		def_file->WriteString("Function", "cot(X)", "1/tan(X)\t—]Ú");
-		def_file->WriteBool("Option", "HideDefConst", false);
+		//æ–°è¦ä½œæˆ
+		def_file->WriteString(L"Constant", L"Tax",    L"0.08\tæ¶ˆè²»ç¨");
+		def_file->WriteString(L"Function", L"cot(X)", L"1/tan(X)\tä½™æ¥");
+		def_file->WriteBool(L"Option", L"HideDefConst", false);
 		def_file->UpdateFile(true);
 	}
 	open_by_TextEditor(fnam);
@@ -976,11 +986,11 @@ void __fastcall TCalculator::EditDefActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::NowBtnClick(TObject *Sender)
 {
-	AppendToLine(FormatDateTime("hh:nn:ss", Now()));
+	AppendToLine(FormatDateTime(L"hh:nn:ss", Now()));
 }
 
 //---------------------------------------------------------------------------
-//16i/10i•ÏŠ·
+//16é€²/10é€²å¤‰æ›
 //---------------------------------------------------------------------------
 void __fastcall TCalculator::ToHexDecActionExecute(TObject *Sender)
 {
@@ -996,7 +1006,7 @@ void __fastcall TCalculator::ToHexDecActionExecute(TObject *Sender)
 void __fastcall TCalculator::ToHexDecActionUpdate(TObject *Sender)
 {
 	UnicodeString s = LineEdit->Text;
-	((TAction *)Sender)->Caption = IsHexStr(s)? "D&EC" : "H&EX";
+	((TAction *)Sender)->Caption = IsHexStr(s)? L"D&EC" : L"H&EX";
 	((TAction *)Sender)->Enabled = IsHexOrInt(s);
 }
 

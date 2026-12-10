@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file thumb_thread.h
- * @brief ƒTƒ€ƒlƒCƒ‹æ“¾ƒXƒŒƒbƒh
+ * @brief ã‚µãƒ ãƒã‚¤ãƒ«å–å¾—ã‚¹ãƒ¬ãƒƒãƒ‰
  */
 //---------------------------------------------------------------------------
 #ifndef ThumbnailThreadH
@@ -8,108 +8,63 @@
 
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
+#include <Vcl.Graphics.hpp>
+#include <memory>
+
+struct ThumbnailListDeleter
+{
+	void operator()(TStringList *list) const;
+};
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒTƒ€ƒlƒCƒ‹æ“¾ƒXƒŒƒbƒh
+ * @brief ã‚µãƒ ãƒã‚¤ãƒ«å–å¾—ã‚¹ãƒ¬ãƒƒãƒ‰
  */
 class TThumbnailThread : public TThread
 {
 private:
-	TMultiReadExclusiveWriteSynchronizer *TaskRWLock;
+	std::unique_ptr<TMultiReadExclusiveWriteSynchronizer> TaskRWLock;
+	std::unique_ptr<TStringList, ThumbnailListDeleter> ThumbnailListOwner;
 
-	//ƒXƒŒƒbƒhƒZ[ƒt‚ğl—¶‚µ‚½ƒvƒƒpƒeƒB
+	//ã‚¹ãƒ¬ãƒƒãƒ‰ã‚»ãƒ¼ãƒ•ã‚’è€ƒæ…®ã—ãŸãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 	bool FReqClear;
-	bool __fastcall GetReqClear()
-	{
-		TaskRWLock->BeginRead();
-		bool v = FReqClear;
-		TaskRWLock->EndRead();
-		return v;
-	}
-	void __fastcall SetReqClear(bool Value)
-	{
-		TaskRWLock->BeginWrite();
-		FReqClear = Value;
-		TaskRWLock->EndWrite();
-	}
+	bool __fastcall GetReqClear();
+	void __fastcall SetReqClear(bool Value);
 
 	bool FReqStart;
-	bool __fastcall GetReqStart()
-	{
-		TaskRWLock->BeginRead();
-		bool v = FReqStart;
-		TaskRWLock->EndRead();
-		return v;
-	}
-	void __fastcall SetReqStart(bool Value)
-	{
-		TaskRWLock->BeginWrite();
-		FReqStart = Value;
-		TaskRWLock->EndWrite();
-	}
+	bool __fastcall GetReqStart();
+	void __fastcall SetReqStart(bool Value);
 
 	bool FReqMake;
-	bool __fastcall GetReqMake()
-	{
-		TaskRWLock->BeginRead();
-		bool v = FReqMake;
-		TaskRWLock->EndRead();
-		return v;
-	}
-	void __fastcall SetReqMake(bool Value)
-	{
-		TaskRWLock->BeginWrite();
-		FReqMake = Value;
-		TaskRWLock->EndWrite();
-	}
+	bool __fastcall GetReqMake();
+	void __fastcall SetReqMake(bool Value);
 
-	bool FIsEmpty;
-	bool __fastcall GetIsEmpty()
-	{
-		TaskRWLock->BeginRead();
-		bool v = FIsEmpty;
-		TaskRWLock->EndRead();
-		return v;
-	}
-	void __fastcall SetIsEmpty(bool Value)
-	{
-		TaskRWLock->BeginWrite();
-		FIsEmpty = Value;
-		TaskRWLock->EndWrite();
-	}
+	bool __fastcall GetIsEmpty();
 
-	int FCount;
-	int __fastcall GetCount()
-	{
-		TaskRWLock->BeginRead();
-		int v = ThumbnailList->Count;
-		TaskRWLock->EndRead();
-		return v;
-	}
+	int __fastcall GetCount();
 
 	void __fastcall Execute();
 
 public:
 	HWND CallbackWnd;
 
-	__property bool ReqClear = {read = GetReqClear, write = SetReqClear};	//!< ƒŠƒXƒg‚ÌƒNƒŠƒA—v‹
-	__property bool ReqStart = {read = GetReqStart, write = SetReqStart};	//!< æ“¾ƒXƒ^[ƒg—v‹
-	__property bool ReqMake  = {read = GetReqMake,  write = SetReqMake};	//!< ŒÂ•Êì¬—v‹
-	__property bool IsEmpty  = {read = GetIsEmpty,  write = SetIsEmpty};	//!< ƒTƒ€ƒlƒCƒ‹–¢æ“¾
-	__property int  Count    = {read = GetCount};							//!< ƒŠƒXƒg€–Ú”
+	__property bool ReqClear = {read = GetReqClear, write = SetReqClear};	//!< ãƒªã‚¹ãƒˆã®ã‚¯ãƒªã‚¢è¦æ±‚
+	__property bool ReqStart = {read = GetReqStart, write = SetReqStart};	//!< å–å¾—ã‚¹ã‚¿ãƒ¼ãƒˆè¦æ±‚
+	__property bool ReqMake  = {read = GetReqMake,  write = SetReqMake};	//!< å€‹åˆ¥ä½œæˆè¦æ±‚
+	__property bool IsEmpty  = {read = GetIsEmpty};							//!< ã‚µãƒ ãƒã‚¤ãƒ«ãƒªã‚¹ãƒˆã®å†æ§‹ç¯‰ãŒå¿…è¦
+	__property int  Count    = {read = GetCount};							//!< ãƒªã‚¹ãƒˆé …ç›®æ•°
 
 	int MakeIndex;
 	int StartIndex;
 
-	TStringList *ThumbnailList;	//!< ƒTƒ€ƒlƒCƒ‹ƒŠƒXƒg
+	TStringList *ThumbnailList;	//!< ThumbnailListOwner ãŒæ‰€æœ‰ã™ã‚‹ãƒªã‚¹ãƒˆã¸ã®éæ‰€æœ‰ãƒã‚¤ãƒ³ã‚¿
 	UnicodeString __fastcall GetListItem(int idx);
 	void __fastcall SetListItem(int idx, UnicodeString s);
 	Graphics::TBitmap* __fastcall GetListBitmap(int idx);
 	Graphics::TBitmap* __fastcall GetListBitmap(UnicodeString fnam);
 
 	/**
-	 * @brief ƒRƒ“ƒXƒgƒ‰ƒNƒ^
+	 * @brief ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿
 	 * @param CreateSuspended 
 	 */
 	__fastcall TThumbnailThread(bool CreateSuspended);

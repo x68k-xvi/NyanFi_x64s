@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file FtpDlg.h
- * @brief FTPÚ‘±ƒ_ƒCƒAƒƒO
+ * @brief FTPæ¥ç¶šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //---------------------------------------------------------------------------
 #ifndef FtpDlgH
@@ -16,14 +16,15 @@
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.Mask.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief FTPÚ‘±ƒ_ƒCƒAƒƒO
+ * @brief FTPæ¥ç¶šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TFtpConnectDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AddHostAction;
 	TAction *ChgHostAction;
 	TAction *ConnectAction;	TButton *DelMenuBtn;
@@ -79,7 +80,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall PageControl1DrawTab(TCustomTabControl *Control, int TabIndex, const TRect &Rect, bool Active);
 	void __fastcall HostListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
@@ -96,12 +96,12 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall RefSoundBtnClick(TObject *Sender);
 	void __fastcall TestSoundBtnClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *HostList;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> HostList;
 
 	UnicodeString __fastcall MakeHostItem();
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString HostItem;
 
 	__fastcall TFtpConnectDlg(TComponent* Owner);

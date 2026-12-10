@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file JsonView.h
- * @brief JSONƒrƒ…[ƒA
+ * @brief JSONãƒ“ãƒ¥ãƒ¼ã‚¢
  */
 //---------------------------------------------------------------------------
 #ifndef JsonViewH
@@ -22,14 +22,15 @@
 #include <Xml.xmldom.hpp>
 #include <Xml.XMLIntf.hpp>
 #include <Vcl.Mask.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief JSONƒrƒ…[ƒA
+ * @brief JSONãƒ“ãƒ¥ãƒ¼ã‚¢
  */
 class TJsonViewer : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AutoAction;
 	TAction *CollapseAction;
 	TAction *CopyAction;
@@ -103,13 +104,21 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FindEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall FindEditKeyPress(TObject *Sender, System::WideChar &Key);
 
-private:	// ƒ†[ƒU[éŒ¾
-	//ViewBusy ƒvƒƒpƒeƒB  ƒcƒŠ[ƒrƒ…[ˆ—’†
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	struct JsonNodeData
+	{
+		TJSONValue *Value;
+		TJSONPair *Pair;
+		UnicodeString LiteralJson;
+	};
+
+	//ViewBusy ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£  ãƒ„ãƒªãƒ¼ãƒ“ãƒ¥ãƒ¼å‡¦ç†ä¸­
 	bool FViewBusy;
 	void __fastcall SetViewBusy(bool Value);
 	__property bool ViewBusy = {read = FViewBusy,  write = SetViewBusy};
 
 	UnicodeString OrgText;
+	std::unique_ptr<TJSONValue> JsonDocument;
 	UnicodeString ErrMsg;
 	bool isJsonErr;
 	int  ErrLine;
@@ -122,12 +131,14 @@ private:	// ƒ†[ƒU[éŒ¾
 
 	void __fastcall WmFormShowed(TMessage &msg);
 
+	TTreeNode* __fastcall AddJsonNode(TTreeNode *Parent, const UnicodeString &Text,
+		TJSONValue *Value = nullptr, TJSONPair *Pair = nullptr, const UnicodeString &LiteralJson = EmptyStr);
 	void __fastcall AssignJsonView(TJSONValue *val, TTreeNode *np);
-	UnicodeString __fastcall GetTreeViewText(TTreeNode *Node = NULL, bool is_json = false);
-	UnicodeString __fastcall GetJsonPath(TTreeNode *Node = NULL);
+	UnicodeString __fastcall GetTreeViewText(TTreeNode *Node = nullptr, bool is_json = false);
+	UnicodeString __fastcall GetJsonPath(TTreeNode *Node = nullptr);
 	bool __fastcall MatchNode(TTreeNode *Node);
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString FileName;
 	bool isClip;
 

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“‚ÌŽÀs												//
+//  ã‚³ãƒžãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ã®å®Ÿè¡Œ												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -9,11 +9,11 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TExeCmdDlg *ExeCmdDlg = NULL;
+TExeCmdDlg *ExeCmdDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TExeCmdDlg::TExeCmdDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), FileRec(nullptr), inp_CurName(false), inp_LastCmd(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -22,8 +22,6 @@ void __fastcall TExeCmdDlg::FormCreate(TObject *Sender)
 	UserModule->SetUsrPopupMenu(this);
 
 	ExeComboBox->Tag = CBTAG_HISTORY;
-
-	inp_CurName = inp_LastCmd = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TExeCmdDlg::FormShow(TObject *Sender)
@@ -35,35 +33,36 @@ void __fastcall TExeCmdDlg::FormShow(TObject *Sender)
 	Constraints->MinWidth  = SCALED_THIS(500);
 
 	IniFile->LoadPosInfo(this, DialogCenter);
-	IniFile->LoadComboBoxItems(ExeComboBox,	_T("CmdLnHistory"));
+	IniFile->LoadComboBoxItems(ExeComboBox,	L"CmdLnHistory");
 
-	LogStdOutCheckBox->Checked	= IniFile->ReadBoolGen(_T("ExeDlgLogStdOut"));
-	CopyStdOutCheckBox->Checked = IniFile->ReadBoolGen(_T("ExeDlgCopyStdOut"));
-	SaveStdOutCheckBox->Checked = IniFile->ReadBoolGen(_T("ExeDlgSaveStdOut"));
-	ListStdOutCheckBox->Checked = IniFile->ReadBoolGen(_T("ExeDlgListStdOut"));
-	SaveNameEdit->Text			= IniFile->ReadStrGen(_T("ExeDlgSaveName"));
-	RunAsCheckBox->Checked		= IniFile->ReadBoolGen(_T("ExeDlgRunAs"));
-	UacDlgCheckBox->Checked		= IniFile->ReadBoolGen(_T("ExeDlgUacDlg"));
+	LogStdOutCheckBox->Checked	= IniFile->ReadBoolGen(L"ExeDlgLogStdOut");
+	CopyStdOutCheckBox->Checked = IniFile->ReadBoolGen(L"ExeDlgCopyStdOut");
+	SaveStdOutCheckBox->Checked = IniFile->ReadBoolGen(L"ExeDlgSaveStdOut");
+	ListStdOutCheckBox->Checked = IniFile->ReadBoolGen(L"ExeDlgListStdOut");
+	SaveNameEdit->Text			= IniFile->ReadStrGen(L"ExeDlgSaveName");
+	RunAsCheckBox->Checked		= IniFile->ReadBoolGen(L"ExeDlgRunAs");
+	UacDlgCheckBox->Checked		= IniFile->ReadBoolGen(L"ExeDlgUacDlg");
 
 	ExeComboBox->SetFocus();
-	//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ìƒtƒ@ƒCƒ‹–¼‚ð“ü—Í
-	if (inp_CurName) {
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å…¥åŠ›
+	if (inp_CurName && FileRec) {
 		UnicodeString fnam = add_quot_if_spc(FileRec->n_name);
 		int p;
-		//ŽÀs‰Â”\ƒtƒ@ƒCƒ‹
+		//å®Ÿè¡Œå¯èƒ½ãƒ•ã‚¡ã‚¤ãƒ«
 		if (test_FileExt(FileRec->f_ext, FExtExeFile)) {
-			ExeComboBox->Text = fnam += " ";
+			ExeComboBox->Text = fnam + L" ";
 			p = ExeComboBox->Text.Length();
 		}
-		//‚»‚Ì‘¼‚Ìƒtƒ@ƒCƒ‹
+		//ãã®ä»–ã®ãƒ•ã‚¡ã‚¤ãƒ«
 		else {
-			ExeComboBox->Text = " " + fnam;
+			ExeComboBox->Text = L" " + fnam;
 			p = 0;
 		}
 		ExeComboBox->SelStart = p;
 	}
-	//‘O‰ñ—p‚¢‚½ƒRƒ}ƒ“ƒh‚ð•\Ž¦
+	//å‰å›žç”¨ã„ãŸã‚³ãƒžãƒ³ãƒ‰ã‚’è¡¨ç¤º
 	else if (inp_LastCmd) {
+		ExeComboBox->Text = EmptyStr;
 		if (ExeComboBox->Items->Count>0) ExeComboBox->ItemIndex = 0;
 	}
 }
@@ -71,17 +70,18 @@ void __fastcall TExeCmdDlg::FormShow(TObject *Sender)
 void __fastcall TExeCmdDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->SaveComboBoxItems(ExeComboBox,	_T("CmdLnHistory"));
+	IniFile->SaveComboBoxItems(ExeComboBox,	L"CmdLnHistory");
 
-	IniFile->WriteBoolGen(_T("ExeDlgLogStdOut"),	LogStdOutCheckBox);
-	IniFile->WriteBoolGen(_T("ExeDlgCopyStdOut"),	CopyStdOutCheckBox);
-	IniFile->WriteBoolGen(_T("ExeDlgSaveStdOut"),	SaveStdOutCheckBox);
-	IniFile->WriteBoolGen(_T("ExeDlgListStdOut"),	ListStdOutCheckBox);
-	IniFile->WriteStrGen(_T("ExeDlgSaveName"),		SaveNameEdit);
-	IniFile->WriteBoolGen(_T("ExeDlgRunAs"),		RunAsCheckBox);
-	IniFile->WriteBoolGen(_T("ExeDlgUacDlg"),		UacDlgCheckBox);
+	IniFile->WriteBoolGen(L"ExeDlgLogStdOut",	LogStdOutCheckBox);
+	IniFile->WriteBoolGen(L"ExeDlgCopyStdOut",	CopyStdOutCheckBox);
+	IniFile->WriteBoolGen(L"ExeDlgSaveStdOut",	SaveStdOutCheckBox);
+	IniFile->WriteBoolGen(L"ExeDlgListStdOut",	ListStdOutCheckBox);
+	IniFile->WriteStrGen(L"ExeDlgSaveName",		SaveNameEdit);
+	IniFile->WriteBoolGen(L"ExeDlgRunAs",		RunAsCheckBox);
+	IniFile->WriteBoolGen(L"ExeDlgUacDlg",		UacDlgCheckBox);
 
 	inp_CurName = inp_LastCmd = false;
+	FileRec = nullptr;
 }
 
 //---------------------------------------------------------------------------
@@ -91,7 +91,7 @@ void __fastcall TExeCmdDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState 
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ìíœ
+//é …ç›®ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TExeCmdDlg::DelItemActionExecute(TObject *Sender)
 {
@@ -103,7 +103,7 @@ void __fastcall TExeCmdDlg::DelItemActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = !ExeComboBox->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//—š—ð‚ÌƒNƒŠƒA
+//å±¥æ­´ã®ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TExeCmdDlg::ClrHistoryItemClick(TObject *Sender)
 {
@@ -111,7 +111,7 @@ void __fastcall TExeCmdDlg::ClrHistoryItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šm’è
+//ç¢ºå®š
 //---------------------------------------------------------------------------
 void __fastcall TExeCmdDlg::OkActionExecute(TObject *Sender)
 {
@@ -121,13 +121,16 @@ void __fastcall TExeCmdDlg::OkActionExecute(TObject *Sender)
 void __fastcall TExeCmdDlg::OkActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
-	if (!ExeComboBox->Text.IsEmpty())
-		ap->Enabled = SaveStdOutCheckBox->Checked? !SaveNameEdit->Text.IsEmpty() : true;
+	if (!Trim(ExeComboBox->Text).IsEmpty())
+		ap->Enabled = SaveStdOutCheckBox->Checked? !Trim(SaveNameEdit->Text).IsEmpty() : true;
 	else
 		ap->Enabled = false;
 
-	for (int i=0; i<OptGroupBox->ControlCount; i++)
-		OptGroupBox->Controls[i]->Enabled = !RunAsCheckBox->Checked && !UacDlgCheckBox->Checked;
+	const bool options_enabled = !RunAsCheckBox->Checked && !UacDlgCheckBox->Checked;
+	for (int i=0; i<OptGroupBox->ControlCount; i++) {
+		TControl *control = OptGroupBox->Controls[i];
+		if (control->Enabled!=options_enabled) control->Enabled = options_enabled;
+	}
 }
 //---------------------------------------------------------------------------
 

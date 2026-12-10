@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  “¯–¼Žžˆ—‚ÌŽ–‘OŽw’èƒ_ƒCƒAƒƒO										//
+//  åŒåæ™‚å‡¦ç†ã®äº‹å‰æŒ‡å®šãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "PreSameDlg.h"
@@ -8,11 +8,11 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TPreSameNemeDlg *PreSameNemeDlg = NULL;
+TPreSameNemeDlg *PreSameNemeDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TPreSameNemeDlg::TPreSameNemeDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), PreMode(0)
 {
 }
 //---------------------------------------------------------------------------
@@ -21,14 +21,18 @@ void __fastcall TPreSameNemeDlg::FormShow(TObject *Sender)
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	PreMode = 0;
-	PreModeRadioGroup->SetFocus();
+	PreModeRadioGroup->ItemIndex = PreMode;
+	if (PreModeRadioGroup->CanFocus()) PreModeRadioGroup->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TPreSameNemeDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	PreMode = PreModeRadioGroup->ItemIndex;
+	if (ModalResult==mrOk) {
+		const int idx = PreModeRadioGroup->ItemIndex;
+		PreMode = (idx>=0 && idx<PreModeRadioGroup->Items->Count)? idx : 0;
+	}
 }
 
 //---------------------------------------------------------------------------

@@ -18,7 +18,6 @@ object InspectForm: TInspectForm
   Position = poDesigned
   ShowHint = True
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnHide = FormHide
   OnKeyDown = FormKeyDown
   OnShow = FormShow

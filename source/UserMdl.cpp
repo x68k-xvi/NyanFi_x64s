@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ”Ä—p‹¤—pƒ‚ƒWƒ…[ƒ‹													//
+ï»¿//----------------------------------------------------------------------//
+// æ±ç”¨å…±ç”¨ãƒ¢ã‚¸ãƒ¥ãƒ¼ãƒ«													//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scale.h"
@@ -20,21 +20,44 @@
 #pragma resource "*.dfm"
 TUserModule *UserModule;
 
+namespace
+{
+class ModuleGuard final
+{
+public:
+	explicit ModuleGuard(HMODULE handle) : Handle(handle) {}
+	~ModuleGuard() { if (Handle) ::FreeLibrary(Handle); }
+
+	ModuleGuard(const ModuleGuard&) = delete;
+	ModuleGuard& operator=(const ModuleGuard&) = delete;
+
+	HMODULE Get() const { return Handle; }
+	explicit operator bool() const { return Handle!=nullptr; }
+
+private:
+	HMODULE Handle;
+};
+}
+
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒg•Û‘¶ƒR[ƒhƒy[ƒW
+//ãƒ†ã‚­ã‚¹ãƒˆä¿å­˜ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸
 code_page_inf SaveCodePages[MAX_SAVE_CODEPAGES] = {
-	{  932,	"Shift_JIS"},
-	{65001,	"UTF-8"},
-	{65001,	"UTF-8N"},
-	{ 1200,	"UTF-16"},
-	{ 1201,	"UTF-16(BE)"},
-	{20932,	"EUC-JP"},
-	{50220,	"ISO-2022-JP"}
+	{  932,	L"Shift_JIS"},
+	{65001,	L"UTF-8"},
+	{65001,	L"UTF-8N"},
+	{ 1200,	L"UTF-16"},
+	{ 1201,	L"UTF-16(BE)"},
+	{20932,	L"EUC-JP"},
+	{50220,	L"ISO-2022-JP"}
 };
 
 //---------------------------------------------------------------------------
 __fastcall TUserModule::TUserModule(TComponent* Owner)
-	: TDataModule(Owner)
+	: TDataModule(Owner),
+	  RefRegExListOwner(std::make_unique<TStringList>()),
+	  CmdParamListOwner(std::make_unique<TStringList>()),
+	  RefRegExList(RefRegExListOwner.get()),
+	  CmdParamList(CmdParamListOwner.get())
 {
 }
 //---------------------------------------------------------------------------
@@ -42,93 +65,84 @@ void __fastcall TUserModule::DataModuleCreate(TObject *Sender)
 {
 	BlinkObj = NULL;
 
-	//ƒ}ƒEƒXƒ|ƒCƒ“ƒ^[‚ğİ’è
-	crHandGrabR = (TCursor)6;	//ƒCƒ[ƒWˆÚ“®
-	crSpuitTool = (TCursor)7;	//ƒXƒ|ƒCƒg
-	Screen->Cursors[crHandGrabR] = (HCURSOR)::LoadImage(HInstance, _T("HNDGRB_R"),	 IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE);
-	Screen->Cursors[crSpuitTool] = (HCURSOR)::LoadImage(HInstance, _T("SPUIT_TOOL"), IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE);
+	//ãƒã‚¦ã‚¹ãƒã‚¤ãƒ³ã‚¿ãƒ¼ã‚’è¨­å®š
+	crHandGrabR = (TCursor)6;	//ã‚¤ãƒ¡ãƒ¼ã‚¸ç§»å‹•
+	crSpuitTool = (TCursor)7;	//ã‚¹ãƒã‚¤ãƒˆ
+	Screen->Cursors[crHandGrabR] = (HCURSOR)::LoadImage(HInstance, L"HNDGRB_R",	 IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE);
+	Screen->Cursors[crSpuitTool] = (HCURSOR)::LoadImage(HInstance, L"SPUIT_TOOL", IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE);
 
 	SpuitPanel = NULL;
 	SpuitImage = NULL;
+	SpuitDefColor = col_None;
+	SpuitPanelColor = col_None;
 
 	ActiveListBox  = NULL;
 	ActiveScrPanel = NULL;
 
 	SaveTxtDlg->Filter	   = F_FILTER_TXT;
-	SaveTxtDlg->DefaultExt = "txt";
+	SaveTxtDlg->DefaultExt = L"txt";
 	SaveTxtDlg->Encodings->Clear();
 	for (int i=0; i<MAX_SAVE_CODEPAGES; i++) SaveTxtDlg->Encodings->Add(SaveCodePages[i].name);
 
-	//ƒRƒ}ƒ“ƒhƒpƒ‰ƒ[ƒ^‚ÌQÆ
-	CmdParamList = new TStringList();
-
-	//³‹K•\Œ»‚ÌQÆ
-	RefRegExList = new TStringList();
+	//æ­£è¦è¡¨ç¾ã®å‚ç…§
 	RefRegExList->Text =
-		"\\	Ÿ‚Ìƒƒ^•¶š‚ğƒNƒH[ƒg\n"
-		"^	s“ª\n"
-		".	‰üsˆÈŠO‚Ì‚·‚×‚Ä‚Ì•¶š\n"
-		"$	s––\n"
-		"|	‘I‘ğ\n"
-		"()	ƒOƒ‹[ƒv‰»\n"
-		"[]	•¶šƒNƒ‰ƒX\n"
-		"-\n"
-		"\\w	’PŒê‚Ì\¬•¶š(‰p”š‚Æ\"_\")\n"
-		"\\W	’PŒê‚Ì\¬•¶šˆÈŠO\n"
-		"\\s	‹ó”’•¶š\n"
-		"\\S	‹ó”’•¶šˆÈŠO\n"
-		"\\d	”š\n"
-		"\\D	”šˆÈŠO\n"
-		"\\b	’PŒê‚Ì‹«ŠE\n"
-		"\\B	’PŒê‚Ì‹«ŠEˆÈŠO\n"
-		"-\n"
-		"*	0 ‰ñˆÈã\n"
-		"+	1 ‰ñˆÈã\n"
-		"?	1 ‰ñ‚Ü‚½‚Í 0 ‰ñ\n"
-		"{n}	‚¿‚å‚¤‚Ç n ‰ñ\n"
-		"{n,}	n ‰ñˆÈã\n"
-		"{n,m}	n ‰ñˆÈã m ‰ñˆÈ‰º\n";
+		L"\\	æ¬¡ã®ãƒ¡ã‚¿æ–‡å­—ã‚’ã‚¯ã‚©ãƒ¼ãƒˆ\n"
+		L"^	è¡Œé ­\n"
+		L".	æ”¹è¡Œä»¥å¤–ã®ã™ã¹ã¦ã®æ–‡å­—\n"
+		L"$	è¡Œæœ«\n"
+		L"|	é¸æŠ\n"
+		L"()	ã‚°ãƒ«ãƒ¼ãƒ—åŒ–\n"
+		L"[]	æ–‡å­—ã‚¯ãƒ©ã‚¹\n"
+		L"-\n"
+		L"\\w	å˜èªã®æ§‹æˆæ–‡å­—(è‹±æ•°å­—ã¨\"_\")\n"
+		L"\\W	å˜èªã®æ§‹æˆæ–‡å­—ä»¥å¤–\n"
+		L"\\s	ç©ºç™½æ–‡å­—\n"
+		L"\\S	ç©ºç™½æ–‡å­—ä»¥å¤–\n"
+		L"\\d	æ•°å­—\n"
+		L"\\D	æ•°å­—ä»¥å¤–\n"
+		L"\\b	å˜èªã®å¢ƒç•Œ\n"
+		L"\\B	å˜èªã®å¢ƒç•Œä»¥å¤–\n"
+		L"-\n"
+		L"*	0 å›ä»¥ä¸Š\n"
+		L"+	1 å›ä»¥ä¸Š\n"
+		L"?	1 å›ã¾ãŸã¯ 0 å›\n"
+		L"{n}	ã¡ã‚‡ã†ã© n å›\n"
+		L"{n,}	n å›ä»¥ä¸Š\n"
+		L"{n,m}	n å›ä»¥ä¸Š m å›ä»¥ä¸‹\n";
 
-	//³‹K•\Œ»ƒƒjƒ…[‚Ìİ’è
+	//æ­£è¦è¡¨ç¾ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã®è¨­å®š
 	for (int i=0; i<RefRegExList->Count; i++) {
 		UnicodeString lbuf = RefRegExList->Strings[i];
 		if (lbuf.IsEmpty()) continue;
 		TMenuItem *mp1 = new TMenuItem(RegExpItem);
 		TMenuItem *mp2 = new TMenuItem(RegExpEItem);
-		if (lbuf[1]=='-') {
+		if (lbuf[1]==L'-') {
 			mp1->Caption = lbuf;
 			mp2->Caption = lbuf;
 		}
 		else {
 			UnicodeString s1 = get_pre_tab(lbuf);
 			UnicodeString s2 = get_post_tab(lbuf);
-			lbuf.sprintf(_T("%-6s %s"), s1.c_str(), s2.c_str());
+			lbuf.sprintf(L"%-6s %s", s1.c_str(), s2.c_str());
 			mp1->Caption = lbuf;
 			mp2->Caption = lbuf;
 			mp1->OnClick = RefRegExItemClick;
 			mp2->OnClick = RefRegExItemClick;
-			RegExpItem->Add(mp1);
-			RegExpEItem->Add(mp2);
 		}
+		RegExpItem->Add(mp1);
+		RegExpEItem->Add(mp2);
 	}
 
-	FileListRect = Rect(0,0, 600,400);	//‰¼İ’è
+	FileListRect = Rect(0,0, 600,400);	//ä»®è¨­å®š
 
 	LastComboBox   = NULL;
 	LastComboBoxSS = 0;
 	LastComboBoxSL = 0;
 }
 //---------------------------------------------------------------------------
-void __fastcall TUserModule::DataModuleDestroy(TObject *Sender)
-{
-	delete CmdParamList;
-	delete RefRegExList;
-}
-
-//---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì‰Šú‰» (TListBox/TCheckListBox ‚É‘Î‰)
-//  DragMode=dmAutomatic ‚È‚çƒhƒ‰ƒbƒO&ƒhƒƒbƒv‚É‚æ‚é€–ÚˆÚ“®‚ª‰Â”\
-//  €–Ú‚Ìã‰ºˆÚ“®‚¨‚æ‚Ñíœ—pƒAƒNƒVƒ‡ƒ“‚ğ’ñ‹Ÿ
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®åˆæœŸåŒ– (TListBox/TCheckListBox ã«å¯¾å¿œ)
+//  DragMode=dmAutomatic ãªã‚‰ãƒ‰ãƒ©ãƒƒã‚°&ãƒ‰ãƒ­ãƒƒãƒ—ã«ã‚ˆã‚‹é …ç›®ç§»å‹•ãŒå¯èƒ½
+//  é …ç›®ã®ä¸Šä¸‹ç§»å‹•ãŠã‚ˆã³å‰Šé™¤ç”¨ã‚¢ã‚¯ã‚·ãƒ§ãƒ³ã‚’æä¾›
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::InitializeListBox(TCustomListBox *lp, UsrScrollPanel *sp)
 {
@@ -179,7 +193,7 @@ void __fastcall TUserModule::UninitializeListBox()
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚ğˆê‚Âã‚Ö
+//ãƒªã‚¹ãƒˆé …ç›®ã‚’ä¸€ã¤ä¸Šã¸
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::UpListItemActionExecute(TObject *Sender)
 {
@@ -200,7 +214,7 @@ void __fastcall TUserModule::UpListItemActionUpdate(TObject *Sender)
 			&& ActiveListBox->ItemIndex>=1 && ActiveListBox->ItemIndex<ActiveListBox->Count;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚ğˆê‚Â‰º‚Ö
+//ãƒªã‚¹ãƒˆé …ç›®ã‚’ä¸€ã¤ä¸‹ã¸
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::DownListItemActionExecute(TObject *Sender)
 {
@@ -221,7 +235,7 @@ void __fastcall TUserModule::DownListItemActionUpdate(TObject *Sender)
 			&& ActiveListBox->ItemIndex>=0 && ActiveListBox->ItemIndex<ActiveListBox->Count-1;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚ğíœ
+//ãƒªã‚¹ãƒˆé …ç›®ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::DelListItemActionExecute(TObject *Sender)
 {
@@ -239,7 +253,7 @@ void __fastcall TUserModule::DelListItemActionUpdate(TObject *Sender)
 			&& ActiveListBox->ItemIndex!=-1;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚ğƒNƒŠƒA
+//ãƒªã‚¹ãƒˆé …ç›®ã‚’ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::ClrListItemActionExecute(TObject *Sender)
 {
@@ -257,7 +271,7 @@ void __fastcall TUserModule::ClrListItemActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒbƒO&ƒhƒƒbƒv‚É‚æ‚éƒŠƒXƒg€–Ú‚ÌˆÚ“®
+//ãƒ‰ãƒ©ãƒƒã‚°&ãƒ‰ãƒ­ãƒƒãƒ—ã«ã‚ˆã‚‹ãƒªã‚¹ãƒˆé …ç›®ã®ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::ListBoxStartDrag(TObject *Sender, TDragObject *&DragObject)
 {
@@ -269,27 +283,37 @@ void __fastcall TUserModule::ListBoxDragOver(TObject *Sender, TObject *Source, i
 {
 	ScrollTimer->Enabled = false;
 
-	TCustomListBox *lp = (TCustomListBox*)Sender;
+	TCustomListBox *lp = dynamic_cast<TCustomListBox*>(Sender);
+	if (!lp) {
+		Accept = false;
+		return;
+	}
 	Accept = (Source == Sender) && (lp->ItemIndex!=-1);
+	if (!Accept) {
+		if (PrevListIdx!=-1) draw_ListItemLine(lp, PrevListIdx);
+		PrevListIdx = -1;
+		return;
+	}
 
 	int ch = lp->ClientHeight;
 	int ih = (class_is_CheckListBox(lp)? ((TCheckListBox*)lp)->ItemHeight : ((TListBox*)lp)->ItemHeight);
 	if (lp->TopIndex>0 && Y<(ih - 4)) {
-		//ã‚ÖƒXƒNƒ[ƒ‹
+		//ä¸Šã¸ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«
 		ScrollTimer->Interval = 100;
 		ScrollTimer->Tag	  = (Y<=0)? -2 : -1;
 		ScrollTimer->Enabled  = true;
 	}
 	else if (Y>(ch - (ih - 4))) {
-		//‰º‚ÖƒXƒNƒ[ƒ‹
+		//ä¸‹ã¸ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«
 		ScrollTimer->Interval = 100;
 		ScrollTimer->Tag	  = (Y>=ch)? 2 : 1;
 		ScrollTimer->Enabled  = true;
 	}
 	else if (Accept) {
 		int idx = lp->ItemAtPos(Point(X, Y), true);
-		draw_ListItemLine(lp, PrevListIdx);		//’¼‘O‚Ìƒhƒƒbƒvæ•\¦‚ğÁ‹
-		draw_ListItemLine(lp, idx);				//V‚µ‚¢ƒhƒƒbƒvæ•\¦‚ğ•`‰æ
+		if (idx==PrevListIdx) return;
+		draw_ListItemLine(lp, PrevListIdx);		//ç›´å‰ã®ãƒ‰ãƒ­ãƒƒãƒ—å…ˆè¡¨ç¤ºã‚’æ¶ˆå»
+		draw_ListItemLine(lp, idx);				//æ–°ã—ã„ãƒ‰ãƒ­ãƒƒãƒ—å…ˆè¡¨ç¤ºã‚’æç”»
 		PrevListIdx = idx;
 	}
 
@@ -300,10 +324,15 @@ void __fastcall TUserModule::ListBoxDragDrop(TObject *Sender, TObject *Source, i
 {
 	ScrollTimer->Enabled  = false;
 
-	TCustomListBox *lp = (TCustomListBox*)Sender;
-	int idx = lp->ItemAtPos(Point(X, Y), true);
-	draw_ListItemLine(lp, PrevListIdx);		//’¼‘O‚Ìƒhƒƒbƒvæ•\¦‚ğÁ‹
-	if (idx!=-1) {
+	TCustomListBox *lp = dynamic_cast<TCustomListBox*>(Sender);
+	if (!lp) return;
+
+	if (PrevListIdx!=-1) draw_ListItemLine(lp, PrevListIdx);	//ç›´å‰ã®ãƒ‰ãƒ­ãƒƒãƒ—å…ˆè¡¨ç¤ºã‚’æ¶ˆå»
+	PrevListIdx = -1;
+
+	if (Source==Sender && lp->ItemIndex>=0) {
+		int idx = lp->ItemAtPos(Point(X, Y), true);
+		if (idx==-1) return;
 		lp->Items->Move(lp->ItemIndex, idx);
 		lp->ItemIndex = idx;
 		if (ActiveScrPanel) ActiveScrPanel->UpdateKnob();
@@ -313,9 +342,13 @@ void __fastcall TUserModule::ListBoxDragDrop(TObject *Sender, TObject *Source, i
 void __fastcall TUserModule::ListBoxEndDrag(TObject *Sender, TObject *Target, int X, int Y)
 {
 	ScrollTimer->Enabled  = false;
+
+	TCustomListBox *lp = dynamic_cast<TCustomListBox*>(Sender);
+	if (lp && PrevListIdx!=-1) draw_ListItemLine(lp, PrevListIdx);
+	PrevListIdx = -1;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì©“®ƒXƒNƒ[ƒ‹
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®è‡ªå‹•ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::ScrollTimerTimer(TObject *Sender)
 {
@@ -323,7 +356,7 @@ void __fastcall TUserModule::ScrollTimerTimer(TObject *Sender)
 		int last_top = ActiveListBox->TopIndex;
 		ActiveListBox->TopIndex = ActiveListBox->TopIndex + ((TComponent*)Sender)->Tag;
 		if (ActiveListBox->TopIndex!=last_top) {
-			draw_ListItemLine(ActiveListBox, PrevListIdx);		//’¼‘O‚Ìƒhƒƒbƒvæ•\¦‚ğÁ‹
+			draw_ListItemLine(ActiveListBox, PrevListIdx);		//ç›´å‰ã®ãƒ‰ãƒ­ãƒƒãƒ—å…ˆè¡¨ç¤ºã‚’æ¶ˆå»
 			PrevListIdx = -1;
 			ActiveListBox->Invalidate();
 		}
@@ -333,11 +366,11 @@ void __fastcall TUserModule::ScrollTimerTimer(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì€–Ú‚É‘Î‚·‚éƒL[‘€ì (ˆÚ“®Aíœ)
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®é …ç›®ã«å¯¾ã™ã‚‹ã‚­ãƒ¼æ“ä½œ (ç§»å‹•ã€å‰Šé™¤)
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::ListBoxOpeItem(UnicodeString keystr)
 {
-	switch (idx_of_word_i("Shift+Ctrl+DOWN|Shift+Ctrl+UP|DEL", keystr)) {
+	switch (idx_of_word_i(L"Shift+Ctrl+DOWN|Shift+Ctrl+UP|DEL", keystr)) {
 	case  0: DownListItemAction->Execute();	break;
 	case  1: UpListItemAction->Execute();	break;
 	case  2: DelListItemAction->Execute();	break;
@@ -349,15 +382,17 @@ bool __fastcall TUserModule::ListBoxOpeItem(UnicodeString keystr)
 }
 
 //---------------------------------------------------------------------------
-//ƒ}ƒEƒXˆÊ’u‚ÌƒsƒNƒZƒ‹F‚ğæ“¾‚·‚éƒXƒ|ƒCƒg‹@”\
+//ãƒã‚¦ã‚¹ä½ç½®ã®ãƒ”ã‚¯ã‚»ãƒ«è‰²ã‚’å–å¾—ã™ã‚‹ã‚¹ãƒã‚¤ãƒˆæ©Ÿèƒ½
 //---------------------------------------------------------------------------
-//ŠJn
+//é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::BeginSpuit(
-	TPanel *pp,			//ƒXƒ|ƒCƒgƒpƒlƒ‹
-	TImage *ip,			//ƒXƒ|ƒCƒgƒCƒ[ƒW
-	TColor col_def)		//ƒfƒtƒHƒ‹ƒgF
+	TPanel *pp,			//ã‚¹ãƒã‚¤ãƒˆãƒ‘ãƒãƒ«
+	TImage *ip,			//ã‚¹ãƒã‚¤ãƒˆã‚¤ãƒ¡ãƒ¼ã‚¸
+	TColor col_def)		//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆè‰²
 {
+	if (!pp) return;
+
 	SpuitImage = ip;
 	if (SpuitImage) SpuitImage->Visible = false;
 
@@ -370,15 +405,18 @@ void __fastcall TUserModule::BeginSpuit(
 	SpuitTimer->Enabled = true;
 }
 //---------------------------------------------------------------------------
-//I—¹
+//çµ‚äº†
 //---------------------------------------------------------------------------
 TColor __fastcall TUserModule::EndSpuit()
 {
 	cursor_Default();
 	SpuitTimer->Enabled = false;
 
-	TColor col = (SpuitPanel && FindControl(get_window_from_pos())!=SpuitPanel)? SpuitPanel->Color : SpuitDefColor;
-	SpuitPanel->Color = SpuitPanelColor;
+	TColor col = SpuitDefColor;
+	if (SpuitPanel) {
+		if (FindControl(get_window_from_pos())!=SpuitPanel) col = SpuitPanel->Color;
+		SpuitPanel->Color = SpuitPanelColor;
+	}
 	SpuitPanel = NULL;
 
 	if (SpuitImage) SpuitImage->Visible = true;
@@ -387,14 +425,14 @@ TColor __fastcall TUserModule::EndSpuit()
 	return col;
 }
 //---------------------------------------------------------------------------
-//ƒXƒ|ƒCƒg“®ì’†?
+//ã‚¹ãƒã‚¤ãƒˆå‹•ä½œä¸­?
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::SpuitEnabled()
 {
 	return SpuitTimer->Enabled;
 }
 //---------------------------------------------------------------------------
-//ƒXƒ|ƒCƒg‚Åƒ}ƒEƒXˆÊ’u‚ÌƒsƒNƒZƒ‹F‚ğæ“¾
+//ã‚¹ãƒã‚¤ãƒˆã§ãƒã‚¦ã‚¹ä½ç½®ã®ãƒ”ã‚¯ã‚»ãƒ«è‰²ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SpuitTimerTimer(TObject *Sender)
 {
@@ -414,7 +452,7 @@ void __fastcall TUserModule::FileDlgClose(TObject *Sender)
 	CloseIME(Application->ActiveFormHandle);
 
 	SaveTxtDlg->Filter	   = F_FILTER_TXT;
-	SaveTxtDlg->DefaultExt = "txt";
+	SaveTxtDlg->DefaultExt = L"txt";
 }
 
 //---------------------------------------------------------------------------
@@ -425,7 +463,7 @@ void __fastcall TUserModule::ComboBoxContextPopup(TObject *Sender, const TPoint 
 		bp->SetFocus();
 		Application->ProcessMessages();
 
-		TMenuItem *mp = bp->PopupMenu? bp->PopupMenu->Items : NULL;
+		TMenuItem *mp = bp->PopupMenu? bp->PopupMenu->Items : nullptr;
 		if (mp) {
 			for (int i=0; i<mp->Count; i++) {
 				TMenuItem *ip = mp->Items[i];
@@ -436,11 +474,13 @@ void __fastcall TUserModule::ComboBoxContextPopup(TObject *Sender, const TPoint 
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒfƒBƒbƒg/ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚É“Æ©ƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[‚ğİ’è
+//ã‚¨ãƒ‡ã‚£ãƒƒãƒˆ/ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã«ç‹¬è‡ªãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SetUsrPopupMenu(TForm *fp)
 {
-	//“ü—Í—“‚Éƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[‚ğİ’è
+	if (!fp) return;
+
+	//å…¥åŠ›æ¬„ã«ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¨­å®š
 	for (int i=0; i<fp->ComponentCount; i++) {
 		TComponent *cp = fp->Components[i];
 		if (class_is_Edit(cp)) {
@@ -463,7 +503,7 @@ void __fastcall TUserModule::SetUsrPopupMenu(TForm *fp)
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒfƒBƒbƒg/ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ìƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[‚ğ•\¦
+//ã‚¨ãƒ‡ã‚£ãƒƒãƒˆ/ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::ShowPopupMenu()
 {
@@ -471,7 +511,7 @@ bool __fastcall TUserModule::ShowPopupMenu()
 
 	TPopupMenu  *mp = class_is_Edit(wp)? 		((TEdit*)wp)->PopupMenu :
 					  class_is_LabeledEdit(wp)?	((TLabeledEdit*)wp)->PopupMenu :
-					  class_is_ComboBox(wp)?	((TComboBox*)wp)->PopupMenu : NULL;
+					  class_is_ComboBox(wp)?	((TComboBox*)wp)->PopupMenu : nullptr;
 	if (!mp) return false;
 
 	TPoint p = wp->ClientToScreen(Point(0, wp->ClientHeight));
@@ -483,24 +523,24 @@ bool __fastcall TUserModule::ShowPopupMenu()
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒH[ƒJƒX‚Ì‚ ‚éƒRƒ“ƒ{ƒ{ƒbƒNƒX‚ğæ“¾
+//ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ã®ã‚ã‚‹ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 TComboBox * __fastcall TUserModule::GetActiveComboBox()
 {
 	TWinControl *cp = Screen->ActiveControl;
-	return class_is_ComboBox(cp)? (TComboBox*)cp : NULL;
+	return class_is_ComboBox(cp)? (TComboBox*)cp : nullptr;
 }
 //---------------------------------------------------------------------------
-//ƒtƒH[ƒJƒX‚Ì‚ ‚éƒJƒXƒ^ƒ€ƒGƒfƒBƒbƒg‚ğæ“¾
+//ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ã®ã‚ã‚‹ã‚«ã‚¹ã‚¿ãƒ ã‚¨ãƒ‡ã‚£ãƒƒãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 TCustomEdit * __fastcall TUserModule::GetActiveCustomEdit()
 {
 	TWinControl *cp = Screen->ActiveControl;
-	return class_is_CustomEdit(cp)? (TCustomEdit *)cp : NULL;
+	return class_is_CustomEdit(cp)? (TCustomEdit *)cp : nullptr;
 }
 
 //---------------------------------------------------------------------------
-//Ø‚èæ‚è
+//åˆ‡ã‚Šå–ã‚Š
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::CutComboActionExecute(TObject *Sender)
 {
@@ -514,7 +554,7 @@ void __fastcall TUserModule::EditComboActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (cp && !cp->SelText.IsEmpty());
 }
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::CopyComboActionExecute(TObject *Sender)
 {
@@ -522,7 +562,7 @@ void __fastcall TUserModule::CopyComboActionExecute(TObject *Sender)
 	if (cp) cp->Perform(WM_COPY, 0, (NativeInt)0);
 }
 //---------------------------------------------------------------------------
-//“\‚è•t‚¯
+//è²¼ã‚Šä»˜ã‘
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PasteComboActionExecute(TObject *Sender)
 {
@@ -540,18 +580,18 @@ void __fastcall TUserModule::EditPaste1Execute(TObject *Sender)
 	TWinControl *wp = Screen->ActiveControl;	if (!wp) return;
 
 	UnicodeString s = get_norm_str(GetClipboardText());
-	if (SameText(wp->Name, "DistrDirEdit") && dir_exists(s)) s = ReplaceStr(s, "\\", "\\\\");
+	if (SameText(wp->Name, L"DistrDirEdit") && dir_exists(s)) s = ReplaceStr(s, L"\\", L"\\\\");
 
 	if (class_is_MaskEdit(wp)) {
 		TMaskEdit *ep = (TMaskEdit*)wp;
 		if (ep->SelText.Length()==ep->EditText.Length() || ep->SelText.Length()==0) {
 			TDateTime dt;
 			if (ToDateTime(s, &dt)) {
-				//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
-				if (SameText(ep->Name, "TimeMaskEdit"))
+				//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
+				if (SameText(ep->Name, L"TimeMaskEdit"))
 					s = format_DateTime(dt);
-				//“ú•t
-				else if(SameText(ep->Name, "DateMaskEdit"))
+				//æ—¥ä»˜
+				else if(SameText(ep->Name, L"DateMaskEdit"))
 					s = format_Date(dt);
 				ep->Text	  = s;
 				ep->SelStart  = 0;
@@ -572,7 +612,7 @@ void __fastcall TUserModule::EditPaste1Execute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‘I‘ğ
+//ã™ã¹ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SelAllComboActionExecute(TObject *Sender)
 {
@@ -587,7 +627,7 @@ void __fastcall TUserModule::SelAllComboActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚±‚ÌŒŸõ•¶š—ñ‚ğ—š—ğ‚©‚çíœ
+//ã“ã®æ¤œç´¢æ–‡å­—åˆ—ã‚’å±¥æ­´ã‹ã‚‰å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::DelHistComboActionExecute(TObject *Sender)
 {
@@ -602,7 +642,7 @@ void __fastcall TUserModule::DelHistComboActionUpdate(TObject *Sender)
 	ap->Enabled = (ap->Visible && cp && cp->Items->Count>0 && !cp->Text.IsEmpty());
 }
 //---------------------------------------------------------------------------
-//ŒŸõ—š—ğ‚ğ‚·‚×‚Äíœ
+//æ¤œç´¢å±¥æ­´ã‚’ã™ã¹ã¦å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::ClrHistComboActionExecute(TObject *Sender)
 {
@@ -619,7 +659,7 @@ void __fastcall TUserModule::ClrHistComboActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh–¼‚ÌQÆ
+//ã‚³ãƒãƒ³ãƒ‰åã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCmdNameActionExecute(TObject *Sender)
 {
@@ -631,15 +671,15 @@ void __fastcall TUserModule::RefCmdNameActionExecute(TObject *Sender)
 			((TCustomEdit*)wp)->SelText = InpCmdsDlg->CmdsComboBox->Text;
 	}
 	else if (class_is_ComboBox(wp)) {
-		//ƒtƒH[ƒJƒX‚ª–ß‚Á‚½‚Æ‚«‘S‘I‘ğ‚É‚È‚Á‚Ä‚µ‚Ü‚¤Œ»Û‚Ö‚Ì‘Îô
+		//ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ãŒæˆ»ã£ãŸã¨ãå…¨é¸æŠã«ãªã£ã¦ã—ã¾ã†ç¾è±¡ã¸ã®å¯¾ç­–
 		TComboBox *cp = (TComboBox*)wp;
 		int s_start = cp->SelStart;
 		int s_len	= cp->SelLength;
 		InpCmdsDlg->toRefer = true;
 
 		InpCmdsDlg->ModeTabControl->TabIndex
-			= ContainsStr(wp->Name, "V")? 1 :
-			  ContainsStr(wp->Name, "I")? 2 :
+			= ContainsStr(wp->Name, L"V")? 1 :
+			  ContainsStr(wp->Name, L"I")? 2 :
 				(UserModule->ScrMode==2)? 1 :
 				(UserModule->ScrMode==4)? 2 : 0;
 
@@ -654,17 +694,17 @@ void __fastcall TUserModule::RefCmdNameActionExecute(TObject *Sender)
 void __fastcall TUserModule::RefCmdNameActionUpdate(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	TComboBox   *cp = class_is_ComboBox(wp)? (TComboBox*)wp : NULL;
+	TComboBox   *cp = class_is_ComboBox(wp)? (TComboBox*)wp : nullptr;
 	((TAction*)Sender)->Visible = (wp &&
-		 (  str_match("WheelBtn*ComboBox", wp->Name)
-		 || str_match("WheelCmd*ComboBox", wp->Name)
-		 || str_match("X?Btn?ComboBox",	   wp->Name)
-		 || contained_wd_i(_T("MenuPrmEdit|EventCmdsEdit|TimerCmd1Edit|TimerCmd2Edit|NewExeCmdEdit|BtnCmdsComboBox"), wp->Name)
-		 || (cp && contained_wd_i(_T("AsoAppComboBox"), cp->Name) && StartsText("ExeCommands_", cp->Text))));
+		 (  str_match(L"WheelBtn*ComboBox", wp->Name)
+		 || str_match(L"WheelCmd*ComboBox", wp->Name)
+		 || str_match(L"X?Btn?ComboBox",	   wp->Name)
+		 || contained_wd_i(L"MenuPrmEdit|EventCmdsEdit|TimerCmd1Edit|TimerCmd2Edit|NewExeCmdEdit|BtnCmdsComboBox", wp->Name)
+		 || (cp && contained_wd_i(L"AsoAppComboBox", cp->Name) && StartsText(L"ExeCommands_", cp->Text))));
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ìƒtƒ@ƒCƒ‹–¼‚ğQÆ
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCurFNameActionExecute(TObject *Sender)
 {
@@ -676,10 +716,10 @@ void __fastcall TUserModule::RefCurFNameActionExecute(TObject *Sender)
 void __fastcall TUserModule::RefCurFNameActionUpdate(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	((TAction*)Sender)->Visible = (wp && contained_wd_i(_T("DistrMaskEdit|ExeComboBox"), wp->Name));
+	((TAction*)Sender)->Visible = (wp && contained_wd_i(L"DistrMaskEdit|ExeComboBox", wp->Name));
 }
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚ÌƒpƒX•t‚«ƒtƒ@ƒCƒ‹–¼‚ğQÆ
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ãƒ‘ã‚¹ä»˜ããƒ•ã‚¡ã‚¤ãƒ«åã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCurPNameActionExecute(TObject *Sender)
 {
@@ -691,41 +731,41 @@ void __fastcall TUserModule::RefCurPNameActionExecute(TObject *Sender)
 void __fastcall TUserModule::RefCurPNameActionUpdate(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	((TAction*)Sender)->Visible = (wp && SameText(wp->Name, "ExeComboBox"));
+	((TAction*)Sender)->Visible = (wp && SameText(wp->Name, L"ExeComboBox"));
 }
 
 //---------------------------------------------------------------------------
-//ƒJƒŒƒ“ƒgƒpƒX‚ğQÆ
+//ã‚«ãƒ¬ãƒ³ãƒˆãƒ‘ã‚¹ã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCurPathActionExecute(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
 	if (class_is_Edit(wp))
-		((TEdit*)wp)->Text = ReplaceStr(ExcludeTrailingPathDelimiter(CurPathName), "\\", "\\\\");
+		((TEdit*)wp)->Text = ReplaceStr(ExcludeTrailingPathDelimiter(CurPathName), L"\\", L"\\\\");
 }
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCurPathActionUpdate(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	((TAction*)Sender)->Visible = (wp && contained_wd_i(_T("DistrDirEdit"), wp->Name));
+	((TAction*)Sender)->Visible = (wp && contained_wd_i(L"DistrDirEdit", wp->Name));
 }
 //---------------------------------------------------------------------------
-//”½‘ÎƒpƒX‚ğQÆ
+//åå¯¾ãƒ‘ã‚¹ã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefOppPathActionExecute(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
 	if (class_is_LabeledEdit(wp))
-		((TLabeledEdit*)wp)->Text = ReplaceStr(ExcludeTrailingPathDelimiter(OppPathName), "\\", "\\\\");
+		((TLabeledEdit*)wp)->Text = ReplaceStr(ExcludeTrailingPathDelimiter(OppPathName), L"\\", L"\\\\");
 }
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefOppPathActionUpdate(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	((TAction*)Sender)->Visible = (wp && contained_wd_i(_T("DistrDirEdit"), wp->Name));
+	((TAction*)Sender)->Visible = (wp && contained_wd_i(L"DistrDirEdit", wp->Name));
 }
 //---------------------------------------------------------------------------
-//Œ³ƒtƒ@ƒCƒ‹–¼‚ğ‘}“ü
+//å…ƒãƒ•ã‚¡ã‚¤ãƒ«åã‚’æŒ¿å…¥
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefFileNameActionExecute(TObject *Sender)
 {
@@ -740,7 +780,7 @@ void __fastcall TUserModule::RefFileNameActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible;
 }
 //---------------------------------------------------------------------------
-//ƒJƒŒƒ“ƒg‚ÌƒpƒX–³‚µƒfƒBƒŒƒNƒgƒŠ–¼
+//ã‚«ãƒ¬ãƒ³ãƒˆã®ãƒ‘ã‚¹ç„¡ã—ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefCurDirActionExecute(TObject *Sender)
 {
@@ -761,20 +801,21 @@ void __fastcall TUserModule::RefCurDirActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ìƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[
+//ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::EditPopupMenuCPopup(TObject *Sender)
 {
 	TComboBox *cp = GetActiveComboBox();
-	int tag = (cp && !contained_wd_i(_T("OptionDlg|GrepExOptDlg"), Screen->ActiveForm->Name))? cp->Tag : 0;
+	TForm *active_form = Screen->ActiveForm;
+	int tag = (cp && active_form && !contained_wd_i(L"OptionDlg|GrepExOptDlg", active_form->Name))? cp->Tag : 0;
 
 	RegExpItem->Visible   = (tag & CBTAG_RGEX_V);
 	RegExpItem->Enabled   = (tag & CBTAG_RGEX_E);
-	EditItemItem->Visible = (cp && (StartsStr(". ‚Å‹æØ‚Á‚Ä", cp->Hint) || StartsStr("; ‚Å‹æØ‚Á‚Ä", cp->Hint)));
+	EditItemItem->Visible = (cp && (StartsStr(L". ã§åŒºåˆ‡ã£ã¦", cp->Hint) || StartsStr(L"; ã§åŒºåˆ‡ã£ã¦", cp->Hint)));
 	EditItemItem->Enabled = EditItemItem->Visible;
 
-	//ƒRƒ}ƒ“ƒhƒpƒ‰ƒ[ƒ^‚ÌQÆ
-	CmdParamItem->Visible = (cp && SameText(cp->Name, "PrmComboBox") && CmdParamList->Count>0);
+	//ã‚³ãƒãƒ³ãƒ‰ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã®å‚ç…§
+	CmdParamItem->Visible = (cp && SameText(cp->Name, L"PrmComboBox") && CmdParamList->Count>0);
 	if (CmdParamItem->Visible) {
 		CmdParamItem->Clear();
 		for (int i=0; i<CmdParamList->Count; i++) {
@@ -790,12 +831,13 @@ void __fastcall TUserModule::EditPopupMenuCPopup(TObject *Sender)
 	reduction_MenuLine(EditPopupMenuC->Items);
 }
 //---------------------------------------------------------------------------
-//ƒGƒfƒBƒbƒg‚Ìƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[
+//ã‚¨ãƒ‡ã‚£ãƒƒãƒˆã®ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::EditPopupMenuEPopup(TObject *Sender)
 {
 	TWinControl *wp = Screen->ActiveControl;
-	int tag = (class_is_LabeledEdit(wp) && !contained_wd_i(_T("OptionDlg|GrepExOptDlg"), Screen->ActiveForm->Name))? wp->Tag : 0;
+	TForm *active_form = Screen->ActiveForm;
+	int tag = (class_is_LabeledEdit(wp) && active_form && !contained_wd_i(L"OptionDlg|GrepExOptDlg", active_form->Name))? wp->Tag : 0;
 
 	PopRefFmtItem->Visible	 = (tag & EDTAG_DST_FMT);
 	PopRefFmtItem->Enabled	 = PopRefFmtItem->Visible;
@@ -803,26 +845,26 @@ void __fastcall TUserModule::EditPopupMenuEPopup(TObject *Sender)
 	RegExpEItem->Visible	 = (tag & EDTAG_RGEX_V);
 	RegExpEItem->Enabled	 = (tag & EDTAG_RGEX_E);
 
-	bool dd_sw = wp && SameText(wp->Name, "DirDelimiterEdit");
+	bool dd_sw = wp && SameText(wp->Name, L"DirDelimiterEdit");
 	PopRefDlmtItem->Visible  = dd_sw;
 	PopRefDlmtItem->Enabled  = dd_sw;
 
-	PopEditItemItem->Visible = wp && (StartsStr(". ‚Å‹æØ‚Á‚Ä", wp->Hint) || StartsStr("; ‚Å‹æØ‚Á‚Ä", wp->Hint));
+	PopEditItemItem->Visible = wp && (StartsStr(L". ã§åŒºåˆ‡ã£ã¦", wp->Hint) || StartsStr(L"; ã§åŒºåˆ‡ã£ã¦", wp->Hint));
 	PopEditItemItem->Enabled = PopEditItemItem->Visible;
 
-	//ƒTƒEƒ“ƒh¯•Êq
-	PopRefSndIdItem->Visible = wp && ContainsStr(wp->Hint, "ƒTƒEƒ“ƒh¯•Êq");
+	//ã‚µã‚¦ãƒ³ãƒ‰è­˜åˆ¥å­
+	PopRefSndIdItem->Visible = wp && ContainsStr(wp->Hint, L"ã‚µã‚¦ãƒ³ãƒ‰è­˜åˆ¥å­");
 	if (PopRefSndIdItem->Visible) {
 		PopRefSndIdItem->Clear();
-		std::unique_ptr<TRegistry> reg(new TRegistry());
+		auto reg = std::make_unique<TRegistry>();
 		reg->RootKey = HKEY_CURRENT_USER;
-		if (reg->OpenKeyReadOnly("AppEvents\\Schemes\\Apps\\.Default")) {
-			std::unique_ptr<TStringList> lst(new TStringList());
+		if (reg->OpenKeyReadOnly(L"AppEvents\\Schemes\\Apps\\.Default")) {
+			auto lst = std::make_unique<TStringList>();
 			reg->GetKeyNames(lst.get());
 			reg->CloseKey();
 			for (int i=0; i<lst->Count; i++) {
 				UnicodeString id  = lst->Strings[i];
-				UnicodeString key = "AppEvents\\Schemes\\Apps\\.Default\\" + id + "\\.Current";
+				UnicodeString key = L"AppEvents\\Schemes\\Apps\\.Default\\" + id + L"\\.Current";
 				if (reg->OpenKeyReadOnly(key)) {
 					if (!reg->ReadString(EmptyStr).IsEmpty()) {
 						TMenuItem *mp = new TMenuItem(PopRefSndIdItem);
@@ -840,16 +882,16 @@ void __fastcall TUserModule::EditPopupMenuEPopup(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒpƒ‰ƒ[ƒ^‚ÌQÆ
+//ã‚³ãƒãƒ³ãƒ‰ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::CmdParamItemClick(TObject *Sender)
 {
-	UnicodeString lbuf = get_tkn(((TMenuItem*)Sender)->Caption, " : ");
+	UnicodeString lbuf = get_tkn(((TMenuItem*)Sender)->Caption, L" : ");
 	TComboBox *cp = GetActiveComboBox();
 	if (cp) cp->SelText = lbuf;
 }
 //---------------------------------------------------------------------------
-//ƒTƒEƒ“ƒh¯•Êq‚ÌQÆ
+//ã‚µã‚¦ãƒ³ãƒ‰è­˜åˆ¥å­ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PopSndIdItemClick(TObject *Sender)
 {
@@ -857,11 +899,11 @@ void __fastcall TUserModule::PopSndIdItemClick(TObject *Sender)
 	if (ep) ep->Text = ((TMenuItem*)Sender)->Caption;
 }
 //---------------------------------------------------------------------------
-//³‹K•\Œ»‚ÌQÆ
+//æ­£è¦è¡¨ç¾ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RefRegExItemClick(TObject *Sender)
 {
-	UnicodeString lbuf = get_tkn(((TMenuItem*)Sender)->Caption, ' ');
+	UnicodeString lbuf = get_tkn(((TMenuItem*)Sender)->Caption, L' ');
 	TComboBox *cp = GetActiveComboBox();
 	if (cp) {
 		cp->SelText = lbuf;
@@ -872,30 +914,30 @@ void __fastcall TUserModule::RefRegExItemClick(TObject *Sender)
 	if (ep) ep->SelText = lbuf;
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‹æØ‚è‚ÌQÆ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåŒºåˆ‡ã‚Šã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PopDlmtItemClick(TObject *Sender)
 {
 	TCustomEdit *ep = GetActiveCustomEdit();
-	if (ep) ep->Text = get_tkn(((TMenuItem*)Sender)->Caption, ' ');
+	if (ep) ep->Text = get_tkn(((TMenuItem*)Sender)->Caption, L' ');
 }
 //---------------------------------------------------------------------------
-//U•ª‘®•¶š—ñ‚ÌQÆ
+//æŒ¯åˆ†æ›¸å¼æ–‡å­—åˆ—ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PopDFmtItemClick(TObject *Sender)
 {
 	TCustomEdit *ep = GetActiveCustomEdit();
-	if (ep) ep->SelText = get_tkn(((TMenuItem*)Sender)->Caption, ' ');
+	if (ep) ep->SelText = get_tkn(((TMenuItem*)Sender)->Caption, L' ');
 }
 
 //---------------------------------------------------------------------------
-//İ’è€–Ú‚Ì•ÒW
+//è¨­å®šé …ç›®ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PopEditItemItemClick(TObject *Sender)
 {
 	TCustomEdit *ep = GetActiveCustomEdit();
 	if (ep) {
-		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//‰‰ñ‚É“®“Iì¬
+		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 		EditItemDlg->AssignItems(ep);
 		if (show_ModalDlg(EditItemDlg)==mrOk && !EditItemDlg->RetStr.IsEmpty()) {
 			ep->Text = EditItemDlg->RetStr;
@@ -907,7 +949,7 @@ void __fastcall TUserModule::EditItemItemClick(TObject *Sender)
 {
 	TComboBox *cp = GetActiveComboBox();
 	if (cp) {
-		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//‰‰ñ‚É“®“Iì¬
+		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 		EditItemDlg->AssignItems(cp);
 		if (show_ModalDlg(EditItemDlg)==mrOk && !EditItemDlg->RetStr.IsEmpty()) {
 			cp->Text = EditItemDlg->RetStr;
@@ -916,32 +958,33 @@ void __fastcall TUserModule::EditItemItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œƒtƒBƒ‹ƒ^‚ğİ’è
+//ç”»åƒãƒ•ã‚£ãƒ«ã‚¿ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SetOpenImgFilter(UnicodeString fnam)
 {
 	UnicodeString flt_str;
-	flt_str = "ƒrƒbƒgƒ}ƒbƒv (*.bmp)|*.BMP";
-	flt_str += "|JPEGƒtƒ@ƒCƒ‹(*.jpg)|*.JPG;*.JPE;*.JPEG";
-	flt_str += "|PNGƒtƒ@ƒCƒ‹(*.png)|*.PNG";
-	flt_str += "|GIFƒtƒ@ƒCƒ‹(*.gif)|*.GIF";
+	flt_str = L"ãƒ“ãƒƒãƒˆãƒãƒƒãƒ— (*.bmp)|*.BMP";
+	flt_str += L"|JPEGãƒ•ã‚¡ã‚¤ãƒ«(*.jpg)|*.JPG;*.JPE;*.JPEG";
+	flt_str += L"|PNGãƒ•ã‚¡ã‚¤ãƒ«(*.png)|*.PNG";
+	flt_str += L"|GIFãƒ•ã‚¡ã‚¤ãƒ«(*.gif)|*.GIF";
 	OpenImgDlg->Filter = flt_str;
+	OpenImgDlg->FilterIndex = 1;
 
 	UnicodeString ext = ExtractFileExt(fnam);
 	if (!ext.IsEmpty()) {
 		OpenImgDlg->FilterIndex =
-			test_FileExt(ext, ".bmp")? 			1 :
-			test_FileExt(ext, ".jpg.jpe.jpeg")?	2 :
-			test_FileExt(ext, ".png")?			3 :
-			test_FileExt(ext, ".gif")?			4 : 1;
+			test_FileExt(ext, L".bmp")? 			1 :
+			test_FileExt(ext, L".jpg.jpe.jpeg")?	2 :
+			test_FileExt(ext, L".png")?			3 :
+			test_FileExt(ext, L".gif")?			4 : 1;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ì‘I‘ğ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®é¸æŠ
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::SelectDirEx(const _TCHAR *tit, UnicodeString &dnam,
-	bool to_rel)	//ÀsƒfƒBƒŒƒNƒgƒŠ‚©‚ç‚Ì‘Š‘Îw’è‚É•ÏŠ· (default = false);
+	bool to_rel)	//å®Ÿè¡Œãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹ã‚‰ã®ç›¸å¯¾æŒ‡å®šã«å¤‰æ› (default = false);
 {
 	if (!SelectDirectory(tit, EmptyStr, dnam, TSelectDirExtOpts() << sdNewUI << sdShowShares, Screen->ActiveForm)) return false;
 	if (!dir_exists(dnam)) {
@@ -956,29 +999,29 @@ bool __fastcall TUserModule::SelectDirEx(const _TCHAR *tit, UnicodeString &dnam,
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^‚©‚çƒfƒtƒHƒ‹ƒg‚ÌŠg’£q‚ğæ“¾
+//ãƒ•ã‚£ãƒ«ã‚¿ã‹ã‚‰ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®æ‹¡å¼µå­ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TUserModule::get_DlgDefExt(UnicodeString filter)
 {
 	UnicodeString fext;
 
-	TStringDynArray f_buf = SplitString(filter, "|");
+	TStringDynArray f_buf = SplitString(filter, L"|");
 	if (f_buf.Length>=2) {
-		fext = ExtractFileExt(get_tkn(f_buf[1], ';')).LowerCase();
-		fext = test_FileExt(fext, ".txt.ini.csv.nbt.nwl.wav.zip")? get_tkn_r(fext, '.') : EmptyStr;
+		fext = ExtractFileExt(get_tkn(f_buf[1], L';')).LowerCase();
+		fext = test_FileExt(fext, L".txt.ini.csv.nbt.nwl.wav.zip")? get_tkn_r(fext, L'.') : EmptyStr;
 	}
 
 	return fext;
 }
 
 //---------------------------------------------------------------------------
-//ŠJ‚­ƒ_ƒCƒAƒƒO‚Ì€”õ
+//é–‹ããƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®æº–å‚™
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PrepareOpenDlg(
 	const _TCHAR *tit,
-	const _TCHAR *filter,	//ƒtƒBƒ‹ƒ^
-	const _TCHAR *fnam,		//ƒtƒ@ƒCƒ‹–¼	(default = NULL)
-	UnicodeString inidir)	//‰ŠúƒpƒX		(default = EmptyStr)
+	const _TCHAR *filter,	//ãƒ•ã‚£ãƒ«ã‚¿
+	const _TCHAR *fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å	(default = NULL)
+	UnicodeString inidir)	//åˆæœŸãƒ‘ã‚¹		(default = EmptyStr)
 {
 	OpenDlg->Title		= tit;
 	OpenDlg->Filter 	= filter? filter : null_TCHAR;
@@ -995,12 +1038,14 @@ UnicodeString __fastcall TUserModule::OpenDlgExecute()
 	return fnam;
 }
 //---------------------------------------------------------------------------
-//ŠJ‚­ƒ_ƒCƒAƒƒO‚ÌŒ‹‰Ê‚ğİ’è
+//é–‹ããƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®çµæœã‚’è¨­å®š
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::OpenDlgToEdit(
 	TWinControl *ep,
-	bool to_rel)	//ÀsƒfƒBƒŒƒNƒgƒŠ‚©‚ç‚Ì‘Š‘Îw’è‚É•ÏŠ· (default = false);
+	bool to_rel)	//å®Ÿè¡Œãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹ã‚‰ã®ç›¸å¯¾æŒ‡å®šã«å¤‰æ› (default = false);
 {
+	if (!ep || !ep->InheritsFrom(__classid(TCustomEdit))) return false;
+
 	bool res = OpenDlg->Execute();
 	if (res) {
 		UnicodeString fnam = OpenDlg->FileName;
@@ -1010,10 +1055,7 @@ bool __fastcall TUserModule::OpenDlgToEdit(
 		}
 
 		if (to_rel) remove_top_text(fnam, ExePath);
-		if (ep->InheritsFrom(__classid(TCustomEdit)))
-			((TCustomEdit *)ep)->Text = fnam;
-		else
-			res = false;
+		((TCustomEdit *)ep)->Text = fnam;
 	}
 
 	CloseIME(Application->ActiveFormHandle);
@@ -1022,14 +1064,13 @@ bool __fastcall TUserModule::OpenDlgToEdit(
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::OpenImgDlgToEdit(TWinControl *ep, bool to_rel)
 {
+	if (!ep || !ep->InheritsFrom(__classid(TCustomEdit))) return false;
+
 	bool res = OpenImgDlg->Execute();
 	if (res) {
 		UnicodeString fnam = OpenImgDlg->FileName;
 		if (to_rel) remove_top_text(fnam, ExePath);
-		if (ep->InheritsFrom(__classid(TCustomEdit)))
-			((TCustomEdit *)ep)->Text = fnam;
-		else
-			res = false;
+		((TCustomEdit *)ep)->Text = fnam;
 	}
 
 	CloseIME(Application->ActiveFormHandle);
@@ -1048,7 +1089,7 @@ bool __fastcall TUserModule::OpenDlgToStr(UnicodeString &s, bool to_rel)
 }
 
 //---------------------------------------------------------------------------
-//•Û‘¶ƒ_ƒCƒAƒƒO‚Ì€”õ
+//ä¿å­˜ãƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®æº–å‚™
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::PrepareSaveDlg(
 	const _TCHAR *tit, const _TCHAR *filter, const _TCHAR *fnam, UnicodeString inidir)
@@ -1069,10 +1110,12 @@ UnicodeString __fastcall TUserModule::SaveDlgExecute()
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒgƒ_ƒCƒAƒƒO‚ÌŒ‹‰Ê‚ğƒtƒHƒ“ƒg‚Éİ’è
+//ãƒ•ã‚©ãƒ³ãƒˆãƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®çµæœã‚’ãƒ•ã‚©ãƒ³ãƒˆã«è¨­å®š
 //---------------------------------------------------------------------------
 bool __fastcall TUserModule::FontDlgToFont(TFont *f)
 {
+	if (!f) return false;
+
 	FontDlg->Font->Assign(f);
 	if (!UserModule->FontDlg->Execute()) return false;
 
@@ -1081,30 +1124,33 @@ bool __fastcall TUserModule::FontDlgToFont(TFont *f)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚©‚çƒAƒCƒRƒ“‚ğ‘I‘ğ
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰ã‚¢ã‚¤ã‚³ãƒ³ã‚’é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SelectIconDlg(UnicodeString &fnam)
 {
-	if (test_FileExt(ExtractFileExt(fnam), ".exe.dll")) {
+	if (test_FileExt(ExtractFileExt(fnam), L".exe.dll")) {
 		int ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
 		if (ixn>1) {
-			HMODULE hShell32 = ::LoadLibrary(_T("shell32.dll"));
-			if (hShell32) {
-				FUNC_PickIconDlg PickIconDlg = (FUNC_PickIconDlg)::GetProcAddress(hShell32, (LPCSTR)62);
-				DWORD ico_ix = 0;
-				if (PickIconDlg && PickIconDlg(Screen->ActiveForm->Handle, fnam.c_str(), MAX_PATH, &ico_ix)) {
-					fnam.cat_sprintf(_T(",%u"), ico_ix);
+			ModuleGuard shell_module(::LoadLibrary(L"shell32.dll"));
+			if (shell_module) {
+				FUNC_PickIconDlg PickIconDlg = (FUNC_PickIconDlg)::GetProcAddress(shell_module.Get(), (LPCSTR)62);
+				WCHAR icon_file[MAX_PATH] = {};
+				::lstrcpynW(icon_file, fnam.c_str(), MAX_PATH);
+				int ico_ix = 0;
+				HWND owner = Screen->ActiveForm? Screen->ActiveForm->Handle : Application->Handle;
+				if (PickIconDlg && PickIconDlg(owner, icon_file, MAX_PATH, &ico_ix)) {
+					fnam = icon_file;
+					fnam.cat_sprintf(L",%d", ico_ix);
 				}
-				FreeLibrary(hShell32);
 			}
 		}
 	}
 }
 //---------------------------------------------------------------------------
-//ŠJ‚­ƒ_ƒCƒAƒƒO‚ÌŒ‹‰Ê‚ğæ“¾(ƒAƒCƒRƒ“ƒCƒ“ƒfƒbƒNƒX•t)
+//é–‹ããƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®çµæœã‚’å–å¾—(ã‚¢ã‚¤ã‚³ãƒ³ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ä»˜)
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TUserModule::OpenDlgIconIndex(
-	bool to_rel)	//ÀsƒfƒBƒŒƒNƒgƒŠ‚©‚ç‚Ì‘Š‘Îw’è‚É•ÏŠ· (default = false);
+	bool to_rel)	//å®Ÿè¡Œãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‹ã‚‰ã®ç›¸å¯¾æŒ‡å®šã«å¤‰æ› (default = false);
 {
 	if (!OpenDlg->Execute()) return EmptyStr;
 
@@ -1116,11 +1162,11 @@ UnicodeString __fastcall TUserModule::OpenDlgIconIndex(
 }
 
 //---------------------------------------------------------------------------
-//³‹K•\Œ»ƒ`ƒFƒbƒJ[
+//æ­£è¦è¡¨ç¾ãƒã‚§ãƒƒã‚«ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RegExCheckerActionExecute(TObject *Sender)
 {
-	if (!RegExChecker) RegExChecker = new TRegExChecker(this);	//‰‰ñ‚É“®“Iì¬
+	if (!RegExChecker) RegExChecker = new TRegExChecker(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 
 	TComboBox *cp = GetActiveComboBox();
 	if (cp) {
@@ -1159,7 +1205,7 @@ void __fastcall TUserModule::RegExCheckerActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//WebŒŸõ
+//Webæ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::WebSeaComboActionExecute(TObject *Sender)
 {
@@ -1195,11 +1241,11 @@ void __fastcall TUserModule::WebSeaEditActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“d‘ì
+//é›»å“
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::CalculatorActionExecute(TObject *Sender)
 {
-	if (!Calculator) Calculator = new TCalculator(this);	//‰‰ñ‚É“®“Iì¬
+	if (!Calculator) Calculator = new TCalculator(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 
 	Calculator->ShowModal();
 }
@@ -1224,7 +1270,7 @@ void __fastcall TUserModule::CalculatorActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒNƒeƒBƒu‚ÈƒtƒH[ƒ€‚ÌƒTƒCƒY‚ÆˆÊ’u‚ğƒtƒ@ƒCƒ‹ƒŠƒXƒg‚É‡‚í‚¹‚é
+//ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªãƒ•ã‚©ãƒ¼ãƒ ã®ã‚µã‚¤ã‚ºã¨ä½ç½®ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆã«åˆã‚ã›ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SizePosToFlieListActionExecute(TObject *Sender)
 {
@@ -1235,7 +1281,7 @@ void __fastcall TUserModule::SizePosToFlieListActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì‘I‘ğó‘Ô‚ğ•Û‘¶
+//ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®é¸æŠçŠ¶æ…‹ã‚’ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SaveLastComboBox()
 {
@@ -1246,7 +1292,7 @@ void __fastcall TUserModule::SaveLastComboBox()
 	}
 }
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì‘I‘ğó‘Ô‚ğ•œ‹A
+//ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®é¸æŠçŠ¶æ…‹ã‚’å¾©å¸°
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RestoreLastComboBox()
 {
@@ -1261,7 +1307,7 @@ void __fastcall TUserModule::RestoreLastComboBox()
 }
 
 //---------------------------------------------------------------------------
-//‹^—ƒLƒƒƒŒƒbƒg“_–Å—pƒ^ƒCƒ}[ˆ—
+//ç–‘ä¼¼ã‚­ãƒ£ãƒ¬ãƒƒãƒˆç‚¹æ»…ç”¨ã‚¿ã‚¤ãƒãƒ¼å‡¦ç†
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::SetBlinkTimer(TComponent *cp)
 {
@@ -1278,15 +1324,15 @@ void __fastcall TUserModule::SetBlinkTimer(TComponent *cp)
 }
 //---------------------------------------------------------------------------
 void __fastcall TUserModule::RepaintBlink(
-	bool rst_sw)	//•\¦ó‘Ô‚ÉƒŠƒZƒbƒg‚µ‚Ä•`‰æ	(defalut = true)
+	bool rst_sw)	//è¡¨ç¤ºçŠ¶æ…‹ã«ãƒªã‚»ãƒƒãƒˆã—ã¦æç”»	(defalut = true)
 {
 	if (BlinkObj) {
 		if (rst_sw) BlinkTimer->Tag = 1;
 		if (BlinkObj->InheritsFrom(__classid(TControl))) {
 			if (((TControl *)BlinkObj)->Visible) {
-				if		(BlinkObj->ClassNameIs("TPanel"))		((TPanel *)BlinkObj)->Repaint();
-				else if (BlinkObj->ClassNameIs("TPaintBox"))	((TPaintBox *)BlinkObj)->Repaint();
-				else if (BlinkObj->ClassNameIs("TStatusBar"))	((TStatusBar *)BlinkObj)->Repaint();
+				if		(BlinkObj->ClassNameIs(L"TPanel"))		((TPanel *)BlinkObj)->Repaint();
+				else if (BlinkObj->ClassNameIs(L"TPaintBox"))	((TPaintBox *)BlinkObj)->Repaint();
+				else if (BlinkObj->ClassNameIs(L"TStatusBar"))	((TStatusBar *)BlinkObj)->Repaint();
 			}
 		}
 	}
@@ -1295,7 +1341,7 @@ void __fastcall TUserModule::RepaintBlink(
 void __fastcall TUserModule::BlinkTimerTimer(TObject *Sender)
 {
 	if (BlinkObj) {
-		BlinkTimer->Tag = (BlinkTimer->Tag==0)? 1 : 0;	//“_–Åƒtƒ‰ƒO
+		BlinkTimer->Tag = (BlinkTimer->Tag==0)? 1 : 0;	//ç‚¹æ»…ãƒ•ãƒ©ã‚°
 		RepaintBlink(false);
 	}
 	else {

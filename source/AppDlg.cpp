@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒAƒvƒŠƒP[ƒVƒ‡ƒ“ˆê——												//
+//  ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ä¸€è¦§												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -14,10 +14,10 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TAppListDlg *AppListDlg = NULL;
+TAppListDlg *AppListDlg = nullptr;
 
 //---------------------------------------------------------------------------
-//ƒ\[ƒg—p”äŠrŠÖ”
+//ã‚½ãƒ¼ãƒˆç”¨æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
 bool SortByIcon = true;
 
@@ -28,7 +28,8 @@ int __fastcall SortComp_Launch(TStringList *List, int Index1, int Index2)
 	file_rec *fp1 = (file_rec*)List->Objects[Index2];
 	if (!fp0 || !fp1) return 0;
 
-	if (fp0->is_up) return -1;
+	if (fp0==fp1) return 0;
+	if (fp0->is_up) return fp1->is_up? 0 : -1;
 	if (fp1->is_up) return  1;
 
 	if (fp0->is_dir && fp1->is_dir) {
@@ -66,91 +67,96 @@ int __fastcall SortComp_LaunchS(TStringList *List, int Index1, int Index2)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñƒNƒ‰ƒX
+//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 AppWinInf::AppWinInf()
+	: Icon(std::make_unique<TIcon>()),
+	  PngImg(std::make_unique<TPngImage>())
 {
 	WinHandle  = NULL;
+	PID = TID = 0;
 	isWow64    = false;
 	isElevated = false;
+	isNyan     = false;
+	isUWP      = false;
+	topMost    = false;
+	Exist      = false;
 	toClose    = false;
 	isNoRes    = false;
-	Icon       = new TIcon();
-	PngImg     = new TPngImage();
+	mem_WS = mem_pWS = mem_PF = mem_pPF = 0;
+	win_xstyle = 0;
+	win_wd = win_hi = win_left = win_top = 0;
+	mon_no = -1;
 	hThumb     = NULL;
 	StartTime  = (TDateTime)0;
 }
 //---------------------------------------------------------------------------
 AppWinInf::~AppWinInf()
 {
-	delete Icon;
-	delete PngImg;
-
 	if (hThumb) ::DwmUnregisterThumbnail(hThumb);
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñƒŠƒXƒg (TList ‚©‚çŒp³)
+//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±ãƒªã‚¹ãƒˆ (TList ã‹ã‚‰ç¶™æ‰¿)
 //---------------------------------------------------------------------------
 __fastcall TAppWinList::TAppWinList(): TList()
 {
 }
 
 //---------------------------------------------------------------------------
-//€–Úíœ‚Éƒƒ‚ƒŠ‚ğ‰ğ•ú
+//é …ç›®å‰Šé™¤æ™‚ã«ãƒ¡ãƒ¢ãƒªã‚’è§£æ”¾
 //---------------------------------------------------------------------------
 void __fastcall TAppWinList::Notify(void *Ptr, TListNotification Action)
 {
+	TList::Notify(Ptr, Action);
 	if (Action==lnDeleted) delete (AppWinInf*)Ptr;
 }
 
 //---------------------------------------------------------------------------
-//TAppListDlg ƒNƒ‰ƒX
+//TAppListDlg ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 __fastcall TAppListDlg::TAppListDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), hShieldIco(NULL)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FormCreate(TObject *Sender)
 {
-	HMODULE hKernel32 = ::GetModuleHandle(_T("kernel32.dll"));
+	AppScrPanel	   = std::make_unique<UsrScrollPanel>(AppListPanel, AppListBox,	 USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	LaunchScrPanel = std::make_unique<UsrScrollPanel>(LaunchPanel,  LaunchListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
-	AppScrPanel	   = new UsrScrollPanel(AppListPanel, AppListBox,	 USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	LaunchScrPanel = new UsrScrollPanel(LaunchPanel,  LaunchListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	AppInfoList = std::make_unique<TAppWinList>();
 
-	AppInfoList = new TAppWinList();
-
-	LaunchFileList = new TStringList();
-	LaunchTopList  = new TStringList();
+	LaunchFileList = std::make_unique<TStringList>();
+	LaunchTopList  = std::make_unique<TStringList>();
 
 	ToAppList = ToLauncher = ToIncSea = AddStart = false;
 	isFuzzy = false;
 
 	SHSTOCKICONINFO sii = {};
 	sii.cbSize = sizeof(sii);
-	hShieldIco = SUCCEEDED(::SHGetStockIconInfo(SIID_SHIELD, SHGSI_ICON|SHGSI_SMALLICON, &sii))? sii.hIcon : NULL;
+	hShieldIco = SUCCEEDED(::SHGetStockIconInfo(SIID_SHIELD, SHGSI_ICON|SHGSI_SMALLICON, &sii))? sii.hIcon : nullptr;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FormShow(TObject *Sender)
 {
 	if (OnlyLauncher) {
-		set_FormTitle(this, _T("ƒ‰ƒ“ƒ`ƒƒ["));
+		set_FormTitle(this, L"ãƒ©ãƒ³ãƒãƒ£ãƒ¼");
 		AppPanel->Visible	= false;
 		LRSplitter->Visible = false;
-		IniFile->LoadPosInfo(this, DialogCenter, "Launcher");
+		IniFile->LoadPosInfo(this, DialogCenter, L"Launcher");
 		LaunchPanel->Align	 = alClient;
 		LaunchPanel->Visible = true;
 	}
 	else {
-		set_FormTitle(this, _T("ƒAƒvƒŠƒP[ƒVƒ‡ƒ“ˆê——"));
+		set_FormTitle(this, L"ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ä¸€è¦§");
 		AppPanel->Visible	= true;
 		LRSplitter->Visible = true;
 		IniFile->LoadPosInfo(this, DialogCenter);
-		ShowMonNoAction->Checked	= IniFile->ReadBoolGen(_T("AppListShowMonNo"));
-		ShowCmdParamAction->Checked = IniFile->ReadBoolGen(_T("AppListShowCmdParam"));
-		ViewPanel->Height	= IniFile->ReadScaledIntGen(_T("AppListThumbHi"), 100, this);
+		ShowMonNoAction->Checked	= IniFile->ReadBoolGen(L"AppListShowMonNo");
+		ShowCmdParamAction->Checked = IniFile->ReadBoolGen(L"AppListShowCmdParam");
+		ViewPanel->Height	= IniFile->ReadScaledIntGen(L"AppListThumbHi", 100, this);
 		ViewPanel->Color	= col_bgImage;
 		ViewSplitter->Color = get_SplitterCol();
 		if (OnlyAppList) {
@@ -160,27 +166,27 @@ void __fastcall TAppListDlg::FormShow(TObject *Sender)
 		else {
 			LRSplitter->Visible  = true;
 			LaunchPanel->Visible = true;
-			set_PanelAlign(LaunchPanel, LRSplitter, IniFile->ReadIntGen(_T("AppListLaunchPos"), 1), 5);
-			LaunchPanel->Width = IniFile->ReadScaledIntGen(_T("AppListLaunchWd"), 120, this);
+			set_PanelAlign(LaunchPanel, LRSplitter, IniFile->ReadIntGen(L"AppListLaunchPos", 1), 5);
+			LaunchPanel->Width = IniFile->ReadScaledIntGen(L"AppListLaunchWd", 120, this);
 			LRSplitter->Color  = get_SplitterCol();
 		}
 	}
 
-	ExcAppText = IniFile->ReadStrGen(_T("AppListExcAppText"));
+	ExcAppText = IniFile->ReadStrGen(L"AppListExcAppText");
 
 	AssignScaledFont(StatusBar1, SttBarFont);
 
-	LaunchPath = IncludeTrailingPathDelimiter(IniFile->ReadStrGen(_T("AppListLaunchPath"), ExePath));
+	LaunchPath = IncludeTrailingPathDelimiter(IniFile->ReadStrGen(L"AppListLaunchPath", ExePath));
 	if (!dir_exists(LaunchPath)) LaunchPath = ExePath;
 	CurLaunchPath = LaunchPath;
-	IsMigemo	  = IniFile->ReadBoolGen(_T("AppListLaunchMigemo"));
+	IsMigemo	  = IniFile->ReadBoolGen(L"AppListLaunchMigemo");
 
 	AppInfoList->Clear();
 
-	//ˆê——‰Šú‰»
+	//ä¸€è¦§åˆæœŸåŒ–
 	TListBox *lp = AppListBox;
 	set_StdListBox(lp, LBTAG_OPT_LOOP);
-	set_UsrScrPanel(AppScrPanel);
+	set_UsrScrPanel(AppScrPanel.get());
 	int min_hi = SCALED_THIS(36);
 	if (lp->ItemHeight<min_hi) lp->ItemHeight = min_hi;
 	lp->Count = 0;
@@ -189,13 +195,13 @@ void __fastcall TAppListDlg::FormShow(TObject *Sender)
 	MaxWd_f = 0;
 	if (!OnlyLauncher) UpdateAppList();
 
-	//ƒ‰ƒ“ƒ`ƒƒ[‚Ì‰Šú‰»
+	//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®åˆæœŸåŒ–
 	if (!OnlyAppList) {
-		SortByRem  = IniFile->ReadBoolGen(_T("AppListLaunchRemSort"));
-		SortByIcon = IniFile->ReadBoolGen(_T("AppListLaunchIconSort"), true);
+		SortByRem  = IniFile->ReadBoolGen(L"AppListLaunchRemSort");
+		SortByIcon = IniFile->ReadBoolGen(L"AppListLaunchIconSort", true);
 		lp = LaunchListBox;
 		set_StdListBox(lp, LBTAG_OPT_LOOP, NULL, true);
-		set_UsrScrPanel(LaunchScrPanel);
+		set_UsrScrPanel(LaunchScrPanel.get());
 		lp->Count = 0;
 		SetIncSeaMode(ToIncSea);
 	}
@@ -205,7 +211,7 @@ void __fastcall TAppListDlg::FormShow(TObject *Sender)
 	FocusClass	   = EmptyStr;
 	isNyan = false;
 
-	//ƒtƒ@ƒCƒ‹‚Ìƒhƒƒbƒv‚ğ‹–‰Â
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ‰ãƒ­ãƒƒãƒ—ã‚’è¨±å¯
 	::DragAcceptFiles(Handle, LaunchPanel->Visible);
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
@@ -238,41 +244,34 @@ void __fastcall TAppListDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	clear_FileList(LaunchList);
 
 	if (OnlyLauncher) {
-		IniFile->SavePosInfo(this, "Launcher");
+		IniFile->SavePosInfo(this, L"Launcher");
 	}
 	else {
 		IniFile->SavePosInfo(this);
-		IniFile->WriteBoolGen(_T("AppListShowMonNo"),		ShowMonNoAction);
-		IniFile->WriteBoolGen(_T("AppListShowCmdParam"),	ShowCmdParamAction);
-		IniFile->WriteScaledIntGen(_T("AppListThumbHi"),	ViewPanel->Height, this);
+		IniFile->WriteBoolGen(L"AppListShowMonNo",		ShowMonNoAction);
+		IniFile->WriteBoolGen(L"AppListShowCmdParam",	ShowCmdParamAction);
+		IniFile->WriteScaledIntGen(L"AppListThumbHi",	ViewPanel->Height, this);
 		if (!OnlyAppList) {
-			IniFile->WriteIntGen(_T("AppListLaunchPos"),	(LaunchPanel->Align==alLeft)? 2 : 1);
-			IniFile->WriteScaledIntGen( _T("AppListLaunchWd"),	LaunchPanel->Width, this);
+			IniFile->WriteIntGen(L"AppListLaunchPos",	(LaunchPanel->Align==alLeft)? 2 : 1);
+			IniFile->WriteScaledIntGen( L"AppListLaunchWd",	LaunchPanel->Width, this);
 		}
 	}
 
 	if (!OnlyAppList) {
-		IniFile->WriteBoolGen(_T("AppListLaunchRemSort"),	SortByRem);
-		IniFile->WriteBoolGen(_T("AppListLaunchIconSort"),	SortByIcon);
-		IniFile->WriteStrGen( _T("AppListLaunchPath"),		LaunchPath);
-		IniFile->WriteBoolGen(_T("AppListLaunchMigemo"),	IsMigemo);
+		IniFile->WriteBoolGen(L"AppListLaunchRemSort",	SortByRem);
+		IniFile->WriteBoolGen(L"AppListLaunchIconSort",	SortByIcon);
+		IniFile->WriteStrGen( L"AppListLaunchPath",		LaunchPath);
+		IniFile->WriteBoolGen(L"AppListLaunchMigemo",	IsMigemo);
 	}
 
-	IniFile->WriteStrGen(_T("AppListExcAppText"),	ExcAppText);
+	IniFile->WriteStrGen(L"AppListExcAppText",	ExcAppText);
 
 	OnlyLauncher = OnlyAppList = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FormDestroy(TObject *Sender)
 {
-	delete AppInfoList;
-	delete LaunchFileList;
-	delete LaunchTopList;
-
-	delete AppScrPanel;
-	delete LaunchScrPanel;
-
-	::DestroyIcon(hShieldIco);
+	if (hShieldIco) ::DestroyIcon(hShieldIco);
 }
 
 //---------------------------------------------------------------------------
@@ -281,70 +280,76 @@ void __fastcall TAppListDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ƒzƒC[ƒ‹‘€ì
+//ãƒ›ã‚¤ãƒ¼ãƒ«æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FormMouseWheel(TObject *Sender, TShiftState Shift, int WheelDelta,
 	TPoint &MousePos, bool &Handled)
 {
 	if (AppListBox->Focused()) {
-		ExeCmdListBox(AppListBox, (WheelDelta<0)? "CursorDown" : "CursorUp");
+		ExeCmdListBox(AppListBox, (WheelDelta<0)? L"CursorDown" : L"CursorUp");
 		UpdateAppSttBar();
 		Handled = true;
 	}
 	else if (LaunchListBox->Focused()) {
-		ExeCmdListBox(LaunchListBox, (WheelDelta<0)? "CursorDown" : "CursorUp");
+		ExeCmdListBox(LaunchListBox, (WheelDelta<0)? L"CursorDown" : L"CursorUp");
 		UpdateLaunchSttBar();
 		Handled = true;
 	}
 }
 //---------------------------------------------------------------------------
-//ƒVƒ‡[ƒgƒJƒbƒgƒtƒ@ƒCƒ‹‚Ìƒhƒƒbƒvó‚¯“ü‚ê
+//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ‰ãƒ­ãƒƒãƒ—å—ã‘å…¥ã‚Œ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::WMDropFiles(TWMDropFiles &msg)
 {
-	UINT f_cnt = ::DragQueryFile((HDROP)msg.Drop, 0xFFFFFFFF, NULL, 0);
-	if (f_cnt) {
-		try {
-			std::unique_ptr<TStringList> f_list(new TStringList());
-			UnicodeString fnam;
-			for (UINT i=0; i<f_cnt; i++) {
-				fnam.SetLength(MAX_PATH);
-				int len = ::DragQueryFile((HDROP)msg.Drop, i, fnam.c_str(),fnam.Length());
-				fnam.SetLength(len);
-				int atr = file_GetAttr(fnam);
-				if (atr==faInvalid)		LoadUsrMsg(USTR_CantAccessDir);
-				if (faDirectory & atr)	UserAbort(USTR_IncludeDir);
-				if (!test_FileExt(get_extension(fnam), ".lnk.url")) continue;
-				f_list->Add(fnam);
-			}
-			//ƒRƒs[
-			if (f_list->Count>0) {
-				for (int i=0; i<f_list->Count; i++) {
-					fnam = f_list->Strings[i];
-					if (!copy_File(fnam, CurLaunchPath + ExtractFileName(fnam))) UserAbort(USTR_FaildCopy);
+	try {
+		UINT f_cnt = ::DragQueryFile((HDROP)msg.Drop, 0xFFFFFFFF, NULL, 0);
+		if (f_cnt) {
+			try {
+				auto f_list = std::make_unique<TStringList>();
+				UnicodeString fnam;
+				for (UINT i=0; i<f_cnt; i++) {
+					UINT len = ::DragQueryFile((HDROP)msg.Drop, i, NULL, 0);
+					if (len==0) continue;
+					fnam.SetLength(len);
+					len = ::DragQueryFile((HDROP)msg.Drop, i, fnam.c_str(), len + 1);
+					fnam.SetLength(len);
+					int atr = file_GetAttr(fnam);
+					if (atr==faInvalid)		UserAbort(USTR_CantAccessDir);
+					if (faDirectory & atr)	UserAbort(USTR_IncludeDir);
+					if (!test_FileExt(get_extension(fnam), L".lnk.url")) continue;
+					f_list->Add(fnam);
 				}
-				UpdateLaunchList(CurLaunchPath + ExtractFileName(f_list->Strings[0]));
-				LaunchListBox->SetFocus();
+				//ã‚³ãƒ”ãƒ¼
+				if (f_list->Count>0) {
+					for (int i=0; i<f_list->Count; i++) {
+						fnam = f_list->Strings[i];
+						if (!copy_File(fnam, CurLaunchPath + ExtractFileName(fnam))) UserAbort(USTR_FaildCopy);
+					}
+					UpdateLaunchList(CurLaunchPath + ExtractFileName(f_list->Strings[0]));
+					LaunchListBox->SetFocus();
+				}
 			}
-		}
-		catch (EAbort &e) {
-			msgbox_ERR(e.Message);
+			catch (EAbort &e) {
+				msgbox_ERR(e.Message);
+			}
 		}
 	}
-	::DragFinish((HDROP)msg.Drop);
+	__finally {
+		::DragFinish((HDROP)msg.Drop);
+	}
 }
 
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[‚Ì file_rec ƒ|ƒCƒ“ƒ^‚ğæ“¾
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã® file_rec ãƒã‚¤ãƒ³ã‚¿ã‚’å–å¾—
 //---------------------------------------------------------------------------
 file_rec* __fastcall TAppListDlg::GetLaunchFrecPtr()
 {
 	int idx = LaunchListBox->ItemIndex;
-	return (idx>=0 && idx<LaunchList->Count)? (file_rec*)LaunchList->Objects[idx] : NULL;
+	return (idx>=0 && idx<LaunchList->Count)? (file_rec*)LaunchList->Objects[idx] : nullptr;
 }
 
 //---------------------------------------------------------------------------
-//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`ƒ‚[ƒh‚Ìİ’è
+//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒãƒ¢ãƒ¼ãƒ‰ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::SetIncSeaMode(bool sw)
 {
@@ -364,7 +369,7 @@ void __fastcall TAppListDlg::SetIncSeaMode(bool sw)
 	InpPanel->Color 	  = get_ListBgCol();
 	InpPanel->BevelOuter  = bvLowered;
 
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`ƒ‚[ƒh
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒãƒ¢ãƒ¼ãƒ‰
 	if (IsIncSea) {
 		InpPanel->Visible = true;
 		UserModule->SetBlinkTimer(InpPaintBox);
@@ -374,23 +379,23 @@ void __fastcall TAppListDlg::SetIncSeaMode(bool sw)
 
 		IncSeaWord = EmptyStr;
 		LaunchFileList->Clear();
-		get_files(LaunchPath, "*.lnk", LaunchFileList, true);
-		get_files(LaunchPath, "*.url", LaunchFileList, true);
+		get_files(LaunchPath, L"*.lnk", LaunchFileList.get(), true);
+		get_files(LaunchPath, L"*.url", LaunchFileList.get(), true);
 
-		//ƒXƒ^[ƒgƒƒjƒ…[€–Ú‚ğ’Ç‰Á
+		//ã‚¹ã‚¿ãƒ¼ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼é …ç›®ã‚’è¿½åŠ 
 		if (AddStart) {
-			std::unique_ptr<TStringList> st_lst(new TStringList());
+			auto st_lst = std::make_unique<TStringList>();
 			usr_SH->AddKnownPath(FOLDERID_StartMenu,		st_lst.get());
 			usr_SH->AddKnownPath(FOLDERID_CommonStartMenu,	st_lst.get());
 			for (int i=0; i<st_lst->Count; i++) {
 				UnicodeString pnam = get_pre_tab(st_lst->Strings[i]);
 				LaunchTopList->Add(pnam);
-				get_files(pnam, "*.lnk", LaunchFileList, true);
-				get_files(pnam, "*.url", LaunchFileList, true);
+				get_files(pnam, L"*.lnk", LaunchFileList.get(), true);
+				get_files(pnam, L"*.url", LaunchFileList.get(), true);
 			}
 		}
 	}
-	//’Êí•\¦
+	//é€šå¸¸è¡¨ç¤º
 	else {
 		CurLaunchPath = StartsText(LaunchPath, l_fnam)? ExtractFilePath(l_fnam) : LaunchPath;
 		InpPanel->Visible = false;
@@ -400,7 +405,7 @@ void __fastcall TAppListDlg::SetIncSeaMode(bool sw)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ÌXV
+//ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::UpdateAppList()
 {
@@ -408,44 +413,49 @@ void __fastcall TAppListDlg::UpdateAppList()
 	int idx = lp->ItemIndex;
 	bool changed = false;
 	bool req_upd = false;
+	TStringDynArray exc_txt_lst;
+	if (!ExcAppText.IsEmpty()) exc_txt_lst = split_strings_semicolon(ExcAppText);
+
+	// æœ€é•·é …ç›®ãŒçŸ­ããªã£ãŸå ´åˆã«ã‚‚æç”»å¹…ã‚’æ­£ã—ãæ›´æ–°ã™ã‚‹ã€‚
+	MaxWd_f = 0;
 
 	for (int i=0; i<AppInfoList->Count; i++) AppInfoList->Items[i]->Exist = false;
 
-	AppWinInf *ap_Res = NULL;
+	AppWinInf *ap_Res = nullptr;
 
-	//ZƒI[ƒ_[‡‚Éæ“¾
+	//Zã‚ªãƒ¼ãƒ€ãƒ¼é †ã«å–å¾—
 	HWND hWnd = ::GetWindow(Application->Handle, GW_HWNDFIRST);
 	while (hWnd) {
 		do {
-			//ƒvƒƒZƒXID
-			DWORD pid;
+			//ãƒ—ãƒ­ã‚»ã‚¹ID
+			DWORD pid = 0;
 			DWORD tid = ::GetWindowThreadProcessId(hWnd, &pid);
+			if (tid==0) break;
 
-			//ƒNƒ‰ƒX–¼
+			//ã‚¯ãƒ©ã‚¹å
 			UnicodeString cnam = get_WndClassName(hWnd);
 			if (!::IsWindowVisible(hWnd) && !Application->MainForm->ClassNameIs(cnam)) break;
-			if (ProcessId==pid && contained_wd_i("TAppListDlg|HH Parent", cnam)) break;
+			if (ProcessId==pid && contained_wd_i(L"TAppListDlg|HH Parent", cnam)) break;
 
 			BOOL cloaked;
 			if (::DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))==S_OK && cloaked) break;
 
-			//Šg’£ƒEƒBƒ“ƒhƒEƒXƒ^ƒCƒ‹
+			//æ‹¡å¼µã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚¹ã‚¿ã‚¤ãƒ«
 			LONG w_style = ::GetWindowLong(hWnd, GWL_EXSTYLE);
 			if (w_style & WS_EX_TOOLWINDOW) break;
 			if ((w_style & WS_EX_LAYERED) && !(w_style & WS_EX_WINDOWEDGE)) break;
 			if (::GetParent(hWnd) && !(w_style & WS_EX_APPWINDOW)) break;
 
-			//ƒEƒBƒ“ƒhƒEƒTƒCƒY
+			//ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚µã‚¤ã‚º
 			TRect w_rect = get_window_rect(hWnd);
 			if (w_rect.IsEmpty()) break;
 
-			//ƒeƒLƒXƒg
+			//ãƒ†ã‚­ã‚¹ãƒˆ
 			UnicodeString wtxt = get_WndText(hWnd);
 			if (wtxt.IsEmpty()) break;
 
-			//œŠOƒ`ƒFƒbƒN
-			if (!ExcAppText.IsEmpty()) {
-				TStringDynArray exc_txt_lst = split_strings_semicolon(ExcAppText);
+			//é™¤å¤–ãƒã‚§ãƒƒã‚¯
+			if (exc_txt_lst.Length>0) {
 				bool ok = true;
 				for (int i=0; i<exc_txt_lst.Length && ok; i++) {
 					if (!exc_txt_lst[i].IsEmpty() && ContainsText(wtxt, exc_txt_lst[i])) ok = false;
@@ -453,29 +463,31 @@ void __fastcall TAppListDlg::UpdateAppList()
 				if (!ok) break;
 			}
 
-			//UWPƒAƒvƒŠ
-			bool is_uwp = SameText(cnam, "ApplicationFrameWindow");
+			//UWPã‚¢ãƒ—ãƒª
+			bool is_uwp = SameText(cnam, L"ApplicationFrameWindow");
 			DWORD pid2 = 0, tid2 = 0;
 			UnicodeString cnam2;
 			if (is_uwp) {
-				HWND hCore = ::FindWindowEx(hWnd, NULL, _T("Windows.UI.Core.CoreWindow"), NULL);
-				if (!hCore) hCore = ::FindWindow(_T("Windows.UI.Core.CoreWindow"), wtxt.c_str());
+				HWND hCore = ::FindWindowEx(hWnd, NULL, L"Windows.UI.Core.CoreWindow", NULL);
+				if (!hCore) hCore = ::FindWindow(L"Windows.UI.Core.CoreWindow", wtxt.c_str());
 				if (hCore) {
 					tid2  = ::GetWindowThreadProcessId(hCore, &pid2);
-					cnam2 = "Windows.UI.Core.CoreWindow";
+					cnam2 = L"Windows.UI.Core.CoreWindow";
 				}
 			}
 
-			//Šù‘¶‚©?
-			AppWinInf *ap = NULL;
+			//æ—¢å­˜ã‹?
+			AppWinInf *ap = nullptr;
 			bool is_new = false;
 			for (int i=0; i<AppInfoList->Count && !ap; i++) {
 				if (AppInfoList->Items[i]->WinHandle==hWnd) ap = AppInfoList->Items[i];
 			}
 
 			if (!ap) {
-				ap = new AppWinInf();
+				auto new_ap = std::make_unique<AppWinInf>();
+				ap = new_ap.get();
 				AppInfoList->Add(ap);
+				new_ap.release();
 				is_new	= true;
 				changed = true;
 			}
@@ -485,6 +497,7 @@ void __fastcall TAppListDlg::UpdateAppList()
 			ap->TID 	   = (tid2!=0)? tid2 : tid;
 			ap->Exist	   = true;
 			ap->isNyan	   = (ProcessId==pid);
+			if (ap->WinText!=wtxt) changed = true;
 			ap->WinText    = wtxt;
 			ap->ClassName  = cnam;
 			ap->ClassName2 = cnam2;
@@ -496,18 +509,20 @@ void __fastcall TAppListDlg::UpdateAppList()
 			ap->win_left   = w_rect.Left;
 			ap->win_top    = w_rect.Top;
 
-			//•\¦ƒ‚ƒjƒ^
+			//è¡¨ç¤ºãƒ¢ãƒ‹ã‚¿
 			ap->mon_no = -1;
 			for (int i=0; i<Screen->MonitorCount; i++) {
 				TRect m_rc = Screen->Monitors[i]->BoundsRect;
 				TRect rc   = TRect::Intersect(m_rc, w_rect);
-				if ((rc.Width() * rc.Height()) >= (ap->win_wd * ap->win_hi / 2)) {
+				const __int64 visible_area = static_cast<__int64>(rc.Width()) * rc.Height();
+				const __int64 window_area = static_cast<__int64>(ap->win_wd) * ap->win_hi;
+				if (visible_area >= window_area / 2) {
 					ap->mon_no = i;
 					break;
 				}
 			}
 
-			//–³‰“šƒ`ƒFƒbƒN
+			//ç„¡å¿œç­”ãƒã‚§ãƒƒã‚¯
 			bool last_nores = ap->isNoRes;
 			DWORD_PTR res;
 			ap->isNoRes = (::SendMessageTimeout(hWnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 50, &res)==0);
@@ -516,7 +531,8 @@ void __fastcall TAppListDlg::UpdateAppList()
 			ap->mem_WS = ap->mem_pWS = ap->mem_PF = ap->mem_pPF = 0;
 			HANDLE hProcess = ::OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, ap->PID);
 			if (hProcess) {
-				//ƒƒ‚ƒŠî•ñ
+				std::unique_ptr<void, decltype(&::CloseHandle)> process_guard(hProcess, &::CloseHandle);
+				//ãƒ¡ãƒ¢ãƒªæƒ…å ±
 				PROCESS_MEMORY_COUNTERS pmc = {0};
 				if (::GetProcessMemoryInfo(hProcess, &pmc, sizeof(pmc))) {
 					ap->mem_WS	= pmc.WorkingSetSize;
@@ -525,15 +541,13 @@ void __fastcall TAppListDlg::UpdateAppList()
 					ap->mem_pPF	= pmc.PeakPagefileUsage;
 				}
 
-				//ì¬
+				//ä½œæˆæ™‚åˆ»
 				FILETIME s_tm, x_tm, k_tm, u_tm, f_tm;
 				if (::GetProcessTimes(hProcess, &s_tm, &x_tm, &k_tm, &u_tm)) ap->StartTime = utc_to_DateTime(&s_tm);
-
-				::CloseHandle(hProcess);
 			}
 
 			if (is_new) {
-				//•Â‚¶‚æ‚¤‚Æ‚µ‚Ä‚¢‚éƒvƒƒZƒX‚©‚çV‚½‚ÉƒEƒBƒ“ƒhƒE‚ªo‚Ä‚¢‚é‚©?
+				//é–‰ã˜ã‚ˆã†ã¨ã—ã¦ã„ã‚‹ãƒ—ãƒ­ã‚»ã‚¹ã‹ã‚‰æ–°ãŸã«ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãŒå‡ºã¦ã„ã‚‹ã‹?
 				for (int i=0; i<AppInfoList->Count; i++) {
 					AppWinInf *bp = AppInfoList->Items[i];
 					if (bp->toClose && bp->PID==ap->PID) {
@@ -541,7 +555,7 @@ void __fastcall TAppListDlg::UpdateAppList()
 					}
 				}
 
-				//Àsƒtƒ@ƒCƒ‹–¼‚ÆƒAƒCƒRƒ“
+				//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«åã¨ã‚¢ã‚¤ã‚³ãƒ³
 				if (ap->isNyan) {
 					ap->FileName = Application->ExeName;
 					ap->Caption	 = get_base_name(Application->ExeName);
@@ -550,43 +564,53 @@ void __fastcall TAppListDlg::UpdateAppList()
 				}
 				else {
 					if (!ap->isNoRes && !ap->isUWP) {
-						ap->Icon->Handle = (HICON)::SendMessage(hWnd, WM_GETICON, ICON_BIG, 0);
+						DWORD_PTR icon_result = 0;
+						::SendMessageTimeout(hWnd, WM_GETICON, ICON_BIG, 0,
+							SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, &icon_result);
+						HICON hIcon = (HICON)icon_result;
+						if (hIcon) ap->Icon->Handle = ::CopyIcon(hIcon);
 					}
 
 					hProcess = ::OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, ap->PID);
 					if (hProcess) {
+						std::unique_ptr<void, decltype(&::CloseHandle)> process_guard(hProcess, &::CloseHandle);
 						BOOL wow64;
 						if (::IsWow64Process(hProcess, &wow64)) ap->isWow64 = wow64;
 
-						_TCHAR sbuf[MAX_PATH];
-						DWORD sz = MAX_PATH;
-						ap->FileName = ::QueryFullProcessImageName(hProcess, 0, sbuf, &sz)? sbuf : _T("");
+						const DWORD image_buf_len = 32768;
+						auto image_buf = std::make_unique<_TCHAR[]>(image_buf_len);
+						DWORD sz = image_buf_len;
+						ap->FileName = ::QueryFullProcessImageName(hProcess, 0, image_buf.get(), &sz)
+							? UnicodeString(image_buf.get(), sz) : EmptyStr;
 						ap->Caption	 = get_base_name(ap->FileName);
 
-						//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“
-						HINSTANCE hNtDll = ::GetModuleHandle(_T("ntdll.dll"));
+						//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³
+						HINSTANCE hNtDll = ::GetModuleHandle(L"ntdll.dll");
 						NTSTATUS (NTAPI* lpfNtQueryInformationProcess)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG) =
 							(NTSTATUS (NTAPI*)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG))::GetProcAddress(hNtDll, "NtQueryInformationProcess");
 						ULONG (NTAPI* lpfRtlNtStatusToDosError)(NTSTATUS) =
 							(ULONG (NTAPI*)(NTSTATUS))::GetProcAddress(hNtDll, "RtlNtStatusToDosError");
 
 						if (lpfNtQueryInformationProcess && lpfRtlNtStatusToDosError) {
-							PROCESS_BASIC_INFORMATION pbi;
+							PROCESS_BASIC_INFORMATION pbi = {};
 							ULONG len;
 							NTSTATUS status = lpfNtQueryInformationProcess(hProcess, ProcessBasicInformation, &pbi, sizeof(pbi), &len);
 							::SetLastError(lpfRtlNtStatusToDosError(status));
 							if(!NT_ERROR(status) && pbi.PebBaseAddress) {
 								SIZE_T bytesRead = 0;
-								PEB_INTERNAL peb;
-								if(::ReadProcessMemory(hProcess, pbi.PebBaseAddress, &peb, sizeof(peb), &bytesRead)) {
-									RTL_USER_PROCESS_PARAMETERS_I upp;
-									if(::ReadProcessMemory(hProcess, peb.ProcessParameters, &upp, sizeof(upp), &bytesRead)) {
-										if(upp.CommandLine.Length>0) {
-											DWORD need_len = (upp.CommandLine.Length + 1) / sizeof(wchar_t) + 1;
-											std::unique_ptr<_TCHAR[]> lpszCbuf(new _TCHAR[need_len]);
-											lpszCbuf[need_len - 1] = L'\0';
-											if(::ReadProcessMemory(hProcess, upp.CommandLine.Buffer,
-												lpszCbuf.get(), upp.CommandLine.Length, &bytesRead))
+								PEB_INTERNAL peb = {};
+								if(::ReadProcessMemory(hProcess, pbi.PebBaseAddress, &peb, sizeof(peb), &bytesRead) && bytesRead==sizeof(peb)) {
+									RTL_USER_PROCESS_PARAMETERS_I upp = {};
+									if(::ReadProcessMemory(hProcess, peb.ProcessParameters, &upp, sizeof(upp), &bytesRead) && bytesRead==sizeof(upp)) {
+										const USHORT cmd_len = upp.CommandLine.Length;
+										if (cmd_len>0 && cmd_len<=upp.CommandLine.MaximumLength
+											&& (cmd_len % sizeof(wchar_t))==0 && upp.CommandLine.Buffer)
+										{
+											const SIZE_T char_len = cmd_len / sizeof(wchar_t);
+											auto lpszCbuf = std::make_unique<_TCHAR[]>(char_len + 1);
+											lpszCbuf[char_len] = L'\0';
+											if (::ReadProcessMemory(hProcess, upp.CommandLine.Buffer,
+												lpszCbuf.get(), cmd_len, &bytesRead) && bytesRead==cmd_len)
 											{
 												ap->CmdParam = lpszCbuf.get();
 												split_file_param(ap->CmdParam);
@@ -597,8 +621,8 @@ void __fastcall TAppListDlg::UpdateAppList()
 							}
 						}
 
-						//¸Ši
-						HANDLE hToken = NULL;
+						//æ˜‡æ ¼
+						HANDLE hToken = nullptr;
 						if (::OpenProcessToken(hProcess, TOKEN_QUERY, &hToken)) {
 							TOKEN_ELEVATION tokenEle;
 							DWORD dwRetLen = 0;
@@ -607,22 +631,21 @@ void __fastcall TAppListDlg::UpdateAppList()
 							}
 							::CloseHandle(hToken);
 						}
-
-						::CloseHandle(hProcess);
 					}
 					else {
 						int err = GetLastError();
 						ap->FileName   = EmptyStr;
-						ap->Caption    = "????";
+						ap->Caption    = L"????";
 						ap->ErrMsg     = SysErrorMessage(err);
-						ap->isElevated = (err==ERROR_ACCESS_DENIED);  //¦ƒAƒNƒZƒX‹‘”Û‚È‚ç¸Ši‚³‚ê‚Ä‚¢‚é‚Æ‚İ‚È‚·
+						ap->isElevated = (err==ERROR_ACCESS_DENIED);  //â€»ã‚¢ã‚¯ã‚»ã‚¹æ‹’å¦ãªã‚‰æ˜‡æ ¼ã•ã‚Œã¦ã„ã‚‹ã¨ã¿ãªã™
 					}
 
 					if (ap->isUWP) {
 						hProcess = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ap->PID);
 						if (hProcess) {
+							std::unique_ptr<void, decltype(&::CloseHandle)> process_guard(hProcess, &::CloseHandle);
 							try {
-								HINSTANCE hKernel32 = ::GetModuleHandle(_T("kernel32"));
+								HINSTANCE hKernel32 = ::GetModuleHandle(L"kernel32");
 								LONG (WINAPI*lpfGetPackageFullName)(HANDLE, UINT32*, PWSTR) =
 									(LONG (WINAPI*)(HANDLE, UINT32*, PWSTR))::GetProcAddress(hKernel32, "GetPackageFullName");
 								LONG (WINAPI*lpfGetPackagePathByFullName)(PCWSTR,UINT32*,PWSTR) =
@@ -632,26 +655,26 @@ void __fastcall TAppListDlg::UpdateAppList()
 								UINT32 buf_len = 0;
 								LONG res = lpfGetPackageFullName(hProcess, &buf_len, NULL);
 								if (res!=ERROR_INSUFFICIENT_BUFFER || buf_len==0) Abort();
-								std::unique_ptr<_TCHAR[]> pkg_buf(new _TCHAR[buf_len]);
+								auto pkg_buf = std::make_unique<_TCHAR[]>(buf_len);
 								PWSTR pkg_name = pkg_buf.get();
 								if (lpfGetPackageFullName(hProcess, &buf_len, pkg_name)!=ERROR_SUCCESS) Abort();
 
 								buf_len = 0;
 								res = lpfGetPackagePathByFullName(pkg_name, &buf_len, NULL);
 								if (res!=ERROR_INSUFFICIENT_BUFFER || buf_len==0) Abort();
-								std::unique_ptr<_TCHAR[]> pth_buf(new _TCHAR[buf_len]);
+								auto pth_buf = std::make_unique<_TCHAR[]>(buf_len);
 								PWSTR pth_name = pth_buf.get();
 								if (lpfGetPackagePathByFullName(pkg_name, &buf_len, pth_name)!=ERROR_SUCCESS) Abort();
 								UnicodeString pnam = IncludeTrailingPathDelimiter(pth_buf.get());
-								std::unique_ptr<TStringList> fbuf(new TStringList());
-								if (load_text_ex(pnam + "AppxManifest.xml", fbuf.get())==0) Abort();
-								UnicodeString snam = get_tkn(get_tkn_r(fbuf->Text, "Square44x44Logo=\""), '\"');
+								auto fbuf = std::make_unique<TStringList>();
+								if (load_text_ex(pnam + L"AppxManifest.xml", fbuf.get())==0) Abort();
+								UnicodeString snam = get_tkn(get_tkn_r(fbuf->Text, L"Square44x44Logo=\""), L'\"');
 								if (!snam.IsEmpty()) {
 									UnicodeString fext = get_extension(snam);
 									UnicodeString bnam = get_base_name(snam);
 									UnicodeString dnam = ExtractFilePath(pnam + snam);
 									UnicodeString inam = dnam + bnam + fext;
-									if (!file_exists(inam)) inam = dnam + bnam + ".targetsize-32" + fext;
+									if (!file_exists(inam)) inam = dnam + bnam + L".targetsize-32" + fext;
 									if (file_exists(inam)) {
 										ap->PngImg->LoadFromFile(inam);
 										ap->PngImg->Transparent = true;
@@ -659,10 +682,8 @@ void __fastcall TAppListDlg::UpdateAppList()
 								}
 							}
 							catch (...) {
-								;
+								Application->HandleException(this);
 							}
-
-							::CloseHandle(hProcess);
 						}
 					}
 
@@ -677,19 +698,19 @@ void __fastcall TAppListDlg::UpdateAppList()
 		hWnd = ::GetWindow(hWnd, GW_HWNDNEXT);
 	}
 
-	//‘¶İ‚µ‚È‚­‚È‚Á‚½€–Ú‚ğ”jŠü
+	//å­˜åœ¨ã—ãªããªã£ãŸé …ç›®ã‚’ç ´æ£„
 	int i = 0;
 	while(i < AppInfoList->Count) {
 		AppWinInf *ap = AppInfoList->Items[i];
 		if (!ap->Exist) {
-			req_upd = SameText(ap->Caption, "NyanFi");
+			req_upd |= SameText(ap->Caption, L"NyanFi");
 			AppInfoList->Delete(i);
 			changed = true;
 		}
 		else i++;
 	}
 
-	//ƒLƒƒƒvƒVƒ‡ƒ“‚ÌÅ‘å•‚ğXV
+	//ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³ã®æœ€å¤§å¹…ã‚’æ›´æ–°
 	TCanvas *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	for (int i=0; i<AppInfoList->Count; i++) {
@@ -699,22 +720,21 @@ void __fastcall TAppListDlg::UpdateAppList()
 		MaxWd_f = std::max(wd, MaxWd_f);
 	}
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä(‰¼‘z)
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦(ä»®æƒ³)
 	if (lp->Count!=AppInfoList->Count)
 		lp->Count = AppInfoList->Count;
 	else if (changed)
 		lp->Invalidate();
 
-	Application->ProcessMessages();
 	ListBoxSetIndex(lp, idx);
 	AppScrPanel->UpdateKnob();
 
 	UpdateAppSttBar();
 
-	//ƒvƒƒpƒeƒB•ÏX‚ğ”½‰f
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£å¤‰æ›´ã‚’åæ˜ 
 	if (req_upd) UpdateLaunchList();
 
-	//•Â‚¶‚æ‚¤‚Æ‚µ‚Ä‚¢‚éƒvƒƒZƒX‚©‚ço‚½ƒEƒBƒ“ƒhƒE‚ÖØ‚è‘Ö‚¦
+	//é–‰ã˜ã‚ˆã†ã¨ã—ã¦ã„ã‚‹ãƒ—ãƒ­ã‚»ã‚¹ã‹ã‚‰å‡ºãŸã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã¸åˆ‡ã‚Šæ›¿ãˆ
 	if (ap_Res) ::SetForegroundWindow(ap_Res->WinHandle);
 }
 
@@ -722,37 +742,39 @@ void __fastcall TAppListDlg::UpdateAppList()
 AppWinInf* __fastcall TAppListDlg::GetCurAppWinInf()
 {
 	int idx = AppListBox->ItemIndex;
-	return (idx>=0 && idx<AppInfoList->Count)? AppInfoList->Items[idx] : NULL;
+	return (idx>=0 && idx<AppInfoList->Count)? AppInfoList->Items[idx] : nullptr;
 }
 
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[€–Ú‚ğì¬
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼é …ç›®ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::AddLnkFileRec(UnicodeString fnam, TStringList *lst,
-	UnicodeString rnam)		//•ÒW‹——£æ“¾‚Ì‚½‚ß‚ÌŠî€–¼	(default = EmptyStr)
+	UnicodeString rnam)		//ç·¨é›†è·é›¢å–å¾—ã®ãŸã‚ã®åŸºæº–å	(default = EmptyStr)
 {
-	file_rec *fp = cre_new_file_rec(fnam);
+	std::unique_ptr<file_rec, decltype(&del_file_rec)> fp_guard(cre_new_file_rec(fnam), &del_file_rec);
+	file_rec *fp = fp_guard.get();
 	if (fp) {
-		//fp->l_name = ƒŠƒ“ƒNæ, fp->alias = ƒRƒƒ“ƒg, fp->faild = ƒŠƒ“ƒNØ‚ê
+		//fp->l_name = ãƒªãƒ³ã‚¯å…ˆ, fp->alias = ã‚³ãƒ¡ãƒ³ãƒˆ, fp->faild = ãƒªãƒ³ã‚¯åˆ‡ã‚Œ
 		if (SortByRem && test_LnkExt(fp->f_ext)) {
 			usr_SH->get_LnkInf(fp->f_name, NULL, &fp->l_name, NULL, NULL, NULL, &fp->alias);
-			fp->failed = !fp->l_name.IsEmpty() && !StartsStr("::", fp->l_name) && !file_exists(fp->l_name);
+			fp->failed = !fp->l_name.IsEmpty() && !StartsStr(L"::", fp->l_name) && !file_exists(fp->l_name);
 		}
 		//URL
-		else if (SortByRem && SameText(fp->f_ext, ".url")) {
-			std::unique_ptr<UsrIniFile> url_file(new UsrIniFile(fnam));
-			fp->l_name = url_file->ReadString("InternetShortcut", "URL");
+		else if (SortByRem && SameText(fp->f_ext, L".url")) {
+			auto url_file = std::make_unique<UsrIniFile>(fnam);
+			fp->l_name = url_file->ReadString(L"InternetShortcut", L"URL");
 		}
-		//•ÒW‹——£
+		//ç·¨é›†è·é›¢
 		if (!rnam.IsEmpty()) {
 			fp->distance = get_NrmLevenshteinDistance(rnam, fp->b_name, true);
 		}
 		lst->AddObject(fp->f_name, (TObject*)fp);
+		fp_guard.release();
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[ƒŠƒXƒg‚ÌXV
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ãƒªã‚¹ãƒˆã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::UpdateLaunchList(UnicodeString lnam)
 {
@@ -760,19 +782,20 @@ void __fastcall TAppListDlg::UpdateLaunchList(UnicodeString lnam)
 
 	clear_FileList(LaunchList);
 
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 	if (IsIncSea) {
-		bool is_all = contained_wd_i("*|?| ", IncSeaWord);
-		UnicodeString ptn = is_all? UnicodeString(".+") :
+		bool is_all = contained_wd_i(L"*|?| ", IncSeaWord);
+		UnicodeString ptn = is_all? UnicodeString(L".+") :
 		    (isFuzzy && !IsMigemo)? get_fuzzy_ptn(IncSeaWord) :
 								 	usr_Migemo->GetRegExPtn(IsMigemo, IncSeaWord);
 		if (!ptn.IsEmpty()) {
 			UnicodeString rnam = (!is_all && isFuzzy && !IsMigemo)? IncSeaWord : EmptyStr;
 			TRegExOptions opt;
 			if (IncSeaWord.LowerCase()==IncSeaWord) opt << roIgnoreCase;
+			TRegEx regex(ptn, opt);
 			for (int i=0; i<LaunchFileList->Count; i++) {
 				UnicodeString fnam = LaunchFileList->Strings[i];
-				if (TRegEx::IsMatch(get_base_name(fnam), ptn, opt)) AddLnkFileRec(fnam, LaunchList, rnam);
+				if (regex.IsMatch(get_base_name(fnam))) AddLnkFileRec(fnam, LaunchList, rnam);
 			}
 			if (!rnam.IsEmpty())
 				LaunchList->CustomSort(SortComp_Distance);
@@ -782,41 +805,44 @@ void __fastcall TAppListDlg::UpdateLaunchList(UnicodeString lnam)
 
 		DirPanel->Caption = EmptyStr;
 	}
-	//’Êíƒ‚[ƒh
+	//é€šå¸¸ãƒ¢ãƒ¼ãƒ‰
 	else {
 		DirPanel->Caption =
 			get_MiniPathName(get_tkn_r(CurLaunchPath, get_parent_path(LaunchPath)), DirPanel->ClientWidth, DirPanel->Font);
 		TSearchRec sr;
-		if (FindFirst(CurLaunchPath + "*.*", faAnyFile, sr)==0) {
-			do {
-				UnicodeString fnam = sr.Name;	if (SameStr(fnam, ".")) continue;
-				if (sr.Attr & faDirectory) {
-					if (SameStr(fnam, "..")) {
-						if (SameText(CurLaunchPath, LaunchPath)) continue;
+		if (FindFirst(CurLaunchPath + L"*.*", faAnyFile, sr)==0) {
+			try {
+				do {
+					UnicodeString fnam = sr.Name;	if (SameStr(fnam, L".")) continue;
+					if (sr.Attr & faDirectory) {
+						if (SameStr(fnam, L"..")) {
+							if (SameText(CurLaunchPath, LaunchPath)) continue;
+						}
+						else {
+							fnam = IncludeTrailingPathDelimiter(fnam);
+						}
 					}
-					else {
-						fnam = IncludeTrailingPathDelimiter(fnam);
+					else if (!test_FileExt(get_extension(fnam), L".lnk.url")) {
+						continue;
 					}
-				}
-				else if (!test_FileExt(get_extension(fnam), ".lnk.url")) {
-					continue;
-				}
 
-				if (!SameStr(fnam, "..")) fnam = CurLaunchPath + fnam;
-				AddLnkFileRec(fnam, LaunchList);
-			} while(FindNext(sr)==0);
-			FindClose(sr);
+					if (!SameStr(fnam, L"..")) fnam = CurLaunchPath + fnam;
+					AddLnkFileRec(fnam, LaunchList);
+				} while(FindNext(sr)==0);
+			}
+			__finally {
+				FindClose(sr);
+			}
 		}
 		LaunchList->CustomSort(SortComp_Launch);
 	}
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä(‰¼‘z)
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦(ä»®æƒ³)
 	TListBox *lp = LaunchListBox;
 	int idx =lp->ItemIndex;
 	lp->Count = LaunchList->Count;
-	Application->ProcessMessages();
 
-	if (SameStr(lnam, ".."))
+	if (SameStr(lnam, L".."))
 		idx = 0;
 	else if (!lnam.IsEmpty())
 		idx = LaunchList->IndexOf(lnam);
@@ -826,7 +852,7 @@ void __fastcall TAppListDlg::UpdateLaunchList(UnicodeString lnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚ÌXV(ƒ‰ƒ“ƒ`ƒƒ[)
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æ›´æ–°(ãƒ©ãƒ³ãƒãƒ£ãƒ¼)
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::UpdateLaunchSttBar()
 {
@@ -835,14 +861,14 @@ void __fastcall TAppListDlg::UpdateLaunchSttBar()
 	if (cfp) {
 		msg = cfp->n_name;
 		if (!cfp->is_dir) {
-			//ƒRƒƒ“ƒg
-			if (!cfp->alias.IsEmpty()) msg.cat_sprintf(_T(" (%s)"),  cfp->alias.c_str());
-			//ƒŠƒ“ƒNæ
+			//ã‚³ãƒ¡ãƒ³ãƒˆ
+			if (!cfp->alias.IsEmpty()) msg.cat_sprintf(L" (%s)",  cfp->alias.c_str());
+			//ãƒªãƒ³ã‚¯å…ˆ
 			if (!cfp->l_name.IsEmpty()) {
 				if (cfp->failed)
-					msg += " ¨ ƒŠƒ“ƒNØ‚ê";
+					msg += L" â†’ ãƒªãƒ³ã‚¯åˆ‡ã‚Œ";
 				else
-					msg.cat_sprintf(_T(" ¨ %s"), yen_to_delimiter(cfp->l_name).c_str());
+					msg.cat_sprintf(L" â†’ %s", yen_to_delimiter(cfp->l_name).c_str());
 			}
 		}
 
@@ -861,11 +887,11 @@ void __fastcall TAppListDlg::UpdateLaunchSttBar()
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚¨‚æ‚Ñƒ‰ƒCƒuƒTƒ€ƒlƒCƒ‹‚ÌXV
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ãŠã‚ˆã³ãƒ©ã‚¤ãƒ–ã‚µãƒ ãƒã‚¤ãƒ«ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::UpdateAppSttBar(
-	bool force,		//ƒ‰ƒCƒuƒTƒ€ƒlƒCƒ‹‚ğ‹­§“I‚ÉXV	(default = false)
-	bool actual)	//ƒ‰ƒCƒuƒTƒ€ƒlƒCƒ‹‚ğ“™”{•\¦		(default = false)
+	bool force,		//ãƒ©ã‚¤ãƒ–ã‚µãƒ ãƒã‚¤ãƒ«ã‚’å¼·åˆ¶çš„ã«æ›´æ–°	(default = false)
+	bool actual)	//ãƒ©ã‚¤ãƒ–ã‚µãƒ ãƒã‚¤ãƒ«ã‚’ç­‰å€è¡¨ç¤º		(default = false)
 {
 	TListBox *lp = AppListBox;
 	AppWinInf *c_ap = GetCurAppWinInf();
@@ -877,31 +903,31 @@ void __fastcall TAppListDlg::UpdateAppSttBar(
 		return;
 	}
 
-	//ƒXƒe[ƒ^ƒXƒo[‚ÌXV
+	//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æ›´æ–°
 	if (lp->Focused()) {
 		UnicodeString msg;
-		msg.sprintf(_T("PID:%u   WS:%s - %s / PF:%s - %s   Win:%u~%u"),
+		msg.sprintf(L"PID:%u   WS:%s - %s / PF:%s - %s   Win:%uÃ—%u",
 			c_ap->PID,
 			get_size_str_K(c_ap->mem_WS).c_str(), get_size_str_K(c_ap->mem_pWS).c_str(),
 			get_size_str_K(c_ap->mem_PF).c_str(), get_size_str_K(c_ap->mem_pPF).c_str(),
 			c_ap->win_wd, c_ap->win_hi);
 		if (::IsIconic(c_ap->WinHandle)) {
-			msg += " (_)";
+			msg += L" (_)";
 		}
 		else {
 			if (c_ap->mon_no>=0)
-				msg.cat_sprintf(_T(" (%u)"), c_ap->mon_no + 1);
+				msg.cat_sprintf(L" (%u)", c_ap->mon_no + 1);
 			else
-				msg += " (?)";
+				msg += L" (?)";
 		}
-		if (c_ap->isNoRes) msg += " (–³‰“š)";
-		msg += "  Started:";
+		if (c_ap->isNoRes) msg += L" (ç„¡å¿œç­”)";
+		msg += L"  Started:";
 		msg += format_DateTime(c_ap->StartTime, true);
 		StatusBar1->Panels->Items[0]->Text = msg;
 		StatusBar1->Hint = msg;
 	}
 
-	//ƒJ[ƒ\ƒ‹ˆÊ’uˆÈŠO‚ÌƒTƒ€ƒlƒCƒ‹‚Í‰ğ•ú
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ä»¥å¤–ã®ã‚µãƒ ãƒã‚¤ãƒ«ã¯è§£æ”¾
 	for (int i=0; i<AppInfoList->Count; i++) {
 		AppWinInf *ap = AppInfoList->Items[i];
 		if (ap!=c_ap && ap->hThumb) {
@@ -910,24 +936,24 @@ void __fastcall TAppListDlg::UpdateAppSttBar(
 		}
 	}
 
-	//ƒJ[ƒ\ƒ‹ˆÊ’uƒAƒvƒŠ‚ÌƒTƒ€ƒlƒCƒ‹‚ª–³‚¯‚ê‚Îİ’è
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã‚¢ãƒ—ãƒªã®ã‚µãƒ ãƒã‚¤ãƒ«ãŒç„¡ã‘ã‚Œã°è¨­å®š
 	if (!c_ap->hThumb) {
 		ThumbRect = Rect(0, 0, 0, 0);
 		LiveRect  = Rect(0, 0, 0, 0);
 		if (ViewPanel->Height>0) ::DwmRegisterThumbnail(Handle, c_ap->WinHandle, &c_ap->hThumb);
 	}
 
-	//‰‰ñ‚¨‚æ‚ÑƒTƒCƒY•Ï‰»‚ÉƒTƒ€ƒlƒCƒ‹İ’è‚ğXV
+	//åˆå›ãŠã‚ˆã³ã‚µã‚¤ã‚ºå¤‰åŒ–æ™‚ã«ã‚µãƒ ãƒã‚¤ãƒ«è¨­å®šã‚’æ›´æ–°
 	if (c_ap->hThumb) {
 		TRect rc_thum = Rect(0, 0, 0, 0);
-		SIZE size;
+		SIZE size = {};
 		if (SUCCEEDED(::DwmQueryThumbnailSourceSize(c_ap->hThumb, &size))) {
 			rc_thum.SetWidth(size.cx);
 			rc_thum.SetHeight(size.cy);
 		}
 
 		TRect rc_dst = ViewPanel->BoundsRect;
-		//¦VCLƒXƒ^ƒCƒ‹‚¾‚Æ‚¸‚ê‚é‚æ‚¤‚È‚Ì‚Å•â³
+		//â€»VCLã‚¹ã‚¿ã‚¤ãƒ«ã ã¨ãšã‚Œã‚‹ã‚ˆã†ãªã®ã§è£œæ­£
 		int ofs_y = use_VclStyle()? get_SysMetricsForPPI(SM_CYCAPTION, CurrentPPI) + SCALED_THIS(6) : 0;
 		OffsetRect(rc_dst, AppPanel->Left, ofs_y);
 		InflateRect(rc_dst, SCALED_THIS(-16), SCALED_THIS(-8));
@@ -945,7 +971,7 @@ void __fastcall TAppListDlg::UpdateAppSttBar(
 				double r = (size_w>dest_w)? dest_w/size_w : dest_h/size_h;
 				size_w *= r;
 				size_h *= r;
-				dst_r = std::min(dst_r, r);
+				dst_r *= r;
 			}
 			rc_dst.SetWidth((int)size_w);
 			rc_dst.SetHeight((int)size_h);
@@ -956,7 +982,7 @@ void __fastcall TAppListDlg::UpdateAppSttBar(
 			prop.fVisible			   = TRUE;
 			prop.opacity			   = 255;
 
-			//“™”{
+			//ç­‰å€
 			if (actual && dst_r>0 && dst_r<1.0) {
 				TPoint p = ViewPanel->ScreenToClient(Mouse->CursorPos);
 				p.x -= SCALED_THIS(16);
@@ -994,7 +1020,7 @@ void __fastcall TAppListDlg::UpdateAppSttBar(
 				if (rc_dst.Height()<src_h) rc_dst.SetHeight(src_h);
 				prop.rcDestination = rc_dst;
 			}
-			//’Êí
+			//é€šå¸¸
 			else {
 				prop.rcSource = rc_thum;
 				prop.rcDestination = rc_dst;
@@ -1011,7 +1037,7 @@ void __fastcall TAppListDlg::Timer1Timer(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•`‰æ
+//ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
@@ -1023,14 +1049,14 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 	cv->Font->Assign(lp->Font);
 	bool show_mon_no = (Screen->MonitorCount>1 && ShowMonNoAction->Checked);
 
-	//”wŒi
+	//èƒŒæ™¯
 	cv->Brush->Color = ap->toClose ? clMaroon: 
 		State.Contains(odSelected) ? (lp->Focused()? col_selItem : SelectWorB(get_ListBgCol(), 0.15)) : get_ListBgCol();
 	cv->FillRect(Rect);
 
 	int xp = Rect.Left + SCALED_THIS(4);
 
-	//–³‰“š•\¦
+	//ç„¡å¿œç­”è¡¨ç¤º
 	if (ap->isNoRes) {
 		TRect rc = Rect;
 		rc.Left	 = xp + SCALED_THIS(36);
@@ -1042,7 +1068,7 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 		cv->Brush->Color = br_col;
 	}
 
-	//ƒAƒCƒRƒ“
+	//ã‚¢ã‚¤ã‚³ãƒ³
 	int s_32 = SCALED_THIS(32);
 	if (!ap->PngImg->Empty) {
 		TRect rc = Rect;
@@ -1055,7 +1081,7 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 		::DrawIconEx(cv->Handle, xp, Rect.Top + SCALED_THIS(2), ap->Icon->Handle, s_32, s_32, 0, NULL, DI_NORMAL);
 	}
 
-	//Å¬‰»ƒ}[ƒN
+	//æœ€å°åŒ–ãƒãƒ¼ã‚¯
 	if (::IsIconic(ap->WinHandle)) {
 		TRect rc(xp + SCALED_THIS(22), Rect.Top + SCALED_THIS(24),
 				 xp + SCALED_THIS(34), Rect.Top + SCALED_THIS(36));
@@ -1071,44 +1097,44 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 
 	bool use_fgsel = is_SelFgCol(State);
 
-	//”š
-	int yp = Rect.Top + (Rect.Height() - cv->TextHeight("I"))/2;
+	//æ•°å­—
+	int yp = Rect.Top + (Rect.Height() - cv->TextHeight(L"I"))/2;
 	if (Index<10) {
 		cv->Font->Color = use_fgsel? col_fgSelItem : get_ListFgCol();
 		cv->Font->Style = cv->Font->Style << fsUnderline;
-		cv->TextOut(xp, yp, UnicodeString().sprintf(_T("%u"), (Index + 1)%10));
+		cv->TextOut(xp, yp, UnicodeString().sprintf(L"%u", (Index + 1)%10));
 	}
 	cv->Font->Style = cv->Font->Style >> fsUnderline;
 	xp += get_CharWidth(cv, 2);
 
-	//ƒ‚ƒjƒ^”Ô†
+	//ãƒ¢ãƒ‹ã‚¿ç•ªå·
 	if (show_mon_no) {
 		xp += get_CharWidth(cv, 1);
 		if (::IsIconic(ap->WinHandle)) {
 			cv->Font->Color = col_InvItem;
-			cv->TextOut(xp, yp, "_");
+			cv->TextOut(xp, yp, L"_");
 		}
 		else {
 			if (ap->mon_no>=0) {
 				cv->Font->Color = use_fgsel? col_fgSelItem : AdjustColor(get_ListFgCol(), ADJCOL_LIGHT);
-				cv->TextOut(xp, yp, UnicodeString().sprintf(_T("%u"), ap->mon_no + 1));
+                cv->TextOut(xp, yp, UnicodeString().sprintf(L"%u", ap->mon_no + 1));
 			}
 			else {
 				cv->Font->Color = col_Error;
-				cv->TextOut(xp, yp, "?");
+				cv->TextOut(xp, yp, L"?");
 			}
 		}
 		xp += get_CharWidth(cv, 2);
 	}
 
-	//–¼‘O
+	//åå‰
 	TColor col_x = ap->FileName.IsEmpty()? col_Error : get_ExtColor(ExtractFileExt(ap->FileName));
 	cv->Font->Color = (lp->Focused() && use_fgsel)? col_fgSelItem : col_x;
 	cv->TextOut(xp, yp, ap->Caption);
 	if (ap->isWow64) cv->TextOut(xp + cv->TextWidth(ap->Caption), yp, ISWOW64_STR);
 	xp += MaxWd_f + SCALED_THIS(12);
 
-	//¸ŠiƒAƒCƒRƒ“
+	//æ˜‡æ ¼ã‚¢ã‚¤ã‚³ãƒ³
 	if (ap->isElevated) {
 		int s_16 = SCALED_THIS(16);
 		::DrawIconEx(cv->Handle, xp, Rect.Top + (Rect.Height() - s_16)/2,
@@ -1116,16 +1142,16 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 	}
 	xp += SCALED_THIS(18);
 
-	//ƒeƒLƒXƒg
+	//ãƒ†ã‚­ã‚¹ãƒˆ
 	UnicodeString s = yen_to_delimiter(ap->WinText);
 	cv->Font->Color = (lp->Focused() && use_fgsel)? col_fgSelItem : get_ListFgCol();
 	cv->TextOut(xp, yp, s);
 
-	//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“ƒpƒ‰ƒ[ƒ^
+	//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
 	if (ShowCmdParamAction->Checked && !ap->CmdParam.IsEmpty()) {
 		cv->Font->Color = (lp->Focused() && use_fgsel)? col_fgSelItem : AdjustColor(get_ListFgCol(), ADJCOL_LIGHT);
 		xp += (cv->TextWidth(s) + get_CharWidth(cv, 2));
-		int w = Rect.Right - xp - cv->TextWidth("c ");
+		int w = Rect.Right - xp - cv->TextWidth(L"â€¦ ");
 		if (w>0) cv->TextOut(xp, yp, minimize_str(yen_to_delimiter(ap->CmdParam), cv, w, true));
 	}
 }
@@ -1133,8 +1159,8 @@ void __fastcall TAppListDlg::AppListBoxDrawItem(TWinControl *Control, int Index,
 void __fastcall TAppListDlg::AppListBoxData(TWinControl *Control, int Index, UnicodeString &Data)
 {
 	AppWinInf *ap = AppInfoList->Items[Index];
-	UnicodeString s = ap->Caption + "\r\n" + yen_to_delimiter(ap->WinText)+ "\r\n";
-	if (!ap->CmdParam.IsEmpty()) s += (yen_to_delimiter(ap->CmdParam) + "\r\n");
+	UnicodeString s = ap->Caption + L"\r\n" + yen_to_delimiter(ap->WinText)+ L"\r\n";
+	if (!ap->CmdParam.IsEmpty()) s += (yen_to_delimiter(ap->CmdParam) + L"\r\n");
 	Data = s;
 }
 
@@ -1144,7 +1170,7 @@ void __fastcall TAppListDlg::AppListBoxEnter(TObject *Sender)
 	UpdateAppSttBar();
 }
 //---------------------------------------------------------------------------
-//ˆê——‚ÌƒL[‘€ì
+//ä¸€è¦§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::AppListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -1154,7 +1180,7 @@ void __fastcall TAppListDlg::AppListBoxKeyDown(TObject *Sender, WORD &Key, TShif
 
 	TListBox *lp = (TListBox*)Sender;
 	bool handled = true;
-	//Ø‚è‘Ö‚¦
+	//åˆ‡ã‚Šæ›¿ãˆ
 	if (is_Num0to9(KeyStr) || equal_ENTER(KeyStr)) {
 		int idx = is_Num0to9(KeyStr)? ((KeyStr.ToIntDef(0) + 9)%10) : lp->ItemIndex;
 		if (idx>=0 && idx<AppInfoList->Count) {
@@ -1173,46 +1199,46 @@ void __fastcall TAppListDlg::AppListBoxKeyDown(TObject *Sender, WORD &Key, TShif
 			ModalResult = mrOk;
 		}
 	}
-	//ƒ‰ƒ“ƒ`ƒƒ[‚Ö
+	//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã¸
 	else if (LaunchPanel->Visible && LaunchPanel->Align==alRight && is_ToRightOpe(KeyStr, CmdStr)) {
 		LaunchListBox->SetFocus();
 	}
 	else if (LaunchPanel->Visible && LaunchPanel->Align==alLeft  && is_ToLeftOpe(KeyStr, CmdStr)) {
 		LaunchListBox->SetFocus();
 	}
-	//ƒEƒBƒ“ƒhƒE‘€ì
-	else if (SameText(CmdStr, "WinMinimize")) {
+	//ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦æ“ä½œ
+	else if (SameText(CmdStr, L"WinMinimize")) {
 		MinimizeAction->Execute();
 	}
-	else if (SameText(CmdStr, "WinMaximize")) {
+	else if (SameText(CmdStr, L"WinMaximize")) {
 		MaximizeAction->Execute();
 	}
-	else if (SameText(CmdStr, "WinNormal")) {
+	else if (SameText(CmdStr, L"WinNormal")) {
 		RestoreAction->Execute();
 	}
-	else if (SameText(CmdStr, "Delete")) {
+	else if (SameText(CmdStr, L"Delete")) {
 		CloseItem->Click();
 	}
 	else if (ExeCmdListBox(lp, CmdStr)) {
 		;
 	}
-	//‰EƒNƒŠƒbƒNƒƒjƒ…[
+	//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(lp);
 	}
-	//“ª•¶šƒT[ƒ`
+	//é ­æ–‡å­—ã‚µãƒ¼ãƒ
 	else if (is_IniSeaKey(KeyStr)) {
 		ListBoxInitialSearch(AppListBox, KeyStr);
 	}
 	else if (equal_ESC(KeyStr)) {
 		ModalResult = mrCancel;
 	}
-	//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ
-	else if (StartsText("ShowFileInfo", CmdStr) || SameText(CmdStr, "ListFileInfo")) {
+	//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±
+	else if (StartsText(L"ShowFileInfo", CmdStr) || SameText(CmdStr, L"ListFileInfo")) {
 		AppInfoAction->Execute();
 	}
-	//Àsƒtƒ@ƒCƒ‹–¼‚ÌƒRƒs[
-	else if (SameText(CmdStr, "CopyFileName")) {
+	//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«åã®ã‚³ãƒ”ãƒ¼
+	else if (SameText(CmdStr, L"CopyFileName")) {
 		AppWinInf *ap = GetCurAppWinInf();
 		if (ap) copy_to_Clipboard(ap->FileName);
 	}
@@ -1253,7 +1279,7 @@ void __fastcall TAppListDlg::ViewPanelDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‰EƒNƒŠƒbƒNƒƒjƒ…[
+//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::PopupMenu1Popup(TObject *Sender)
 {
@@ -1279,7 +1305,7 @@ void __fastcall TAppListDlg::PopupMenu2Popup(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Œ³‚ÌƒTƒCƒY‚É–ß‚·
+//å…ƒã®ã‚µã‚¤ã‚ºã«æˆ»ã™
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::RestoreActionExecute(TObject *Sender)
 {
@@ -1305,7 +1331,7 @@ void __fastcall TAppListDlg::RestoreActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (ap && ap->WinHandle!=Application->MainForm->Handle);
 }
 //---------------------------------------------------------------------------
-//Å¬‰»
+//æœ€å°åŒ–
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::MinimizeActionExecute(TObject *Sender)
 {
@@ -1333,10 +1359,10 @@ void __fastcall TAppListDlg::MinimizeActionExecute(TObject *Sender)
 void __fastcall TAppListDlg::MinimizeActionUpdate(TObject *Sender)
 {
 	AppWinInf *ap = GetCurAppWinInf();
-	((TAction*)Sender)->Enabled = (ap!=NULL);
+	((TAction*)Sender)->Enabled = (ap!=nullptr);
 }
 //---------------------------------------------------------------------------
-//Å‘å‰»
+//æœ€å¤§åŒ–
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::MaximizeActionExecute(TObject *Sender)
 {
@@ -1363,7 +1389,7 @@ void __fastcall TAppListDlg::MaximizeActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒ‰ƒCƒ}ƒŠƒ‚ƒjƒ^‚ÉˆÚ“®
+//ãƒ—ãƒ©ã‚¤ãƒãƒªãƒ¢ãƒ‹ã‚¿ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::ToPrimaryActionExecute(TObject *Sender)
 {
@@ -1385,7 +1411,7 @@ void __fastcall TAppListDlg::ToPrimaryActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒŠƒXƒg‚É‡‚í‚¹‚é
+//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆã«åˆã‚ã›ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::FitToFileListActionExecute(TObject *Sender)
 {
@@ -1402,7 +1428,7 @@ void __fastcall TAppListDlg::FitToFileListActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (ap && !ap->isNyan && Application->MainForm->WindowState!=wsMinimized);
 }
 //---------------------------------------------------------------------------
-//í‚Éè‘O‚É•\¦
+//å¸¸ã«æ‰‹å‰ã«è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::TopMostActionExecute(TObject *Sender)
 {
@@ -1422,7 +1448,7 @@ void __fastcall TAppListDlg::TopMostActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (ap && !ap->isNyan);
 }
 //---------------------------------------------------------------------------
-//•Â‚¶‚é
+//é–‰ã˜ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::CloseItemClick(TObject *Sender)
 {
@@ -1430,7 +1456,7 @@ void __fastcall TAppListDlg::CloseItemClick(TObject *Sender)
 	if (ap) {
 		ap->toClose = true;
 		AppListBox->Invalidate();
-		//“à•”
+		//å†…éƒ¨
 		if (ap->isNyan) {
 			if (ap->WinHandle==Application->MainForm->Handle) {
 				ModalResult = mrClose;
@@ -1443,14 +1469,14 @@ void __fastcall TAppListDlg::CloseItemClick(TObject *Sender)
 			}
 			SetFocus();
 		}
-		//ŠO•”
+		//å¤–éƒ¨
 		else {
 			::PostMessage(ap->WinHandle, WM_SYSCOMMAND, SC_CLOSE, 0);
 		}
 	}
 }
 //---------------------------------------------------------------------------
-//‚Ü‚Æ‚ß‚Ä•Â‚¶‚é
+//ã¾ã¨ã‚ã¦é–‰ã˜ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::CloseSameItemClick(TObject *Sender)
 {
@@ -1464,7 +1490,7 @@ void __fastcall TAppListDlg::CloseSameItemClick(TObject *Sender)
 		else {
 			for (int i=0; i<AppInfoList->Count; i++) {
 				AppWinInf *ap = AppInfoList->Items[i];
-				if (ap==c_ap || SameText(ap->FileName, c_ap->FileName)) {
+				if (ap==c_ap || (!c_ap->FileName.IsEmpty() && SameText(ap->FileName, c_ap->FileName))) {
 					ap->toClose = true;
 					AppListBox->Invalidate();
 					::PostMessage(ap->WinHandle, WM_SYSCOMMAND, SC_CLOSE, 0);
@@ -1475,7 +1501,7 @@ void __fastcall TAppListDlg::CloseSameItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒXƒNƒgƒbƒv‚ğ•\¦
+//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::DesktopItemClick(TObject *Sender)
 {
@@ -1487,7 +1513,7 @@ void __fastcall TAppListDlg::DesktopItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‹­§C—¹
+//å¼·åˆ¶ä¿®äº†
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::TerminateItemClick(TObject *Sender)
 {
@@ -1497,7 +1523,11 @@ void __fastcall TAppListDlg::TerminateItemClick(TObject *Sender)
 		AppListBox->Invalidate();
 		HANDLE hProcess = ::OpenProcess(PROCESS_TERMINATE, FALSE, ap->PID);
 		if (hProcess) {
-			if (!::TerminateProcess(hProcess, 0)) msgbox_ERR(USTR_FaildProc);
+			if (!::TerminateProcess(hProcess, 0)) {
+				msgbox_ERR(USTR_FaildProc);
+				ap->toClose = false;
+				AppListBox->Invalidate();
+			}
 			::CloseHandle(hProcess);
 		}
 		else {
@@ -1508,7 +1538,7 @@ void __fastcall TAppListDlg::TerminateItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Àsƒtƒ@ƒCƒ‹–¼‚ğƒRƒs[
+//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«åã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::CopyNameItemClick(TObject *Sender)
 {
@@ -1516,7 +1546,7 @@ void __fastcall TAppListDlg::CopyNameItemClick(TObject *Sender)
 	if (ap) copy_to_Clipboard(ap->FileName);
 }
 //---------------------------------------------------------------------------
-//Àsƒtƒ@ƒCƒ‹ˆÊ’u‚ÉˆÚ“®
+//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ä½ç½®ã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::JumpExeItemClick(TObject *Sender)
 {
@@ -1528,12 +1558,12 @@ void __fastcall TAppListDlg::JumpExeItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//œŠOƒeƒLƒXƒg‚ğİ’è
+//é™¤å¤–ãƒ†ã‚­ã‚¹ãƒˆã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::ExcAppTextItemClick(TObject *Sender)
 {
-	if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//‰‰ñ‚É“®“Iì¬
-	EditItemDlg->AssignText("œŠOƒeƒLƒXƒg", ExcAppText);
+	if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
+	EditItemDlg->AssignText(L"é™¤å¤–ãƒ†ã‚­ã‚¹ãƒˆ", ExcAppText);
 	if (show_ModalDlg(EditItemDlg)==mrOk) {
 		ExcAppText = EditItemDlg->RetStr;
 		if (!OnlyLauncher) UpdateAppList();
@@ -1541,59 +1571,59 @@ void __fastcall TAppListDlg::ExcAppTextItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ
+//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::AppInfoActionExecute(TObject *Sender)
 {
 	AppWinInf *c_ap = GetCurAppWinInf();
 	if (c_ap) {
 		cursor_HourGlass();
-		const _TCHAR *fmt_08X   = _T("0x%08X");
-		const _TCHAR *fmt_08X_U = _T("0x%08X (%u)");
+		const _TCHAR *fmt_08X   = L"0x%08X";
+		const _TCHAR *fmt_08X_U = L"0x%08X (%u)";
 
-		std::unique_ptr<TStringList> i_lst(new TStringList());
+		auto i_lst = std::make_unique<TStringList>();
 		UnicodeString tmp;
-		if (!c_ap->ErrMsg.IsEmpty()) add_PropLine(_T("ƒGƒ‰["), c_ap->ErrMsg, i_lst.get(), LBFLG_ERR_FIF);
-		add_PropLine(_T("ƒLƒƒƒvƒVƒ‡ƒ“"),	c_ap->WinText,	i_lst.get());
+		if (!c_ap->ErrMsg.IsEmpty()) add_PropLine(L"ã‚¨ãƒ©ãƒ¼", c_ap->ErrMsg, i_lst.get(), LBFLG_ERR_FIF);
+		add_PropLine(L"ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³",	c_ap->WinText,	i_lst.get());
 		tmp = ExtractFileName(c_ap->FileName);
-		if (c_ap->isWow64) tmp += "  (32-bit)"; else tmp += "  (64-bit)";
-		add_PropLine(_T("Àsƒtƒ@ƒCƒ‹"),tmp, i_lst.get(), LBFLG_PATH_FIF);
-		add_PropLine(_T("êŠ"),		ExtractFilePath(c_ap->FileName), i_lst.get(), LBFLG_PATH_FIF);
-		add_PropLine(_T("ƒpƒ‰ƒ[ƒ^"),	c_ap->CmdParam,	i_lst.get());
+		if (c_ap->isWow64) tmp += L"  (32-bit)"; else tmp += L"  (64-bit)";
+		add_PropLine(L"å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«",tmp, i_lst.get(), LBFLG_PATH_FIF);
+		add_PropLine(L"å ´æ‰€",		ExtractFilePath(c_ap->FileName), i_lst.get(), LBFLG_PATH_FIF);
+		add_PropLine(L"ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿",	c_ap->CmdParam,	i_lst.get());
 
-		i_lst->Add(get_img_size_str(c_ap->win_wd, 	c_ap->win_hi, "‰æ–ÊƒTƒCƒY"));
-		tmp.sprintf(_T("(%d, %d) - (%d, %d)"),
+		i_lst->Add(get_img_size_str(c_ap->win_wd, 	c_ap->win_hi, L"ç”»é¢ã‚µã‚¤ã‚º"));
+		tmp.sprintf(L"(%d, %d) - (%d, %d)",
 			c_ap->win_left, c_ap->win_top, c_ap->win_left + c_ap->win_wd, c_ap->win_top + c_ap->win_hi);
-		add_PropLine(_T("‹éŒ`"),		tmp,	i_lst.get()),
-		add_PropLine(_T("ŠJnƒ^ƒCƒ€"),	format_DateTime(c_ap->StartTime),	i_lst.get());
+		add_PropLine(L"çŸ©å½¢",		tmp,	i_lst.get()),
+		add_PropLine(L"é–‹å§‹ã‚¿ã‚¤ãƒ ",	format_DateTime(c_ap->StartTime),	i_lst.get());
 		i_lst->Add(EmptyStr);
 
 		HWND hWnd = c_ap->WinHandle;
 		tmp = c_ap->ClassName;
-		if (!c_ap->ClassName2.IsEmpty()) tmp.cat_sprintf(_T(" (%s)"), c_ap->ClassName2.c_str());
-		add_PropLine(_T("ƒNƒ‰ƒX–¼"),	tmp,	i_lst.get());
-		add_PropLine(_T("ƒXƒ^ƒCƒ‹"),	tmp.sprintf(fmt_08X, ::GetWindowLong(hWnd, GWL_STYLE)),	i_lst.get());
+		if (!c_ap->ClassName2.IsEmpty()) tmp.cat_sprintf(L" (%s)", c_ap->ClassName2.c_str());
+		add_PropLine(L"ã‚¯ãƒ©ã‚¹å",	tmp,	i_lst.get());
+		add_PropLine(L"ã‚¹ã‚¿ã‚¤ãƒ«",	tmp.sprintf(fmt_08X, ::GetWindowLong(hWnd, GWL_STYLE)),	i_lst.get());
 
 		tmp.sprintf(fmt_08X, c_ap->win_xstyle);
 		UnicodeString tmp2;
-		if (c_ap->win_xstyle & WS_EX_DLGMODALFRAME) tmp2 += "DLGMODALFRAME";
-		if (c_ap->win_xstyle & WS_EX_TOPMOST) 		tmp2 += ", TOPMOST";
-		if (c_ap->win_xstyle & WS_EX_TOOLWINDOW) 	tmp2 += ", TOOLWINDOW";
-		if (c_ap->win_xstyle & WS_EX_WINDOWEDGE) 	tmp2 += ", WINDOWEDGE";
-		if (c_ap->win_xstyle & WS_EX_CLIENTEDGE) 	tmp2 += ", CLIENTEDGE";
-		if (c_ap->win_xstyle & WS_EX_STATICEDGE) 	tmp2 += ", STATICEDGE";
-		if (c_ap->win_xstyle & WS_EX_APPWINDOW) 	tmp2 += ", APPWINDOW";
-		if (c_ap->win_xstyle & WS_EX_LAYERED)		tmp2 += ", LAYERED";
+		if (c_ap->win_xstyle & WS_EX_DLGMODALFRAME) tmp2 += L"DLGMODALFRAME";
+		if (c_ap->win_xstyle & WS_EX_TOPMOST) 		tmp2 += L", TOPMOST";
+		if (c_ap->win_xstyle & WS_EX_TOOLWINDOW) 	tmp2 += L", TOOLWINDOW";
+		if (c_ap->win_xstyle & WS_EX_WINDOWEDGE) 	tmp2 += L", WINDOWEDGE";
+		if (c_ap->win_xstyle & WS_EX_CLIENTEDGE) 	tmp2 += L", CLIENTEDGE";
+		if (c_ap->win_xstyle & WS_EX_STATICEDGE) 	tmp2 += L", STATICEDGE";
+		if (c_ap->win_xstyle & WS_EX_APPWINDOW) 	tmp2 += L", APPWINDOW";
+		if (c_ap->win_xstyle & WS_EX_LAYERED)		tmp2 += L", LAYERED";
 		if (!tmp2.IsEmpty()) {
-			remove_top_s(tmp2, ", ");
-			tmp.cat_sprintf(_T(" (%s)"), tmp2.c_str());
+			remove_top_s(tmp2, L", ");
+			tmp.cat_sprintf(L" (%s)", tmp2.c_str());
 		}
-		add_PropLine(_T("Šg’£ƒXƒ^ƒCƒ‹"),	tmp,	i_lst.get());
+		add_PropLine(L"æ‹¡å¼µã‚¹ã‚¿ã‚¤ãƒ«",	tmp,	i_lst.get());
 
 		i_lst->Add(EmptyStr);
-		add_PropLine(_T("ƒvƒƒZƒXID"),		tmp.sprintf(fmt_08X_U, c_ap->PID, c_ap->PID),	i_lst.get());
-		add_PropLine(_T("ƒXƒŒƒbƒhID"),		tmp.sprintf(fmt_08X_U, c_ap->TID, c_ap->TID),	i_lst.get());
-		add_PropLine(_T("ƒnƒ“ƒhƒ‹"),		tmp.sprintf(fmt_08X_U, hWnd, hWnd),				i_lst.get());
+		add_PropLine(L"ãƒ—ãƒ­ã‚»ã‚¹ID",		tmp.sprintf(fmt_08X_U, c_ap->PID, c_ap->PID),	i_lst.get());
+		add_PropLine(L"ã‚¹ãƒ¬ãƒƒãƒ‰ID",		tmp.sprintf(fmt_08X_U, c_ap->TID, c_ap->TID),	i_lst.get());
+		add_PropLine(L"ãƒãƒ³ãƒ‰ãƒ«",		tmp.sprintf(fmt_08X_U, hWnd, hWnd),				i_lst.get());
 
 		i_lst->Add(EmptyStr);
 		get_AppInf(c_ap->FileName, i_lst.get(), false);
@@ -1606,7 +1636,7 @@ void __fastcall TAppListDlg::AppInfoActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ‚ƒjƒ^”Ô†‚ğ•\¦
+//ãƒ¢ãƒ‹ã‚¿ç•ªå·ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::ShowMonNoActionExecute(TObject *Sender)
 {
@@ -1619,7 +1649,7 @@ void __fastcall TAppListDlg::ShowMonNoActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = (Screen->MonitorCount>1);
 }
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“ƒpƒ‰ƒ[ƒ^‚ğ•\¦
+//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::ShowCmdParamActionExecute(TObject *Sender)
 {
@@ -1628,7 +1658,7 @@ void __fastcall TAppListDlg::ShowCmdParamActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[ƒŠƒXƒg‚Ì•`‰æ
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ãƒªã‚¹ãƒˆã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::LaunchListBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
@@ -1643,21 +1673,21 @@ void __fastcall TAppListDlg::LaunchListBoxDrawItem(TWinControl *Control, int Ind
 	int yp = Rect.Top  + SCALED_THIS(2);
 
 	file_rec *fp = (file_rec*)LaunchList->Objects[Index];
-	//ƒAƒCƒRƒ“
+	//ã‚¢ã‚¤ã‚³ãƒ³
 	draw_SmallIcon(fp, cv, xp, Rect.Top + (Rect.Height() - SCALED_THIS(16))/2, true, this);
 	xp += SCALED_THIS(18);
 
-	//–¼‘O
+	//åå‰
 	cv->Font->Color = fp->failed? col_Error :
 	   (lp->Focused() && is_SelFgCol(State))? col_fgSelItem :
 					  fp->is_dir? col_Folder: get_ExtColor(fp->f_ext);
 	cv->TextOut(xp, yp, fp->b_name);
 
-	//•ªŠ„ü
+	//åˆ†å‰²ç·š
 	if (Index>0 && !IsIncSea) {
 		file_rec *fp2 = (file_rec*)LaunchList->Objects[Index - 1];
 		if (!SameText(fp->f_ext, fp2->f_ext))	draw_separateLine(cv, Rect, 0);
-		if (EndsStr('-', fp->alias)) 			draw_separateLine(cv, Rect, 2);	//ƒRƒƒ“ƒg
+		if (EndsStr(L'-', fp->alias)) 			draw_separateLine(cv, Rect, 2);	//ã‚³ãƒ¡ãƒ³ãƒˆ
 	}
 }
 //---------------------------------------------------------------------------
@@ -1673,17 +1703,17 @@ void __fastcall TAppListDlg::LaunchListBoxEnter(TObject *Sender)
 	UpdateLaunchSttBar();
 }
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[‚ÌƒL[‘€ì
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
-	UnicodeString CmdStr = KeyFuncList->Values[(IsIncSea? "S:" : "F:") + KeyStr];
+	UnicodeString CmdStr = KeyFuncList->Values[(IsIncSea? L"S:" : L"F:") + KeyStr];
 
 	if (IsIncSea) {
-		CmdStr = ReplaceText(CmdStr, "IncSearchUp",   "CursorUp");
-		CmdStr = ReplaceText(CmdStr, "IncSearchDown", "CursorDown");
-		CmdStr = ReplaceText(CmdStr, "IncSearchTop",  "CursorTop");
+		CmdStr = ReplaceText(CmdStr, L"IncSearchUp",   L"CursorUp");
+		CmdStr = ReplaceText(CmdStr, L"IncSearchDown", L"CursorDown");
+		CmdStr = ReplaceText(CmdStr, L"IncSearchTop",  L"CursorTop");
 	}
 	else if (CmdStr.IsEmpty()) {
 		CmdStr = get_CsrKeyCmd(KeyStr);
@@ -1694,7 +1724,7 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 	file_rec *cfp = GetLaunchFrecPtr();
 
 	bool handled = true;
-	//ˆÚ“®/Às
+	//ç§»å‹•/å®Ÿè¡Œ
 	if (equal_ENTER(KeyStr)) {
 		if (cfp) {
 			if (cfp->is_dir) {
@@ -1704,7 +1734,7 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 					CurLaunchPath = get_parent_path(CurLaunchPath);
 				}
 				else {
-					l_fnam = "..";
+					l_fnam = L"..";
 					CurLaunchPath = IncludeTrailingPathDelimiter(cfp->f_name);
 				}
 				UpdateLaunchList(l_fnam);
@@ -1726,44 +1756,44 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 		else
 			ModalResult = mrCancel;
 	}
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`ƒ‚[ƒh
-	else if (StartsText("IncSearch", CmdStr)) {
-		SetIncSeaMode(!SameText(CmdStr, "IncSearchExit"));
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒãƒ¢ãƒ¼ãƒ‰
+	else if (StartsText(L"IncSearch", CmdStr)) {
+		SetIncSeaMode(!SameText(CmdStr, L"IncSearchExit"));
 	}
-	//ƒL[ƒ[ƒhƒNƒŠƒA
-	else if (SameText(CmdStr, "ClearIncKeyword")) {
+	//ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰ã‚¯ãƒªã‚¢
+	else if (SameText(CmdStr, L"ClearIncKeyword")) {
 		IncSeaWord = EmptyStr;
 		UpdateLaunchList();
 	}
-	//Migemoƒ‚[ƒhØ‘Ö
-	else if (contained_wd_i("MigemoMode|NormalMode", CmdStr)) {
-		IsMigemo = SameText(CmdStr, "MigemoMode")? (!IsMigemo && usr_Migemo->DictReady) : false;
+	//Migemoãƒ¢ãƒ¼ãƒ‰åˆ‡æ›¿
+	else if (contained_wd_i(L"MigemoMode|NormalMode", CmdStr)) {
+		IsMigemo = SameText(CmdStr, L"MigemoMode")? (!IsMigemo && usr_Migemo->DictReady) : false;
 		UpdateLaunchList();
 	}
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 	else if (IsIncSea && update_IncSeaWord(IncSeaWord, KeyStr)) {
 		UpdateLaunchList();
 	}
-	//–¼‘O‚Ì•ÏX
-	else if (SameText(CmdStr, "RenameDlg")) {
+	//åå‰ã®å¤‰æ›´
+	else if (SameText(CmdStr, L"RenameDlg")) {
 		if (cfp) {
 			UnicodeString new_name = cfp->b_name;
-			if (input_query_ex(USTR_Rename, _T("–¼‘O"), &new_name)) {
+			if (input_query_ex(USTR_Rename, L"åå‰", &new_name)) {
 				new_name = cfp->p_name + new_name;
 				if (!cfp->is_dir) new_name += cfp->f_ext;
 				if (move_FileT(cfp->f_name, new_name))
 					UpdateLaunchList(new_name);
 				else
-					msgbox_ERR("‰ü–¼‚É¸”s‚µ‚Ü‚µ‚½B");
+					msgbox_ERR(L"æ”¹åã«å¤±æ•—ã—ã¾ã—ãŸã€‚");
 			}
 		}
 	}
-	//íœ
-	else if (SameText(CmdStr, "Delete")) {
+	//å‰Šé™¤
+	else if (SameText(CmdStr, L"Delete")) {
 		if (cfp && !cfp->is_up) {
 			try {
 				if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ,
-					UnicodeString().sprintf(_T("%s "), get_DispName(cfp).c_str())), SureDelete))
+					UnicodeString().sprintf(L"%s ", get_DispName(cfp).c_str())), SureDelete))
 				{
 					if (ForceDel && !set_FileWritable(cfp->f_name)) UserAbort(USTR_FaildDelete);
 					if (cfp->is_dir) {
@@ -1781,8 +1811,8 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			}
 		}
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ‚Ìì¬
-	else if (SameText(CmdStr, "CreateDir")) {
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ä½œæˆ
+	else if (SameText(CmdStr, L"CreateDir")) {
 		InputExDlg->IpuntExMode = INPEX_CRE_DIR;
 		InputExDlg->InputComboBox->Text = EmptyStr;
 		UnicodeString inpstr = (InputExDlg->ShowModal()==mrOk)? InputExDlg->InputComboBox->Text : EmptyStr;
@@ -1794,12 +1824,12 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 				UpdateLaunchList(dnam);
 		}
 	}
-	//ƒvƒƒpƒeƒB
-	else if (SameText(CmdStr, "PropertyDlg")) {
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+	else if (SameText(CmdStr, L"PropertyDlg")) {
 		PropertyItem->Click();
 	}
-	//eƒfƒBƒŒƒNƒgƒŠ‚Ö
-	else if (SameText(get_CmdStr(CmdStr), "ToParent")) {
+	//è¦ªãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¸
+	else if (SameText(get_CmdStr(CmdStr), L"ToParent")) {
 		if (!SameText(CurLaunchPath, LaunchPath)) {
 			UnicodeString l_fnam = ExcludeTrailingPathDelimiter(CurLaunchPath);
 			CurLaunchPath = get_parent_path(CurLaunchPath);
@@ -1809,22 +1839,22 @@ void __fastcall TAppListDlg::LaunchListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			beep_Warn();
 		}
 	}
-	//ˆê——‚Ö
+	//ä¸€è¦§ã¸
 	else if (AppPanel->Visible && LaunchPanel->Align==alRight && is_ToLeftOpe(KeyStr, CmdStr)) {
 		AppListBox->SetFocus();
 	}
 	else if (AppPanel->Visible && LaunchPanel->Align==alLeft  && is_ToRightOpe(KeyStr, CmdStr)) {
 		AppListBox->SetFocus();
 	}
-	//ˆê”ÊƒRƒ}ƒ“ƒh
+	//ä¸€èˆ¬ã‚³ãƒãƒ³ãƒ‰
 	else if (ExeCmdListBox(lp, CmdStr)) {
 		;
 	}
-	//‰EƒNƒŠƒbƒNƒƒjƒ…[
+	//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(lp);
 	}
-	//“ª•¶šƒT[ƒ`
+	//é ­æ–‡å­—ã‚µãƒ¼ãƒ
 	else if (!IsIncSea && is_IniSeaKey(KeyStr)) {
 		ListBoxInitialSearch(LaunchListBox, KeyStr);
 	}
@@ -1846,12 +1876,12 @@ void __fastcall TAppListDlg::LaunchListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒgƒbƒvƒfƒBƒŒƒNƒgƒŠ‚ğİ’è
+//ãƒˆãƒƒãƒ—ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::SelLaunhDirItemClick(TObject *Sender)
 {
 	UnicodeString dnam = CurLaunchPath;
-	if (UserModule->SelectDirEx(_T("ƒ‰ƒ“ƒ`ƒƒ[‚ÌƒgƒbƒvƒfƒBƒŒƒNƒgƒŠ‚ğİ’è"), dnam)) {
+	if (UserModule->SelectDirEx(L"ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®ãƒˆãƒƒãƒ—ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’è¨­å®š", dnam)) {
 		CurLaunchPath = LaunchPath = to_path_name(dnam);
 		UpdateLaunchList();
 	}
@@ -1862,7 +1892,7 @@ void __fastcall TAppListDlg::DirPanelDblClick(TObject *Sender)
 	SelLaunhDirItem->Click();
 }
 //---------------------------------------------------------------------------
-//‚±‚ÌƒfƒBƒŒƒNƒgƒŠ‚ÉˆÚ“®
+//ã“ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::JumpLaunchDirItemClick(TObject *Sender)
 {
@@ -1876,7 +1906,7 @@ void __fastcall TAppListDlg::JumpLaunchDirItemClick(TObject *Sender)
 	ModalResult  = mrOk;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒ“ƒNæ‚ÉˆÚ“®
+//ãƒªãƒ³ã‚¯å…ˆã«ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::JumpLinkedActionExecute(TObject *Sender)
 {
@@ -1893,7 +1923,7 @@ void __fastcall TAppListDlg::JumpLinkedActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (cfp && test_LnkExt(cfp->f_ext));
 }
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ`ƒƒ[‚Ì•\¦ˆÊ’u
+//ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®è¡¨ç¤ºä½ç½®
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::LaunchPosItemClick(TObject *Sender)
 {
@@ -1901,7 +1931,7 @@ void __fastcall TAppListDlg::LaunchPosItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ‹ƒ_ƒAƒCƒRƒ“‚Åƒ\[ƒg
+//ãƒ•ã‚©ãƒ«ãƒ€ã‚¢ã‚¤ã‚³ãƒ³ã§ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::SortByIconActionExecute(TObject *Sender)
 {
@@ -1916,7 +1946,7 @@ void __fastcall TAppListDlg::SortByIconActionUpdate(TObject *Sender)
 	ap->Checked = SortByIcon;
 }
 //---------------------------------------------------------------------------
-//ƒRƒƒ“ƒg‚Åƒ\[ƒg
+//ã‚³ãƒ¡ãƒ³ãƒˆã§ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::SortByRemActionExecute(TObject *Sender)
 {
@@ -1932,7 +1962,7 @@ void __fastcall TAppListDlg::SortByRemActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“‚ğXV
+//ã‚¢ã‚¤ã‚³ãƒ³ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::UpdateIcoItemClick(TObject *Sender)
 {
@@ -1944,7 +1974,7 @@ void __fastcall TAppListDlg::UpdateIcoItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::PropertyItemClick(TObject *Sender)
 {
@@ -1956,11 +1986,11 @@ void __fastcall TAppListDlg::PropertyItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“ü—Í—“‚Ì•`‰æ
+//å…¥åŠ›æ¬„ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::InpPaintBoxPaint(TObject *Sender)
 {
-	draw_InputPaintBox((TPaintBox*)Sender, (IsMigemo? "Migemo: " : "ƒtƒBƒ‹ƒ^: ") + IncSeaWord);
+	draw_InputPaintBox((TPaintBox*)Sender, (IsMigemo? L"Migemo: " : L"ãƒ•ã‚£ãƒ«ã‚¿: ") + IncSeaWord);
 }
 //---------------------------------------------------------------------------
 

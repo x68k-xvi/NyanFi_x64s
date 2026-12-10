@@ -1,53 +1,68 @@
-//----------------------------------------------------------------------//
-//ÉLÅ[É{Å[Éh															//
+Ôªø//----------------------------------------------------------------------//
+//„Ç≠„Éº„Éú„Éº„Éâ															//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_key.h"
 
 //---------------------------------------------------------------------------
-UnicodeString	KeyStr_Shift = "Shift+";
-UnicodeString	KeyStr_Ctrl  = "Ctrl+";
-UnicodeString	KeyStr_Alt	 = "Alt+";
+UnicodeString	KeyStr_Shift = L"Shift+";
+UnicodeString	KeyStr_Ctrl  = L"Ctrl+";
+UnicodeString	KeyStr_Alt	 = L"Alt+";
 
-int KeyboardMode = 0;	//0=é©ìÆîFéØ/ 1=JP/ 2=US
+int KeyboardMode = 0;	//0=Ëá™ÂãïË™çË≠ò/ 1=JP/ 2=US
+
+namespace {
+bool IsAlphaNumericVirtualKey(WORD key)
+{
+	return ((key>=L'0' && key<=L'9') || (key>=L'A' && key<=L'Z'));
+}
+}
 
 //---------------------------------------------------------------------------
-//ÉLÅ[ÉäÉXÉgÇÃçÏê¨
+//„Ç≠„Éº„É™„Çπ„Éà„ÅÆ‰ΩúÊàê
 //---------------------------------------------------------------------------
 void make_KeyList(TStringList *lst)
 {
-	UnicodeString itmbuf;
-	for (int i=0; i<26; i++) lst->Add(itmbuf.sprintf(_T("%c"), 'A' + i));	//âpéö
-	for (int i=0; i<10; i++) lst->Add(itmbuf.sprintf(_T("%c"), '0' + i));	//êîéö
+	if (!lst) return;
 
-	for (int i=0; i<12; i++) lst->Add(itmbuf.sprintf(_T("F%u"), i + 1));	//FÉLÅ[
-	lst->Text += "Del\nIns\nBkSp\nLeft\nRight\nUp\nDown\nPgUp\nPgDn\nHome\nEnd\nPause\nTab\nEsc\nEnter\nSpace\nApp\n";
+	UnicodeString itmbuf;
+	for (int i=0; i<26; i++) lst->Add(itmbuf.sprintf(L"%c", L'A' + i));	//Ëã±Â≠ó
+	for (int i=0; i<10; i++) lst->Add(itmbuf.sprintf(L"%c", L'0' + i));	//Êï∞Â≠ó
+
+	for (int i=0; i<12; i++) lst->Add(itmbuf.sprintf(L"F%d", i + 1));	//F„Ç≠„Éº
+	lst->Text += L"Del\nIns\nBkSp\nLeft\nRight\nUp\nDown\nPgUp\nPgDn\nHome\nEnd\nPause\nTab\nEsc\nEnter\nSpace\nApp\n";
 
 	if (is_JpKeybd())
-		lst->Text += "-\n^\n\\\n@\n[\n;\n:\n]\n,\n.\n/\nÅ_\n";	//JP
+		lst->Text += L"-\n^\n\\\n@\n[\n;\n:\n]\n,\n.\n/\nÔºº\n";	//JP
 	else
-		lst->Text += "`\n-\nÅÅ\n[\n]\n\\\n;\n'\n,\n.\n/\n";		//US
+		lst->Text += L"`\n-\nÔºù\n[\n]\n\\\n;\n'\n,\n.\n/\n";		//US
 
-	for (int i=0; i<10; i++) lst->Add(itmbuf.sprintf(_T("10Key_%u"), i));	//10ÉLÅ[
-	lst->Text += "10Key_*\n10Key_+\n10Key_-\n10Key_/\n10Key_.\n";
+	for (int i=0; i<10; i++) lst->Add(itmbuf.sprintf(L"10Key_%d", i));	//10„Ç≠„Éº
+	lst->Text += L"10Key_*\n10Key_+\n10Key_-\n10Key_/\n10Key_.\n";
 }
 //---------------------------------------------------------------------------
 void assign_KeyList(TComboBox *cp, 
-	bool ins_empty,		//ê≥ìñÇ…ãÛçÄñ⁄Çë}ì¸	(default = false)
-	bool keep_item)		//åªç›ÇÃëIëçÄñ⁄Çà€éù	(default = false)
+	bool ins_empty,		//ÂÖàÈ†≠„Å´Á©∫È†ÖÁõÆ„ÇíÊåøÂÖ•	(default = false)
+	bool keep_item)		//ÁèæÂú®„ÅÆÈÅ∏ÊäûÈ†ÖÁõÆ„ÇíÁ∂≠ÊåÅ	(default = true)
 {
-	UnicodeString k = cp->Text;
-	std::unique_ptr<TStringList> klst(new TStringList());
+	if (!cp) return;
+
+	UnicodeString k = keep_item? cp->Text : EmptyStr;
+	auto klst = std::make_unique<TStringList>();
 	make_KeyList(klst.get());
 	cp->LockDrawing();
-	cp->Items->Assign(klst.get());
-	if (ins_empty) cp->Items->Insert(0, EmptyStr);
-	if (!k.IsEmpty()) cp->ItemIndex = cp->Items->IndexOf(k);
-	cp->UnlockDrawing();
+	try {
+		cp->Items->Assign(klst.get());
+		if (ins_empty) cp->Items->Insert(0, EmptyStr);
+		if (!k.IsEmpty()) cp->ItemIndex = cp->Items->IndexOf(k);
+	}
+	__finally {
+		cp->UnlockDrawing();
+	}
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[Ç™âüÇ≥ÇÍÇƒÇ¢ÇÈÇ©?
+//„Ç≠„Éº„ÅåÊäº„Åï„Çå„Å¶„ÅÑ„Çã„Åã?
 //---------------------------------------------------------------------------
 bool is_KeyDown(WORD key)
 {
@@ -55,7 +70,7 @@ bool is_KeyDown(WORD key)
 	return (HIBYTE(::GetAsyncKeyState(key)) != 0);
 }
 //---------------------------------------------------------------------------
-//É_ÉCÉAÉçÉOÉLÅ[Ç©ÅH
+//„ÉÄ„Ç§„Ç¢„É≠„Ç∞„Ç≠„Éº„ÅãÔºü
 //---------------------------------------------------------------------------
 bool is_DialogKey(WORD Key)
 {
@@ -63,15 +78,15 @@ bool is_DialogKey(WORD Key)
 			Key==VK_PRIOR || Key==VK_NEXT || Key==VK_HOME || Key==VK_END || Key==VK_TAB);
 }
 //---------------------------------------------------------------------------
-//0Å`9ÉLÅ[Ç©?
+//0ÔΩû9„Ç≠„Éº„Åã?
 //---------------------------------------------------------------------------
 bool is_Num0to9(UnicodeString keystr)
 {
-	return (keystr.Length()==1 && CompareStr(keystr, "0")>=0 && CompareStr(keystr, "9")<=0);
+	return (keystr.Length()==1 && CompareStr(keystr, L"0")>=0 && CompareStr(keystr, L"9")<=0);
 }
 
 //---------------------------------------------------------------------------
-//WPARAM Ç©ÇÁÉVÉtÉgèÛë‘ÇéÊìæ
+//WPARAM „Åã„Çâ„Ç∑„Éï„ÉàÁä∂ÊÖã„ÇíÂèñÂæó
 //---------------------------------------------------------------------------
 int get_shift_from_wparam(WPARAM prm)
 {
@@ -83,18 +98,20 @@ int get_shift_from_wparam(WPARAM prm)
 }
 
 //---------------------------------------------------------------------------
-//ì˙ñ{åÍÉLÅ[É{Å[ÉhÇ©?
+//Êó•Êú¨Ë™û„Ç≠„Éº„Éú„Éº„Éâ„Åã?
 //---------------------------------------------------------------------------
 bool is_JpKeybd()
 {
-	return (KeyboardMode==0)? (::GetKeyboardType(0)==7) : (KeyboardMode==1);
+	if (KeyboardMode==1) return true;
+	if (KeyboardMode==2) return false;
+	return (::GetKeyboardType(0)==7);
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[ÅEÉ}ÉEÉXÉoÉbÉtÉ@ÇÉNÉäÉA
+//„Ç≠„Éº„Éª„Éû„Ç¶„Çπ„Éê„ÉÉ„Éï„Ç°„Çí„ÇØ„É™„Ç¢
 //---------------------------------------------------------------------------
 void ClearKeyBuff(
-	bool key_only)	//true = ÉLÅ[ÉoÉbÉtÉ@ÇÃÇ›ÉNÉäÉA (default = false)
+	bool key_only)	//true = „Ç≠„Éº„Éê„ÉÉ„Éï„Ç°„ÅÆ„Åø„ÇØ„É™„Ç¢ (default = false)
 {
 	MSG msg;
 	if (key_only) {
@@ -113,10 +130,12 @@ void ClearKeyBuff(
 }
 
 //---------------------------------------------------------------------------
-//ÉRÉìÉgÉçÅ[ÉãÇ≈ÉLÅ[ÇâüÇ∑
+//„Ç≥„É≥„Éà„É≠„Éº„É´„Åß„Ç≠„Éº„ÇíÊäº„Åô
 //---------------------------------------------------------------------------
 void perform_Key(TControl *cp, int key)
 {
+	if (!cp) return;
+
 	cp->Perform(WM_KEYDOWN,	key, (NativeInt)0);
 	cp->Perform(WM_KEYUP,	key, (NativeInt)0);
 }
@@ -127,7 +146,7 @@ void perform_Key_RETURN(TControl *cp)
 }
 
 //---------------------------------------------------------------------------
-//ÉVÉtÉgèÛë‘ÇéÊìæ
+//„Ç∑„Éï„ÉàÁä∂ÊÖã„ÇíÂèñÂæó
 //---------------------------------------------------------------------------
 TShiftState get_Shift()
 {
@@ -141,7 +160,7 @@ TShiftState get_Shift()
 }
 
 //---------------------------------------------------------------------------
-//ÉVÉtÉgèÛë‘Çï∂éöóÒÇ…
+//„Ç∑„Éï„ÉàÁä∂ÊÖã„ÇíÊñáÂ≠óÂàó„Å´
 //---------------------------------------------------------------------------
 UnicodeString get_ShiftStr(TShiftState Shift)
 {
@@ -153,80 +172,80 @@ UnicodeString get_ShiftStr(TShiftState Shift)
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[Çï∂éöóÒÇ…ïœä∑
-//  JP/USÉLÅ[É{Å[ÉhëŒâû
+//„Ç≠„Éº„ÇíÊñáÂ≠óÂàó„Å´Â§âÊèõ
+//  JP/US„Ç≠„Éº„Éú„Éº„ÉâÂØæÂøú
 //---------------------------------------------------------------------------
 UnicodeString get_KeyStr(WORD Key)
 {
 	UnicodeString keystr;
 
 	switch (Key) {
-	case VK_RETURN: 	keystr = "ENTER";	break;
-	case VK_ESCAPE: 	keystr = "ESC";		break;
-	case VK_PAUSE:  	keystr = "PAUSE";	break;
-	case VK_SPACE:  	keystr = "SPACE";	break;
-	case VK_TAB:		keystr = "TAB";		break;
-	case VK_LEFT:   	keystr = "LEFT";	break;
-	case VK_RIGHT:  	keystr = "RIGHT";	break;
-	case VK_DOWN:		keystr = "DOWN";	break;
-	case VK_UP:			keystr = "UP";		break;
-	case VK_PRIOR:		keystr = "PGUP";	break;
-	case VK_NEXT:		keystr = "PGDN";	break;
-	case VK_HOME:		keystr = "HOME";	break;
-	case VK_END:		keystr = "END";		break;
-	case VK_INSERT:		keystr = "INS";		break;
-	case VK_DELETE: 	keystr = "DEL";		break;
-	case VK_BACK: 		keystr = "BKSP";	break;
-	case VK_F1:			keystr = "F1";		break;
-	case VK_F2:			keystr = "F2";		break;
-	case VK_F3:			keystr = "F3";		break;
-	case VK_F4:			keystr = "F4";		break;
-	case VK_F5:			keystr = "F5";		break;
-	case VK_F6:			keystr = "F6";		break;
-	case VK_F7:			keystr = "F7";		break;
-	case VK_F8:			keystr = "F8";		break;
-	case VK_F9:			keystr = "F9";		break;
-	case VK_F10:		keystr = "F10";		break;
-	case VK_F11:		keystr = "F11";		break;
-	case VK_F12:		keystr = "F12";		break;
-	case VK_APPS:		keystr = "APP";		break;
-	case VK_OEM_1:		keystr = is_JpKeybd()? ":" : ";"; break;
-	case VK_OEM_2:		keystr = "/";		break;
-	case VK_OEM_3:		keystr = is_JpKeybd()? "@" : "`"; break;
-	case VK_OEM_4:		keystr = "[";		break;
-	case VK_OEM_5:		keystr = "\\";		break;
-	case VK_OEM_6:		keystr = "]";		break;
-	case VK_OEM_MINUS:  keystr = "-";		break;
-	case VK_OEM_PLUS:   keystr = is_JpKeybd()? ";" : "ÅÅ"; break;
-	case VK_OEM_COMMA:  keystr = ",";		break;
-	case VK_OEM_PERIOD: keystr = ".";		break;
-	case VK_OEM_102:    keystr = "Å_";		break;
+	case VK_RETURN: 	keystr = L"ENTER";	break;
+	case VK_ESCAPE: 	keystr = L"ESC";	break;
+	case VK_PAUSE:  	keystr = L"PAUSE";	break;
+	case VK_SPACE:  	keystr = L"SPACE";	break;
+	case VK_TAB:		keystr = L"TAB";	break;
+	case VK_LEFT:   	keystr = L"LEFT";	break;
+	case VK_RIGHT:  	keystr = L"RIGHT";	break;
+	case VK_DOWN:		keystr = L"DOWN";	break;
+	case VK_UP:			keystr = L"UP";		break;
+	case VK_PRIOR:		keystr = L"PGUP";	break;
+	case VK_NEXT:		keystr = L"PGDN";	break;
+	case VK_HOME:		keystr = L"HOME";	break;
+	case VK_END:		keystr = L"END";	break;
+	case VK_INSERT:		keystr = L"INS";	break;
+	case VK_DELETE: 	keystr = L"DEL";	break;
+	case VK_BACK: 		keystr = L"BKSP";	break;
+	case VK_F1:			keystr = L"F1";		break;
+	case VK_F2:			keystr = L"F2";		break;
+	case VK_F3:			keystr = L"F3";		break;
+	case VK_F4:			keystr = L"F4";		break;
+	case VK_F5:			keystr = L"F5";		break;
+	case VK_F6:			keystr = L"F6";		break;
+	case VK_F7:			keystr = L"F7";		break;
+	case VK_F8:			keystr = L"F8";		break;
+	case VK_F9:			keystr = L"F9";		break;
+	case VK_F10:		keystr = L"F10";	break;
+	case VK_F11:		keystr = L"F11";	break;
+	case VK_F12:		keystr = L"F12";	break;
+	case VK_APPS:		keystr = L"APP";	break;
+	case VK_OEM_1:		keystr = is_JpKeybd()? L":" : L";"; break;
+	case VK_OEM_2:		keystr = L"/";		break;
+	case VK_OEM_3:		keystr = is_JpKeybd()? L"@" : L"`"; break;
+	case VK_OEM_4:		keystr = L"[";		break;
+	case VK_OEM_5:		keystr = L"\\";		break;
+	case VK_OEM_6:		keystr = L"]";		break;
+	case VK_OEM_MINUS:  keystr = L"-";		break;
+	case VK_OEM_PLUS:   keystr = is_JpKeybd()? L";" : L"Ôºù"; break;
+	case VK_OEM_COMMA:  keystr = L",";		break;
+	case VK_OEM_PERIOD: keystr = L".";		break;
+	case VK_OEM_102:    keystr = L"Ôºº";		break;
 
-	case VK_NUMPAD0:	keystr = "10Key_0";	break;
-	case VK_NUMPAD1:	keystr = "10Key_1";	break;
-	case VK_NUMPAD2:	keystr = "10Key_2";	break;
-	case VK_NUMPAD3:	keystr = "10Key_3";	break;
-	case VK_NUMPAD4:	keystr = "10Key_4";	break;
-	case VK_NUMPAD5:	keystr = "10Key_5";	break;
-	case VK_NUMPAD6:	keystr = "10Key_6";	break;
-	case VK_NUMPAD7:	keystr = "10Key_7";	break;
-	case VK_NUMPAD8:	keystr = "10Key_8";	break;
-	case VK_NUMPAD9:	keystr = "10Key_9";	break;
-	case VK_MULTIPLY:	keystr = "10Key_*";	break;
-	case VK_ADD:		keystr = "10Key_+";	break;
-	case VK_SUBTRACT:	keystr = "10Key_-";	break;
-	case VK_DIVIDE:		keystr = "10Key_/";	break;
-	case VK_DECIMAL:	keystr = "10Key_.";	break;
-	case VK_OEM_7:	  	keystr = is_JpKeybd()? "^" : "'"; break;
+	case VK_NUMPAD0:	keystr = L"10Key_0";	break;
+	case VK_NUMPAD1:	keystr = L"10Key_1";	break;
+	case VK_NUMPAD2:	keystr = L"10Key_2";	break;
+	case VK_NUMPAD3:	keystr = L"10Key_3";	break;
+	case VK_NUMPAD4:	keystr = L"10Key_4";	break;
+	case VK_NUMPAD5:	keystr = L"10Key_5";	break;
+	case VK_NUMPAD6:	keystr = L"10Key_6";	break;
+	case VK_NUMPAD7:	keystr = L"10Key_7";	break;
+	case VK_NUMPAD8:	keystr = L"10Key_8";	break;
+	case VK_NUMPAD9:	keystr = L"10Key_9";	break;
+	case VK_MULTIPLY:	keystr = L"10Key_*";	break;
+	case VK_ADD:		keystr = L"10Key_+";	break;
+	case VK_SUBTRACT:	keystr = L"10Key_-";	break;
+	case VK_DIVIDE:		keystr = L"10Key_/";	break;
+	case VK_DECIMAL:	keystr = L"10Key_.";	break;
+	case VK_OEM_7:	  	keystr = is_JpKeybd()? L"^" : L"'"; break;
 
 	default:
-		if (_istalnum(Key)) keystr = (char)Key; else keystr = EmptyStr;
+		if (IsAlphaNumericVirtualKey(Key)) keystr = WideChar(Key); else keystr = EmptyStr;
 	}
 
 	return  keystr;
 }
 //---------------------------------------------------------------------------
-//ÉLÅ[Ç∆ÉVÉtÉgèÛë‘Çï∂éöóÒÇ…
+//„Ç≠„Éº„Å®„Ç∑„Éï„ÉàÁä∂ÊÖã„ÇíÊñáÂ≠óÂàó„Å´
 //---------------------------------------------------------------------------
 UnicodeString get_KeyStr(WORD Key, TShiftState Shift)
 {
@@ -235,42 +254,43 @@ UnicodeString get_KeyStr(WORD Key, TShiftState Shift)
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[Çâpêîï∂éöóÒÇ…ïœä∑ (ÉeÉìÉLÅ[ëŒâû)
-//  ñﬂÇËíl: âpêîï∂éöÇ≈Ç»Ç¢èÍçáÇÕ EmptyStr
+//„Ç≠„Éº„ÇíËã±Êï∞ÊñáÂ≠óÂàó„Å´Â§âÊèõ („ÉÜ„É≥„Ç≠„ÉºÂØæÂøú)
+//  Êàª„ÇäÂÄ§: Ëã±Êï∞ÊñáÂ≠ó„Åß„Å™„ÅÑÂ†¥Âêà„ÅØ EmptyStr
 //---------------------------------------------------------------------------
 UnicodeString get_AlNumChar(WORD Key)
 {
 	UnicodeString keystr;
 
 	switch (Key) {
-	case VK_NUMPAD0: keystr = "0";	break;
-	case VK_NUMPAD1: keystr = "1";	break;
-	case VK_NUMPAD2: keystr = "2";	break;
-	case VK_NUMPAD3: keystr = "3";	break;
-	case VK_NUMPAD4: keystr = "4";	break;
-	case VK_NUMPAD5: keystr = "5";	break;
-	case VK_NUMPAD6: keystr = "6";	break;
-	case VK_NUMPAD7: keystr = "7";	break;
-	case VK_NUMPAD8: keystr = "8";	break;
-	case VK_NUMPAD9: keystr = "9";	break;
+	case VK_NUMPAD0: keystr = L"0";	break;
+	case VK_NUMPAD1: keystr = L"1";	break;
+	case VK_NUMPAD2: keystr = L"2";	break;
+	case VK_NUMPAD3: keystr = L"3";	break;
+	case VK_NUMPAD4: keystr = L"4";	break;
+	case VK_NUMPAD5: keystr = L"5";	break;
+	case VK_NUMPAD6: keystr = L"6";	break;
+	case VK_NUMPAD7: keystr = L"7";	break;
+	case VK_NUMPAD8: keystr = L"8";	break;
+	case VK_NUMPAD9: keystr = L"9";	break;
 	default:
-		if (_istalnum(Key)) keystr = (char)Key; else keystr = EmptyStr;
+		if (IsAlphaNumericVirtualKey(Key)) keystr = WideChar(Key); else keystr = EmptyStr;
 	}
 
 	return keystr;
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[ì¸óÕë“Çø
+//„Ç≠„ÉºÂÖ•ÂäõÂæÖ„Å°
 //---------------------------------------------------------------------------
 UnicodeString WaitForKey()
 {
 	int Key = 0;
 
 	while (Key==0) {
-		if (Application->Active) Sleep(0); else Application->ProcessMessages();
+		if (!Application->Active) Application->ProcessMessages();
 		MSG msg;
 		if (::PeekMessage(&msg, NULL, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE) && msg.message==WM_KEYUP) Key = msg.wParam;
+		if (Key==0) Sleep(10);
 	}
 
 	return get_KeyStr(Key);

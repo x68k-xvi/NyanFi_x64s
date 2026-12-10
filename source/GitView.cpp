@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  Gitƒrƒ…[ƒA															//
+//  Gitãƒ“ãƒ¥ãƒ¼ã‚¢															//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,31 +11,120 @@
 #include "InpExDlg.h"
 #include "GitGrep.h"
 #include "GitView.h"
+#include <utility>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TGitViewer *GitViewer = NULL;
+TGitViewer *GitViewer = nullptr;
+
+namespace {
+UnicodeString GetGitRecordKey(const git_rec *gp)
+{
+	if (!gp) return EmptyStr;
+	if (gp->is_work) return L"work";
+	if (gp->is_index) return L"index";
+	if (gp->is_stash) return L"stash:" + gp->stash;
+	return gp->hash.IsEmpty()? EmptyStr : L"commit:" + gp->hash;
+}
+
+UnicodeString GetGitDiffPath(const UnicodeString &line)
+{
+	if (line.Pos(L" | ")) return Trim(get_tkn(line, L" | "));
+	if (line.Pos(L"? ")) return Trim(get_tkn_r(line, L"? "));
+	return EmptyStr;
+}
+
+class GitBusyGuard
+{
+	TGitViewer *FViewer;
+	bool FPrevious;
+
+public:
+	explicit GitBusyGuard(TGitViewer *viewer)
+		: FViewer(viewer),
+		  FPrevious(viewer->GitBusy)
+	{
+		FViewer->GitBusy = true;
+	}
+
+	~GitBusyGuard()
+	{
+		FViewer->GitBusy = FPrevious;
+	}
+};
+
+class HintHandleGuard
+{
+	UsrHintWindow *FHint;
+
+public:
+	explicit HintHandleGuard(UsrHintWindow *hint)
+		: FHint(hint)
+	{
+	}
+
+	~HintHandleGuard()
+	{
+		Release();
+	}
+
+	void Release()
+	{
+		if (FHint) {
+			FHint->ReleaseHandle();
+			FHint = NULL;
+		}
+	}
+};
+
+class ListBoxItemsUpdateGuard
+{
+	TListBox *ListBox;
+
+public:
+	explicit ListBoxItemsUpdateGuard(TListBox *list_box) : ListBox(list_box)
+	{
+		ListBox->Items->BeginUpdate();
+	}
+
+	~ListBoxItemsUpdateGuard()
+	{
+		ListBox->Items->EndUpdate();
+	}
+
+	ListBoxItemsUpdateGuard(const ListBoxItemsUpdateGuard&) = delete;
+	ListBoxItemsUpdateGuard& operator=(const ListBoxItemsUpdateGuard&) = delete;
+};
+}
 
 //---------------------------------------------------------------------------
 __fastcall TGitViewer::TGitViewer(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  AutoCrlf(false),
+	  KeyHandled(false),
+	  WarnList(std::make_unique<TStringList>()),
+	  StatusList(std::make_unique<TStringList>()),
+	  Staged(false),
+	  MaxGrWidth(0),
+	  MaxAnWidth(0),
+	  MaxDfWidth(0),
+	  LastBrListIdx(-1),
+	  LastCmListIdx(-1),
+	  LastDfListIdx(-1),
+	  HistoryLimit(GIT_DEF_HISTLIMIT),
+	  FGitBusy(false)
 {
-	HistoryLimit  = GIT_DEF_HISTLIMIT;
-	LastBrListIdx = LastCmListIdx = LastDfListIdx = -1;
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FormCreate(TObject *Sender)
 {
-	BranchScrPanel = new UsrScrollPanel(BranchPanel, BranchListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	CommitScrPanel = new UsrScrollPanel(CommitPanel, CommitListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	DiffScrPanel   = new UsrScrollPanel(DiffPanel,   DiffListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	BranchScrPanel = std::make_unique<UsrScrollPanel>(BranchPanel, BranchListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	CommitScrPanel = std::make_unique<UsrScrollPanel>(CommitPanel, CommitListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	DiffScrPanel   = std::make_unique<UsrScrollPanel>(DiffPanel,   DiffListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
-	MsgHint = new UsrHintWindow(this);
+	MsgHint = std::make_unique<UsrHintWindow>(this);
 	AssignScaledFont(MsgHint->Font, HintFont, this);
-
-	WarnList   = new TStringList();
-	StatusList = new TStringList();
 
 	Staged     = false;
 	KeyHandled = false;
@@ -43,7 +132,7 @@ void __fastcall TGitViewer::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FormShow(TObject *Sender)
 {
-	Caption = yen_to_delimiter(WorkDir) + " - Gitƒrƒ…[ƒA";
+	Caption = yen_to_delimiter(WorkDir) + L" - Gitãƒ“ãƒ¥ãƒ¼ã‚¢";
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
@@ -51,22 +140,22 @@ void __fastcall TGitViewer::FormShow(TObject *Sender)
 	setup_ToolBar(DiffBar);
 
 	set_ListBoxItemHi(BranchListBox, ListFont);
-	set_UsrScrPanel(BranchScrPanel);
+	set_UsrScrPanel(BranchScrPanel.get());
 	set_ListBoxItemHi(CommitListBox, ListFont);
-	set_UsrScrPanel(CommitScrPanel);
+	set_UsrScrPanel(CommitScrPanel.get());
 	set_ListBoxItemHi(DiffListBox,	 ListFont);
-	set_UsrScrPanel(DiffScrPanel);
+	set_UsrScrPanel(DiffScrPanel.get());
 
-	BranchPanel->Width    = IniFile->ReadScaledIntGen(_T("GitViewBranchWidth"), 200, this);
-	RL_Panel->Height      = IniFile->ReadScaledIntGen(_T("GitViewDiffHeight"),	120, this);
-	FindCommitEdit->Width = IniFile->ReadScaledIntGen(_T("GitViewFindWidth"),	200, this);
+	BranchPanel->Width    = IniFile->ReadScaledIntGen(L"GitViewBranchWidth", 200, this);
+	RL_Panel->Height      = IniFile->ReadScaledIntGen(L"GitViewDiffHeight",	120, this);
+	FindCommitEdit->Width = IniFile->ReadScaledIntGen(L"GitViewFindWidth",	200, this);
 
-	ShowRBranchAction->Checked  = IniFile->ReadBoolGen(_T("GitViewShowRBranch"),true);
-	ShowTagAction->Checked      = IniFile->ReadBoolGen(_T("GitViewShowTag"),	true);
-	DescTagAction->Checked      = IniFile->ReadBoolGen(_T("GitViewDescTag"),	false);
-	ShowBranchesAction->Checked = IniFile->ReadBoolGen(_T("GitViewShowBranches"));
-	ShowRemoteAction->Checked   = IniFile->ReadBoolGen(_T("GitViewShowRemote"));
-	ShowAuthorAction->Checked   = IniFile->ReadBoolGen(_T("GitViewShowAuthor"));
+	ShowRBranchAction->Checked  = IniFile->ReadBoolGen(L"GitViewShowRBranch", true);
+	ShowTagAction->Checked      = IniFile->ReadBoolGen(L"GitViewShowTag", true);
+	DescTagAction->Checked      = IniFile->ReadBoolGen(L"GitViewDescTag", false);
+	ShowBranchesAction->Checked = IniFile->ReadBoolGen(L"GitViewShowBranches");
+	ShowRemoteAction->Checked   = IniFile->ReadBoolGen(L"GitViewShowRemote");
+	ShowAuthorAction->Checked   = IniFile->ReadBoolGen(L"GitViewShowAuthor");
 
 	CommitSplitter->Color = get_SplitterCol();
 	DiffSplitter->Color   = get_SplitterCol();
@@ -83,7 +172,7 @@ void __fastcall TGitViewer::WmFormShowed(TMessage &msg)
 {
 	Repaint();
 
-	AutoCrlf   = SameText(Trim(GitExeStr("config --get core.autocrlf")), "true");
+	AutoCrlf   = SameText(Trim(GitExeStr(L"config --get core.autocrlf")), L"true");
 	RetArcFile = EmptyStr;
 
 	UpdateCommitList();
@@ -93,43 +182,35 @@ void __fastcall TGitViewer::WmFormShowed(TMessage &msg)
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	WaitTimer->Enabled = false;
+
 	BranchListBox->Clear();
 	DiffListBox->Clear();
 	ClearCommitList();
 
 	FilterName  = EmptyStr;
+	HistoryCommitID = EmptyStr;
 	HistoryLimit = GIT_DEF_HISTLIMIT;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteScaledIntGen(_T("GitViewBranchWidth"),	BranchPanel->Width, this);
-	IniFile->WriteScaledIntGen(_T("GitViewDiffHeight"),		RL_Panel->Height, this);
-	IniFile->WriteScaledIntGen(_T("GitViewFindWidth"),		FindCommitEdit->Width, this);
-	IniFile->WriteBoolGen(_T("GitViewShowRBranch"),		ShowRBranchAction);
-	IniFile->WriteBoolGen(_T("GitViewShowTag"),			ShowTagAction);
-	IniFile->WriteBoolGen(_T("GitViewDescTag"),			DescTagAction);
-	IniFile->WriteBoolGen(_T("GitViewShowBranches"),	ShowBranchesAction);
-	IniFile->WriteBoolGen(_T("GitViewShowRemote"),		ShowRemoteAction);
-	IniFile->WriteBoolGen(_T("GitViewShowAuthor"),		ShowAuthorAction);
+	IniFile->WriteScaledIntGen(L"GitViewBranchWidth",	BranchPanel->Width, this);
+	IniFile->WriteScaledIntGen(L"GitViewDiffHeight",	RL_Panel->Height, this);
+	IniFile->WriteScaledIntGen(L"GitViewFindWidth",		FindCommitEdit->Width, this);
+	IniFile->WriteBoolGen(L"GitViewShowRBranch",	ShowRBranchAction);
+	IniFile->WriteBoolGen(L"GitViewShowTag",		ShowTagAction);
+	IniFile->WriteBoolGen(L"GitViewDescTag",		DescTagAction);
+	IniFile->WriteBoolGen(L"GitViewShowBranches",	ShowBranchesAction);
+	IniFile->WriteBoolGen(L"GitViewShowRemote",		ShowRemoteAction);
+	IniFile->WriteBoolGen(L"GitViewShowAuthor",		ShowAuthorAction);
 }
-//---------------------------------------------------------------------------
-void __fastcall TGitViewer::FormDestroy(TObject *Sender)
-{
-	delete BranchScrPanel;
-	delete CommitScrPanel;
-	delete DiffScrPanel;
-	delete MsgHint;
-	delete WarnList;
-	delete StatusList;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(KeyStr, "F5"))
+	if (SameText(KeyStr, L"F5"))
 		UpdateLogAction->Execute();
 	else
-		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_GIT) _T("#GitViewer"));
+		SpecialKeyProc(this, Key, Shift, L"hid00090.htm#GitViewer");
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::BranchPanelResize(TObject *Sender)
@@ -148,18 +229,20 @@ void __fastcall TGitViewer::DiffPanelResize(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//gitÀsŒ‹‰Ê•¶š—ñ‚ğæ“¾
-//  •K—v‚É‰‚¶‚Äˆê——‚ğXV
+//gitå®Ÿè¡Œçµæœæ–‡å­—åˆ—ã‚’å–å¾—
+//  å¿…è¦ã«å¿œã˜ã¦ä¸€è¦§ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TGitViewer::GitExeStr(UnicodeString prm)
 {
-	GitBusy = true;
-	UnicodeString cmd = get_tkn(prm, ' ');
-	if (SameText("archive", cmd)) CommitListBox->Invalidate();
-	std::unique_ptr<TStringList> o_lst(new TStringList());
+	UnicodeString cmd = get_tkn(prm, L' ');
+	if (SameText(L"archive", cmd)) CommitListBox->Invalidate();
+	auto o_lst = std::make_unique<TStringList>();
 	DWORD exit_code;
-	bool res = GitShellExe(prm, WorkDir, o_lst.get(), &exit_code);
-	GitBusy = false;
+	bool res;
+	{
+		GitBusyGuard busy(this);
+		res = GitShellExe(prm, WorkDir, o_lst.get(), &exit_code);
+	}
 
 	UnicodeString ret_str;
 	if (res) {
@@ -168,11 +251,13 @@ UnicodeString __fastcall TGitViewer::GitExeStr(UnicodeString prm)
 		}
 		else {
 			ret_str = o_lst->Text;
-			//ó‘Ô‚ğXV
-			if (StartsText("reset HEAD", prm) || contained_wd_i("add|rm", cmd)) {
-				GitBusy = true;
-				UnicodeString stt_str = get_post_tab(UpdateStatusList());
-				GitBusy = false;
+			//çŠ¶æ…‹ã‚’æ›´æ–°
+			if (StartsText(L"reset HEAD", prm) || contained_wd_i(L"add|rm", cmd)) {
+				UnicodeString stt_str;
+				{
+					GitBusyGuard busy(this);
+					stt_str = get_post_tab(UpdateStatusList());
+				}
 				if (!stt_str.IsEmpty()) {
 					UnicodeString stt_wk = get_pre_tab(stt_str);
 					UnicodeString stt_ix = get_post_tab(stt_str);
@@ -196,8 +281,8 @@ UnicodeString __fastcall TGitViewer::GitExeStr(UnicodeString prm)
 					UpdateDiffList(true);
 				}
 			}
-			//ƒRƒ~ƒbƒg—š—ğ‚ğXV
-			else if (!contained_wd_i("archive|cat-file|config|difftool|gui|rev-parse|show", cmd)) {
+			//ã‚³ãƒŸãƒƒãƒˆå±¥æ­´ã‚’æ›´æ–°
+			else if (!contained_wd_i(L"archive|cat-file|config|difftool|gui|rev-parse|show", cmd)) {
 				UpdateCommitList();
 			}
 		}
@@ -205,50 +290,62 @@ UnicodeString __fastcall TGitViewer::GitExeStr(UnicodeString prm)
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//gitÀsŒ‹‰Ê‚ğ TStringDynArray ‚Åæ“¾
-//  ƒGƒ‰[•\¦/ ˆê——‚ÌXV‚Ís‚í‚È‚¢/ Œx‚ğ•ª—£æ“¾
+//gitå®Ÿè¡Œçµæœã‚’ TStringDynArray ã§å–å¾—
+//  ã‚¨ãƒ©ãƒ¼è¡¨ç¤º/ ä¸€è¦§ã®æ›´æ–°ã¯è¡Œã‚ãªã„/ è­¦å‘Šã‚’åˆ†é›¢å–å¾—
 //---------------------------------------------------------------------------
 TStringDynArray __fastcall TGitViewer::GitExeStrArray(UnicodeString prm)
 {
-	GitBusy = true;
-	std::unique_ptr<TStringList> o_lst(new TStringList());
+	auto o_lst = std::make_unique<TStringList>();
 	DWORD exit_code;
-	bool res = GitShellExe(prm, WorkDir, o_lst.get(), &exit_code);
-	GitBusy = false;
+	bool res;
+	{
+		GitBusyGuard busy(this);
+		res = GitShellExe(prm, WorkDir, o_lst.get(), &exit_code);
+	}
 
 	TStringDynArray ret_array;
 	if (res && exit_code==0) {
-		split_GitWarning(o_lst.get(), WarnList);
-		for (int i=0; i<o_lst->Count; i++) add_dyn_array(ret_array, o_lst->Strings[i]);
+		split_GitWarning(o_lst.get(), WarnList.get());
+		ret_array.Length = o_lst->Count;
+		for (int i=0; i<o_lst->Count; i++) ret_array[i] = o_lst->Strings[i];
 	}
 	return ret_array;
 }
 
 //---------------------------------------------------------------------------
-//gitÀsŒ‹‰Ê‚ğƒŠƒXƒg‚Åæ“¾ (ƒqƒ“ƒg•\¦‰Â)
+//gitå®Ÿè¡Œçµæœã‚’ãƒªã‚¹ãƒˆã§å–å¾— (ãƒ’ãƒ³ãƒˆè¡¨ç¤ºå¯)
 //---------------------------------------------------------------------------
 bool __fastcall TGitViewer::GitExeList(UnicodeString prm, TStringList *o_lst, UnicodeString hint)
 {
+	std::unique_ptr<TStringList> discard_list;
+	if (!o_lst) {
+		discard_list = std::make_unique<TStringList>();
+		o_lst = discard_list.get();
+	}
 	if (!hint.IsEmpty()) MsgHint->ShowMsgHint(hint, this, col_bgHint);
+	HintHandleGuard hint_guard(!hint.IsEmpty()? MsgHint.get() : nullptr);
 
-	GitBusy = true;
 	DWORD exit_code;
-	bool res = (GitShellExe(prm, WorkDir, o_lst, &exit_code) && exit_code==0);
-	GitBusy = false;
+	bool res;
+	{
+		GitBusyGuard busy(this);
+		res = (GitShellExe(prm, WorkDir, o_lst, &exit_code) && exit_code==0);
+	}
 
-	if (!hint.IsEmpty()) MsgHint->ReleaseHandle();
 	return res;
 }
 
 //---------------------------------------------------------------------------
 git_rec * __fastcall TGitViewer::cre_GitRec(UnicodeString msg)
 {
-	git_rec *gp  = new git_rec;
+	auto record  = std::make_unique<git_rec>();
+	git_rec *gp  = record.get();
 	gp->is_head  = false;
 	gp->is_work  = false;
 	gp->is_index = false;
 	gp->is_stash = false;
 	gp->msg 	 = msg;
+	CommitRecords.emplace_back(std::move(record));
 	return gp;
 }
 
@@ -256,8 +353,8 @@ git_rec * __fastcall TGitViewer::cre_GitRec(UnicodeString msg)
 void __fastcall TGitViewer::ClearCommitList()
 {
 	TListBox *lp = CommitListBox;
-	for (int i=0; i<lp->Count; i++) delete (git_rec*)lp->Items->Objects[i];
 	lp->Clear();
+	CommitRecords.clear();
 
 	LastBrListIdx = LastCmListIdx = LastDfListIdx = -1;
 	MaxGrWidth = lp->ItemHeight;
@@ -269,15 +366,15 @@ void __fastcall TGitViewer::ClearCommitList()
 }
 
 //---------------------------------------------------------------------------
-//ó‘ÔƒŠƒXƒg‚ÌXV
-//  –ß‚è’l: ‘S‘Ì‚Ìó‘Ô [TAB ] ƒ[ƒLƒ“ƒOƒcƒŠ[ [TAB] ƒCƒ“ƒfƒbƒNƒX
+//çŠ¶æ…‹ãƒªã‚¹ãƒˆã®æ›´æ–°
+//  æˆ»ã‚Šå€¤: å…¨ä½“ã®çŠ¶æ…‹ [TAB ] ãƒ¯ãƒ¼ã‚­ãƒ³ã‚°ãƒ„ãƒªãƒ¼ [TAB] ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TGitViewer::UpdateStatusList()
 {
 	StatusList->Clear();
 	Staged = false;
 
-	std::unique_ptr<TStringList> o_lst(new TStringList());
+	auto o_lst = std::make_unique<TStringList>();
 	if (get_GitStatusList(WorkDir, o_lst.get())>=0) {
 		StatusList->Assign(o_lst.get());
 		return get_GitStatusStr(o_lst.get(), &Staged);
@@ -287,78 +384,82 @@ UnicodeString __fastcall TGitViewer::UpdateStatusList()
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ~ƒbƒgˆê——‚ğXV
+//ã‚³ãƒŸãƒƒãƒˆä¸€è¦§ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::UpdateCommitList(
-	UnicodeString commit_id)	//‘ÎÛƒRƒ~ƒbƒgID	(default = EmptyStr : HEAD)
+	UnicodeString commit_id)	//å¯¾è±¡ã‚³ãƒŸãƒƒãƒˆID	(default = EmptyStr : HEAD)
 {
+	GitBusyGuard busy(this);
+	WaitTimer->Enabled = false;
+	HistoryCommitID = commit_id;
+	UnicodeString selected_key = GetGitRecordKey(GetCurCommitPtr());
+	TListBox *c_lp = CommitListBox;
+	ListBoxItemsUpdateGuard update_guard(c_lp);
 	ClearCommitList();
 	CommitScrPanel->ClearHitLine();
+	MsgHint->ShowMsgHint(L"ãƒ•ã‚¡ã‚¤ãƒ«æŠ½å‡ºä¸­...", c_lp, col_bgHint);
+	HintHandleGuard hint_guard(MsgHint.get());
 
-	TListBox *c_lp = CommitListBox;
-	MsgHint->ShowMsgHint("ƒtƒ@ƒCƒ‹’Šo’†...", c_lp, col_bgHint);
-	GitBusy = true;
-
-	std::unique_ptr<TStringList> c_lst(new TStringList());
-	std::unique_ptr<TStringList> o_lst(new TStringList());
+	auto c_lst = std::make_unique<TStringList>();
+	auto o_lst = std::make_unique<TStringList>();
 
 	//Stash
-	UnicodeString prm = "stash list";
-	if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList) && o_lst->Count>0) {
+	UnicodeString prm = L"stash list";
+	if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList.get()) && o_lst->Count>0) {
 		git_rec *gp;
 		for (int i=0; i<o_lst->Count; i++) {
 			UnicodeString lbuf = o_lst->Strings[i];
 			gp = cre_GitRec();
-			gp->graph	 = "*";
+			gp->graph	 = L"*";
 			gp->is_stash = true;
-			gp->stash	 = split_tkn(lbuf, ": ");
+			gp->stash	 = split_tkn(lbuf, L": ");
 			gp->msg		 = lbuf;
 			c_lst->AddObject(EmptyStr, (TObject *)gp);
 		}
-		//ƒZƒpƒŒ[ƒ^
+		//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 		gp = cre_GitRec();
-		gp->graph = "-";
+		gp->graph = L"-";
 		c_lst->AddObject(EmptyStr, (TObject *)gp);
 	}
 
-	//ƒ[ƒLƒ“ƒOƒcƒŠ[/ƒCƒ“ƒfƒbƒNƒX
+	//ãƒ¯ãƒ¼ã‚­ãƒ³ã‚°ãƒ„ãƒªãƒ¼/ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
 	UnicodeString stt_str = get_post_tab(UpdateStatusList());
 	if (!stt_str.IsEmpty()) {
 		UnicodeString stt_wk = get_pre_tab(stt_str);
 		UnicodeString stt_ix = get_post_tab(stt_str);
 
-		//ƒ[ƒLƒ“ƒOƒcƒŠ[
+		//ãƒ¯ãƒ¼ã‚­ãƒ³ã‚°ãƒ„ãƒªãƒ¼
 		git_rec *gp  = cre_GitRec(stt_wk);
 		gp->is_work  = true;
-		gp->graph	 = "*";
+		gp->graph	 = L"*";
 
 		c_lst->AddObject(EmptyStr, (TObject *)gp);
-		//ƒCƒ“ƒfƒbƒNƒX
+		//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
 		gp  = cre_GitRec(stt_ix);
 		gp->is_index = true;
-		gp->graph	 = "*";
+		gp->graph	 = L"*";
 		c_lst->AddObject(EmptyStr, (TObject *)gp);
-		//ƒZƒpƒŒ[ƒ^
+		//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 		gp  = cre_GitRec();
-		gp->graph	= "-";
+		gp->graph	= L"-";
 		c_lst->AddObject(EmptyStr, (TObject *)gp);
 	}
 
-	//ƒRƒ~ƒbƒg—š—ğ
-	prm = "log --graph";
-	if (ShowBranchesAction->Checked && commit_id.IsEmpty()) prm += " --branches";
-	if (HistoryLimit>0) prm.cat_sprintf(_T(" -%u"), HistoryLimit);
-	if (!FilterName.IsEmpty()) prm += " --follow";
-	prm += " --date=format:\"%Y/%m/%d %H:%M:%S\" --pretty=format:\"\t%H\t%P\t%ad\t%s\t%d\t%an\"";
-	if (!commit_id.IsEmpty())  prm.cat_sprintf(_T(" %s"), commit_id.c_str());
-	if (!FilterName.IsEmpty()) prm.cat_sprintf(_T(" \"%s\""), FilterName.c_str());
+	//ã‚³ãƒŸãƒƒãƒˆå±¥æ­´
+	prm = L"log --graph --decorate=full";
+	if (ShowBranchesAction->Checked && commit_id.IsEmpty()) prm += L" --branches";
+	if (HistoryLimit>0) prm.cat_sprintf(L" -%u", HistoryLimit);
+	if (!FilterName.IsEmpty()) prm += L" --follow";
+	prm += L" --date=format:\"%Y/%m/%d %H:%M:%S\" --pretty=format:\"\t%H\t%P\t%ad\t%s\t%d\t%an\"";
+	if (!commit_id.IsEmpty())  prm.cat_sprintf(L" %s", commit_id.c_str());
+	if (!FilterName.IsEmpty()) prm.cat_sprintf(L" -- \"%s\"", FilterName.c_str());
 
-	//ƒOƒ‰ƒt / ƒRƒ~ƒbƒgID / eID / “ú / Œ–¼ / ƒuƒ‰ƒ“ƒ` / ƒ^ƒO / Author–¼
+	//ã‚°ãƒ©ãƒ• / ã‚³ãƒŸãƒƒãƒˆID / è¦ªID / æ—¥æ™‚ / ä»¶å / ãƒ–ãƒ©ãƒ³ãƒ / ã‚¿ã‚° / Authorå
 	int idx_h = -1;
 	UnicodeString last_parent;
 	DWORD exit_code;
 	o_lst->Clear();
-	if (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code, WarnList) && exit_code==0 && o_lst->Count>0) {
+	if (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code, WarnList.get()) && exit_code==0 && o_lst->Count>0) {
 		int max_gr_len = 0, max_an_wd = 0;
 		for (int i=0; i<o_lst->Count; i++) {
 			UnicodeString lbuf = o_lst->Strings[i];
@@ -376,22 +477,27 @@ void __fastcall TGitViewer::UpdateCommitList(
 					gp->author = ibuf[6];
 					max_an_wd = std::max(max_an_wd, c_lp->Canvas->TextWidth(gp->author));
 
-					br_str = get_in_paren(ibuf[5]);
-					TStringDynArray b_buf = SplitString(br_str, ",");
+					TStringDynArray b_buf = SplitString(get_in_paren(ibuf[5]), L",");
 					for (int j=0; j<b_buf.Length; j++) {
 						UnicodeString ss = Trim(b_buf[j]);
-						if (remove_top_text(ss, "tag: ")) {
-							if (!gp->tags.IsEmpty()) gp->tags += "\t";
+						if (remove_top_s(ss, L"tag: refs/tags/")) {
+							if (!gp->tags.IsEmpty()) gp->tags += L"\t";
 							gp->tags += ss;
+							ss = L"tag: " + ss;
 						}
-						else if (ss.Pos("/")) {
-							if (!EndsStr("/HEAD", ss)) gp->branch_r = ss;
+						else if (remove_top_s(ss, L"refs/remotes/")) {
+							if (!EndsStr(L"/HEAD", ss)) gp->branch_r = ss;
 						}
 						else {
-							gp->is_head |= StartsStr("HEAD -> ", ss) || SameStr(ss, "HEAD");
-							if (!gp->branch.IsEmpty()) gp->branch += ",";
+							if (remove_top_s(ss, L"HEAD -> refs/heads/"))
+								ss = L"HEAD -> " + ss;
+							else
+								remove_top_s(ss, L"refs/heads/");
+							gp->is_head |= StartsStr(L"HEAD -> ", ss) || SameStr(ss, L"HEAD");
+							if (!gp->branch.IsEmpty()) gp->branch += L",";
 							gp->branch += ss;
 						}
+						if (!ss.IsEmpty()) ins_sep_cat(br_str, L", ", ss);
 					}
 
 					try {
@@ -399,12 +505,13 @@ void __fastcall TGitViewer::UpdateCommitList(
 					}
 					catch (...) {
 						gp->f_time = 0;
+						Application->HandleException(this);
 					}
 				}
 
 				lbuf = gp->hash.SubString(1, 7);
-				if (ShowAuthorAction->Checked) lbuf.sprintf(_T(" %s"), gp->author.c_str());
-				lbuf.sprintf(_T(" %s %s"), br_str.c_str(), gp->msg.c_str());
+				if (ShowAuthorAction->Checked) lbuf.cat_sprintf(L" %s", gp->author.c_str());
+				lbuf.cat_sprintf(L" %s %s", br_str.c_str(), gp->msg.c_str());
 				int idx = c_lst->AddObject(lbuf, (TObject *)gp);
 				if (gp->is_head) idx_h = idx;
 			}
@@ -413,41 +520,46 @@ void __fastcall TGitViewer::UpdateCommitList(
 		MaxGrWidth = (max_gr_len + 1) * c_lp->ItemHeight / 3;
 		MaxAnWidth = max_an_wd;
 
-		//c‚è‚ÌƒRƒ~ƒbƒg”
+		//æ®‹ã‚Šã®ã‚³ãƒŸãƒƒãƒˆæ•°
 		if (!last_parent.IsEmpty()) {
-			prm.sprintf(_T("rev-list --count %s"), last_parent.c_str());
-			if (!FilterName.IsEmpty()) prm.cat_sprintf(_T(" -- %s"), add_quot_if_spc(FilterName).c_str());
+			prm.sprintf(L"rev-list --count %s", last_parent.c_str());
+			if (!FilterName.IsEmpty()) prm.cat_sprintf(L" -- %s", add_quot_if_spc(FilterName).c_str());
 			o_lst->Clear();
-			if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList) && o_lst->Count>0) {
+			if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList.get()) && o_lst->Count>0) {
 				int cnt = o_lst->Strings[0].ToIntDef(0);
 				if (cnt>0) {
 					git_rec *gp = cre_GitRec(
-						UnicodeString().sprintf(_T("ccc ‚±‚êˆÈ‘O‚É %u ŒÂ‚ÌƒRƒ~ƒbƒg‚ª‚ ‚è‚Ü‚· ccc"), cnt));
-					gp->graph = "#";
+						UnicodeString().sprintf(L"â€¦â€¦â€¦ ã“ã‚Œä»¥å‰ã« %u å€‹ã®ã‚³ãƒŸãƒƒãƒˆãŒã‚ã‚Šã¾ã™ â€¦â€¦â€¦", cnt));
+					gp->graph = L"#";
 					c_lst->AddObject(EmptyStr, (TObject *)gp);
 				}
 			}
 		}
 	}
 
-	if (!CommitID.IsEmpty()) {
+	bool selection_restored = false;
+	if (!selected_key.IsEmpty()) {
 		for (int i=0; i<c_lst->Count; i++) {
 			git_rec *gp = (git_rec *)c_lst->Objects[i];
-			if (SameStr(gp->hash, CommitID)) {
-				idx_h = i; break;
+			if (SameStr(GetGitRecordKey(gp), selected_key)) {
+				idx_h = i;
+				selection_restored = true;
+				break;
 			}
 		}
 	}
 
 	if (idx_h==-1) idx_h = 0;
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦
 	c_lp->Items->Assign(c_lst.get());
 	SetCommitListIndex(idx_h);
+	WaitTimer->Enabled = false;
+	UpdateDiffList(selection_restored);
+	UpdateSearchHighlights();
 	CommitScrPanel->UpdateKnob();
 
-	GitBusy = false;
-	MsgHint->ReleaseHandle();
+	hint_guard.Release();
 
 	UpdateBranchList();
 
@@ -455,24 +567,25 @@ void __fastcall TGitViewer::UpdateCommitList(
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`ˆê——‚ÌXV
+//ãƒ–ãƒ©ãƒ³ãƒä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::UpdateBranchList()
 {
-	GitBusy = true;
+	GitBusyGuard busy(this);
 
-	//ƒ[ƒJƒ‹
+	//ãƒ­ãƒ¼ã‚«ãƒ«
 	TListBox *b_lp = BranchListBox;
+	ListBoxItemsUpdateGuard update_guard(b_lp);
 	b_lp->Clear();
 	int idx = -1;
 	RefHEAD = EmptyStr;
-	std::unique_ptr<TStringList> o_lst(new TStringList());
-	if (GitShellExe("branch", WorkDir, o_lst.get(), NULL, WarnList)) {
-		std::unique_ptr<TStringList> lst(new TStringList());
-		lst->AddObject("ƒuƒ‰ƒ“ƒ`", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_LOCAL));
+	auto o_lst = std::make_unique<TStringList>();
+	if (GitShellExe(L"branch", WorkDir, o_lst.get(), NULL, WarnList.get())) {
+		auto lst = std::make_unique<TStringList>();
+		lst->AddObject(L"ãƒ–ãƒ©ãƒ³ãƒ", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_LOCAL));
 		for (int i=0; i<o_lst->Count; i++) {
 			UnicodeString lbuf = o_lst->Strings[i];
-			bool is_hd = remove_top_s(lbuf, '*');
+			bool is_hd = remove_top_s(lbuf, L'*');
 			lst->AddObject(Trim(lbuf), (TObject *)(NativeInt)(GIT_FLAG_LOCAL | (is_hd? GIT_FLAG_HEAD : 0)));
 			if (is_hd) {
 				idx = lst->Count - 1;
@@ -481,17 +594,17 @@ void __fastcall TGitViewer::UpdateBranchList()
 		}
 		b_lp->Items->Assign(lst.get());
 	}
-	//ƒŠƒ‚[ƒg
+	//ãƒªãƒ¢ãƒ¼ãƒˆ
 	if (ShowRBranchAction->Checked) {
 		o_lst->Clear();
-		if (GitShellExe("branch -r", WorkDir, o_lst.get(), NULL, WarnList)) {
-			std::unique_ptr<TStringList> lst(new TStringList());
+		if (GitShellExe(L"branch -r", WorkDir, o_lst.get(), NULL, WarnList.get())) {
+			auto lst = std::make_unique<TStringList>();
 			lst->AddObject(EmptyStr, (TObject *)(NativeInt)GIT_FLAG_BLANK);
-			lst->AddObject("ƒŠƒ‚[ƒg", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_REMOTE));
+			lst->AddObject(L"ãƒªãƒ¢ãƒ¼ãƒˆ", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_REMOTE));
 			for (int i=0; i<o_lst->Count; i++) {
 				UnicodeString lbuf = Trim(o_lst->Strings[i]);
-				bool is_hd = ContainsStr(lbuf, "/HEAD -> ");
-				if (is_hd) lbuf = get_tkn_r(lbuf, "/HEAD -> ");
+				bool is_hd = ContainsStr(lbuf, L"/HEAD -> ");
+				if (is_hd) lbuf = get_tkn_r(lbuf, L"/HEAD -> ");
 				if (lst->IndexOf(lbuf)==-1) {
 					lst->AddObject(lbuf, (TObject *)(NativeInt)(GIT_FLAG_REMOTE | (is_hd? GIT_FLAG_HEAD : 0)));
 				}
@@ -499,27 +612,30 @@ void __fastcall TGitViewer::UpdateBranchList()
 			b_lp->Items->AddStrings(lst.get());
 		}
 	}
-	//ƒ^ƒO
+	//ã‚¿ã‚°
 	if (ShowTagAction->Checked) {
 		o_lst->Clear();
-		UnicodeString prm = "tag --sort=";
-		prm += (DescTagAction->Checked? "-v:refname" : "v:refname"); 
-		if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList)) {
-			//ƒRƒ~ƒbƒgˆê——‚É‚ ‚éƒ^ƒO‚ÌƒŠƒXƒg‚ğì¬
-			std::unique_ptr<TStringList> tag_lst(new TStringList());
+	UnicodeString prm = L"tag --sort=";
+	prm += (DescTagAction->Checked? L"-v:refname" : L"v:refname");
+		if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList.get())) {
+			//ã‚³ãƒŸãƒƒãƒˆä¸€è¦§ã«ã‚ã‚‹ã‚¿ã‚°ã®ãƒªã‚¹ãƒˆã‚’ä½œæˆ
+			auto tag_lst = std::make_unique<TStringList>();
+			tag_lst->CaseSensitive = true;
+			tag_lst->Sorted = true;
+			tag_lst->Duplicates = System::Types::TDuplicates::dupIgnore;
 			for (int i=0; i<CommitListBox->Count; i++) {
 				git_rec *gp = (git_rec *)CommitListBox->Items->Objects[i];
 				if (!gp->tags.IsEmpty()) {
 					TStringDynArray t_lst = split_strings_tab(gp->tags);
 					for (int j=0; j<t_lst.Length; j++) {
-					 	if (tag_lst->IndexOf(t_lst[j])==-1) tag_lst->Add(t_lst[j]);
+						tag_lst->Add(t_lst[j]);
 					}
 				}
 			}
-			//ƒ^ƒO€–Ú‚ğ’Ç‰Á
-			std::unique_ptr<TStringList> lst(new TStringList());
+			//ã‚¿ã‚°é …ç›®ã‚’è¿½åŠ 
+			auto lst = std::make_unique<TStringList>();
 			lst->AddObject(EmptyStr, (TObject *)(NativeInt)GIT_FLAG_BLANK);
-			lst->AddObject("ƒ^ƒO", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_TAG));
+			lst->AddObject(L"ã‚¿ã‚°", (TObject *)(NativeInt)(GIT_FLAG_HDRLN|GIT_FLAG_TAG));
 			for (int i=0; i<o_lst->Count; i++) {
 				UnicodeString tag = o_lst->Strings[i];
 				if (tag.IsEmpty()) continue;
@@ -534,35 +650,46 @@ void __fastcall TGitViewer::UpdateBranchList()
 	b_lp->ItemIndex = LastBrListIdx = idx;
 	BranchScrPanel->UpdateKnob();
 
-	GitBusy = false;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::WaitTimerTimer(TObject *Sender)
 {
+	if (!Visible) {
+		WaitTimer->Enabled = false;
+		return;
+	}
+	if (GitBusy) return;
 	WaitTimer->Enabled = false;
 	UpdateDiffList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::UpdateDiffList(
-	bool keep_idx)	//ItemIndex ‚ğˆÛ	(default = false);
+	bool keep_idx)	// Preserve the selected file path (default = false).
 {
-	int org_idx = DiffListBox->ItemIndex;
+	GitBusyGuard busy(this);
+	UnicodeString selected_file = keep_idx? GetDiffFileName(true) : EmptyStr;
+	LastDfListIdx = -1;
+	ListBoxItemsUpdateGuard update_guard(DiffListBox);
 	DiffListBox->Clear();
 	CommitID = ParentID = BranchName = TagNames = StashName = EmptyStr;
 	MaxDfWidth = 0;
 
 	TListBox *c_lp = CommitListBox;
-	git_rec *gp = (git_rec *)c_lp->Items->Objects[c_lp->ItemIndex];
+	int commit_idx = c_lp->ItemIndex;
+	if (commit_idx<0 || commit_idx>=c_lp->Count) return;
+	git_rec *gp = (git_rec *)c_lp->Items->Objects[commit_idx];
+	if (!gp) return;
 	if (gp->is_stash || gp->is_work || gp->is_index || !gp->hash.IsEmpty()) {
-		std::unique_ptr<TStringList> o_lst(new TStringList());
+		auto o_lst = std::make_unique<TStringList>();
 		if (!gp->stash.IsEmpty()) {
 			StashName = gp->stash;
-			UnicodeString prm = "stash show " + gp->stash;
-			GitBusy = true;
-			if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList) && o_lst->Count>0)
-				gp->diff_inf = o_lst->Text;
-			GitBusy = false;
+			UnicodeString prm = L"stash show " + gp->stash;
+			{
+				GitBusyGuard busy(this);
+				if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList.get()) && o_lst->Count>0)
+					gp->diff_inf = o_lst->Text;
+			}
 		}
 		else {
 			CommitID   = gp->hash;
@@ -571,82 +698,95 @@ void __fastcall TGitViewer::UpdateDiffList(
 			TagNames   = gp->tags;
 
 			if (gp->diff_inf.IsEmpty()) {
-				UnicodeString prm = "diff --stat-width=120 ";
-				UnicodeString parent = get_tkn(ParentID, ' ');
+				UnicodeString prm = L"diff --stat-width=120 ";
+				UnicodeString parent = get_tkn(ParentID, L' ');
 				if (parent.IsEmpty()) parent = GIT_NULL_ID;
 
 				if		(gp->is_work)	;
-				else if (gp->is_index)	prm += "--cached";
-				else					prm += (parent + " " + CommitID);
+				else if (gp->is_index)	prm += L"--cached";
+				else					prm += (parent + L" " + CommitID);
 
-				if (!FilterName.IsEmpty()) prm.cat_sprintf(_T(" -- \"%s\""), FilterName.c_str());
-				GitBusy = true;
-				if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList) && o_lst->Count>0)
-					gp->diff_inf = o_lst->Text;
-				GitBusy = false;
+				if (!FilterName.IsEmpty()) prm.cat_sprintf(L" -- \"%s\"", FilterName.c_str());
+				{
+					GitBusyGuard busy(this);
+					if (GitShellExe(prm, WorkDir, o_lst.get(), NULL, WarnList.get()) && o_lst->Count>0)
+						gp->diff_inf = o_lst->Text;
+				}
 			}
 			else {
 				o_lst->Text = gp->diff_inf;
 			}
 		}
 
-		//ì‹ÆƒcƒŠ[‚É ? ƒtƒ@ƒCƒ‹‚ğ’Ç‰Á
-		if (gp->is_work && StatusList->Text.Pos('?')) {
+		//ä½œæ¥­ãƒ„ãƒªãƒ¼ã« ? ãƒ•ã‚¡ã‚¤ãƒ«ã‚’è¿½åŠ 
+		if (gp->is_work && StatusList->Text.Pos(L'?')) {
 			o_lst->Add(EmptyStr);
-			o_lst->Add("-");
-			o_lst->Add("*’ÇÕ‚³‚ê‚Ä‚¢‚È‚¢ƒtƒ@ƒCƒ‹");
-			std::unique_ptr<TStringList> u_lst(new TStringList());
+			o_lst->Add(L"-");
+			o_lst->Add(L"*è¿½è·¡ã•ã‚Œã¦ã„ãªã„ãƒ•ã‚¡ã‚¤ãƒ«");
 			for (int i=0; i<StatusList->Count; i++) {
 				UnicodeString lbuf = StatusList->Strings[i];
-				if (lbuf[2]=='?') o_lst->Add(lbuf);
+				if (lbuf.Length()>=2 && lbuf[2]==L'?') o_lst->Add(lbuf);
 			}
 		}
 
-		//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä
+		//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦
 		TListBox *d_lp = DiffListBox;
 		int max_fwd = 0;
 		for (int i=0; i<o_lst->Count; i++) {
 			UnicodeString lbuf = o_lst->Strings[i];
-			if (lbuf.Pos(" | "))
-				max_fwd = std::max(max_fwd, d_lp->Canvas->TextWidth(get_tkn(lbuf, " | ") + " "));
+			if (lbuf.Pos(L" | "))
+				max_fwd = std::max(max_fwd, d_lp->Canvas->TextWidth(get_tkn(lbuf, L" | ") + L" "));
 		}
 		MaxDfWidth = max_fwd;
 		d_lp->Items->Assign(o_lst.get());
-		d_lp->ItemIndex = keep_idx? std::min(org_idx, d_lp->Count - 1) : 0;
+		int idx = -1;
+		int first_file = -1;
+		for (int i=0; i<d_lp->Count; i++) {
+			UnicodeString path = GetGitDiffPath(d_lp->Items->Strings[i]);
+			if (path.IsEmpty()) continue;
+			if (first_file==-1) first_file = i;
+			if (!selected_file.IsEmpty() && SameStr(path, selected_file)) {
+				idx = i;
+				break;
+			}
+		}
+		d_lp->ItemIndex = LastDfListIdx = (idx!=-1)? idx : first_file;
 		DiffScrPanel->UpdateKnob();
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚Ìƒuƒ‰ƒ“ƒ`–¼‚ğæ“¾
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã®ãƒ–ãƒ©ãƒ³ãƒåã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TGitViewer::GetCurBranchName(
-	bool lc_only,	//ƒ[ƒJƒ‹‚Ì‚İ	(default = false)
-	bool br_only,	//ƒuƒ‰ƒ“ƒ`‚Ì‚İ	(default = false)
-	bool av_only)	//—LŒø‚Ì‚İ		(default = true)
+	bool lc_only,	//ãƒ­ãƒ¼ã‚«ãƒ«ã®ã¿	(default = false)
+	bool br_only,	//ãƒ–ãƒ©ãƒ³ãƒã®ã¿	(default = false)
+	bool av_only)	//æœ‰åŠ¹ã®ã¿		(default = true)
 {
 	TListBox *lp = BranchListBox;
 	int idx = lp->ItemIndex;
-	if (!lp->Focused() || idx==-1) return EmptyStr;
+	if (!lp->Focused() || idx<0 || idx>=lp->Count) return EmptyStr;
 
 	int flag = (int)lp->Items->Objects[idx];
-	if (flag==0) return EmptyStr;
+	if (flag==0 || (flag & (GIT_FLAG_HDRLN | GIT_FLAG_BLANK))) return EmptyStr;
 	if (br_only && (flag & GIT_FLAG_TAG))	 return EmptyStr;
 	if (lc_only && (flag & GIT_FLAG_REMOTE)) return EmptyStr;
 	if (av_only && (flag & GIT_FLAG_INVAL))	 return EmptyStr;
 	
 	UnicodeString bnam = lp->Items->Strings[idx];
-	if (flag & GIT_FLAG_REMOTE) bnam = get_tkn_r(bnam, '/');
+	if (flag & GIT_FLAG_REMOTE) bnam = get_tkn_r(bnam, L'/');
 	return bnam;
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`ˆê——‚Ì•`‰æ
+//ãƒ–ãƒ©ãƒ³ãƒä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::BranchListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	int flag = (int)lp->Items->Objects[Index];
 
 	TCanvas *cv = lp->Canvas;
@@ -658,19 +798,19 @@ void __fastcall TGitViewer::BranchListBoxDrawItem(TWinControl *Control, int Inde
 	int xp = Rect.Left + SCALED_THIS(4);
 	int yp = Rect.Top  + SCALED_THIS(2);
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	//ƒwƒbƒ_
+	//ãƒ˜ãƒƒãƒ€
 	if (flag & GIT_FLAG_HDRLN) {
 		out_TextEx(cv, xp, yp, lbuf, get_ListHdrFgCol(), get_ListHdrBgCol());
 	}
-	//€–Ú
+	//é …ç›®
 	else {
-		//HEADƒ}[ƒN
+		//HEADãƒãƒ¼ã‚¯
 		if (flag & GIT_FLAG_HEAD) {
 			cv->Font->Color = (flag & GIT_FLAG_REMOTE)? col_GitBraR : col_GitHEAD;
 			cv->TextOut(xp, yp, HEAD_Mark);
 		}
 		xp += cv->TextWidth(HEAD_Mark);
-		//ƒuƒ‰ƒ“ƒ`/ƒ^ƒO
+		//ãƒ–ãƒ©ãƒ³ãƒ/ã‚¿ã‚°
 		cv->Font->Color = is_SelFgCol(State)? col_fgSelItem : (flag & GIT_FLAG_INVAL)? col_InvItem : get_ListFgCol();
 		cv->TextOut(xp, yp, lbuf);
 	}
@@ -678,8 +818,8 @@ void __fastcall TGitViewer::BranchListBoxDrawItem(TWinControl *Control, int Inde
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 {
-	TListBox *b_lp = (TListBox*)Sender;
-	int idx = b_lp->ItemIndex;	if (idx==-1) return;
+	TListBox *b_lp = BranchListBox;
+	int idx = b_lp->ItemIndex;	if (idx<0 || idx>=b_lp->Count) return;
 	if (idx!=LastBrListIdx) {
 		bool found = false;
 		if (idx==0) idx = 1;
@@ -696,7 +836,7 @@ void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 
 	TagNames = EmptyStr;
 
-	//ƒRƒ~ƒbƒg—š—ğ‚ÌƒJ[ƒ\ƒ‹ˆÊ’u‚É”½‰f
+	//ã‚³ãƒŸãƒƒãƒˆå±¥æ­´ã®ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã«åæ˜ 
 	if (idx!=-1) {
 		int flag = (int)b_lp->Items->Objects[b_lp->ItemIndex];
 		UnicodeString lbuf	 = b_lp->Items->Strings[idx];
@@ -707,8 +847,15 @@ void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 		if (!b_name.IsEmpty()) {
 			for (int i=0; i<c_lp->Count; i++) {
 				git_rec *gp = (git_rec *)c_lp->Items->Objects[i];
-				if (SameText(b_name, gp->branch)) {
-					c_lp->ItemIndex = i;
+				TStringDynArray branches = SplitString(gp->branch, L",");
+				bool found = false;
+				for (int j=0; j<branches.Length && !found; j++) {
+					UnicodeString name = branches[j];
+					remove_top_s(name, L"HEAD -> ");
+					found = SameStr(b_name, name);
+				}
+				if (found) {
+					SetCommitListIndex(i);
 					c_lp->Invalidate();
 					break;
 				}
@@ -717,8 +864,11 @@ void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 		else if (!TagNames.IsEmpty()) {
 			for (int i=0; i<c_lp->Count; i++) {
 				git_rec *gp = (git_rec *)c_lp->Items->Objects[i];
-				if (contained_wd_i(ReplaceStr(gp->tags, "\t", "|"), TagNames)) {
-					c_lp->ItemIndex = i;
+				TStringDynArray tags = split_strings_tab(gp->tags);
+				bool found = false;
+				for (int j=0; j<tags.Length && !found; j++) found = SameStr(tags[j], TagNames);
+				if (found) {
+					SetCommitListIndex(i);
 					c_lp->Invalidate();
 					break;
 				}
@@ -741,20 +891,21 @@ void __fastcall TGitViewer::BranchListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, Key_to_CmdV(KeyStr)))
 												BranchListBoxClick(BranchListBox);
 	else if (is_ToRightOpe(KeyStr, cmd_F))		CommitListBox->SetFocus();
-	else if (SameText(cmd_F, "ReturnList"))		ModalResult = mrCancel;
-	else if (SameText(cmd_F, "RenameDlg")) 		RenBranchAction->Execute();
+	else if (SameText(cmd_F, L"ReturnList"))		ModalResult = mrCancel;
+	else if (SameText(cmd_F, L"RenameDlg")) 		RenBranchAction->Execute();
 	else if (equal_ENTER(KeyStr)) 				ChckoutAction->Execute();
 	else return;
 
 	Key = 0;
 }
 //---------------------------------------------------------------------------
-// ƒRƒ~ƒbƒg—š—ğ‚Ì•`‰æ
+// ã‚³ãƒŸãƒƒãƒˆå±¥æ­´ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 
 	UnicodeString kwd = FindCommitEdit->Text;
 	bool is_match = !kwd.IsEmpty() && ContainsText(lp->Items->Strings[Index], kwd);
@@ -765,33 +916,34 @@ void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Inde
 
 	int max_h_wd = 0;
 	for (int i=0; i<=0x0f; i++) {
-		max_h_wd = std::max(max_h_wd, cv->TextWidth(UnicodeString().sprintf(_T("%x"), i)));
+		max_h_wd = std::max(max_h_wd, cv->TextWidth(UnicodeString().sprintf(L"%x", i)));
 	}
 
 	int s_4 = SCALED_THIS(4);
 	int s_8 = SCALED_THIS(8);
 
 	git_rec *gp = (git_rec *)lp->Items->Objects[Index];
+	if (!gp) return;
 	int xp = Rect.Left + s_4;
 	int yp = Rect.Top  + SCALED_THIS(2);
 
-	if (SameStr(gp->graph, "#")) {
+	if (SameStr(gp->graph, L"#")) {
 		cv->Font->Color = col_LineNo;
 		out_TextEx(cv, xp, yp, gp->msg);
 	}
-	if (SameStr(gp->graph, "...")) {
+	else if (SameStr(gp->graph, L"...")) {
 		cv->Font->Color = col_LineNo;
-		out_TextEx(cv, xp, yp, "cc");
+		out_TextEx(cv, xp, yp, L"â€¦â€¦");
 	}
-	//ƒZƒpƒŒ[ƒ^
-	else if (SameStr(gp->graph, "-")) {
+	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+	else if (SameStr(gp->graph, L"-")) {
 		draw_Separator(cv, Rect);
 	}
-	//ƒOƒ‰ƒt
+	//ã‚°ãƒ©ãƒ•
 	else if (!gp->graph.IsEmpty()) {
-		git_rec *gp1 = (Index>0)? (git_rec *)lp->Items->Objects[Index - 1] : NULL;
-		git_rec *gp2 = (Index<(lp->Count - 1))? (git_rec *)lp->Items->Objects[Index + 1] : NULL;
-		UnicodeString s1 = (!gp->is_stash && gp1 && !SameStr(gp1->graph, "-"))? gp1->graph : EmptyStr;
+		git_rec *gp1 = (Index>0)? (git_rec *)lp->Items->Objects[Index - 1] : nullptr;
+		git_rec *gp2 = (Index<(lp->Count - 1))? (git_rec *)lp->Items->Objects[Index + 1] : nullptr;
+		UnicodeString s1 = (!gp->is_stash && gp1 && !SameStr(gp1->graph, L"-"))? gp1->graph : EmptyStr;
 		UnicodeString s2 = (!gp->is_stash && !gp->is_index && gp2)? gp2->graph : EmptyStr;
 		TRect rc = Rect; rc.Left = xp;
 		draw_GitGraph(gp->graph, s1, s2, cv, rc, gp->is_head, (gp->is_stash || gp->is_work || gp->is_index));
@@ -801,20 +953,20 @@ void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Inde
 	if (gp->is_stash) {
 		out_TextEx(cv, xp, yp, gp->stash, col_Folder, col_None, s_8);
 		UnicodeString s = gp->msg;
-		out_TextEx(cv, xp, yp, split_tkn(s, ": "), col_GitBra, col_None, s_8);
-		if (TRegEx::IsMatch(s, "^[0-9a-f]{7}\\s")) out_TextEx(cv, xp, yp, split_tkn(s, ' '), col_GitHash, col_None, s_8);
+		out_TextEx(cv, xp, yp, split_tkn(s, L": "), col_GitBra, col_None, s_8);
+		if (TRegEx::IsMatch(s, L"^[0-9a-f]{7}\\s")) out_TextEx(cv, xp, yp, split_tkn(s, L' '), col_GitHash, col_None, s_8);
 		out_TextEx(cv, xp, yp, s, get_ListFgCol(), col_None);
 	}
 	if (gp->is_work || gp->is_index) {
-		UnicodeString s1 = "ì‹ÆƒcƒŠ[ ";
-		UnicodeString s2 = "ƒCƒ“ƒfƒbƒNƒX ";
+		UnicodeString s1 = L"ä½œæ¥­ãƒ„ãƒªãƒ¼ ";
+		UnicodeString s2 = L"ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ ";
 		UnicodeString s  = gp->is_work? s1 : s2;
 		xp += (std::max(cv->TextWidth(s1), cv->TextWidth(s2)) - cv->TextWidth(s));
 		out_TextEx(cv, xp, yp, s, col_Folder, col_None, 0);
 		out_TextEx(cv, xp, yp, gp->msg, get_ListFgCol());
 	}
 	else if (!gp->hash.IsEmpty()) {
-		//ƒnƒbƒVƒ…
+		//ãƒãƒƒã‚·ãƒ¥
 		cv->Font->Color = col_GitHash;
 		for (int i=1; i<8; i++) {
 			UnicodeString c = gp->hash.SubString(i, 1);
@@ -830,23 +982,23 @@ void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Inde
 			xp += (MaxAnWidth + s_8);
 		}
 
-		//“ú
+		//æ—¥æ™‚
 		out_TextEx(cv, xp, yp, get_TimeStampStr(gp->f_time), get_TimeColor(gp->f_time, get_ListFgCol()), 
 			col_None, max_h_wd);
 
-		//ƒ^ƒO
+		//ã‚¿ã‚°
 		if (!gp->tags.IsEmpty()) {
 			TStringDynArray t_lst = split_strings_tab(gp->tags);
 			for (int i=0; i<t_lst.Length; i++) draw_GitTag(cv, xp, yp, t_lst[i], s_4);
 			xp += s_4;
 		}
 
-		//ƒuƒ‰ƒ“ƒ`–¼
+		//ãƒ–ãƒ©ãƒ³ãƒå
 		if (!gp->branch.IsEmpty()) {
-			TStringDynArray b_buf = SplitString(gp->branch, ",");
+			TStringDynArray b_buf = SplitString(gp->branch, L",");
 			for (int i=0; i<b_buf.Length; i++) {
 				UnicodeString ss = b_buf[i];
-				if (remove_top_s(ss, "HEAD -> ") || SameStr(ss, "HEAD"))
+				if (remove_top_s(ss, L"HEAD -> ") || SameStr(ss, L"HEAD"))
 					out_TextEx(cv, xp, yp, HEAD_Mark, col_GitHEAD, col_None, 0);
 				out_TextEx(cv, xp, yp, ss, get_ListBgCol(), col_GitBra, s_4);
 				xp += s_4;
@@ -856,7 +1008,7 @@ void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Inde
 			out_TextEx(cv, xp, yp, gp->branch_r, get_ListBgCol(), col_GitBraR, s_8);
 		}
 
-		//ƒƒbƒZ[ƒW
+		//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸
 		out_TextEx(cv, xp, yp, gp->msg, get_ListFgCol());
 	}
 
@@ -865,7 +1017,7 @@ void __fastcall TGitViewer::CommitListBoxDrawItem(TWinControl *Control, int Inde
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CommitListBoxClick(TObject *Sender)
 {
-	//ƒRƒ~ƒbƒg‚Å‚Í‚È‚¢€–Ú‚ğƒXƒLƒbƒv
+	//ã‚³ãƒŸãƒƒãƒˆã§ã¯ãªã„é …ç›®ã‚’ã‚¹ã‚­ãƒƒãƒ—
 	TListBox *c_lp = CommitListBox;
 	if (c_lp->ItemIndex==-1) return;
 	if (c_lp->ItemIndex!=LastCmListIdx) {
@@ -897,11 +1049,11 @@ void __fastcall TGitViewer::CommitListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 												CommitListBoxClick(NULL);
 	else if (is_ToRightOpe(KeyStr, cmd_F))		DiffListBox->SetFocus();
 	else if (is_ToLeftOpe(KeyStr, cmd_F))		BranchListBox->SetFocus();
-	else if (SameText(cmd_F, "ReturnList"))		ModalResult = mrCancel;
-	else if (SameText(cmd_F, "IncSearch"))		FindCommitEdit->SetFocus();
-	else if (SameText(cmd_F, "ShowFileInfo") || equal_ENTER(KeyStr))
+	else if (SameText(cmd_F, L"ReturnList"))		ModalResult = mrCancel;
+	else if (SameText(cmd_F, L"IncSearch"))		FindCommitEdit->SetFocus();
+	else if (SameText(cmd_F, L"ShowFileInfo") || equal_ENTER(KeyStr))
 												CommitInfoAction->Execute();
-	else if (SameText(get_CmdStr(cmd_F), "Pack"))
+	else if (SameText(get_CmdStr(cmd_F), L"Pack"))
 												ArchiveAction->Execute();
 	else return;
 
@@ -909,12 +1061,14 @@ void __fastcall TGitViewer::CommitListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 }
 
 //---------------------------------------------------------------------------
-//·•ªŠT—ª‚Ì•`‰æ
+//å·®åˆ†æ¦‚ç•¥ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DiffListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Brush->Color = lp->Color;
 	cv->FillRect(Rect);
@@ -923,53 +1077,53 @@ void __fastcall TGitViewer::DiffListBoxDrawItem(TWinControl *Control, int Index,
 	int yp = Rect.Top  + SCALED_THIS(2);
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	if (lbuf.Pos(" | ")) {
-		UnicodeString s = split_tkn(lbuf, " | ");
+	if (lbuf.Pos(L" | ")) {
+		UnicodeString s = split_tkn(lbuf, L" | ");
 
-		//ƒfƒBƒŒƒNƒgƒŠ–¼
+		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
 		int p = pos_r('/', s);
 		if (p>1) {
 			UnicodeString dnam = s.SubString(1, p);
 			s.Delete(1, p);
-			if (dnam.Pos(" => ")) {
-				UnicodeString s1 = split_tkn(dnam, " => ");
+			if (dnam.Pos(L" => ")) {
+				UnicodeString s1 = split_tkn(dnam, L" => ");
 				out_TextEx(cv, xp, yp, s1, col_Folder, col_None, 0);
-				out_TextEx(cv, xp, yp, " ¨ ", get_ListFgCol(), col_None, 0);
+				out_TextEx(cv, xp, yp, L" â†’ ", get_ListFgCol(), col_None, 0);
 			}
 			out_TextEx(cv, xp, yp, dnam, col_Folder, col_None, 0);
 		}
 
-		//ƒtƒ@ƒCƒ‹–¼
-		if (s.Pos(" => ")) {
-			UnicodeString s1 = split_tkn(s, " => ");
+		//ãƒ•ã‚¡ã‚¤ãƒ«å
+		if (s.Pos(L" => ")) {
+			UnicodeString s1 = split_tkn(s, L" => ");
 			out_TextEx(cv, xp, yp, s1, get_ExtColor(get_extension(s1), get_ListFgCol()), col_None, 0);
-			out_TextEx(cv, xp, yp, " ¨ ", get_ListFgCol());
+			out_TextEx(cv, xp, yp, L" â†’ ", get_ListFgCol());
 		}
 		out_TextEx(cv, xp, yp, s, get_ExtColor(get_extension(Trim(s)), get_ListFgCol()));
 
-		//Œrü
+		//ç½«ç·š
 		TRect rc = Rect; rc.Left = xp = MaxDfWidth;
-		RuledLnTextOut("„ ", cv, rc, get_ListFgCol());
+		RuledLnTextOut(L"â”‚", cv, rc, get_ListFgCol());
 		xp = rc.Left;
-		//“Œv
-		s = split_tkn_spc(lbuf) + " ";
-		if (StartsText("Bin", Trim(s))) {
+		//çµ±è¨ˆ
+		s = split_tkn_spc(lbuf) + L" ";
+		if (StartsText(L"Bin", Trim(s))) {
 			out_TextEx(cv, xp, yp, s, AdjustColor(get_ListFgCol(), ADJCOL_FGLIST));
-			lbuf = ReplaceStr(lbuf, "->", "¨");
+			lbuf = ReplaceStr(lbuf, L"->", L"â†’");
 			out_TextEx(cv, xp, yp, lbuf, get_ListFgCol());
 		}
 		else {
-			//•ÏX”
-			UnicodeString tmp = ReplaceStr(s, " ", "0");
+			//å¤‰æ›´æ•°
+			UnicodeString tmp = ReplaceStr(s, L" ", L"0");
 			xp += (cv->TextWidth(tmp) - cv->TextWidth(s));
 			out_TextEx(cv, xp, yp, s, get_ListFgCol());
-			//ƒOƒ‰ƒt
+			//ã‚°ãƒ©ãƒ•
 			int g_w = rc.Height() / 3;
 			TRect g_rc = rc;
 			g_rc.Left = xp; g_rc.SetWidth(g_w); g_rc.SetHeight(g_w); g_rc.Offset(0, g_w);
 			for (int i=1; i<=lbuf.Length(); i++) {
 				WideChar c = lbuf[i];
-				cv->Brush->Color = (c=='-')? col_GitDel : (c=='+')? col_GitIns : col_None;
+				cv->Brush->Color = (c==L'-')? col_GitDel : (c==L'+')? col_GitIns : col_None;
 				if (cv->Brush->Color!=col_None) {
 					cv->FillRect(g_rc);
 					g_rc.Offset(g_w, 0);
@@ -977,28 +1131,28 @@ void __fastcall TGitViewer::DiffListBoxDrawItem(TWinControl *Control, int Index,
 			}
 		}
 	}
-	//ƒZƒpƒŒ[ƒ^
-	else if (SameStr(lbuf, "-")) {
+	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+	else if (SameStr(lbuf, L"-")) {
 		draw_Separator(cv, Rect);
 	}
-	//’ÇÕ‚³‚ê‚Ä‚¢‚È‚¢`
-	else if (lbuf.Pos('*')) {
-		out_TextEx(cv, xp, yp, ReplaceStr(lbuf, "*", "?"), col_Headline);
+	//è¿½è·¡ã•ã‚Œã¦ã„ãªã„ï½
+	else if (lbuf.Pos(L'*')) {
+		out_TextEx(cv, xp, yp, ReplaceStr(lbuf, L"*", L"?"), col_Headline);
 	}
-	//? ƒtƒ@ƒCƒ‹
-	else if (SameStr(lbuf.SubString(2, 1), "?")) {
+	//? ãƒ•ã‚¡ã‚¤ãƒ«
+	else if (SameStr(lbuf.SubString(2, 1), L"?")) {
 		lbuf.Delete(1, 2);
 		out_TextEx(cv, xp, yp, lbuf, get_ExtColor(get_extension(Trim(lbuf)), get_ListFgCol()));
 	}
-	//Œv
+	//è¨ˆ
 	else {
 		TStringDynArray t_buf = get_csv_array(lbuf, 3);
 		if (t_buf.Length==3) {
 			for (int i=0; i<3; i++) {
 				UnicodeString s = t_buf[i];
-				if (i>0) out_TextEx(cv, xp, yp, ",", get_ListFgCol());
+				if (i>0) out_TextEx(cv, xp, yp, L",", get_ListFgCol());
 				out_TextEx(cv, xp, yp, s,
-					remove_end_text(s, "(-)")? col_GitDel : remove_end_text(s, "(+)")? col_GitIns : get_ListFgCol(),
+					remove_end_text(s, L"(-)")? col_GitDel : remove_end_text(s, L"(+)")? col_GitIns : get_ListFgCol(),
 					col_None, 0);
 			}
 			draw_separateLine(cv, Rect);
@@ -1024,7 +1178,7 @@ void __fastcall TGitViewer::DiffListBoxClick(TObject *Sender)
 		bool is_dw = idx>LastDfListIdx;
 		for (int i=idx; (is_dw? i<d_lp->Count : i>=0) && !found; i+=(is_dw? 1 : -1)) {
 			UnicodeString lbuf = d_lp->Items->Strings[i];
-			if (lbuf.Pos(" | ") || lbuf.Pos("? ")) {
+			if (lbuf.Pos(L" | ") || lbuf.Pos(L"? ")) {
 				idx = i;  found = true;
 			}
 		}
@@ -1041,12 +1195,12 @@ void __fastcall TGitViewer::DiffListBoxKeyDown(TObject *Sender, WORD &Key, TShif
 
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, Key_to_CmdV(KeyStr)))
 												DiffListBoxClick(NULL);
-	else if (SameText(cmd_F, "ReturnList")) 	ModalResult = mrCancel;
+	else if (SameText(cmd_F, L"ReturnList")) 	ModalResult = mrCancel;
 	else if (is_ToLeftOpe(KeyStr, cmd_F))		BranchListBox->SetFocus();
 	else if (is_ToRightOpe(KeyStr, cmd_F))		CommitListBox->SetFocus();
-	else if (SameText(cmd_F, "FileEdit"))		EditFileAction->Execute();
-	else if (SameText(cmd_F, "TextViewer"))		ViewFileAction->Execute();
-	else if (SameText(cmd_F, "ShowFileInfo") || equal_ENTER(KeyStr))
+	else if (SameText(cmd_F, L"FileEdit"))		EditFileAction->Execute();
+	else if (SameText(cmd_F, L"TextViewer"))		ViewFileAction->Execute();
+	else if (SameText(cmd_F, L"ShowFileInfo") || equal_ENTER(KeyStr))
 												DiffDetailAction->Execute();
 	else return;
 
@@ -1065,14 +1219,14 @@ void __fastcall TGitViewer::GitListBoxMouseDown(TObject *Sender, TMouseButton Bu
 }
 
 //---------------------------------------------------------------------------
-//ƒ`ƒFƒbƒNƒAƒEƒg
+//ãƒã‚§ãƒƒã‚¯ã‚¢ã‚¦ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CheckoutActionExecute(TObject *Sender)
 {
 	UnicodeString bnam = GetCurBranchName();
 	if (!bnam.IsEmpty()) {
 		CommitID = EmptyStr;
-		GitExeStr("checkout " + bnam);
+		GitExeStr(L"checkout " + bnam);
 	}
 }
 //---------------------------------------------------------------------------
@@ -1085,12 +1239,12 @@ void __fastcall TGitViewer::CheckoutActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`‚Ìì¬
+//ãƒ–ãƒ©ãƒ³ãƒã®ä½œæˆ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CreBranchActionExecute(TObject *Sender)
 {
-	UnicodeString bnam = InputBox("ƒuƒ‰ƒ“ƒ`‚Ìì¬", "ƒuƒ‰ƒ“ƒ`–¼", EmptyStr);
-	if (!bnam.IsEmpty()) GitExeStr("branch " + bnam);
+	UnicodeString bnam = InputBox(L"ãƒ–ãƒ©ãƒ³ãƒã®ä½œæˆ", L"ãƒ–ãƒ©ãƒ³ãƒå", EmptyStr);
+	if (!bnam.IsEmpty()) GitExeStr(L"branch " + bnam);
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CreBranchActionUpdate(TObject *Sender)
@@ -1099,32 +1253,30 @@ void __fastcall TGitViewer::CreBranchActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`‚Ìíœ
+//ãƒ–ãƒ©ãƒ³ãƒã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DelBranchActionExecute(TObject *Sender)
 {
 	UnicodeString bnam = GetCurBranchName(true, true);
 	if (!bnam.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("ƒuƒ‰ƒ“ƒ`[%s]‚ğíœ‚µ‚Ä‚à‚æ‚¢‚Å‚·‚©?"), bnam.c_str());
+	msg.sprintf(L"ãƒ–ãƒ©ãƒ³ãƒ[%s]ã‚’å‰Šé™¤ã—ã¦ã‚‚ã‚ˆã„ã§ã™ã‹?", bnam.c_str());
 		Screen->MessageFont->Assign(Font);
-		TForm *MsgDlg = CreateMessageDialog(msg, mtConfirmation,
-							TMsgDlgButtons() << mbYes << mbNo << mbCancel, mbNo);
-		TCheckBox *cp = new TCheckBox(MsgDlg);
+		auto MsgDlg = std::unique_ptr<TForm>(CreateMessageDialog(msg, mtConfirmation,
+							TMsgDlgButtons() << mbYes << mbNo << mbCancel, mbNo));
+		TCheckBox *cp = new TCheckBox(MsgDlg.get());
 		MsgDlg->ClientHeight = MsgDlg->ClientHeight + cp->Height + 12;
-		cp->Caption = "‹­§“I‚Éíœ(&D)";
-		cp->Parent	= MsgDlg;
+	cp->Caption = L"å¼·åˆ¶çš„ã«å‰Šé™¤(&D)";
+		cp->Parent	= MsgDlg.get();
 		cp->Left	= 20;
 		cp->Top		= MsgDlg->ClientHeight - cp->Height - 12;
 		cp->Width	= MsgDlg->ClientWidth - cp->Left;
 
 		if (MsgDlg->ShowModal()==mrYes) {
 			UnicodeString prm;
-			prm.sprintf(_T("branch -%s %s"), (cp->Checked? _T("D") : _T("d")), bnam.c_str());
+			prm.sprintf(L"branch -%s %s", (cp->Checked? L"D" : L"d"), bnam.c_str());
 			GitExeStr(prm);
 		}
-
-		delete MsgDlg;
 	}
 }
 //---------------------------------------------------------------------------
@@ -1135,16 +1287,16 @@ void __fastcall TGitViewer::DelBranchActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`‚Ì–¼‘O‚ğ•ÏX
+//ãƒ–ãƒ©ãƒ³ãƒã®åå‰ã‚’å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::RenBranchActionExecute(TObject *Sender)
 {
 	UnicodeString bnam = GetCurBranchName(true, true, false);
 	if (!bnam.IsEmpty()) {
-		UnicodeString new_nam = InputBox("ƒuƒ‰ƒ“ƒ`‚Ì–¼‘O‚ğ•ÏX", "ƒuƒ‰ƒ“ƒ`–¼", bnam);
+		UnicodeString new_nam = InputBox(L"ãƒ–ãƒ©ãƒ³ãƒã®åå‰ã‚’å¤‰æ›´", L"ãƒ–ãƒ©ãƒ³ãƒå", bnam);
 		if (!new_nam.IsEmpty()) {
 			UnicodeString prm;
-			prm.sprintf(_T("branch -m %s %s"), bnam.c_str(), new_nam.c_str());
+			prm.sprintf(L"branch -m %s %s", bnam.c_str(), new_nam.c_str());
 			GitExeStr(prm);
 		}
 	}
@@ -1156,13 +1308,13 @@ void __fastcall TGitViewer::RenBranchActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚ğ•t‚¯‚é
+//ã‚¿ã‚°ã‚’ä»˜ã‘ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::SetTagActionExecute(TObject *Sender)
 {
-	if (!SetGitTagDlg) SetGitTagDlg = new TSetGitTagDlg(this);	//‰‰ñ‚É“®“Iì¬
+	if (!SetGitTagDlg) SetGitTagDlg = new TSetGitTagDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 	SetGitTagDlg->CommitID	  = BranchListBox->Focused()? GetCurBranchName(true, true) : CommitID;
-	SetGitTagDlg->EditMsgFile = IncludeTrailingPathDelimiter(WorkDir) + ".git\\TAG_EDITMSG";
+	SetGitTagDlg->EditMsgFile = IncludeTrailingPathDelimiter(WorkDir) + L".git\\TAG_EDITMSG";
 	if (SetGitTagDlg->ShowModal()==mrOk) GitExeStr(SetGitTagDlg->GitParam);
 }
 //---------------------------------------------------------------------------
@@ -1174,15 +1326,15 @@ void __fastcall TGitViewer::SetTagActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ìíœ
+//ã‚¿ã‚°ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DelTagActionExecute(TObject *Sender)
 {
 	UnicodeString tag = get_pre_tab(TagNames);
 	if (!tag.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("ƒ^ƒO [%s] ‚ğíœ‚µ‚Ä‚à‚æ‚¢‚Å‚·‚©?"), tag.c_str());
-		if (msgbox_Sure(msg)) GitExeStr("tag -d " + tag);
+	msg.sprintf(L"ã‚¿ã‚° [%s] ã‚’å‰Šé™¤ã—ã¦ã‚‚ã‚ˆã„ã§ã™ã‹?", tag.c_str());
+	if (msgbox_Sure(msg)) GitExeStr(L"tag -d " + tag);
 	}
 }
 //---------------------------------------------------------------------------
@@ -1192,15 +1344,15 @@ void __fastcall TGitViewer::DelTagActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒW
+//ãƒãƒ¼ã‚¸
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::MergeActionExecute(TObject *Sender)
 {
 	UnicodeString bnam = GetCurBranchName(true, true);
 	if (!CurIsHEAD() && !bnam.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("[%s] ‚ğ [%s] ‚Éƒ}[ƒW‚µ‚Ü‚·‚©?"), bnam.c_str(), RefHEAD.c_str());
-		if (msgbox_Sure(msg)) GitExeStr("merge " + bnam);
+	msg.sprintf(L"[%s] ã‚’ [%s] ã«ãƒãƒ¼ã‚¸ã—ã¾ã™ã‹?", bnam.c_str(), RefHEAD.c_str());
+	if (msgbox_Sure(msg)) GitExeStr(L"merge " + bnam);
 	}
 }
 //---------------------------------------------------------------------------
@@ -1210,13 +1362,13 @@ void __fastcall TGitViewer::MergeActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Visible = !(flag & GIT_FLAG_HEAD) && (flag & GIT_FLAG_LOCAL);
 }
 //---------------------------------------------------------------------------
-//ƒ`ƒFƒŠ[ƒsƒbƒN
+//ãƒã‚§ãƒªãƒ¼ãƒ”ãƒƒã‚¯
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CherryPickActionExecute(TObject *Sender)
 {
 	git_rec *gp = GetCurCommitPtr();
-	if (!SameText(gp->branch, RefHEAD)) {
-		if (msgbox_Sure("‚±‚ÌƒRƒ~ƒbƒg‚ğƒ`ƒFƒŠ[ƒsƒbƒN‚µ‚Ü‚·‚©?")) GitExeStr("cherry-pick " + gp->hash);
+	if (gp && !gp->hash.IsEmpty() && !SameText(gp->branch, RefHEAD)) {
+		if (msgbox_Sure(L"ã“ã®ã‚³ãƒŸãƒƒãƒˆã‚’ãƒã‚§ãƒªãƒ¼ãƒ”ãƒƒã‚¯ã—ã¾ã™ã‹?")) GitExeStr(L"cherry-pick " + gp->hash);
 	}
 }
 //---------------------------------------------------------------------------
@@ -1226,17 +1378,17 @@ void __fastcall TGitViewer::CherryPickActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒuƒ‰ƒ“ƒ`–¼‚ğƒRƒs[
+//ãƒ–ãƒ©ãƒ³ãƒåã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CopyBranchNameActionExecute(TObject *Sender)
 {
-	TStringDynArray b_buf = SplitString(BranchName, ",");
+	TStringDynArray b_buf = SplitString(BranchName, L",");
 	UnicodeString bnam;
 	for (int i=0; i<b_buf.Length; i++) {
 		UnicodeString ss = b_buf[i];
-		remove_top_s(ss, "HEAD -> ");
-		remove_top_s(ss, "HEAD");
-		if (!ss.IsEmpty()) ins_sep_cat(bnam, ",", ss);
+		remove_top_s(ss, L"HEAD -> ");
+		remove_top_s(ss, L"HEAD");
+		if (!ss.IsEmpty()) ins_sep_cat(bnam, L",", ss);
 	}
 	copy_to_Clipboard(bnam);
 }
@@ -1246,7 +1398,7 @@ void __fastcall TGitViewer::CopyBranchNameActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Visible = !BranchName.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//ƒRƒ~ƒbƒgID‚ğƒRƒs[
+//ã‚³ãƒŸãƒƒãƒˆIDã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CopyCommitIDActionExecute(TObject *Sender)
 {
@@ -1259,7 +1411,7 @@ void __fastcall TGitViewer::CopyCommitIDActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//’¼‘O‚ÌƒRƒ~ƒbƒg‚É–ß‚·
+//ç›´å‰ã®ã‚³ãƒŸãƒƒãƒˆã«æˆ»ã™
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::BrPopupMenuPopup(TObject *Sender)
 {
@@ -1270,24 +1422,24 @@ void __fastcall TGitViewer::BrPopupMenuPopup(TObject *Sender)
 void __fastcall TGitViewer::ResetItemClick(TObject *Sender)
 {
 	int tag = ((TMenuItem *)Sender)->Tag;
-	UnicodeString prm = (tag==2)? "Hard" : (tag==0)? "Soft" : "Mixed";
+	UnicodeString prm = (tag==2)? L"Hard" : (tag==0)? L"Soft" : L"Mixed";
 	UnicodeString msg;
-	msg.sprintf(_T("[%s] ‚ğ’¼‘O‚ÌƒRƒ~ƒbƒg‚É–ß‚µ‚Ü‚·‚©(%s)?"), RefHEAD.c_str(), prm.c_str());
-	if (msgbox_Sure(msg)) GitExeStr("reset --" + prm.LowerCase() + " HEAD^");
+	msg.sprintf(L"[%s] ã‚’ç›´å‰ã®ã‚³ãƒŸãƒƒãƒˆã«æˆ»ã—ã¾ã™ã‹(%s)?", RefHEAD.c_str(), prm.c_str());
+	if (msgbox_Sure(msg)) GitExeStr(L"reset --" + prm.LowerCase() + L" HEAD^");
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒuì¬
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ä½œæˆ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ArchiveActionExecute(TObject *Sender)
 {
 	if (!CommitID.IsEmpty()) {
-		UserModule->PrepareSaveDlg(_T("ƒA[ƒJƒCƒu‚Ìì¬"), _T("ƒA[ƒJƒCƒu (*.zip)|*.zip"), _T("archive.zip"), WorkDir);
+	UserModule->PrepareSaveDlg(L"ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã®ä½œæˆ", L"ã‚¢ãƒ¼ã‚«ã‚¤ãƒ– (*.zip)|*.zip", L"archive.zip", WorkDir);
 		UnicodeString arc_name = UserModule->SaveDlgExecute();
 		if (!arc_name.IsEmpty()) {
 			UnicodeString prm;
-			prm.sprintf(_T("archive --format=zip %s --output=\"%s\""), CommitID.c_str(), yen_to_slash(arc_name).c_str());
-			GitExeList(prm, NULL, "ƒA[ƒJƒCƒuì¬’†...");
+	prm.sprintf(L"archive --format=zip %s --output=\"%s\"", CommitID.c_str(), yen_to_slash(arc_name).c_str());
+	GitExeList(prm, NULL, L"ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ä½œæˆä¸­...");
 		}
 	}
 }
@@ -1297,15 +1449,15 @@ void __fastcall TGitViewer::ArchiveActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Visible = !CommitID.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//ˆêƒA[ƒJƒCƒu‚Æ‚µ‚ÄŠJ‚­
+//ä¸€æ™‚ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã¨ã—ã¦é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::OpenTmpArcActionExecute(TObject *Sender)
 {
 	if (!CommitID.IsEmpty()) {
-		UnicodeString tmp_name = TempPathA + CommitID.SubString(1, 8) + "_" + get_dir_name(WorkDir) + ".zip";
+		UnicodeString tmp_name = TempPathA + CommitID.SubString(1, 8) + L"_" + get_dir_name(WorkDir) + L".zip";
 		UnicodeString prm;
-		prm.sprintf(_T("archive --format=zip %s --output=\"%s\""), CommitID.c_str(), yen_to_slash(tmp_name).c_str());
-		if (GitExeList(prm, NULL, "ƒA[ƒJƒCƒuì¬’†...") && file_exists(tmp_name)) {
+		prm.sprintf(L"archive --format=zip %s --output=\"%s\"", CommitID.c_str(), yen_to_slash(tmp_name).c_str());
+		if (GitExeList(prm, NULL, L"ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ä½œæˆä¸­...") && file_exists(tmp_name)) {
 			RetArcFile	= tmp_name;
 			ModalResult = mrOk;
 		}
@@ -1313,7 +1465,7 @@ void __fastcall TGitViewer::OpenTmpArcActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚±‚ÌƒRƒ~ƒbƒg‚Ü‚Å‚Ì—š—ğ‚ğ•\¦
+//ã“ã®ã‚³ãƒŸãƒƒãƒˆã¾ã§ã®å±¥æ­´ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::LogThisCommitActionExecute(TObject *Sender)
 {
@@ -1326,7 +1478,7 @@ void __fastcall TGitViewer::LogThisCommitActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//eƒRƒ~ƒbƒg‚ğblame
+//è¦ªã‚³ãƒŸãƒƒãƒˆã‚’blame
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::BlameActionExecute(TObject *Sender)
 {
@@ -1335,12 +1487,12 @@ void __fastcall TGitViewer::BlameActionExecute(TObject *Sender)
 		fnam = get_GitDiffFile2(fnam);
 
 		UnicodeString prm;
-		prm.sprintf(_T("gui blame %s %s"), get_tkn(ParentID, ' ').c_str(), fnam.c_str());
+		prm.sprintf(L"gui blame %s %s", get_tkn(ParentID, L' ').c_str(), fnam.c_str());
 		GitExeStr(prm);
 	}
 }
 //---------------------------------------------------------------------------
-//‚±‚Ìƒtƒ@ƒCƒ‹‚ÌƒRƒ~ƒbƒg—š—ğ‚ğ•\¦
+//ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚³ãƒŸãƒƒãƒˆå±¥æ­´ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::LogThisFileActionExecute(TObject *Sender)
 {
@@ -1349,37 +1501,37 @@ void __fastcall TGitViewer::LogThisFileActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ~ƒbƒgî•ñ‚ğ•\¦
+//ã‚³ãƒŸãƒƒãƒˆæƒ…å ±ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CommitInfoActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	auto i_lst = std::make_unique<TStringList>();
 	WarnList->Clear();
 
-	//Šî–{î•ñ
+	//åŸºæœ¬æƒ…å ±
 	UnicodeString prm =
-		"show --no-patch --date=format:\"%Y/%m/%d %H:%M:%S\" --pretty=format:\""
-		"ƒRƒ~ƒbƒg=%H\n"
-		"ƒcƒŠ[=%T\n"
-		"e=%P\n\n"
-		"ìÒ=%an\nìÒEmail=%ae\nìÒ“ú•t=%ad\n"
-		"ƒRƒ~ƒbƒ^=%cn\nƒRƒ~ƒbƒ^Email=%ce\nƒRƒ~ƒbƒ^“ú•t=%cd\n\n"
-		"Œ–¼=%s\n\"";
-	prm.cat_sprintf(_T(" %s"), CommitID.c_str());
+		L"show --no-patch --date=format:\"%Y/%m/%d %H:%M:%S\" --pretty=format:\""
+		L"ã‚³ãƒŸãƒƒãƒˆ=%H\n"
+		L"ãƒ„ãƒªãƒ¼=%T\n"
+		L"è¦ª=%P\n\n"
+		L"ä½œè€…=%an\nä½œè€…Email=%ae\nä½œè€…æ—¥ä»˜=%ad\n"
+		L"ã‚³ãƒŸãƒƒã‚¿=%cn\nã‚³ãƒŸãƒƒã‚¿Email=%ce\nã‚³ãƒŸãƒƒã‚¿æ—¥ä»˜=%cd\n\n"
+		L"ä»¶å=%s\n\"";
+	prm.cat_sprintf(L" %s", CommitID.c_str());
 	TStringDynArray r_buf = GitExeStrArray(prm);
 	if (r_buf.Length>0) {
 		for (int i=0; i<r_buf.Length; i++) {
-			UnicodeString nstr = get_tkn(r_buf[i], "=");
+			UnicodeString nstr = get_tkn(r_buf[i], L"=");
 			if (nstr.IsEmpty()) {
 				i_lst->Add(EmptyStr);
 			}
 			else {
-				UnicodeString vstr = get_tkn_r(r_buf[i], '=');
+				UnicodeString vstr = get_tkn_r(r_buf[i], L'=');
 				if (vstr.IsEmpty()) continue;
-				int flag = (i<3)? LBFLG_GIT_HASH : EndsStr("“ú•t", nstr)? LBFLG_TIME_FIF : 0;
-				if (SameText(nstr, "e")) {
+				int flag = (i<3)? LBFLG_GIT_HASH : EndsStr(L"æ—¥ä»˜", nstr)? LBFLG_TIME_FIF : 0;
+				if (SameText(nstr, L"è¦ª")) {
 					for (int j=0; !vstr.IsEmpty(); j++) {
-						add_PropLine((j==0)? nstr : UnicodeString(" "), split_tkn_spc(vstr), i_lst.get(), flag);
+						add_PropLine((j==0)? nstr : UnicodeString(L" "), split_tkn_spc(vstr), i_lst.get(), flag);
 					}
 				}
 				else {
@@ -1389,8 +1541,8 @@ void __fastcall TGitViewer::CommitInfoActionExecute(TObject *Sender)
 		}
 	}
 
-	//ƒƒbƒZ[ƒW
-	prm.sprintf(_T("show --no-patch --pretty=medium %s"), CommitID.c_str());
+	//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸
+	prm.sprintf(L"show --no-patch --pretty=medium %s", CommitID.c_str());
 	r_buf = GitExeStrArray(prm);
 	if (r_buf.Length>0) {
 		int cnt = 0;
@@ -1402,42 +1554,42 @@ void __fastcall TGitViewer::CommitInfoActionExecute(TObject *Sender)
 			else if (cnt>0) {
 				cnt++;
 				if (cnt==2 || (cnt==3 && lbuf.IsEmpty())) continue;
-				add_PropLine(" ", lbuf, i_lst.get());
+				add_PropLine(L" ", lbuf, i_lst.get());
 			}
 		}
 	}
 
-	//’ß
-	prm.sprintf(_T("notes show %s"), CommitID.c_str());
+	//æ³¨é‡ˆ
+	prm.sprintf(L"notes show %s", CommitID.c_str());
 	r_buf = GitExeStrArray(prm);
 	if (r_buf.Length>0) {
 		for (int i=0; i<r_buf.Length; i++) {
 			UnicodeString lbuf = r_buf[i];
 			if (r_buf.Length==1) lbuf = Trim(lbuf);
-			add_PropLine((i==0)? "’ß" : " ", lbuf, i_lst.get());
+			add_PropLine((i==0)? L"æ³¨é‡ˆ" : L" ", lbuf, i_lst.get());
 		}
 	}
 
 	i_lst->Add(EmptyStr);
 
-	//ƒuƒ‰ƒ“ƒ`
-	prm.sprintf(_T("branch --contains %s"), CommitID.c_str());
+	//ãƒ–ãƒ©ãƒ³ãƒ
+	prm.sprintf(L"branch --contains %s", CommitID.c_str());
 	r_buf = GitExeStrArray(prm);
 	if (r_buf.Length>0) {
 		for (int i=0; i<r_buf.Length; i++) {
 			UnicodeString lbuf = r_buf[i];
 			if (r_buf.Length==1) lbuf = Trim(lbuf);
-			add_PropLine((i==0)? "ƒuƒ‰ƒ“ƒ`" : " ", lbuf, i_lst.get());
+			add_PropLine((i==0)? L"ãƒ–ãƒ©ãƒ³ãƒ" : L" ", lbuf, i_lst.get());
 		}
 	}
 
-	//ƒ^ƒO
+	//ã‚¿ã‚°
 	if (!TagNames.IsEmpty()) {
 		TStringDynArray t_lst = split_strings_tab(TagNames);
 		for (int i=0; i<t_lst.Length; i++) {
-			add_PropLine("ƒ^ƒO", t_lst[i], i_lst.get(), LBFLG_GIT_TAG);
-			//’ß
-			prm = "show --no-patch --oneline " + t_lst[i];
+			add_PropLine(L"ã‚¿ã‚°", t_lst[i], i_lst.get(), LBFLG_GIT_TAG);
+			//æ³¨é‡ˆ
+			prm = L"show --no-patch --oneline " + t_lst[i];
 			r_buf = GitExeStrArray(prm);
 			if (r_buf.Length>0) {
 				int cnt = 0;
@@ -1448,35 +1600,35 @@ void __fastcall TGitViewer::CommitInfoActionExecute(TObject *Sender)
 					}
 					else if (cnt>0) {
 						if (lbuf.IsEmpty()) break;
-						if (StartsStr(get_tkn(lbuf, ' '), CommitID)) continue;
-						add_PropLine(" ", lbuf, i_lst.get());
+						if (StartsStr(get_tkn(lbuf, L' '), CommitID)) continue;
+						add_PropLine(L" ", lbuf, i_lst.get());
 						cnt++;
 					}
 				}
 			}
 		}
 	}
-	//ÅVƒ^ƒO
+	//æœ€æ–°ã‚¿ã‚°
 	else {
-		prm.sprintf(_T("describe --tags --abbrev=0 %s"), CommitID.c_str());
+	prm.sprintf(L"describe --tags --abbrev=0 %s", CommitID.c_str());
 		r_buf = GitExeStrArray(prm);
 		if (r_buf.Length>0) {
-			add_PropLine("ÅVƒ^ƒO", r_buf[0], i_lst.get(), LBFLG_GIT_TAG);
+			add_PropLine(L"æœ€æ–°ã‚¿ã‚°", r_buf[0], i_lst.get(), LBFLG_GIT_TAG);
 		}
 	}
 
-	//‘Š‘ÎQÆ
-	prm.sprintf(_T("name-rev --name-only %s"), CommitID.c_str());
+	//ç›¸å¯¾å‚ç…§
+	prm.sprintf(L"name-rev --name-only %s", CommitID.c_str());
 	r_buf = GitExeStrArray(prm);
 	if (r_buf.Length>0) {
-		add_PropLine("‘Š‘ÎQÆ", r_buf[0], i_lst.get(),
-			StartsStr("tags/", r_buf[0])? LBFLG_GIT_TAG : 0);
+		add_PropLine(L"ç›¸å¯¾å‚ç…§", r_buf[0], i_lst.get(),
+			StartsStr(L"tags/", r_buf[0])? LBFLG_GIT_TAG : 0);
 	}
 
-	//Œx
+	//è­¦å‘Š
 	if (WarnList->Count>0) {
 		i_lst->Add(EmptyStr);
-		i_lst->AddStrings(WarnList);
+		i_lst->AddStrings(WarnList.get());
 		WarnList->Clear();
 	}
 
@@ -1496,16 +1648,16 @@ void __fastcall TGitViewer::CommitInfoActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚±‚Ìƒtƒ@ƒCƒ‹‚ÌƒnƒbƒVƒ…‚ğƒRƒs[
+//ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒãƒƒã‚·ãƒ¥ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CopyFileHashActionExecute(TObject *Sender)
 {
 	UnicodeString prm;
-	prm.sprintf(_T("rev-parse %s:%s"), CommitID.c_str(), GetDiffFileName().c_str());
+	prm.sprintf(L"rev-parse %s:%s", CommitID.c_str(), GetDiffFileName().c_str());
 	copy_to_Clipboard(GitExeStr(prm));
 }
 //---------------------------------------------------------------------------
-//‚±‚Ìƒtƒ@ƒCƒ‹‚ÌƒpƒX‚ğƒRƒs[
+//ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ‘ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CopyPathActionExecute(TObject *Sender)
 {
@@ -1520,7 +1672,7 @@ void __fastcall TGitViewer::CopyFileInfActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚±‚Ìƒtƒ@ƒCƒ‹‚Ì·•ªÚ×‚ğ•\¦
+//ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®å·®åˆ†è©³ç´°ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DiffDetailActionExecute(TObject *Sender)
 {
@@ -1529,38 +1681,40 @@ void __fastcall TGitViewer::DiffDetailActionExecute(TObject *Sender)
 
 	UnicodeString fnam2;
 	UnicodeString fnam1 = get_GitDiffFiles(fnam, fnam2);
-	UnicodeString prm = "diff";
+	UnicodeString prm = L"diff";
 
 	if (gp->is_stash) {
-		prm.cat_sprintf(_T(" %s %s"), gp->stash.c_str(), fnam2.c_str());
+		prm.cat_sprintf(L" %s %s", gp->stash.c_str(), fnam2.c_str());
 	}
 	else if (gp->is_work) {
-		prm.cat_sprintf(_T(" -- %s"), fnam1.c_str());
+		prm.cat_sprintf(L" -- %s", fnam1.c_str());
 	}
 	else if (gp->is_index) {
-		prm.cat_sprintf(_T(" --cached -- %s"), fnam1.c_str());
+		prm.cat_sprintf(L" --cached -- %s", fnam1.c_str());
 	}
 	else {
-		UnicodeString parent = get_tkn(ParentID, ' ');
+		UnicodeString parent = get_tkn(ParentID, L' ');
 		if (parent.IsEmpty()) parent = GIT_NULL_ID;
 		if (SameText(fnam1, fnam2)) {
-			prm.cat_sprintf(_T(" %s %s"), parent.c_str(), CommitID.c_str());
-			prm.cat_sprintf(_T(" -- %s"), add_quot_if_spc(fnam1).c_str());
+			prm.cat_sprintf(L" %s %s", parent.c_str(), CommitID.c_str());
+			prm.cat_sprintf(L" -- %s", add_quot_if_spc(fnam1).c_str());
 		}
 		else {
-			prm.cat_sprintf(_T(" %s:%s %s:%s"),
+			prm.cat_sprintf(L" %s:%s %s:%s",
 				parent.c_str(), fnam1.c_str(), CommitID.c_str(), fnam2.c_str());
 		}
 	}
 
-	GitBusy = true;
-	std::unique_ptr<TStringList> o_lst(new TStringList());
-	bool ok = (GitShellExe(prm, WorkDir, o_lst.get()) && o_lst->Count>0);
-	GitBusy = false;
+	auto o_lst = std::make_unique<TStringList>();
+	bool ok;
+	{
+		GitBusyGuard busy(this);
+		ok = (GitShellExe(prm, WorkDir, o_lst.get()) && o_lst->Count>0);
+	}
 	if (ok) {
-		UnicodeString tit = "$ git " + sha1_to_short(prm);
+		UnicodeString tit = L"$ git " + sha1_to_short(prm);
 		o_lst->Insert(0, tit);
-		GeneralInfoDlg->Caption = tit.sprintf(_T("·•ªÚ× - %s"), fnam2.c_str());
+		GeneralInfoDlg->Caption = tit.sprintf(L"å·®åˆ†è©³ç´° - %s", fnam2.c_str());
 		GeneralInfoDlg->fromGitView = true;
 		if (gp->is_work || gp->is_index)
 			GeneralInfoDlg->FileName = IncludeTrailingPathDelimiter(WorkDir) + slash_to_yen(fnam1);
@@ -1574,7 +1728,7 @@ void __fastcall TGitViewer::DiffDetailActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = !GetDiffFileName().IsEmpty();
 }
 //---------------------------------------------------------------------------
-//‚±‚Ìƒtƒ@ƒCƒ‹‚Ì“à—e‚ğ•\¦
+//ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®å†…å®¹ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ViewFileActionExecute(TObject *Sender)
 {
@@ -1585,25 +1739,25 @@ void __fastcall TGitViewer::ViewFileActionExecute(TObject *Sender)
 		fnam = get_GitDiffFile2(fnam);
 
 		bool ok;
-		std::unique_ptr<TStringList> o_lst(new TStringList());
+		auto o_lst = std::make_unique<TStringList>();
 		if (gp->is_work) {
 			fnam = IncludeTrailingPathDelimiter(WorkDir) + slash_to_yen(fnam);
 			ok = load_text_ex(fnam, o_lst.get())!=0;
 		}
 		else {
-			UnicodeString prm = "cat-file -p";
+			UnicodeString prm = L"cat-file -p";
 			if (gp->is_stash)
-				prm.cat_sprintf(_T(" %s:./%s"), gp->stash.c_str(), fnam.c_str());
+				prm.cat_sprintf(L" %s:./%s", gp->stash.c_str(), fnam.c_str());
 			else if (gp->is_index)
-				prm.cat_sprintf(_T(" :%s"), fnam.c_str());
+				prm.cat_sprintf(L" :%s", fnam.c_str());
 			else
-				prm.cat_sprintf(_T(" %s:%s"), CommitID.c_str(), fnam.c_str());
+				prm.cat_sprintf(L" %s:%s", CommitID.c_str(), fnam.c_str());
 
-			ok = GitExeList(prm, o_lst.get(), "ƒtƒ@ƒCƒ‹’Šo’†...");
+			ok = GitExeList(prm, o_lst.get(), L"ãƒ•ã‚¡ã‚¤ãƒ«æŠ½å‡ºä¸­...");
 		}
 
 		if (ok) {
-			GeneralInfoDlg->Caption     = UnicodeString().sprintf(_T("ƒtƒ@ƒCƒ‹“à—e - %s"), fnam.c_str());
+			GeneralInfoDlg->Caption     = UnicodeString().sprintf(L"ãƒ•ã‚¡ã‚¤ãƒ«å†…å®¹ - %s", fnam.c_str());
 			GeneralInfoDlg->FileName    = fnam;
 			GeneralInfoDlg->isNonFile   = !gp->is_work;
 			GeneralInfoDlg->fromGitView = true;
@@ -1620,7 +1774,7 @@ void __fastcall TGitViewer::ViewFileActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒ‚[ƒgƒuƒ‰ƒ“ƒ`‚ğ•\¦
+//ãƒªãƒ¢ãƒ¼ãƒˆãƒ–ãƒ©ãƒ³ãƒã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ShowRBranchActionExecute(TObject *Sender)
 {
@@ -1628,7 +1782,7 @@ void __fastcall TGitViewer::ShowRBranchActionExecute(TObject *Sender)
 	UpdateBranchList();
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚ğ•\¦
+//ã‚¿ã‚°ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ShowTagActionExecute(TObject *Sender)
 {
@@ -1636,7 +1790,7 @@ void __fastcall TGitViewer::ShowTagActionExecute(TObject *Sender)
 	UpdateBranchList();
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚ğ~‡‚Å•\¦
+//ã‚¿ã‚°ã‚’é™é †ã§è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DescTagActionExecute(TObject *Sender)
 {
@@ -1645,7 +1799,7 @@ void __fastcall TGitViewer::DescTagActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‘¼‚Ìƒuƒ‰ƒ“ƒ`‚à•\¦
+//ä»–ã®ãƒ–ãƒ©ãƒ³ãƒã‚‚è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ShowBranchesActionExecute(TObject *Sender)
 {
@@ -1653,7 +1807,7 @@ void __fastcall TGitViewer::ShowBranchesActionExecute(TObject *Sender)
 	UpdateCommitList();
 }
 //---------------------------------------------------------------------------
-//ƒŠƒ‚[ƒgQÆ‚ğ•\¦
+//ãƒªãƒ¢ãƒ¼ãƒˆå‚ç…§ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ShowRemoteActionExecute(TObject *Sender)
 {
@@ -1661,7 +1815,7 @@ void __fastcall TGitViewer::ShowRemoteActionExecute(TObject *Sender)
 	UpdateCommitList();
 }
 //---------------------------------------------------------------------------
-//Author ‚Ì–¼‘O‚ğ•\¦
+//Author ã®åå‰ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ShowAuthorActionExecute(TObject *Sender)
 {
@@ -1708,20 +1862,21 @@ void __fastcall TGitViewer::FindCommitEditChange(TObject *Sender)
 		for (int i=0; i<lp->Count && idx==-1; i++)
 			if (ContainsText(lp->Items->Strings[i], kwd)) idx = i;
 		SetCommitListIndex(idx);
-
-		if (CommitScrPanel->KeyWordChanged(kwd, lp->Count)) {
-			for (int i=0; i<lp->Count; i++) {
-				if (ContainsText(lp->Items->Strings[i], kwd)) CommitScrPanel->AddHitLine(i);
-			}
-			CommitScrPanel->Repaint();
+	}
+	UpdateSearchHighlights();
+	lp->Invalidate();
+}
+//---------------------------------------------------------------------------
+void __fastcall TGitViewer::UpdateSearchHighlights()
+{
+	TListBox *lp = CommitListBox;
+	UnicodeString kwd = FindCommitEdit->Text;
+	if (CommitScrPanel->KeyWordChanged(kwd, kwd.IsEmpty()? 0 : lp->Count)) {
+		for (int i=0; i<lp->Count; i++) {
+			if (ContainsText(lp->Items->Strings[i], kwd)) CommitScrPanel->AddHitLine(i);
 		}
 	}
-	else {
-		lp->ItemIndex = -1;
-		CommitScrPanel->KeyWordChanged(EmptyStr, 0);
-	}
-
-	lp->Invalidate();
+	CommitScrPanel->Repaint();
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FindCommitEditEnter(TObject *Sender)
@@ -1736,7 +1891,7 @@ void __fastcall TGitViewer::FindCommitEditExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ~ƒbƒgŒŸõ
+//ã‚³ãƒŸãƒƒãƒˆæ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::FindUpActionExecute(TObject *Sender)
 {
@@ -1792,16 +1947,26 @@ void __fastcall TGitViewer::FindBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//XV
+//æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::UpdateLogActionExecute(TObject *Sender)
+{
+	UpdateCommitList(HistoryCommitID);
+}
+//---------------------------------------------------------------------------
+void __fastcall TGitViewer::ClearHistoryFilterActionExecute(TObject *Sender)
 {
 	FilterName = EmptyStr;
 	UpdateCommitList();
 }
+//---------------------------------------------------------------------------
+void __fastcall TGitViewer::ClearHistoryFilterActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = !FilterName.IsEmpty() || !HistoryCommitID.IsEmpty();
+}
 
 //---------------------------------------------------------------------------
-//Diffƒc[ƒ‹‚ğ‹N“®
+//Diffãƒ„ãƒ¼ãƒ«ã‚’èµ·å‹•
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::DiffToolActionExecute(TObject *Sender)
 {
@@ -1810,19 +1975,19 @@ void __fastcall TGitViewer::DiffToolActionExecute(TObject *Sender)
 
 	UnicodeString fnam2;
 	UnicodeString fnam1 = get_GitDiffFiles(fnam, fnam2);
-	UnicodeString prm = "difftool -y";
+	UnicodeString prm = L"difftool -y";
 
 	if (gp->is_stash) {
-		prm.cat_sprintf(_T(" %s %s"), gp->stash.c_str(), fnam2.c_str());
+		prm.cat_sprintf(L" %s %s", gp->stash.c_str(), fnam2.c_str());
 	}
 	else if (gp->is_work) {
-		prm.cat_sprintf(_T(" %s"), fnam2.c_str());
+		prm.cat_sprintf(L" %s", fnam2.c_str());
 	}
 	else if (gp->is_index) {
-		prm.cat_sprintf(_T(" --cached %s"), fnam2.c_str());
+		prm.cat_sprintf(L" --cached %s", fnam2.c_str());
 	}
 	else {
-		prm.cat_sprintf(_T(" %s:%s %s:%s"), get_tkn(ParentID, ' ').c_str(), fnam1.c_str(), CommitID.c_str(), fnam2.c_str());
+		prm.cat_sprintf(L" %s:%s %s:%s", get_tkn(ParentID, L' ').c_str(), fnam1.c_str(), CommitID.c_str(), fnam2.c_str());
 	}
 
 	if (!GitShellExe(prm, WorkDir)) msgbox_ERR(USTR_FaildExec);
@@ -1836,11 +2001,11 @@ void __fastcall TGitViewer::DiffActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Git GREP ‚ğŠJ‚­
+//Git GREP ã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::GrepActionExecute(TObject *Sender)
 {
-	if (!GitGrepForm) GitGrepForm = new TGitGrepForm(this);	//‰‰ñ‚É“®“Iì¬
+	if (!GitGrepForm) GitGrepForm = new TGitGrepForm(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 	GitGrepForm->WorkDir  = WorkDir;
 	GitGrepForm->CommitID = CommitID;
 	GitGrepForm->ShowModal();
@@ -1853,12 +2018,12 @@ void __fastcall TGitViewer::GrepActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//git-gui‚ğ‹N“®
+//git-guiã‚’èµ·å‹•
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::GuiActionExecute(TObject *Sender)
 {
 	UnicodeString prm = add_quot_if_spc(GitGuiExe);
-	if (is_quot(prm)) prm.Insert("\"\" ", 1);
+	if (is_quot(prm)) prm.Insert(L"\"\" ", 1);
 	if (!Execute_ex("cmd", "/c start " + prm, WorkDir, "H")) msgbox_ERR(USTR_FaildExec);
 }
 //---------------------------------------------------------------------------
@@ -1868,12 +2033,12 @@ void __fastcall TGitViewer::GuiActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Console‚ğ‹N“®
+//Consoleã‚’èµ·å‹•
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ConsoleActionExecute(TObject *Sender)
 {
 	UnicodeString prm = add_quot_if_spc(GitBashExe);
-	if (is_quot(prm)) prm.Insert("\"\" ", 1);
+	if (is_quot(prm)) prm.Insert(L"\"\" ", 1);
 	if (!Execute_ex("cmd", "/c start " + prm, WorkDir, "H")) msgbox_ERR(USTR_FaildExec);
 }
 //---------------------------------------------------------------------------
@@ -1883,7 +2048,7 @@ void __fastcall TGitViewer::ConsoleActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒgƒGƒfƒBƒ^‚ÅŠJ‚­
+//ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::EditFileActionExecute(TObject *Sender)
 {
@@ -1894,11 +2059,12 @@ void __fastcall TGitViewer::EditFileActionExecute(TObject *Sender)
 		fnam = IncludeTrailingPathDelimiter(WorkDir) + slash_to_yen(fnam);
 	}
 	else {
-		MsgHint->ShowMsgHint("ƒtƒ@ƒCƒ‹’Šo’†...", this, col_bgHint);
-		GitBusy  = true;
-		fnam = save_GitRevAsTemp(gp->is_index? EmptyStr : CommitID, fnam, WorkDir);
-		GitBusy  = false;
-		MsgHint->ReleaseHandle();
+		MsgHint->ShowMsgHint("ãƒ•ã‚¡ã‚¤ãƒ«æŠ½å‡ºä¸­...", this, col_bgHint);
+		HintHandleGuard hint_guard(MsgHint.get());
+		{
+			GitBusyGuard busy(this);
+			fnam = save_GitRevAsTemp(gp->is_index? EmptyStr : CommitID, fnam, WorkDir);
+		}
 	}
 	if (!fnam.IsEmpty() && !open_by_TextEditor(fnam)) msgbox_ERR(GlobalErrMsg);
 }
@@ -1906,40 +2072,40 @@ void __fastcall TGitViewer::EditFileActionExecute(TObject *Sender)
 void __fastcall TGitViewer::EditFileActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
-	UnicodeString s = "ƒeƒLƒXƒgƒGƒfƒBƒ^‚ÅŠJ‚­";
-	s += (CommitID.IsEmpty()? "(&E)" : " - Temp (&E)");
+	UnicodeString s = L"ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã";
+	s += (CommitID.IsEmpty()? L"(&E)" : L" - Temp (&E)");
 	ap->Caption = s;
 	ap->Enabled = !GetDiffTextName().IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//GUIƒc[ƒ‹‚Ì‘I‘ğ
+//GUIãƒ„ãƒ¼ãƒ«ã®é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::SelGuiItemClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("GUIƒc[ƒ‹‚Ì‘I‘ğ"), F_FILTER_EXE2,
+	UserModule->PrepareOpenDlg(L"GUIãƒ„ãƒ¼ãƒ«ã®é¸æŠ", F_FILTER_EXE2,
 		ExtractFileName(GitGuiExe).c_str(), ExtractFileDir(GitGuiExe));
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) GitGuiExe = fnam;
 }
 //---------------------------------------------------------------------------
-//Console ‚Ì‘I‘ğ
+//Console ã®é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::SelConsoleItemClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("Console ‚Ì‘I‘ğ"), F_FILTER_EXE2,
+	UserModule->PrepareOpenDlg(L"Console ã®é¸æŠ", F_FILTER_EXE2,
 		ExtractFileName(GitBashExe).c_str(), ExtractFileDir(GitBashExe));
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) GitBashExe = fnam;
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::AddActionExecute(TObject *Sender)
 {
 	UnicodeString fnam = GetDiffFileName(true);
-	if (!fnam.IsEmpty()) GitExeStr("add " + add_quot_if_spc(fnam));
+	if (!fnam.IsEmpty()) GitExeStr(L"add " + add_quot_if_spc(fnam));
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::AddActionUpdate(TObject *Sender)
@@ -1950,16 +2116,16 @@ void __fastcall TGitViewer::AddActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä’Ç‰Á
+//ã™ã¹ã¦è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::AddAActionExecute(TObject *Sender)
 {
-	GitExeStr("add -A");
+	GitExeStr(L"add -A");
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::AddUActionExecute(TObject *Sender)
 {
-	GitExeStr("add -u");
+	GitExeStr(L"add -u");
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::AddAllActionUpdate(TObject *Sender)
@@ -1971,20 +2137,23 @@ void __fastcall TGitViewer::AddAllActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//æ‚èÁ‚µ
+//å–ã‚Šæ¶ˆã—
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ResetActionExecute(TObject *Sender)
 {
 	UnicodeString fnam = GetDiffFileName(true);
 	if (!fnam.IsEmpty()) {
-		//HEAD ‚Ì‘¶İŠm”F
-		UnicodeString prm = "rev-parse --verify --quiet HEAD";
-		GitBusy = true;
+		//HEAD ã®å­˜åœ¨ç¢ºèª
+		UnicodeString prm = L"rev-parse --verify --quiet HEAD";
+		auto o_lst = std::make_unique<TStringList>();
 		DWORD exit_code;
-		bool ok = (GitShellExe(prm, WorkDir, (TStringList *)NULL, &exit_code) && exit_code==0);
-		GitBusy = false;
-		//æ‚èÁ‚µ
-		prm = (ok? "reset HEAD " : "rm --cached ") + add_quot_if_spc(fnam);
+		bool ok;
+		{
+			GitBusyGuard busy(this);
+			ok = (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code) && exit_code==0);
+		}
+		//å–ã‚Šæ¶ˆã—
+		prm = (ok? L"reset HEAD " : L"rm --cached ") + add_quot_if_spc(fnam);
 		GitExeStr(prm);
 	}
 }
@@ -1996,17 +2165,20 @@ void __fastcall TGitViewer::ResetActionUpdate(TObject *Sender)
 	ap->Enabled = (gp && gp->is_index && !GetDiffFileName(true).IsEmpty());
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Äæ‚èÁ‚µ
+//ã™ã¹ã¦å–ã‚Šæ¶ˆã—
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ResetAllActionExecute(TObject *Sender)
 {
-	//HEAD ‚Ì‘¶İŠm”F
-	UnicodeString prm = "rev-parse --verify --quiet HEAD";
-	GitBusy = true;
+	//HEAD ã®å­˜åœ¨ç¢ºèª
+	UnicodeString prm = L"rev-parse --verify --quiet HEAD";
+	auto o_lst = std::make_unique<TStringList>();
 	DWORD exit_code;
-	bool ok = (GitShellExe(prm, WorkDir, (TStringList *)NULL, &exit_code) && exit_code==0);
-	GitBusy = false;
-	GitExeStr(ok? "reset HEAD" : "rm --cached -r .");
+	bool ok;
+	{
+		GitBusyGuard busy(this);
+		ok = (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code) && exit_code==0);
+	}
+	GitExeStr(ok? L"reset HEAD" : L"rm --cached -r .");
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::ResetAllActionUpdate(TObject *Sender)
@@ -2018,13 +2190,13 @@ void __fastcall TGitViewer::ResetAllActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ~ƒbƒg
+//ã‚³ãƒŸãƒƒãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::CommitActionExecute(TObject *Sender)
 {
-	if (!SetGitTagDlg) SetGitTagDlg = new TSetGitTagDlg(this);	//‰‰ñ‚É“®“Iì¬
+	if (!SetGitTagDlg) SetGitTagDlg = new TSetGitTagDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 	SetGitTagDlg->IsCommit	 = true;
-	SetGitTagDlg->EditMsgFile = IncludeTrailingPathDelimiter(WorkDir) + ".git\\COMMIT_EDITMSG";
+	SetGitTagDlg->EditMsgFile = IncludeTrailingPathDelimiter(WorkDir) + L".git\\COMMIT_EDITMSG";
 	if (SetGitTagDlg->ShowModal() == mrOk) GitExeStr(SetGitTagDlg->GitParam);
 }
 //---------------------------------------------------------------------------
@@ -2033,14 +2205,14 @@ void __fastcall TGitViewer::CommitActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = Staged;
 }
 //---------------------------------------------------------------------------
-//‘Ò”ğ
+//å¾…é¿
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::StashActionExecute(TObject *Sender)
 {
 	UnicodeString msg;
-	if (input_query_ex(_T("‘Ò”ğ (stash)"), _T("ƒƒbƒZ[ƒW"), &msg)) {
+	if (input_query_ex(L"å¾…é¿ (stash)", L"ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸", &msg)) {
 		UnicodeString prm;
-		prm.sprintf(_T("stash save \"%s\""), msg.c_str());
+		prm.sprintf(L"stash save \"%s\"", msg.c_str());
 		GitExeStr(prm);
 	}
 }
@@ -2051,36 +2223,36 @@ void __fastcall TGitViewer::StashActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//•œ‹A/íœ
+//å¾©å¸°/å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::StashPopActionExecute(TObject *Sender)
 {
 	if (!StashName.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("[%s] ‚ğ•œ‹A/íœ‚µ‚Ü‚·‚©?"), StashName.c_str());
-		if (msgbox_Sure(msg)) GitExeStr("stash pop " + StashName);
+		msg.sprintf(L"[%s] ã‚’å¾©å¸°/å‰Šé™¤ã—ã¾ã™ã‹?", StashName.c_str());
+		if (msgbox_Sure(msg)) GitExeStr(L"stash pop " + StashName);
 	}
 }
 //---------------------------------------------------------------------------
-//•œ‹A
+//å¾©å¸°
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::StashApplyActionExecute(TObject *Sender)
 {
 	if (!StashName.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("[%s] ‚ğ•œ‹A‚µ‚Ü‚·‚©?"), StashName.c_str());
-		if (msgbox_Sure(msg)) GitExeStr("stash apply " + StashName);
+		msg.sprintf(L"[%s] ã‚’å¾©å¸°ã—ã¾ã™ã‹?", StashName.c_str());
+		if (msgbox_Sure(msg)) GitExeStr(L"stash apply " + StashName);
 	}
 }
 //---------------------------------------------------------------------------
-//íœ
+//å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TGitViewer::StashDropActionExecute(TObject *Sender)
 {
 	if (!StashName.IsEmpty()) {
 		UnicodeString msg;
-		msg.sprintf(_T("[%s] ‚ğíœ‚µ‚Ü‚·‚©?"), StashName.c_str());
-		if (msgbox_Sure(msg)) GitExeStr("stash drop " + StashName);
+		msg.sprintf(L"[%s] ã‚’å‰Šé™¤ã—ã¾ã™ã‹?", StashName.c_str());
+		if (msgbox_Sure(msg)) GitExeStr(L"stash drop " + StashName);
 	}
 }
 //---------------------------------------------------------------------------

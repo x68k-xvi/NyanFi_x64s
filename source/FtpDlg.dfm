@@ -17,7 +17,6 @@ object FtpConnectDlg: TFtpConnectDlg
   ShowHint = True
   OnClose = FormClose
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
   OnShow = FormShow
   TextHeight = 15

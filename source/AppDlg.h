@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file AppDlg.h
- * @brief ƒAƒvƒŠƒP[ƒVƒ‡ƒ“ˆê——
+ * @brief ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ä¸€è¦§
  */
 //---------------------------------------------------------------------------
 #ifndef AppDlgH
@@ -17,6 +17,7 @@
 #include <Vcl.Menus.hpp>
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.ActnList.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
@@ -49,11 +50,11 @@ struct PEB_INTERNAL {
 };
 
 //---------------------------------------------------------------------------
-#define ISWOW64_STR	_T(" \u208d\u2083\u2082\u208e")
+#define ISWOW64_STR	L" \u208d\u2083\u2082\u208e"
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ
+ * @brief ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±
  */
 class AppWinInf
 {
@@ -71,8 +72,8 @@ public:
 	int  PID;
 	int  TID;
 
-	TIcon *Icon;
-	TPngImage *PngImg;
+	std::unique_ptr<TIcon> Icon;
+	std::unique_ptr<TPngImage> PngImg;
 
 	bool isNyan;
 	bool isWow64;
@@ -80,8 +81,8 @@ public:
 	bool isUWP;
 	bool topMost;
 	bool Exist;
-	bool toClose;			//!< I—¹—v‹
-	bool isNoRes;			//!< –³‰“š‚©‚à
+	bool toClose;			//!< çµ‚äº†è¦æ±‚
+	bool isNoRes;			//!< ç„¡å¿œç­”ã‹ã‚‚
 
 	SIZE_T mem_WS;
 	SIZE_T mem_pWS;
@@ -124,11 +125,11 @@ public:
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒAƒvƒŠƒP[ƒVƒ‡ƒ“ˆê——
+ * @brief ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ä¸€è¦§
  */
 class TAppListDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AppInfoAction;
 	TAction *FitToFileListAction;
 	TAction *JumpLinkedAction;
@@ -253,9 +254,9 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall PropertyItemClick(TObject *Sender);
 	void __fastcall InpPaintBoxPaint(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TAppWinList *AppInfoList;
-	int MaxWd_f;		//–¼‘O‚ÌÅ‘å•
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TAppWinList> AppInfoList;
+	int MaxWd_f;		//åå‰ã®æœ€å¤§å¹…
 	TRect ThumbRect;
 	TRect LiveRect;
 
@@ -267,8 +268,8 @@ private:	// ƒ†[ƒU[éŒ¾
 	bool IsIncSea;
 	bool IsMigemo;
 	UnicodeString IncSeaWord;
-	TStringList *LaunchFileList;
-	TStringList *LaunchTopList;
+	std::unique_ptr<TStringList> LaunchFileList;
+	std::unique_ptr<TStringList> LaunchTopList;
 
 	UnicodeString ExcAppText;
 
@@ -293,9 +294,9 @@ private:	// ƒ†[ƒU[éŒ¾
 	void __fastcall UpdateLaunchList(UnicodeString lnam = EmptyStr);
 	void __fastcall UpdateLaunchSttBar();
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *AppScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *LaunchScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> AppScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> LaunchScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	UnicodeString LaunchPath;
 	UnicodeString CurLaunchPath;

@@ -1,6 +1,6 @@
-/**
+Ôªø/**
  * @file task_thread.h
- * @brief É^ÉXÉNèàóùÉXÉåÉbÉh
+ * @brief „Çø„Çπ„ÇØÂá¶ÁêÜ„Çπ„É¨„ÉÉ„Éâ
  */
 //---------------------------------------------------------------------------
 #ifndef TaskThreadH
@@ -8,6 +8,7 @@
 
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 #define MIN_INTERVAL	1
@@ -16,10 +17,14 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief É^ÉXÉNê›íË
+ * @brief „Çø„Çπ„ÇØË®≠ÂÆö
  */
 class TaskConfig
 {
+private:
+	std::unique_ptr<TStringList> TaskListOwner;
+	std::unique_ptr<TStringList> UpdDirListOwner;
+
 public:
 	int  CopyMode;
 	bool CopyAll;
@@ -63,17 +68,16 @@ public:
 	bool DirComp_sw;
 	bool DirComp_ext_sw;
 
-	TStringList *TaskList;
-	TStringList *UpdDirList;
+	TStringList *TaskList;		//!< TaskListOwner „ÅåÊâÄÊúâ„Åô„Çã„É™„Çπ„Éà„Å∏„ÅÆÈùûÊâÄÊúâ„Éù„Ç§„É≥„Çø
+	TStringList *UpdDirList;		//!< UpdDirListOwner „ÅåÊâÄÊúâ„Åô„Çã„É™„Çπ„Éà„Å∏„ÅÆÈùûÊâÄÊúâ„Éù„Ç§„É≥„Çø
 
 	TaskConfig();
-	~TaskConfig();
 
-	void Assign(TaskConfig *cp);
+	void Assign(const TaskConfig *cp);
 };
 
 //---------------------------------------------------------------------------
-//É^ÉXÉNê›íËÉäÉXÉg (TList Ç©ÇÁåpè≥)
+//„Çø„Çπ„ÇØË®≠ÂÆö„É™„Çπ„Éà (TList „Åã„ÇâÁ∂ôÊâø)
 //---------------------------------------------------------------------------
 class TaskConfigList : public TList
 {
@@ -98,20 +102,20 @@ public:
 
 //---------------------------------------------------------------------------
 /**
- * @brief É^ÉXÉNèàóùÉXÉåÉbÉh
+ * @brief „Çø„Çπ„ÇØÂá¶ÁêÜ„Çπ„É¨„ÉÉ„Éâ
  */
 class TTaskThread : public TThread
 {
 private:
-	bool IsRemote;			//ÉRÉsÅ[/à⁄ìÆå≥ÅEêÊÇ™ÉlÉbÉgÉèÅ[ÉNÉhÉâÉCÉu
+	bool IsRemote;			//„Ç≥„Éî„Éº/ÁßªÂãïÂÖÉ„ÉªÂÖà„Åå„Éç„ÉÉ„Éà„ÉØ„Éº„ÇØ„Éâ„É©„Ç§„Éñ
 
 	LARGE_INTEGER LastTransferred;
 	__int64 SmplSize;
-	int  LastCount;
+	DWORD LastCount;
 
 	bool ErrCancel;
 
-	TStringList *TaskObjList;
+	std::unique_ptr<TStringList> TaskObjList;
 
 	static DWORD CALLBACK ProgressRoutine(
 		LARGE_INTEGER TotalFileSize, LARGE_INTEGER TotalBytesTransferred,
@@ -124,16 +128,20 @@ private:
 	void __fastcall FinishTask();
 	void __fastcall Execute();
 
-	int  __fastcall GetFiles(UnicodeString pnam, UnicodeString mask, TStrings *lst, bool empSW = false, bool symSW = false);
+	int  __fastcall GetFiles(UnicodeString pnam, UnicodeString mask, TStrings *lst, bool empSW = false, bool symSW = false, bool dateSW = true);
 
 	int  __fastcall GetFilesEx(UnicodeString pnam, UnicodeString inc_mask, UnicodeString exc_mask,
-						TStrings *lst, bool subSW = false, UnicodeString skip_dir = EmptyStr, TStringList *d_lst = NULL,
+						TStrings *lst, bool subSW = false, UnicodeString skip_dir = EmptyStr, TStringList *d_lst = nullptr,
 						bool symSW = false, bool dateSW = false);
+	int  __fastcall GetFilesExCore(UnicodeString pnam, UnicodeString inc_mask, UnicodeString exc_mask,
+						TStrings *lst, bool subSW, UnicodeString skip_dir, TStringList *d_lst, bool symSW, bool dateSW,
+						const TStringDynArray &skip_dir_lst, const TStringDynArray &inc_msk_lst,
+						const TStringDynArray &exc_msk_lst);
 
 	void __fastcall GetDirs(UnicodeString pnam, TStrings *lst);
 
 	void __fastcall CPY_core(UnicodeString fnam, UnicodeString dst_path,
-								bool mov_sw = false, bool remove_ro = false, TStringList *skip_list = NULL);
+								bool mov_sw = false, bool remove_ro = false, TStringList *skip_list = nullptr);
 	void __fastcall Task_CPY(UnicodeString prm, bool mov_sw = false);
 
 	void __fastcall AddDebugLog(UnicodeString msg, UnicodeString info = EmptyStr);
@@ -144,12 +152,12 @@ private:
 	bool __fastcall EX_delete_File(UnicodeString fnam, bool use_trash = false);
 	bool __fastcall EX_delete_Dir(UnicodeString dnam);
 
-	void __fastcall DEL_core(UnicodeString fnam, bool use_trash, TStringList *skip_list = NULL);
+	void __fastcall DEL_core(UnicodeString fnam, bool use_trash, TStringList *skip_list = nullptr);
 	void __fastcall DEL_dir_trash(UnicodeString dnam);
-	void __fastcall DEL_dirs(UnicodeString pnam, TStringList *skip_list = NULL);
-	void __fastcall Task_DEL(UnicodeString prm);
+	void __fastcall DEL_dirs(UnicodeString pnam, TStringList *skip_list = nullptr);
+	void __fastcall Task_DEL(UnicodeString prm, bool dateSW = true);
 
-	void __fastcall CMPDEL_core(UnicodeString fnam, TStringList *skip_list = NULL);
+	void __fastcall CMPDEL_core(UnicodeString fnam, TStringList *skip_list = nullptr);
 	void __fastcall Task_CMPDEL(UnicodeString prm);
 
 	void __fastcall Task_CPYDIR(UnicodeString prm);
@@ -168,9 +176,10 @@ private:
 
 	void __fastcall AddLog(UnicodeString msg, bool must_log = false);
 
-	TMultiReadExclusiveWriteSynchronizer *TaskRWLock;
+	std::unique_ptr<TMultiReadExclusiveWriteSynchronizer> TaskRWLock;
+	std::unique_ptr<TaskConfig> ConfigOwner;
 
-	//ÉXÉåÉbÉhÉZÅ[ÉtÇçló∂ÇµÇΩÉvÉçÉpÉeÉB
+	//„Çπ„É¨„ÉÉ„Éâ„Çª„Éº„Éï„ÇíËÄÉÊÖÆ„Åó„Åü„Éó„É≠„Éë„ÉÜ„Ç£
 	bool FTaskReady;
 	bool __fastcall GetTaskReady()
 	{
@@ -248,39 +257,39 @@ private:
 
 public:
 	__property bool TaskReady	 = {read = GetTaskReady,	write = SetTaskReady};
-	__property bool TaskFinished = {read = GetTaskFinished,	write = SetTaskFinished};	//!< É^ÉXÉNÇ™èIóπ
-	__property bool TaskCancel	 = {read = GetTaskCancel,	write = SetTaskCancel};		//!< íÜíf
-	__property bool TaskPause	 = {read = GetTaskPause,	write = SetTaskPause};		//!< àÍíUí‚é~
-	__property bool TaskAskSame  = {read = GetTaskAskSame,	write = SetTaskAskSame};	//!< ìØñºÉtÉ@ÉCÉãèàóùÇóvãÅ
+	__property bool TaskFinished = {read = GetTaskFinished,	write = SetTaskFinished};	//!< „Çø„Çπ„ÇØ„ÅåÁµÇ‰∫Ü
+	__property bool TaskCancel	 = {read = GetTaskCancel,	write = SetTaskCancel};		//!< ‰∏≠Êñ≠
+	__property bool TaskPause	 = {read = GetTaskPause,	write = SetTaskPause};		//!< ‰∏ÄÊó¶ÂÅúÊ≠¢
+	__property bool TaskAskSame  = {read = GetTaskAskSame,	write = SetTaskAskSame};	//!< ÂêåÂêç„Éï„Ç°„Ç§„É´Âá¶ÁêÜ„ÇíË¶ÅÊ±Ç
 
 	int Tag;
 	int ID;
 
-	bool TaskIsFast;			//!< çÇë¨é¿çsíÜ
-	bool ReqTaskSlow;			//!< í·ë¨é¿çsÇóvãÅ
-	bool DirDeleted;			//!< ÉfÉBÉåÉNÉgÉäÇ™çÌèúÇ≥ÇÍÇΩ
-	bool LnkDeleted;			//!< ÉnÅ[ÉhÉäÉìÉNÇ™çÌèúÇ≥ÇÍÇΩ
+	bool TaskIsFast;			//!< È´òÈÄüÂÆüË°å‰∏≠
+	bool ReqTaskSlow;			//!< ‰ΩéÈÄüÂÆüË°å„ÇíË¶ÅÊ±Ç
+	bool DirDeleted;			//!< „Éá„Ç£„É¨„ÇØ„Éà„É™„ÅåÂâäÈô§„Åï„Çå„Åü
+	bool LnkDeleted;			//!< „Éè„Éº„Éâ„É™„É≥„ÇØ„ÅåÂâäÈô§„Åï„Çå„Åü
 
 	int  TaskTime;
 	int  PreCount, SubCount, OkCount, SkipCount, RenCount, ErrCount;
 	int  StartCount;
 
-	int  Speed;					//!< ì]ëóë¨ìx(byte/ms)
-	int  RemCount;				//!< écÇËéûä‘(ms)
+	int  Speed;					//!< Ëª¢ÈÄÅÈÄüÂ∫¶(byte/ms)
+	int  RemCount;				//!< ÊÆã„ÇäÊôÇÈñì(ms)
 	__int64 CurTotalSize;
 
-	UnicodeString CurFileName;	//!< èàóùëŒè€
-	double CurProgress;			//!< åªç›ÉRÉsÅ[/à⁄ìÆíÜÉtÉ@ÉCÉãÇÃêiíªó¶
+	UnicodeString CurFileName;	//!< Âá¶ÁêÜÂØæË±°
+	double CurProgress;			//!< ÁèæÂú®„Ç≥„Éî„Éº/ÁßªÂãï‰∏≠„Éï„Ç°„Ç§„É´„ÅÆÈÄ≤ÊçóÁéá
 
-	UnicodeString DstFileName;	//!< ÉRÉsÅ[/à⁄ìÆ/ïœä∑êÊ
+	UnicodeString DstFileName;	//!< „Ç≥„Éî„Éº/ÁßªÂãï/Â§âÊèõÂÖà
 
-	UnicodeString CurSrcName;	//!< ÉRÉsÅ[/à⁄ìÆå≥
-	UnicodeString CurDstName;	//!< ÉRÉsÅ[/à⁄ìÆêÊ
+	UnicodeString CurSrcName;	//!< „Ç≥„Éî„Éº/ÁßªÂãïÂÖÉ
+	UnicodeString CurDstName;	//!< „Ç≥„Éî„Éº/ÁßªÂãïÂÖà
 
-	UnicodeString FirstDstName;	//!< ç≈èâÇ…ÉRÉsÅ[/à⁄ìÆÇµÇΩÉtÉ@ÉCÉãñº
-	UnicodeString LastDstName;	//!< ÇªÇÃéûì_Ç≈ç≈å„Ç…ÉRÉsÅ[/à⁄ìÆÇµÇΩÉtÉ@ÉCÉãñº
+	UnicodeString FirstDstName;	//!< ÊúÄÂàù„Å´„Ç≥„Éî„Éº/ÁßªÂãï„Åó„Åü„Éï„Ç°„Ç§„É´Âêç
+	UnicodeString LastDstName;	//!< „Åù„ÅÆÊôÇÁÇπ„ÅßÊúÄÂæå„Å´„Ç≥„Éî„Éº/ÁßªÂãï„Åó„Åü„Éï„Ç°„Ç§„É´Âêç
 
-	TaskConfig *Config;
+	TaskConfig *Config;			//!< ConfigOwner „ÅåÊâÄÊúâ„Åô„ÇãË®≠ÂÆö„Å∏„ÅÆÈùûÊâÄÊúâ„Éù„Ç§„É≥„Çø
 
 	bool IsSamePath;
 	UnicodeString CopyName;
@@ -289,17 +298,17 @@ public:
 	UnicodeString CmdName;
 
 	/**
-	 * @brief ÉRÉìÉXÉgÉâÉNÉ^
+	 * @brief „Ç≥„É≥„Çπ„Éà„É©„ÇØ„Çø
 	 * @param CreateSuspended 
 	 */
 	__fastcall TTaskThread(bool CreateSuspended);
 
-	/** @brief É^ÉXÉNÇÃäJén */
+	/** @brief „Çø„Çπ„ÇØ„ÅÆÈñãÂßã */
 	bool __fastcall TaskStart();
 
 	void WaitIfPause()
 	{
-		while (TaskPause && !TaskCancel) Sleep(WAIT_INTERVAL);
+		while (TaskPause && !TaskCancel && !Terminated) Sleep(WAIT_INTERVAL);
 	}
 };
 //---------------------------------------------------------------------------

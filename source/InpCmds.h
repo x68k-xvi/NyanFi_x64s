@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file InpCmds.h
- * @brief ƒRƒ}ƒ“ƒh‚Ì“ü—Íƒ_ƒCƒAƒƒO
+ * @brief ã‚³ãƒãƒ³ãƒ‰ã®å…¥åŠ›ãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //---------------------------------------------------------------------------
 #ifndef InpCmdsH
@@ -13,14 +13,15 @@
 #include <Vcl.Forms.hpp>
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ComCtrls.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒRƒ}ƒ“ƒh‚Ì“ü—Íƒ_ƒCƒAƒƒO
+ * @brief ã‚³ãƒãƒ³ãƒ‰ã®å…¥åŠ›ãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TInpCmdsDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TButton *HiddenCanBtn;
 	TCheckBox *MigemoCheckBox;
 	TComboBox *CmdsComboBox;
@@ -45,10 +46,10 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall SubComboBoxClick(TObject *Sender);
 	void __fastcall SubComboBoxCloseUp(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *ItemList;		//Œó•âƒŠƒXƒg
-	TStringList *SubCmdList;	//•â•ƒRƒ}ƒ“ƒhƒŠƒXƒg
-	TStringList *HistoryList;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> ItemList;		//å€™è£œãƒªã‚¹ãƒˆ
+	std::unique_ptr<TStringList> SubCmdList;		//è£œåŠ©ã‚³ãƒãƒ³ãƒ‰ãƒªã‚¹ãƒˆ
+	TStringList *HistoryList;					//å±¥æ­´ãƒªã‚¹ãƒˆ (éæ‰€æœ‰)
 	UnicodeString IdChar;
 	bool InhFilter;
 	bool IsRef;
@@ -61,7 +62,7 @@ private:	// ƒ†[ƒU[éŒ¾
 	void __fastcall SetList();
 	void __fastcall Filter();
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	bool toCopy;
 	bool toRefer;
 	bool isFuzzy;

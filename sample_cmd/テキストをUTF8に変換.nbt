@@ -1,50 +1,50 @@
-;�e�L�X�g�t�@�C���̃R�[�h�y�[�W��UTF8�ɕϊ�
-;�I��(�Ȃ���΃J�[�\���ʒu)�̃t�@�C���̃R�[�h�y�[�W��UTF8�ɕϊ����܂��B
+﻿;テキストファイルのコードページをUTF8に変換
+;選択中(なければカーソル位置)のファイルのコードページをUTF8に変換します。
 ;---------------------------------------------------------------------------
 
-;�ϊ��R�[�h�y�[�W
-;  �l�̕ύX�ɂ��UTF8�ȊO���\
-;  ��:ShiftJIS  �R�[�h�y�[�W=932
-Set_�R�[�h�y�[�W=65001
+;変換コードページ
+;  値の変更によりUTF8以外も可能
+;  例:ShiftJIS  コードページ=932
+Set_コードページ=65001
 
 ;---------------------------------------------------------------------------
-;�I�𒆂łȂ���΃J�[�\���ʒu��I��
+;選択中でなければカーソル位置を選択
 IfNotSel: Select_ND: EndIf
 
-;�I���������ڂ������c��
+;選択した項目だけを残す
 IfSel: SelMask: EndIf
 
-;�擪�t�@�C���ʒu�ɃJ�[�\���ړ�
+;先頭ファイル位置にカーソル移動
 CursorTop: Repeat: IfEnd_Break: IfFile_Break: CursorDown: EndRepeat
 
-Set_������=0
+Set_処理数=0
 
 Repeat
   IfNotFile_Break
 
-  ;�t�@�C����ǂݍ���
+  ;ファイルを読み込む
   LoadBuffer_%FileName%
 
-  ;�R�[�h�y�[�W�̃`�F�b�N
-  Test_CodePage==%�R�[�h�y�[�W%
-  ;�w��R�[�h�y�[�W�Ŗ�����Εϊ����ĕۑ�
+  ;コードページのチェック
+  Test_CodePage==%コードページ%
+  ;指定コードページで無ければ変換して保存
   IfFalse
-    Set_CodePage=%�R�[�h�y�[�W%
+    Set_CodePage=%コードページ%
     SaveBuffer_%FileName%
-    Set_������+=1
+    Set_処理数+=1
   EndIf
 
   IfEnd_Break
   CursorDown
 EndRepeat
 
-;�I���}�X�N������
+;選択マスクを解除
 SelMask_CA
 
-;���ʕ\��
-Test_������>0
+;結果表示
+Test_処理数>0
 IfTrue
-  MsgBox_%������%�̃t�@�C����ϊ����܂���
+  MsgBox_%処理数%個のファイルを変換しました
 Else
-  MsgBox_�ϊ����ׂ��t�@�C��������܂���ł���
+  MsgBox_変換すべきファイルがありませんでした
 EndIf

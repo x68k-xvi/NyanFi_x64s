@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒqƒXƒgƒOƒ‰ƒ€•\Ž¦													//
+//  ãƒ’ã‚¹ãƒˆã‚°ãƒ©ãƒ è¡¨ç¤º													//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "MainFrm.h"
@@ -14,6 +14,25 @@ THistForm *HistForm;
 //---------------------------------------------------------------------------
 __fastcall THistForm::THistForm(TComponent* Owner)
 	: TForm(Owner)
+{
+}
+//---------------------------------------------------------------------------
+void __fastcall THistForm::DockTrackNoTarget(TDragDockObject *Source, int X, int Y)
+{
+	TForm::DockTrackNoTarget(Source, X, Y);
+	if (!Floating) return;
+
+	TRect rc = Source->DockRect;
+	SetWindowPos(Handle, 0, rc.Left, rc.Top, 0, 0,
+				 SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOZORDER);
+}
+//---------------------------------------------------------------------------
+void __fastcall THistForm::DrawDragDockImage(TDragDockObject *)
+{
+	//ä»®æƒ³ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ä¸Šã§åº§æ¨™ãŒãšã‚Œã‚‹VCLã®ãƒ‰ãƒƒã‚­ãƒ³ã‚°æž ã¯æç”»ã—ãªã„
+}
+//---------------------------------------------------------------------------
+void __fastcall THistForm::EraseDragDockImage(TDragDockObject *)
 {
 }
 //---------------------------------------------------------------------------
@@ -38,6 +57,8 @@ void __fastcall THistForm::FormHide(TObject *Sender)
 	if (Floating)
 		IniFile->SavePosInfo(this);
 	else {
+		if (UnInitializing) return;
+
 		TPanel *pp = NyanFiForm->HistDockPanel;
 		pp->Constraints->MinHeight = 1;
 		pp->Constraints->MaxHeight = 1;
@@ -48,7 +69,7 @@ void __fastcall THistForm::FormHide(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒqƒXƒgƒOƒ‰ƒ€‚Ì•`‰æ
+//ãƒ’ã‚¹ãƒˆã‚°ãƒ©ãƒ ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 {
@@ -61,9 +82,14 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 
 	if (!i_bmp || i_bmp->Empty || isViewIcon) return;
 
-	std::unique_ptr<Graphics::TBitmap> h_bmp(new Graphics::TBitmap());
-	h_bmp->Assign(i_bmp);
-	h_bmp->PixelFormat = pf24bit;
+	Graphics::TBitmap *h_bmp = i_bmp;
+	auto converted_bmp = std::unique_ptr<Graphics::TBitmap>();
+	if (h_bmp->PixelFormat!=pf24bit) {
+		converted_bmp = std::make_unique<Graphics::TBitmap>();
+		converted_bmp->Assign(h_bmp);
+		converted_bmp->PixelFormat = pf24bit;
+		h_bmp = converted_bmp.get();
+	}
 
 	int r_buf[256] = {};
 	int g_buf[256] = {};
@@ -84,6 +110,7 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		if (g_buf[i]>v_max) v_max = g_buf[i];
 		if (b_buf[i]>v_max) v_max = b_buf[i];
 	}
+	if (v_max<=0) return;
 
 	cv->Pen->Width = 1;
 	cv->Pen->Mode  = pmMerge;
@@ -107,7 +134,7 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		cv->MoveTo(x, y0);	cv->LineTo(x, y0 - MulDiv(h_hi, b_buf[i], v_max));
 	}
 
-	//ƒOƒŠƒbƒh
+	//ã‚°ãƒªãƒƒãƒ‰
 	cv->Pen->Mode  = pmCopy;
 	cv->Pen->Color = clDkGray;
 	cv->Pen->Width = 1;
@@ -123,14 +150,15 @@ void __fastcall THistForm::DrawHistogram(Graphics::TBitmap *i_bmp)
 		cv->LineTo(H_LR_MARGIN + 255, y);
 	}
 
-	//‹«ŠEü
+	//å¢ƒç•Œç·š
 	if (Floating && col_TlBorder!=col_None) {
 		cv->Pen->Width = TlWinBorderWidth;
 		cv->Pen->Color = col_TlBorder;
 		cv->MoveTo(0, 0);
 		cv->LineTo(0, ClientHeight -1);
 		cv->LineTo(ClientWidth-1 , ClientHeight-1);
-		cv->LineTo(ClientWidth-1, -1);
+		cv->LineTo(ClientWidth-1, 0);
+		cv->LineTo(0, 0);
 	}
 }
 //---------------------------------------------------------------------------

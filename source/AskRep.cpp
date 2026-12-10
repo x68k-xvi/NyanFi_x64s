@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  íuä∑ämîFÉ_ÉCÉAÉçÉO													//
+//  ÁΩÆÊèõÁ¢∫Ë™ç„ÉÄ„Ç§„Ç¢„É≠„Ç∞													//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -8,19 +8,25 @@
 
 //---------------------------------------------------------------------
 #pragma resource "*.dfm"
-TAskRepDlg *AskRepDlg = NULL;
+TAskRepDlg *AskRepDlg = nullptr;
 
 //---------------------------------------------------------------------
 __fastcall TAskRepDlg::TAskRepDlg(TComponent* AOwner)
-	: TForm(AOwner)
+	: TForm(AOwner),
+	  FoundLine(0),
+	  FoundPos(0),
+	  CurIndex(-1),
+	  FileCount(0),
+	  FileIndex(-1),
+	  TopIndex(0),
+	  EndIndex(-1)
 {
-	FoundPos = FoundLine = 0;
-	CurIndex = -1;
 }
 //---------------------------------------------------------------------------
 void __fastcall TAskRepDlg::FormCreate(TObject *Sender)
 {
-	ListScrPanel = new UsrScrollPanel(ListPanel, RepListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(
+		ListPanel, RepListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 }
 //---------------------------------------------------------------------
 void __fastcall TAskRepDlg::FormShow(TObject *Sender)
@@ -28,16 +34,16 @@ void __fastcall TAskRepDlg::FormShow(TObject *Sender)
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	set_ListBoxItemHi(RepListBox, GrepResFont);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 	RepListBox->Color = get_ListBgCol();
 	ListScrPanel->UpdateKnob();
 
 	AssignScaledFont(StatusBar1, ViewHdrFont);
 	StatusBar1->Height = get_FontHeightMgnS(StatusBar1->Font, 4, 4);
-	StatusBar1->Panels->Items[0]->Text = yen_to_delimiter(FileName).cat_sprintf(_T(" - %uçs %uåÖ"), FoundLine, FoundPos);
-	StatusBar1->Panels->Items[1]->Text = UnicodeString().sprintf(_T(" File %u/%u"), FileIndex + 1, FileCount);
+	StatusBar1->Panels->Items[0]->Text = yen_to_delimiter(FileName).cat_sprintf(L" - %dË°å %dÊ°Å", FoundLine, FoundPos);
+	StatusBar1->Panels->Items[1]->Text = UnicodeString().sprintf(L" File %d/%d", FileIndex + 1, FileCount);
 
-	OKBtn->SetFocus();
+	if (OKBtn->CanFocus()) OKBtn->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TAskRepDlg::FormClose(TObject *Sender, TCloseAction &Action)
@@ -45,16 +51,10 @@ void __fastcall TAskRepDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SavePosInfo(this);
 }
 //---------------------------------------------------------------------------
-void __fastcall TAskRepDlg::FormDestroy(TObject *Sender)
-{
-	delete ListScrPanel;
-}
-
-//---------------------------------------------------------------------------
 void __fastcall TAskRepDlg::FormResize(TObject *Sender)
 {
 	RepListBox->Invalidate();
-	StatusBar1->Panels->Items[0]->Width = ClientWidth - SCALED_THIS(120);
+	StatusBar1->Panels->Items[0]->Width = std::max(ClientWidth - SCALED_THIS(120), 0);
 }
 
 //---------------------------------------------------------------------------
@@ -79,7 +79,9 @@ void __fastcall TAskRepDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPa
 void __fastcall TAskRepDlg::RepListBoxDrawItem(TWinControl *Control,
 		int Index, TRect &Rect, TOwnerDrawState State)
 {
-	TListBox *lp = (TListBox*)Control;
+	TListBox *lp = dynamic_cast<TListBox *>(Control);
+	if (!lp || Index<0 || Index>=lp->Items->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 
@@ -90,38 +92,39 @@ void __fastcall TAskRepDlg::RepListBoxDrawItem(TWinControl *Control,
 	int xp = Rect.Left + SCALED_THIS(2);
 	int yp = Rect.Top  + get_TopMargin(cv);
 
-	//çsî‘çÜ
+	//Ë°åÁï™Âè∑
 	TRect rc = Rect;
 	int f_idx = FoundLine - CurIndex + Index - 1;
 	LineNoOut(cv, rc, f_idx + 1);
 	cv->Brush->Color = get_ListBgCol();
 	xp = rc.Left + SCALED_THIS(4);
 
-	//É}ÉbÉ`çs
+	//„Éû„ÉÉ„ÉÅË°å
 	if (Index==CurIndex) {
 		cv->Font->Color = get_ListFgCol();
-		if (FoundPos>0) {
-			//É}ÉbÉ`åÍëO
-			UnicodeString s0 = itmstr.SubString(1, FoundPos - 1);
-			int wd = Rect.Width() - xp;
+		int found_pos = (FoundPos>0 && FoundPos<=itmstr.Length())? FoundPos : 0;
+		if (found_pos>0 && !KeyWord.IsEmpty()) {
+			//„Éû„ÉÉ„ÉÅË™ûÂâç
+			UnicodeString s0 = itmstr.SubString(1, found_pos - 1);
+			int wd = Rect.Right - xp;
 			if (cv->TextWidth(s0 + KeyWord) > wd) {
-				int p1 = FoundPos;
+				int p1 = found_pos;
 				wd /= 2;
 				int w_r = cv->TextWidth(itmstr.SubString(p1, itmstr.Length() - p1 + 1));
 				if (w_r<wd) wd += (wd - w_r);
-				wd -= cv->TextWidth("Åc ");
+				wd -= cv->TextWidth(L"‚Ä¶ ");
 				int w = 0;
 				for (int i=p1; i>4; i--) {
 					w += cv->TextWidth(itmstr.SubString(i, 1));
 					if (w<wd) continue;
 					s0.Delete(1, i);
-					s0.Insert("Åc", 1);
+					s0.Insert(L"‚Ä¶", 1);
 					break;
 				}
 			}
 			TabCrTextOut(s0, cv, xp, yp, get_ListFgCol(), Rect.Right);
-			itmstr.Delete(1, FoundPos - 1);
-			//É}ÉbÉ`åÍã≠í≤ï\é¶
+			itmstr.Delete(1, found_pos - 1);
+			//„Éû„ÉÉ„ÉÅË™ûÂº∑Ë™øË°®Á§∫
 			TxtOutOption opt;  opt << toOnlyTop;
 			EmphasisTextOutEx(itmstr, KeyWord, cv, xp, yp, opt, col_fgEmp, col_bgEmp);
 		}
@@ -129,12 +132,12 @@ void __fastcall TAskRepDlg::RepListBoxDrawItem(TWinControl *Control,
 			TabCrTextOut(itmstr, cv, xp, yp, get_ListFgCol(), Rect.Right);
 		}
 
-		//ÉJÅ[É\Éãê¸
+		//„Ç´„Éº„ÇΩ„É´Á∑ö
 		int lw = std::max(CursorWidth, 1);
 		int yp = Rect.Bottom - lw;
 		draw_Line(cv, Rect.Left, yp, Rect.Right, yp, lw, col_Cursor);
 	}
-	//ëOå„çs
+	//ÂâçÂæåË°å
 	else {
 		TabCrTextOut(itmstr, cv, xp, yp, (f_idx>=TopIndex && f_idx<=EndIndex)? get_ListFgCol() : col_InvItem, Rect.Right);
 	}
@@ -142,6 +145,6 @@ void __fastcall TAskRepDlg::RepListBoxDrawItem(TWinControl *Control,
 //---------------------------------------------------------------------------
 void __fastcall TAskRepDlg::RepListBoxEnter(TObject *Sender)
 {
-	OKBtn->SetFocus();
+	if (OKBtn->CanFocus()) OKBtn->SetFocus();
 }
 //---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ƒtƒ@ƒCƒ‹ƒtƒBƒ‹ƒ^ˆ—ƒNƒ‰ƒX											//
+ï»¿//----------------------------------------------------------------------//
+// ãƒ•ã‚¡ã‚¤ãƒ«ãƒ•ã‚£ãƒ«ã‚¿å‡¦ç†ã‚¯ãƒ©ã‚¹											//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
 #include "file_filter.h"
@@ -8,80 +8,80 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^î•ñ•¶š—ñ‚ğæ“¾
+//ãƒ•ã‚£ãƒ«ã‚¿æƒ…å ±æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetFilterInfStr(UnicodeString filter, bool is_grep)
 {
 	UnicodeString ret_str;
 	if (!filter.IsEmpty()) {
-		TStringDynArray flts = SplitString(filter, '|');
+		TStringDynArray flts = SplitString(filter, L'|');
 		TRegExOptions re_opt; re_opt << roIgnoreCase;
 		for (int i=0; i<flts.Length; i++) {
 			UnicodeString f = Trim(flts[i]);
 			//Head
-			TMatch mt = TRegEx::Match(f, "^Head\\((\\d+)\\)$", re_opt);
+			TMatch mt = TRegEx::Match(f, L"^Head\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2) {
 				int n = mt.Groups.Item[1].Value.ToIntDef(0);
 				if (n>0) {
-					cat_separator(ret_str, " | ");
-					ret_str.cat_sprintf(_T("æ“ª‚©‚ç%us"), n);
+					cat_separator(ret_str, L" | ");
+					ret_str.cat_sprintf(L"å…ˆé ­ã‹ã‚‰%uè¡Œ", n);
 					continue;
 				}
 			}
 			//Tail
-			mt = TRegEx::Match(f, "^Tail\\((\\d+)\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^Tail\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2) {
 				int n = mt.Groups.Item[1].Value.ToIntDef(0);
 				if (n>0) {
-					cat_separator(ret_str, " | ");
-					ret_str.cat_sprintf(_T("ÅŒã‚©‚ç%us"), n);
+					cat_separator(ret_str, L" | ");
+					ret_str.cat_sprintf(L"æœ€å¾Œã‹ã‚‰%uè¡Œ", n);
 					continue;
 				}
 			}
 
 			//HtmlHead
-			if (SameText(f, "HtmlHead")) {
-				ins_sep_cat(ret_str, " | ", "head—v‘fs");
+			if (SameText(f, L"HtmlHead")) {
+				ins_sep_cat(ret_str, L" | ", L"headè¦ç´ è¡Œ");
 				continue;
 			}
 			//HtmlBody
-			if (SameText(f, "HtmlBody")) {
-				ins_sep_cat(ret_str, " | ", "body—v‘fs");
+			if (SameText(f, L"HtmlBody")) {
+				ins_sep_cat(ret_str, L" | ", L"bodyè¦ç´ è¡Œ");
 				continue;
 			}
 
-			//HtmlRe
-			if (SameText(f, "HtmlRem")) {
-				ins_sep_cat(ret_str, " | ", (is_grep? "ƒRƒƒ“ƒg" : "ƒRƒƒ“ƒgs"));
+			//HtmlRem
+			if (SameText(f, L"HtmlRem")) {
+				ins_sep_cat(ret_str, L" | ", (is_grep? L"ã‚³ãƒ¡ãƒ³ãƒˆ" : L"ã‚³ãƒ¡ãƒ³ãƒˆè¡Œ"));
 				continue;
 			}
 
 			//SubStr
-			mt = TRegEx::Match(f, "^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
 			if (is_grep && mt.Success && mt.Groups.Count>1) {
 				int idx = mt.Groups.Item[1].Value.ToIntDef(0);
 				int len = (mt.Success && mt.Groups.Count==3)? mt.Groups.Item[2].Value.ToIntDef(0) : 0;
 				if (idx>0) {
-					cat_separator(ret_str, " | ");
+					cat_separator(ret_str, L" | ");
 					if (len>0)
-						ret_str.cat_sprintf(_T("%u•¶š–Ú‚©‚ç%u•¶š"), idx, len);
+						ret_str.cat_sprintf(L"%uæ–‡å­—ç›®ã‹ã‚‰%uæ–‡å­—", idx, len);
 					else
-						ret_str.cat_sprintf(_T("%u•¶š–ÚˆÈ~"), idx);
+						ret_str.cat_sprintf(L"%uæ–‡å­—ç›®ä»¥é™", idx);
 					continue;
 				}
 			}
 
 			//DfmObj
-			mt = TRegEx::Match(f, "^DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)$", re_opt);
 			if (is_grep && mt.Success && mt.Groups.Count==3) {
-				cat_separator(ret_str, " | ");
-				ret_str.cat_sprintf(_T(".dfm - %s.%s"),
+				cat_separator(ret_str, L" | ");
+				ret_str.cat_sprintf(L".dfm - %s.%s",
 						mt.Groups.Item[1].Value.c_str(), mt.Groups.Item[2].Value.c_str());
 				continue;
 			}
 
-			cat_separator(ret_str, "  ");
-			ret_str.cat_sprintf(_T("!ERR:[%s]"), f.c_str());
+			cat_separator(ret_str, L"  ");
+			ret_str.cat_sprintf(L"!ERR:[%s]", f.c_str());
 			break;
 		}
 	}
@@ -89,34 +89,34 @@ UnicodeString GetFilterInfStr(UnicodeString filter, bool is_grep)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^w’è‚Ìƒ`ƒFƒbƒN
+//ãƒ•ã‚£ãƒ«ã‚¿æŒ‡å®šã®ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool TestFilter(UnicodeString filter, bool is_grep)
 {
 	bool ok = true;
 
 	if (!filter.IsEmpty()) {
-		TStringDynArray flts = SplitString(filter, '|');
+		TStringDynArray flts = SplitString(filter, L'|');
 		TRegExOptions re_opt; re_opt << roIgnoreCase;
 		for (int i=0; i<flts.Length; i++) {
 			UnicodeString f = Trim(flts[i]);
 			//Head
-			TMatch mt = TRegEx::Match(f, "^Head\\((\\d+)\\)$", re_opt);
+			TMatch mt = TRegEx::Match(f, L"^Head\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2 && mt.Groups.Item[1].Value.ToIntDef(0)>0) continue;
 			//Tail
-			mt = TRegEx::Match(f, "^Tail\\((\\d+)\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^Tail\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2 && mt.Groups.Item[1].Value.ToIntDef(0)>0) continue;
 
-			if (SameText(f, "HtmlHead")) continue;
-			if (SameText(f, "HtmlBody")) continue;
-			if (SameText(f, "HtmlRem"))  continue;
+			if (SameText(f, L"HtmlHead")) continue;
+			if (SameText(f, L"HtmlBody")) continue;
+			if (SameText(f, L"HtmlRem"))  continue;
 
 			//SubStr
-			mt = TRegEx::Match(f, "^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
 			if (is_grep && mt.Success && mt.Groups.Count>1 && mt.Groups.Item[1].Value.ToIntDef(0)>0) continue;
 
 			//DfmObj
-			mt = TRegEx::Match(f, "^DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)$", re_opt);
 			if (is_grep && mt.Success && mt.Groups.Count==3) continue;
 
 			//Error
@@ -131,78 +131,84 @@ bool TestFilter(UnicodeString filter, bool is_grep)
 
 
 //---------------------------------------------------------------------------
-// FileFilter ƒNƒ‰ƒX
+// FileFilter ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 FileFilter::FileFilter()
-{
-	topLine    = 0;
-	endLine    = 0;
-	strIndex   = 0;
-	strLength  = 0;
-}
-
-//---------------------------------------------------------------------------
-FileFilter::~FileFilter()
+	: FileBuff(nullptr),
+	  isGrep(false),
+	  excludeTag(false),
+	  topLine(0),
+	  endLine(-1),
+	  strIndex(0),
+	  strLength(0)
 {
 }
 
 //---------------------------------------------------------------------------
-//‰Šú‰»
+//åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 bool FileFilter::Initialize(UnicodeString fnam, TStringList *fbuf, UnicodeString filter, FilterOption opt)
 {
+	FileName   = fnam;
 	FileBuff   = fbuf;
 	Filter     = filter;
 	topLine    = 0;
-	endLine    = FileBuff->Count - 1;
+	endLine    = FileBuff? FileBuff->Count - 1 : -1;
 	strIndex   = 0;
 	strLength  = 0;
 	objType    = EmptyStr;
 	propName   = EmptyStr;
 	isGrep     = opt.Contains(foIsGrep);
 	excludeTag = opt.Contains(foExcludeTag);
+	LineRanges.clear();
+	if (!FileBuff) return false;
+	LineRanges.assign(FileBuff->Count, 0);
 
 	int ng_cnt = 0;
 	if (!Filter.IsEmpty()) {
-		TStringDynArray flts = SplitString(Filter, '|');
+		TStringDynArray flts = SplitString(Filter, L'|');
 		TRegExOptions re_opt; re_opt << roIgnoreCase;
 		for (int i=0; i<flts.Length; i++) {
 			UnicodeString f = Trim(flts[i]);
 			//Head
-			TMatch mt = TRegEx::Match(f, "^Head\\((\\d+)\\)$", re_opt);
+			TMatch mt = TRegEx::Match(f, L"^Head\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2) {
 				int n = mt.Groups.Item[1].Value.ToIntDef(0);
 				if (n>0) {
-					endLine = std::clamp(topLine + n - 1, 0, FileBuff->Count - 1);
+					if (FileBuff->Count>0) {
+						int rest = FileBuff->Count - topLine;
+						endLine = (n>=rest)? FileBuff->Count - 1 : topLine + n - 1;
+					}
 					continue;
 				}
 			}
 			//Tail
-			mt = TRegEx::Match(f, "^Tail\\((\\d+)\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^Tail\\((\\d+)\\)$", re_opt);
 			if (mt.Success && mt.Groups.Count==2) {
 				int n = mt.Groups.Item[1].Value.ToIntDef(0);
 				if (n>0) {
-					topLine = std::clamp(endLine - n + 1, 0, FileBuff->Count - 1);
+					if (FileBuff->Count>0)
+						topLine = (n>endLine)? 0 : endLine - n + 1;
 					continue;
 				}
 			}
 
 			//HtmlHead
-			if (SameText(f, "HtmlHead")) {
-				GetBlockRange("head");	continue;
+			if (SameText(f, L"HtmlHead")) {
+				GetBlockRange(L"head");	continue;
 			}
 			//HtmlBody
-			if (SameText(f, "HtmlBody")) {
-				GetBlockRange("body");	continue;
+			if (SameText(f, L"HtmlBody")) {
+				GetBlockRange(L"body");	continue;
 			}
 
 			//HtmlComment
-			if (SameText(f, "HtmlRem")) {
+			if (SameText(f, L"HtmlRem")) {
 				SetHtmlComent();		continue;
 			}
 
 			//SubStr
-			mt = TRegEx::Match(f, "^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
+			mt = TRegEx::Match(f, L"^SubStr\\((\\d+)(?:,\\s?(\\d+))?\\)$", re_opt);
 			if (isGrep && mt.Success && mt.Groups.Count>1) {
 				int idx = mt.Groups.Item[1].Value.ToIntDef(0);
 				int len = (mt.Success && mt.Groups.Count==3)? mt.Groups.Item[2].Value.ToIntDef(0) : 0;
@@ -214,7 +220,7 @@ bool FileFilter::Initialize(UnicodeString fnam, TStringList *fbuf, UnicodeString
 			}
 
 			//DfmObj
-			mt = TRegEx::Match(f, "DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)", re_opt);
+			mt = TRegEx::Match(f, L"^DfmObj\\(([\\w\\*\\?]+),\\s?([\\w\\*\\?]+)\\)$", re_opt);
 			if (isGrep && mt.Success && mt.Groups.Count==3) {
 				objType  = mt.Groups.Item[1].Value;
 				propName = mt.Groups.Item[2].Value;
@@ -229,12 +235,12 @@ bool FileFilter::Initialize(UnicodeString fnam, TStringList *fbuf, UnicodeString
 }
 
 //---------------------------------------------------------------------------
-//w’èƒ^ƒO—v‘fs‚ğ’Šo
+//æŒ‡å®šã‚¿ã‚°è¦ç´ è¡Œã‚’æŠ½å‡º
 //---------------------------------------------------------------------------
 bool FileFilter::GetBlockRange(UnicodeString tag)
 {
-	UnicodeString bgn_ptn = "<" + tag + "[\\s>]?";
-	UnicodeString end_ptn = "</" + tag + ">";
+	UnicodeString bgn_ptn = L"<" + tag + L"(?:\\s|>)";
+	UnicodeString end_ptn = L"</" + tag + L">";
 	int lp1 = -1;
 	int lp2 = -1;
 	TRegExOptions opt; opt << roIgnoreCase;
@@ -249,7 +255,7 @@ bool FileFilter::GetBlockRange(UnicodeString tag)
 		}
 	}
 
-	if (lp1>0 && lp2>=lp1) {
+	if (lp1>=0 && lp2>=lp1) {
 		topLine = lp1;
 		endLine = lp2;
 		return true;
@@ -260,7 +266,7 @@ bool FileFilter::GetBlockRange(UnicodeString tag)
 }
 
 //---------------------------------------------------------------------------
-//HTMLƒRƒƒ“ƒgsî•ñ‚ğİ’è
+//HTMLã‚³ãƒ¡ãƒ³ãƒˆè¡Œæƒ…å ±ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void FileFilter::SetHtmlComent()
 {
@@ -270,10 +276,10 @@ void FileFilter::SetHtmlComent()
 		int p1 = 0;
 		int p2 = 0;
 		if (!in_rem) {
-			p1 = lbuf.Pos("<!--");
+			p1 = lbuf.Pos(L"<!--");
 			if (p1>0) {
 				in_rem = true;
-				p2 = lbuf.Pos("-->");
+				p2 = lbuf.Pos(L"-->");
 				if (p2>p1) {
 					p2 += 2;
 					in_rem = false;
@@ -285,7 +291,7 @@ void FileFilter::SetHtmlComent()
 		}
 		else {
 			p1 = 1;
-			p2 = lbuf.Pos("-->");
+			p2 = lbuf.Pos(L"-->");
 			if (p2>=p1) {
 				p2 += 2;
 				in_rem = false;
@@ -295,49 +301,56 @@ void FileFilter::SetHtmlComent()
 			}
 		}
 
-		//ƒRƒƒ“ƒg‚ğŠÜ‚Şs
+		//ã‚³ãƒ¡ãƒ³ãƒˆã‚’å«ã‚€è¡Œ
 		if (p1>0 && p2>=p1) {
 			if (isGrep)
-				FileBuff->Objects[lp] = (TObject*)((NativeInt)MAKELONG(p1, p2 - p1 + 1));
+				LineRanges[lp] = MAKELONG(p1, p2 - p1 + 1);
 			else
-				FileBuff->Objects[lp] = (TObject*)((NativeInt)MAKELONG(1, lbuf.Length()));
+				LineRanges[lp] = MAKELONG(1, lbuf.Length());
 		}
-		//ƒRƒƒ“ƒg‚Å‚Í‚È‚¢
 		else {
-			FileBuff->Objects[lp] = (TObject*)((NativeInt)MAKELONG(1, 0));
+			LineRanges[lp] = MAKELONG(1, 0);
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//s“à—e‚Ìæ“¾
-//  –ß‚è’l: ŒŸõ‘ÎÛ‚Æ‚È‚é•¶š—ñ
+//è¡Œå†…å®¹ã®å–å¾—
+//  æˆ»ã‚Šå€¤: æ¤œç´¢å¯¾è±¡ã¨ãªã‚‹æ–‡å­—åˆ—
 //---------------------------------------------------------------------------
 UnicodeString FileFilter::GetLinePart(
 	int idx, 
-	int &r_idx, 			//[o] ŠJnˆÊ’u
-	int &r_len, 			//[o] ’·‚³
-	UnicodeString &lbuf)	//[o] •\¦—ps“à—e
+	int &r_idx, 			//[o] é–‹å§‹ä½ç½®
+	int &r_len, 			//[o] é•·ã•
+	UnicodeString &lbuf)	//[o] è¡¨ç¤ºç”¨è¡Œå†…å®¹
 {
 	r_idx = strIndex;
 	r_len = strLength;
 	UnicodeString sbuf;
+	bool has_limited_range = false;
 
-	if (idx>=0 && idx<FileBuff->Count) {
+	if (FileBuff && idx>=0 && idx<FileBuff->Count) {
 		lbuf = FileBuff->Strings[idx];
-		if (excludeTag) lbuf = TRegEx::Replace(lbuf, "^([^<]+>)|(<[^<>]+>)|(<[^>]+)$", EmptyStr);
+		if (excludeTag) lbuf = TRegEx::Replace(lbuf, L"^([^<]+>)|(<[^<>]+>)|(<[^>]+)$", EmptyStr);
 		sbuf = lbuf;
 
-		//s–ˆ‚Éİ’è‚³‚ê‚½”ÍˆÍw’è
-		DWORD p = (DWORD)FileBuff->Objects[idx];
-		if (p>0) {	//İ’è—L‚è
+		//è¡Œæ¯ã«è¨­å®šã•ã‚ŒãŸç¯„å›²æŒ‡å®š
+		unsigned int p = (idx<static_cast<int>(LineRanges.size()))? LineRanges[idx] : 0;
+		if (p>0) {	//è¨­å®šæœ‰ã‚Š
 			if (HIWORD(p)>0) {
+				has_limited_range = true;
 				r_idx = LOWORD(p);
 				r_len = HIWORD(p);
 				if (strIndex>0) {
-					r_idx += (strIndex - 1);
-					r_len -= (strIndex - 1);
-					r_len = std::min(r_len, strLength);
+					int offset = strIndex - 1;
+					if (offset>=r_len) {
+						r_len = 0;
+					}
+					else {
+						r_idx += offset;
+						r_len -= offset;
+						if (strLength>0) r_len = std::min(r_len, strLength);
+					}
 				}
 			}
 			else {
@@ -346,7 +359,11 @@ UnicodeString FileFilter::GetLinePart(
 		}
 
 		if (r_idx>0) {
-			sbuf = sbuf.SubString(r_idx, (r_len>0)? r_len : sbuf.Length() - r_idx + 1);
+			int avail_len = sbuf.Length() - r_idx + 1;
+			if (avail_len<=0 || (has_limited_range && r_len==0))
+				sbuf = EmptyStr;
+			else
+				sbuf = sbuf.SubString(r_idx, (r_len>0)? std::min(r_len, avail_len) : avail_len);
 		}
 	}
 	else {
@@ -357,26 +374,26 @@ UnicodeString FileFilter::GetLinePart(
 	return sbuf;
 }
 //---------------------------------------------------------------------------
-//•\¦—ps“à—e‚ğæ“¾
+//è¡¨ç¤ºç”¨è¡Œå†…å®¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString FileFilter::GetDispLine(int idx)
 {
 	UnicodeString lbuf;
-	if (idx>=0 && idx<FileBuff->Count) {
+	if (FileBuff && idx>=0 && idx<FileBuff->Count) {
 		lbuf = FileBuff->Strings[idx];
-		if (excludeTag) lbuf = TRegEx::Replace(lbuf, "^([^<]+>)|(<[^<>]+>)|(<[^>]+)$", EmptyStr);
+		if (excludeTag) lbuf = TRegEx::Replace(lbuf, L"^([^<]+>)|(<[^<>]+>)|(<[^>]+)$", EmptyStr);
 	}
 	return lbuf;
 }
 //---------------------------------------------------------------------------
-//ŒŸõ‘ÎÛs‚©H
+//æ¤œç´¢å¯¾è±¡è¡Œã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool FileFilter::IsValidLine(int idx)
 {
 	bool ret = false;
-	if (idx>=0 && idx<FileBuff->Count) {
-		DWORD p = (DWORD)FileBuff->Objects[idx];
-		if (p>0) {	//İ’è—L‚è
+	if (FileBuff && idx>=0 && idx<FileBuff->Count) {
+		unsigned int p = (idx<static_cast<int>(LineRanges.size()))? LineRanges[idx] : 0;
+		if (p>0) {	//è¨­å®šæœ‰ã‚Š
 			ret = (HIWORD(p)>0);
 		}
 		else {

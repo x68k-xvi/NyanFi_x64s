@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒ^ƒXƒNˆ—ƒXƒŒƒbƒh													//
+//  ã‚¿ã‚¹ã‚¯å‡¦ç†ã‚¹ãƒ¬ãƒƒãƒ‰													//
 //----------------------------------------------------------------------//
 #include "usr_file_ex.h"
 #include "usr_file_inf.h"
@@ -15,22 +15,146 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 
+namespace
+{
+class ComInitializationGuard
+{
+private:
+	HRESULT Result;
+
+public:
+	ComInitializationGuard() : Result(::CoInitialize(NULL))
+	{
+	}
+
+	~ComInitializationGuard()
+	{
+		if (SUCCEEDED(Result)) ::CoUninitialize();
+	}
+
+	ComInitializationGuard(const ComInitializationGuard&) = delete;
+	ComInitializationGuard& operator=(const ComInitializationGuard&) = delete;
+};
+
+class TimerPeriodGuard
+{
+private:
+	UINT Period;
+	bool Active;
+
+public:
+	explicit TimerPeriodGuard(UINT period)
+		: Period(period), Active(::timeBeginPeriod(period)==TIMERR_NOERROR)
+	{
+	}
+
+	~TimerPeriodGuard()
+	{
+		if (Active) ::timeEndPeriod(Period);
+	}
+
+	TimerPeriodGuard(const TimerPeriodGuard&) = delete;
+	TimerPeriodGuard& operator=(const TimerPeriodGuard&) = delete;
+};
+
+class WriteLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit WriteLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginWrite();
+	}
+
+	~WriteLockGuard()
+	{
+		Lock->EndWrite();
+	}
+
+	WriteLockGuard(const WriteLockGuard&) = delete;
+	WriteLockGuard& operator=(const WriteLockGuard&) = delete;
+};
+
+class SearchRecGuard
+{
+private:
+	TSearchRec &SearchRec;
+
+public:
+	explicit SearchRecGuard(TSearchRec &search_rec) : SearchRec(search_rec)
+	{
+	}
+
+	~SearchRecGuard()
+	{
+		FindClose(SearchRec);
+	}
+
+	SearchRecGuard(const SearchRecGuard&) = delete;
+	SearchRecGuard& operator=(const SearchRecGuard&) = delete;
+};
+
+class WinHandleGuard
+{
+private:
+	HANDLE Handle;
+
+public:
+	explicit WinHandleGuard(HANDLE handle) : Handle(handle)
+	{
+	}
+
+	~WinHandleGuard()
+	{
+		Close();
+	}
+
+	bool IsValid() const
+	{
+		return Handle && Handle!=INVALID_HANDLE_VALUE;
+	}
+
+	HANDLE Get() const
+	{
+		return Handle;
+	}
+
+	void Close()
+	{
+		if (IsValid()) ::CloseHandle(Handle);
+		Handle = NULL;
+	}
+
+	WinHandleGuard(const WinHandleGuard&) = delete;
+	WinHandleGuard& operator=(const WinHandleGuard&) = delete;
+};
+
+bool IsDotDirectory(const UnicodeString &name)
+{
+	return SameStr(name, L".") || SameStr(name, L"..");
+}
+}
+
 //---------------------------------------------------------------------------
-//ƒ^ƒXƒNİ’èƒNƒ‰ƒX
+//ã‚¿ã‚¹ã‚¯è¨­å®šã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 TaskConfig::TaskConfig()
+	: TaskListOwner(std::make_unique<TStringList>()),
+	  UpdDirListOwner(std::make_unique<TStringList>()),
+	  TaskList(TaskListOwner.get()),
+	  UpdDirList(UpdDirListOwner.get())
 {
-	TaskList   = new TStringList();
-	UpdDirList = new TStringList();
-
 	CopyAll    = false;
 	CopyMode   = 0;
 	DstPosMode = 0;
 	KeepTime   = false;
 	NoSubDir   = false;
+	FilterTime = 0.0;
 	FilterMode = 0;
 
-	CvImg_f_ext 	   = ".jpg";
+	CvImg_f_ext 	   = L".jpg";
 	CvImg_quality	   = 80;
 	CvImg_ycrcb 	   = 0;
 	CvImg_cmp_mode	   = 0;
@@ -42,6 +166,7 @@ TaskConfig::TaskConfig()
 	CvImg_not_use_prvw = false;
 	CvImg_grayscale    = false;
 	CvImg_mgn_color    = clBlack;
+	CvImg_chg_name_mode = 0;
 
 	Bakup_sub_sw   = false;
 	Bakup_mirror   = false;
@@ -52,24 +177,26 @@ TaskConfig::TaskConfig()
 	DirComp_ext_sw = true;
 }
 //---------------------------------------------------------------------------
-TaskConfig::~TaskConfig()
+void TaskConfig::Assign(const TaskConfig *cp)
 {
-	delete TaskList;
-	delete UpdDirList;
-}
+	if (!cp || cp==this) return;
 
-//---------------------------------------------------------------------------
-void TaskConfig::Assign(TaskConfig *cp)
-{
 	TaskList->Assign(cp->TaskList);
 	UpdDirList->Assign(cp->UpdDirList);
 
 	CopyAll 		   = cp->CopyAll;
 	CopyMode		   = cp->CopyMode;
+	CopyFmt			   = cp->CopyFmt;
 	DstPosMode		   = cp->DstPosMode;
+	KeepTime		   = cp->KeepTime;
+	NoSubDir		   = cp->NoSubDir;
+	FilterTime		   = cp->FilterTime;
+	FilterMode		   = cp->FilterMode;
 
 	CmdStr			   = cp->CmdStr;
 	InfStr			   = cp->InfStr;
+	DistPath		   = cp->DistPath;
+	WorkList		   = cp->WorkList;
 
 	CvImg_f_ext 	   = cp->CvImg_f_ext;
 	CvImg_quality	   = cp->CvImg_quality;
@@ -83,10 +210,23 @@ void TaskConfig::Assign(TaskConfig *cp)
 	CvImg_not_use_prvw = cp->CvImg_not_use_prvw;
 	CvImg_grayscale    = cp->CvImg_grayscale;
 	CvImg_mgn_color    = cp->CvImg_mgn_color;
+	CvImg_chg_name_mode = cp->CvImg_chg_name_mode;
+	CvImg_chg_name_str = cp->CvImg_chg_name_str;
+	CvImg_clip_name    = cp->CvImg_clip_name;
+
+	Bakup_inc_mask	   = cp->Bakup_inc_mask;
+	Bakup_exc_mask	   = cp->Bakup_exc_mask;
+	Bakup_skip_dir	   = cp->Bakup_skip_dir;
+	Bakup_sub_sw	   = cp->Bakup_sub_sw;
+	Bakup_mirror	   = cp->Bakup_mirror;
+
+	Distribute_sw	   = cp->Distribute_sw;
+	DirComp_sw		   = cp->DirComp_sw;
+	DirComp_ext_sw	   = cp->DirComp_ext_sw;
 }
 
 //---------------------------------------------------------------------------
-// ƒ^ƒXƒNİ’èƒŠƒXƒg (TList ‚©‚çŒp³)
+// ã‚¿ã‚¹ã‚¯è¨­å®šãƒªã‚¹ãƒˆ (TList ã‹ã‚‰ç¶™æ‰¿)
 //---------------------------------------------------------------------------
 __fastcall TaskConfigList::TaskConfigList(): TList()
 {
@@ -98,7 +238,7 @@ __fastcall TaskConfigList::~TaskConfigList()
 }
 
 //---------------------------------------------------------------------------
-//ƒ}[ƒN‚ğ‚·‚×‚ÄƒNƒŠƒA
+//ãƒãƒ¼ã‚¯ã‚’ã™ã¹ã¦ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TaskConfigList::ClearAll()
 {
@@ -110,16 +250,17 @@ void __fastcall TaskConfigList::ClearAll()
 int TaskIdCount = 0;
 
 //---------------------------------------------------------------------------
-//ƒXƒŒƒbƒh‚Ì‰Šú‰»
+//ã‚¹ãƒ¬ãƒƒãƒ‰ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
-__fastcall TTaskThread::TTaskThread(bool CreateSuspended) : TThread(CreateSuspended)
+__fastcall TTaskThread::TTaskThread(bool CreateSuspended)
+	: TThread(CreateSuspended),
+	  TaskObjList(std::make_unique<TStringList>()),
+	  TaskRWLock(std::make_unique<TMultiReadExclusiveWriteSynchronizer>()),
+	  ConfigOwner(std::make_unique<TaskConfig>()),
+	  Config(ConfigOwner.get())
 {
 	Priority		= tpNormal;
-	FreeOnTerminate = true;
-
-	TaskRWLock = new TMultiReadExclusiveWriteSynchronizer();
-
-	TaskObjList = new TStringList();
+	FreeOnTerminate = false;
 
 	TaskReady	 = false;
 	TaskFinished = false;
@@ -129,12 +270,12 @@ __fastcall TTaskThread::TTaskThread(bool CreateSuspended) : TThread(CreateSuspen
 
 	TaskIsFast	 = ReqTaskSlow = false;
 	DirDeleted	 = LnkDeleted = false;
+	IsRemote	 = false;
 
 	PreCount = SubCount = OkCount = SkipCount = RenCount = ErrCount = 0;
+	TaskTime = StartCount = 0;
 	CurTotalSize = 0;
 	CurProgress  = -1;
-
-	Config = new TaskConfig();
 
 	IsSamePath = false;
 
@@ -144,13 +285,14 @@ __fastcall TTaskThread::TTaskThread(bool CreateSuspended) : TThread(CreateSuspen
 	LastTransferred.QuadPart = 0;
 	SmplSize  = 0;
 	LastCount = 0;
-	Speed	  = 0;
+	Speed     = 0;
+	RemCount  = 0;
 
 	ErrCancel = false;
 }
 
 //---------------------------------------------------------------------------
-//MoveFileWithProgressACopyFileEx —pƒR[ƒ‹ƒoƒbƒNŠÖ”
+//MoveFileWithProgressã€CopyFileEx ç”¨ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯é–¢æ•°
 //---------------------------------------------------------------------------
 DWORD CALLBACK TTaskThread::ProgressRoutine(
 	LARGE_INTEGER TotalFileSize,
@@ -168,34 +310,34 @@ DWORD CALLBACK TTaskThread::ProgressRoutine(
 //---------------------------------------------------------------------------
 DWORD __fastcall TTaskThread::ProgressCore(LARGE_INTEGER TotalFileSize, LARGE_INTEGER TotalBytesTransferred)
 {
-	//ˆê’U’â~’†‚Ìˆ—
+	//ä¸€æ—¦åœæ­¢ä¸­ã®å‡¦ç†
 	if (TaskPause) {
 		WaitIfPause();
 		TaskIsFast = false;
 		return TaskCancel? PROGRESS_CANCEL : PROGRESS_CONTINUE;
 	}
-	//’†’f
+	//ä¸­æ–­
 	if (TaskCancel) return PROGRESS_CANCEL;
 
-	//i’»—¦(0.0`1.0)
+	//é€²æ—ç‡(0.0ï½1.0)
 	CurProgress  = (TotalFileSize.QuadPart>0)? 1.0*TotalBytesTransferred.QuadPart/TotalFileSize.QuadPart : -1;
 	CurTotalSize = TotalFileSize.QuadPart;
 
-	//“]‘—‘¬“x‚ğŒvZ
+	//è»¢é€é€Ÿåº¦ã‚’è¨ˆç®—
 	SmplSize += (TotalBytesTransferred.QuadPart - LastTransferred.QuadPart);
 	LastTransferred = TotalBytesTransferred;
-	int cur_cnt  = GetTickCount();
-	int smpl_cnt = (cur_cnt - LastCount);
+	DWORD cur_cnt  = GetTickCount();
+	DWORD smpl_cnt = cur_cnt - LastCount;
 	if (smpl_cnt>1000) {	//***
 		LastCount = cur_cnt;
 		Speed = SmplSize / smpl_cnt;
 		SmplSize = 0;
 	}
 
-	//c‚èŠÔ‚ğŒvZ
+	//æ®‹ã‚Šæ™‚é–“ã‚’è¨ˆç®—
 	RemCount = (Speed>0)? (TotalFileSize.QuadPart-TotalBytesTransferred.QuadPart)/Speed : 0;
 
-	//‘Ò‚¿ŠÔ (¬ƒTƒCƒYƒtƒ@ƒCƒ‹‚Ìˆ—‚‘¬‰»‚Ì‚½‚ßAÅ‰‚ÆÅŒã‚É‚Í‘Ò‚¿‚ğ“ü‚ê‚È‚¢)
+	//å¾…ã¡æ™‚é–“ (å°ã‚µã‚¤ã‚ºãƒ•ã‚¡ã‚¤ãƒ«ã®å‡¦ç†é«˜é€ŸåŒ–ã®ãŸã‚ã€æœ€åˆã¨æœ€å¾Œã«ã¯å¾…ã¡ã‚’å…¥ã‚Œãªã„)
 	if (CurProgress>0.0 && CurProgress<1.0) {
 		if (ReqTaskSlow) {
 			ReqTaskSlow = false;
@@ -204,7 +346,7 @@ DWORD __fastcall TTaskThread::ProgressCore(LARGE_INTEGER TotalFileSize, LARGE_IN
 		else {
 			TaskIsFast = (NopDtctTime>0) && ((int)(GetTickCount() - LastOpCount) > NopDtctTime*1000);
 			if (TaskIsFast)
-				Sleep((Speed>67108)? 0 : MIN_INTERVAL);	//*** 64MB/•bˆÈã‚È‚ç 0
+				Sleep((Speed>67108)? 0 : MIN_INTERVAL);	//*** 64MB/ç§’ä»¥ä¸Šãªã‚‰ 0
 			else
 				Sleep(std::max(IsRemote? RemoteWaitTime : NormalWaitTime, MIN_INTERVAL));
 		}
@@ -214,42 +356,41 @@ DWORD __fastcall TTaskThread::ProgressCore(LARGE_INTEGER TotalFileSize, LARGE_IN
 }
 
 //---------------------------------------------------------------------------
-//ƒƒO‚ÉƒƒbƒZ[ƒW‚ğ’Ç‰Á
+//ãƒ­ã‚°ã«ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::AddLog(UnicodeString msg, bool must_log)
 {
-	if (!LogErrOnly || must_log || StartsStr("E ", msg) || StartsStr("C ", msg)) {
+	if (!LogErrOnly || must_log || StartsStr(L"E ", msg) || StartsStr(L"C ", msg)) {
 		UnicodeString s;
-		if (!msg.IsEmpty()) s.sprintf(_T("%u>%s"), Tag + 1, msg.c_str());
-		LogRWLock->BeginWrite();
-			LogBufStr.cat_sprintf(_T("%s\r\n"), s.c_str());
-		LogRWLock->EndWrite();
+		if (!msg.IsEmpty()) s.sprintf(L"%u>%s", Tag + 1, msg.c_str());
+		WriteLockGuard lock(LogRWLock);
+		LogBufStr.cat_sprintf(L"%s\r\n", s.c_str());
 	}
 }
 //---------------------------------------------------------------------------
-//ƒƒO‚ÉƒfƒoƒbƒOî•ñ‚ğ’Ç‰Á
+//ãƒ­ã‚°ã«ãƒ‡ãƒãƒƒã‚°æƒ…å ±ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::AddDebugLog(UnicodeString msg, UnicodeString info)
 {
 	if (!LogDebugInf) return;
 
 	TFormatSettings fs = TFormatSettings::Create();
-	msg = "       ! " + FormatDateTime("hh:nn:ss.zzz ", Now(), fs) + msg;
-	if (!info.IsEmpty()) msg.cat_sprintf(_T(" %s"), info.c_str());
+	msg = L"       ! " + FormatDateTime(L"hh:nn:ss.zzz ", Now(), fs) + msg;
+	if (!info.IsEmpty()) msg.cat_sprintf(L" %s", info.c_str());
 	AddLog(msg);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ª‘€ì‰Â”\‚É‚È‚é‚Ü‚Å‘Ò‚Â(Å‘å10•bA’†’f‰Â)
-//  ƒvƒŒƒrƒ…[“Ç’†‚Ìê‡‚Ì‘Îˆ
+//ãƒ•ã‚¡ã‚¤ãƒ«ãŒæ“ä½œå¯èƒ½ã«ãªã‚‹ã¾ã§å¾…ã¤(æœ€å¤§10ç§’ã€ä¸­æ–­å¯)
+//  ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼èª­è¾¼ä¸­ã®å ´åˆã®å¯¾å‡¦
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::EX_wait_file_ready(UnicodeString fnam)
 {
 	int wait = 20;
-	while (!TaskCancel && wait>0
+	while (!Terminated && !TaskCancel && wait>0
 		&& ImgViewThread && !ImgViewThread->IsReady() && SameText(fnam, ImgViewThread->FileName))
 	{
-		if (wait==20) AddDebugLog("Wait for File Ready");
+		if (wait==20) AddDebugLog(L"Wait for File Ready");
 		Sleep(500); wait--;
 	}
 	return (wait>0);
@@ -258,7 +399,7 @@ bool __fastcall TTaskThread::EX_wait_file_ready(UnicodeString fnam)
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::EX_file_exists(UnicodeString fnam)
 {
-	AddDebugLog("File Exists");
+	AddDebugLog(L"File Exists");
 
 	if (fnam.IsEmpty()) return false;
 	return (file_GetAttr(fnam) != faInvalid);
@@ -267,7 +408,7 @@ bool __fastcall TTaskThread::EX_file_exists(UnicodeString fnam)
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::EX_dir_exists(UnicodeString dnam)
 {
-	AddDebugLog("Dir Exists");
+	AddDebugLog(L"Dir Exists");
 
 	if (dnam.IsEmpty()) return false;
 	return ::PathIsDirectory(cv_ex_filename(dnam).c_str());
@@ -280,10 +421,10 @@ bool __fastcall TTaskThread::EX_set_writable(UnicodeString fnam)
 
 	bool ret = true;
 	if (file_exists(fnam)) {
-		AddDebugLog("Check Attribute");
+		AddDebugLog(L"Check Attribute");
 		int atr = file_GetAttr(fnam);
 		if (atr!=faInvalid && (atr & faReadOnly)) {
-			AddDebugLog("Set Attribute");
+			AddDebugLog(L"Set Attribute");
 			atr &= ~faReadOnly;
 			ret = file_SetAttr(fnam, atr);
 		}
@@ -293,15 +434,15 @@ bool __fastcall TTaskThread::EX_set_writable(UnicodeString fnam)
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::EX_delete_File(UnicodeString fnam, bool use_trash)
 {
-	AddDebugLog("Call DeleteFile", use_trash? "(Trasn Can)" : "");
+	AddDebugLog(L"Call DeleteFile", use_trash? L"(Trasn Can)" : L"");
 	bool res = delete_File(fnam, use_trash);
-	AddDebugLog("Return");
+	AddDebugLog(L"Return");
 	return res;
 }
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::EX_delete_Dir(UnicodeString dnam)
 {
-	AddDebugLog("Call RemoveDirectory");
+	AddDebugLog(L"Call RemoveDirectory");
 
 	bool is_dropbox = file_exists(ExcludeTrailingPathDelimiter(dnam) + DROPBOX_ADS);
 	if (is_dropbox) Sleep(250);
@@ -314,110 +455,121 @@ bool __fastcall TTaskThread::EX_delete_Dir(UnicodeString dnam)
 		}
 	}
 
-	AddDebugLog("Return");
+	AddDebugLog(L"Return");
 	if (res) usr_TAG->DelItem(dnam);
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‰º‚Ìƒ}ƒXƒN‚ÉŠY“–‚·‚é‘Sƒtƒ@ƒCƒ‹‚ğæ“¾
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸‹ã®ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹å…¨ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int __fastcall TTaskThread::GetFiles(
-	UnicodeString pnam,		//ƒfƒBƒŒƒNƒgƒŠ–¼
-	UnicodeString mask,		//ƒ}ƒXƒN
-	TStrings *lst,			//Œ‹‰Ê‚ğŠi”[ƒŠƒXƒg
-	bool empSW,				//‹ó‚ÌƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àæ“¾ (default = false)
-	bool symSW)				//ƒVƒ“ƒ{ƒŠƒbƒNƒŠƒ“ƒN“à‚à	 (default = false)
+	UnicodeString pnam,		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	UnicodeString mask,		//ãƒã‚¹ã‚¯
+	TStrings *lst,			//çµæœã‚’æ ¼ç´ãƒªã‚¹ãƒˆ
+	bool empSW,				//ç©ºã®ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚å–å¾— (default = false)
+	bool symSW,				//ã‚·ãƒ³ãƒœãƒªãƒƒã‚¯ãƒªãƒ³ã‚¯å†…ã‚‚	 (default = false)
+	bool dateSW)			//æ—¥ä»˜æ¡ä»¶ã‚’åˆ©ç”¨			 (default = true)
 {
 	int fcnt = 0;
 	if (!dir_exists(pnam) || (!symSW && is_SymLink(pnam))) return fcnt;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
-	if (mask.IsEmpty()) mask = "*.*";
+	if (mask.IsEmpty()) mask = L"*.*";
 
-	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ
+	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢
 	UnicodeString sea_str;
 	TSearchRec sr;
-	sea_str = cv_ex_filename(pnam + "*");
+	sea_str = cv_ex_filename(pnam + L"*");
 	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
 			if ((sr.Attr & faDirectory)==0) continue;
 
 			UnicodeString dnam = sr.Name;
-			if (ContainsStr("..", dnam)) continue;
+			if (IsDotDirectory(dnam)) continue;
 			if (!symSW && is_SymLink(pnam + dnam)) continue;
-			int scnt = GetFiles(pnam + dnam, mask, lst, empSW, symSW);
+			int scnt = GetFiles(pnam + dnam, mask, lst, empSW, symSW, dateSW);
 			fcnt += scnt;
 			if (empSW && scnt==0) {
-				//‹ó‚ÌƒTƒuƒfƒBƒŒƒNƒgƒŠ
+				//ç©ºã®ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 				lst->Add(IncludeTrailingPathDelimiter(pnam + dnam));
 				PreCount = lst->Count;
 			}
 		} while(!TaskCancel && FindNext(sr)==0);
-		FindClose(sr);
 	}
 
-	//ƒtƒ@ƒCƒ‹‚ğŒŸõ
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ¤œç´¢
 	sea_str = cv_ex_filename(pnam + mask);
 	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
 			if (sr.Attr & faDirectory) continue;
 
-			//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚É‚æ‚éƒtƒBƒ‹ƒ^ƒŠƒ“ƒO
-			if (Config->FilterMode>0 && !test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)) continue;
+			//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã«ã‚ˆã‚‹ãƒ•ã‚£ãƒ«ã‚¿ãƒªãƒ³ã‚°
+			if (dateSW && Config->FilterMode>0 && !test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)) continue;
 
 			lst->Add(pnam + sr.Name);
 			fcnt++;
 			PreCount = lst->Count;
 		} while(!TaskCancel && FindNext(sr)==0);
-		FindClose(sr);
 	}
 
 	return fcnt;
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‰º‚Ìƒ}ƒXƒN‚ÉŠY“–‚·‚é‘Sƒtƒ@ƒCƒ‹‚ÌƒŠƒXƒg‚ğ’Ç‰Áæ“¾
-//  –ß‚è’l: ƒtƒ@ƒCƒ‹”(‹óƒfƒBƒŒƒNƒgƒŠ‚Íœ‚­)
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸‹ã®ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹å…¨ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒªã‚¹ãƒˆã‚’è¿½åŠ å–å¾—
+//  æˆ»ã‚Šå€¤: ãƒ•ã‚¡ã‚¤ãƒ«æ•°(ç©ºãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯é™¤ã)
 //---------------------------------------------------------------------------
 int __fastcall TTaskThread::GetFilesEx(
-	UnicodeString pnam,			//ƒfƒBƒŒƒNƒgƒŠ–¼
-	UnicodeString inc_mask,		//‘ÎÛƒ}ƒXƒN(;‚Å‹æØ‚è•¡”w’è‰Â)
-	UnicodeString exc_mask,		//œŠOƒ}ƒXƒN(;‚Å‹æØ‚è•¡”w’è‰Â)
-	TStrings *lst,				//Œ‹‰Ê‚ğŠi”[‚·‚é TStrings
-	bool subSW,					//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àŒŸõ				(default = fals)
-	UnicodeString skip_dir,		//œŠOƒfƒBƒŒƒNƒgƒŠ(;‚Å‹æØ‚è•¡”w’è‰Â)	(default = EmptyStr)
-	TStringList *d_lst,			//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ÌƒŠƒXƒg				(default = NUL)
-	bool symSW,					//ƒVƒ“ƒ{ƒŠƒbƒNƒŠƒ“ƒN“à‚à		 		(default = false)
-	bool dateSW)				//“ú•tğŒ‚ğ—˜—p						(default = false)
+	UnicodeString pnam,			//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	UnicodeString inc_mask,		//å¯¾è±¡ãƒã‚¹ã‚¯(;ã§åŒºåˆ‡ã‚Šè¤‡æ•°æŒ‡å®šå¯)
+	UnicodeString exc_mask,		//é™¤å¤–ãƒã‚¹ã‚¯(;ã§åŒºåˆ‡ã‚Šè¤‡æ•°æŒ‡å®šå¯)
+	TStrings *lst,				//çµæœã‚’æ ¼ç´ã™ã‚‹ TStrings
+	bool subSW,					//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚æ¤œç´¢				(default = fals)
+	UnicodeString skip_dir,		//é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª(;ã§åŒºåˆ‡ã‚Šè¤‡æ•°æŒ‡å®šå¯)	(default = EmptyStr)
+	TStringList *d_lst,			//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒªã‚¹ãƒˆ				(default = NUL)
+	bool symSW,					//ã‚·ãƒ³ãƒœãƒªãƒƒã‚¯ãƒªãƒ³ã‚¯å†…ã‚‚		 		(default = false)
+	bool dateSW)				//æ—¥ä»˜æ¡ä»¶ã‚’åˆ©ç”¨						(default = false)
+{
+	if (inc_mask.IsEmpty()) inc_mask = L"*";
+	const TStringDynArray skip_dir_lst = split_strings_semicolon(skip_dir, true);
+	const TStringDynArray inc_msk_lst = split_strings_semicolon(inc_mask, true);
+	const TStringDynArray exc_msk_lst = split_strings_semicolon(exc_mask, true);
+	return GetFilesExCore(pnam, inc_mask, exc_mask, lst, subSW, skip_dir, d_lst, symSW, dateSW,
+		skip_dir_lst, inc_msk_lst, exc_msk_lst);
+}
+
+//---------------------------------------------------------------------------
+// å†å¸°èµ°æŸ»æœ¬ä½“ã€‚ãƒã‚¹ã‚¯ã¨é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯è¦ªå‘¼ã³å‡ºã—ã§ä¸€åº¦ã ã‘è§£æã™ã‚‹ã€‚
+//---------------------------------------------------------------------------
+int __fastcall TTaskThread::GetFilesExCore(
+	UnicodeString pnam, UnicodeString inc_mask, UnicodeString exc_mask, TStrings *lst,
+	bool subSW, UnicodeString skip_dir, TStringList *d_lst, bool symSW, bool dateSW,
+	const TStringDynArray &skip_dir_lst, const TStringDynArray &inc_msk_lst,
+	const TStringDynArray &exc_msk_lst)
 {
 	int fcnt = 0;
 	if (!dir_exists(pnam) || (!symSW && is_SymLink(pnam))) return fcnt;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
 
-	//œŠOƒfƒBƒŒƒNƒgƒŠ
-	TStringDynArray skip_dir_lst = split_strings_semicolon(skip_dir, true);
-	//ƒ}ƒXƒN
-	if (inc_mask.IsEmpty()) inc_mask = "*";
-
-	TStringDynArray inc_msk_lst = split_strings_semicolon(inc_mask, true);	//‘ÎÛ
-	TStringDynArray exc_msk_lst = split_strings_semicolon(exc_mask, true);	//œŠO
-
 	TSearchRec sr;
-	if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+	if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
-			//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ
+			//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢
 			if (subSW && (sr.Attr & faDirectory)) {
 				UnicodeString dnam = sr.Name;
-				if (ContainsStr("..", dnam)) continue;
+				if (IsDotDirectory(dnam)) continue;
 				if (!symSW && is_SymLink(pnam + dnam)) continue;
 
 				if (d_lst) d_lst->Add(pnam + dnam);
 
-				//œŠOƒfƒBƒŒƒNƒgƒŠ‚Ìƒ`ƒFƒbƒN
+				//é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒã‚§ãƒƒã‚¯
 				bool skip = false;
 				for (int i=0; i<skip_dir_lst.Length; i++) {
 					if (str_match(skip_dir_lst[i], dnam)) {
@@ -425,11 +577,12 @@ int __fastcall TTaskThread::GetFilesEx(
 					}
 				}
 
-				if (!skip) fcnt += GetFilesEx(pnam + dnam, inc_mask, exc_mask, lst, subSW, skip_dir, d_lst, symSW, dateSW);
+				if (!skip) fcnt += GetFilesExCore(pnam + dnam, inc_mask, exc_mask, lst, subSW, skip_dir,
+					d_lst, symSW, dateSW, skip_dir_lst, inc_msk_lst, exc_msk_lst);
 			}
-			//ƒtƒ@ƒCƒ‹‚ğŒŸõ
-			else {
-				//‘ÎÛƒ`ƒFƒbƒN
+			//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ¤œç´¢
+			else if ((sr.Attr & faDirectory)==0) {
+				//å¯¾è±¡ãƒã‚§ãƒƒã‚¯
 				bool ok = false;
 				for (int i=0; i<inc_msk_lst.Length; i++) {
 					if (inc_msk_lst[i].IsEmpty()) continue;
@@ -438,7 +591,7 @@ int __fastcall TTaskThread::GetFilesEx(
 					}
 				}
 				if (!ok) continue;
-				//œŠOƒ`ƒFƒbƒN
+				//é™¤å¤–ãƒã‚§ãƒƒã‚¯
 				for (int i=0; i<exc_msk_lst.Length; i++) {
 					if (exc_msk_lst[i].IsEmpty()) continue;
 					if (str_match(exc_msk_lst[i], sr.Name)) {
@@ -447,7 +600,7 @@ int __fastcall TTaskThread::GetFilesEx(
 				}
 				if (!ok) continue;
 
-				//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚É‚æ‚éƒtƒBƒ‹ƒ^ƒŠƒ“ƒO
+				//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã«ã‚ˆã‚‹ãƒ•ã‚£ãƒ«ã‚¿ãƒªãƒ³ã‚°
 				if (dateSW && Config->FilterMode>0) {
 					if (!test_DateCond(Config->FilterMode, sr.TimeStamp, Config->FilterTime)) continue;
 				}
@@ -456,54 +609,54 @@ int __fastcall TTaskThread::GetFilesEx(
 				PreCount = lst->Count;
 			}
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 	}
 
 	return fcnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‰º‚Ì‘SƒfƒBƒŒƒNƒgƒŠ‚ğæ“¾
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸‹ã®å…¨ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å–å¾—
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::GetDirs(UnicodeString pnam, TStrings *lst)
 {
 	if (pnam.IsEmpty() || !dir_exists(pnam)) return;
 
 	pnam = IncludeTrailingPathDelimiter(pnam);
-	UnicodeString sea_str = cv_ex_filename(pnam + "*");
+	UnicodeString sea_str = cv_ex_filename(pnam + L"*");
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		do {
 			WaitIfPause();
 			if ((sr.Attr & faDirectory)==0) continue;
 			UnicodeString dnam = sr.Name;
-			if (ContainsStr("..", dnam)) continue;
+			if (IsDotDirectory(dnam)) continue;
+			if (is_SymLink(pnam + dnam)) continue;
 			lst->Add(pnam + dnam);
 			PreCount = lst->Count;
 			GetDirs(pnam + dnam, lst);
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌƒRƒs[/ˆÚ“®
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚³ãƒ”ãƒ¼/ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::CPY_core(
-	UnicodeString fnam, 		//ƒRƒs[Œ³
-	UnicodeString dst_path,		//ƒRƒs[æ
-	bool mov_sw,				//true = ˆÚ“®/ false = ƒRƒs[
-	bool remove_ro,				//true = “Çê—p‘®«‚ğ‰ğœ
-	TStringList *skip_list)		//ƒXƒLƒbƒv‚µ‚½ƒfƒBƒŒƒNƒgƒŠ(ˆÚ“®ˆ—Œã‚Éíœ‚µ‚È‚¢)
+	UnicodeString fnam, 		//ã‚³ãƒ”ãƒ¼å…ƒ
+	UnicodeString dst_path,		//ã‚³ãƒ”ãƒ¼å…ˆ
+	bool mov_sw,				//true = ç§»å‹•/ false = ã‚³ãƒ”ãƒ¼
+	bool remove_ro,				//true = èª­è¾¼å°‚ç”¨å±æ€§ã‚’è§£é™¤
+	TStringList *skip_list)		//ã‚¹ã‚­ãƒƒãƒ—ã—ãŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª(ç§»å‹•å‡¦ç†å¾Œã«å‰Šé™¤ã—ãªã„)
 								//	(default = NULL)
 {
 	WaitIfPause();
 
 	UnicodeString msg;
 
-	//ƒRƒs[æ‚ª‚È‚¯‚ê‚Îì¬
+	//ã‚³ãƒ”ãƒ¼å…ˆãŒãªã‘ã‚Œã°ä½œæˆ
 	if (!dir_exists(dst_path)) {
-		msg = make_LogHdr(_T("CREATE"), dst_path, true);
+		msg = make_LogHdr(L"CREATE", dst_path, true);
 		SetLastError(NO_ERROR);
 		if (create_ForceDirs(dst_path)) {
 			UnicodeString src_dnam = ExtractFileDir(fnam);
@@ -517,11 +670,11 @@ void __fastcall TTaskThread::CPY_core(
 
 	if (ends_PathDlmtr(fnam)) return;
 
-	msg = make_LogHdr(mov_sw? _T("MOVE") : _T("COPY"), fnam);
+	msg = make_LogHdr(mov_sw? L"MOVE" : L"COPY", fnam);
 	if (Config->Distribute_sw) {
 		UnicodeString dnam = ExcludeTrailingPathDelimiter(dst_path);
 		if (!LogFullPath) remove_top_text(dnam, Config->DistPath);
-		msg.cat_sprintf(_T(" --> [%s]"), dnam.c_str());
+		msg.cat_sprintf(L" --> [%s]", dnam.c_str());
 	}
 	else {
 		cat_DestDir(msg, dst_path);
@@ -533,7 +686,7 @@ void __fastcall TTaskThread::CPY_core(
 
 	UnicodeString dst_fnam = dst_path + CopyName;
 
-	//“¯–¼ƒfƒBƒŒƒNƒgƒŠ‚ª‘¶İ
+	//åŒåãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãŒå­˜åœ¨
 	if (dir_exists(dst_fnam)) {
 		ErrCount++;
 		set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
@@ -543,18 +696,18 @@ void __fastcall TTaskThread::CPY_core(
 		return;
 	}
 
-	//“¯–¼ˆ—
+	//åŒåå‡¦ç†
 	if (!Config->CopyAll && file_exists(dst_fnam)) {
 		CurSrcName  = fnam;
 		CurDstName	= dst_fnam;
 		IsSamePath	= SameText(ExtractFilePath(fnam), dst_path);
 		TaskAskSame = true;
-		while (TaskAskSame && !TaskCancel) Sleep(250);
+		while (TaskAskSame && !TaskCancel && !Terminated) Sleep(250);
 	}
 
-	//’†’f
-	if (TaskCancel) {
-		msg[1] = 'C';
+	//ä¸­æ–­
+	if (TaskCancel || Terminated) {
+		msg[1] = L'C';
 		AddLog(msg);
 		CurFileName = EmptyStr;
 		return;
@@ -565,36 +718,36 @@ void __fastcall TTaskThread::CPY_core(
 		bool skiped = false;
 
 		switch (Config->CopyMode) {
-		case CPYMD_OW:	//ã‘‚«
-			msg[1] = 'O';
+		case CPYMD_OW:	//ä¸Šæ›¸ã
+			msg[1] = L'O';
 			break;
 
-		case CPYMD_NEW:	//ÅV‚È‚ç
+		case CPYMD_NEW:	//æœ€æ–°ãªã‚‰
 			if (is_NewerTime(get_file_age(fnam), get_file_age(dst_fnam))) {
-				msg[1] = 'N';
+				msg[1] = L'N';
 			}
 			else {
 				w_flag = false;
 				SkipCount++;
-				if (LogHideSkip) msg = EmptyStr; else msg[1] = 'S';
+				if (LogHideSkip) msg = EmptyStr; else msg[1] = L'S';
 				skiped = true;
 			}
 			break;
 
-		case CPYMD_SKIP:	//ƒXƒLƒbƒv
+		case CPYMD_SKIP:	//ã‚¹ã‚­ãƒƒãƒ—
 			w_flag = false;
 			SkipCount++;
-			if (LogHideSkip) msg = EmptyStr; else msg[1] = 'S';
+			if (LogHideSkip) msg = EmptyStr; else msg[1] = L'S';
 			skiped = true;
 			break;
 
-		case CPYMD_AUT_REN:		//©“®“I‚É–¼‘O‚ğ•ÏX
-		case CPYMD_REN_CLONE:	//’P“ÆƒNƒ[ƒ“‰»‚Å‰ü–¼
+		case CPYMD_AUT_REN:		//è‡ªå‹•çš„ã«åå‰ã‚’å¤‰æ›´
+		case CPYMD_REN_CLONE:	//å˜ç‹¬ã‚¯ãƒ­ãƒ¼ãƒ³åŒ–ã§æ”¹å
 			dst_fnam = format_CloneName(Config->CopyFmt, fnam, dst_path);
 			set_RenameLog(msg, dst_fnam);
 			break;
 
-		case CPYMD_MAN_REN:	//–¼‘O‚ğ•ÏX
+		case CPYMD_MAN_REN:	//åå‰ã‚’å¤‰æ›´
 			dst_fnam = dst_path + CopyName;
 			if (!file_exists(dst_fnam)) {
 				set_RenameLog(msg, CopyName);
@@ -606,9 +759,9 @@ void __fastcall TTaskThread::CPY_core(
 			}
 			break;
 
-		case CPYMD_NEW_BACKUP:	//ÅV‚È‚çƒoƒbƒNƒAƒbƒv
+		case CPYMD_NEW_BACKUP:	//æœ€æ–°ãªã‚‰ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—
 			if (is_NewerTime(get_file_age(fnam), get_file_age(dst_fnam))) {
-				msg[1] = 'N';
+				msg[1] = L'N';
 			}
 			else {
 				w_flag = false;
@@ -628,7 +781,7 @@ void __fastcall TTaskThread::CPY_core(
 	if (Config->DstPosMode==1 && FirstDstName.IsEmpty()) FirstDstName = dst_fnam;
 	if (Config->DstPosMode==2) LastDstName = dst_fnam;
 
-	//ã‘‚«(‰ü–¼)Às
+	//ä¸Šæ›¸ã(æ”¹å)å®Ÿè¡Œ
 	if (w_flag) {
 		bool failed = false;
 		int  err_id = NO_ERROR;
@@ -642,62 +795,62 @@ void __fastcall TTaskThread::CPY_core(
 			LastCount = 0;
 			Speed	  = 0;
 
-			//ˆÚ“®
+			//ç§»å‹•
 			if (mov_sw) {
 				if (!EX_wait_file_ready(fnam))	throw Exception(EmptyStr);
 				if (TaskCancel)					Abort();
 				if (SameText(fnam, dst_fnam))	throw Exception(EmptyStr);
 
-				AddDebugLog("Call MoveFileWithProgress");
+				AddDebugLog(L"Call MoveFileWithProgress");
 				bool res = ::MoveFileWithProgress(cv_ex_filename(fnam).c_str(), cv_ex_filename(dst_fnam).c_str(),
 								ProgressRoutine, (LPVOID)this,
 								MOVEFILE_REPLACE_EXISTING|MOVEFILE_COPY_ALLOWED|MOVEFILE_WRITE_THROUGH);
 				if (!res) err_id = GetLastError();
-				AddDebugLog("Return");
+				AddDebugLog(L"Return");
 				if (!res) {
 					if (TaskCancel) Abort(); else throw Exception(EmptyStr);
 				}
 
-				usr_TAG->Rename(fnam, dst_fnam);	//ƒ^ƒO‚ÌˆÚ“®
-				rename_FolderIcon(fnam, dst_fnam);	//ƒtƒHƒ‹ƒ_ƒAƒCƒRƒ“‚ÌˆÚ“®
+				usr_TAG->Rename(fnam, dst_fnam);	//ã‚¿ã‚°ã®ç§»å‹•
+				rename_FolderIcon(fnam, dst_fnam);	//ãƒ•ã‚©ãƒ«ãƒ€ã‚¢ã‚¤ã‚³ãƒ³ã®ç§»å‹•
 			}
-			//ƒRƒs[
+			//ã‚³ãƒ”ãƒ¼
 			else {
-				BOOL cancel = FALSE;	//ƒ_ƒ~[ (’†’f‚Í TaskCancel ‚Å)
+				BOOL cancel = FALSE;	//ãƒ€ãƒŸãƒ¼ (ä¸­æ–­ã¯ TaskCancel ã§)
 
-				//¦RAMƒfƒBƒXƒN‚Æ‚ÌŠÔ‚Å¬‚³‚Èƒtƒ@ƒCƒ‹‚ğƒRƒs[‚·‚é‚ÆƒGƒ‰[‚É‚È‚éŒ»Û‚Ö‚Ì‘Îô
-				//  10MBˆÈ‰º‚Ìê‡‚Í COPY_FILE_NO_BUFFERING ‚ğg‚í‚È‚¢
+				//â€»RAMãƒ‡ã‚£ã‚¹ã‚¯ã¨ã®é–“ã§å°ã•ãªãƒ•ã‚¡ã‚¤ãƒ«ã‚’ã‚³ãƒ”ãƒ¼ã™ã‚‹ã¨ã‚¨ãƒ©ãƒ¼ã«ãªã‚‹ç¾è±¡ã¸ã®å¯¾ç­–
+				//  10MBä»¥ä¸‹ã®å ´åˆã¯ COPY_FILE_NO_BUFFERING ã‚’ä½¿ã‚ãªã„
 				DWORD cpyflag = (CopyNoBuffering && get_file_size(fnam)>10485760)? COPY_FILE_NO_BUFFERING : 0;
 
-				AddDebugLog("Call CopyFileEx");
+				AddDebugLog(L"Call CopyFileEx");
 				bool res = ::CopyFileEx(cv_ex_filename(fnam).c_str(), cv_ex_filename(dst_fnam).c_str(),
 								ProgressRoutine, (LPVOID)this, (LPBOOL)&cancel, cpyflag);
 				if (!res) err_id = GetLastError();
-				AddDebugLog("Return");
+				AddDebugLog(L"Return");
 				if (!res) {
 					if (TaskCancel) Abort(); else throw Exception(EmptyStr);
 				}
 
-				//ƒ^ƒO‚ÌƒRƒs[
+				//ã‚¿ã‚°ã®ã‚³ãƒ”ãƒ¼
 				if (CopyTags) usr_TAG->Copy(fnam, dst_fnam);
 
-				//CD-ROM‚©‚ç‚Ìê‡A“Çê—p‘®«‚ğ‰ğœ
+				//CD-ROMã‹ã‚‰ã®å ´åˆã€èª­è¾¼å°‚ç”¨å±æ€§ã‚’è§£é™¤
 				if (remove_ro) {
 					int attr = file_GetAttr(dst_fnam);	if (attr==faInvalid) throw Exception(EmptyStr);
-					AddDebugLog("Set Attribute");
+					AddDebugLog(L"Set Attribute");
 					if (!file_SetAttr(dst_fnam, attr & ~faReadOnly)) throw Exception(EmptyStr);
 				}
 
-				if (test_FileExt(get_extension(dst_fnam), ".url")) del_CachedIcon(dst_fnam);
+				if (test_FileExt(get_extension(dst_fnam), L".url")) del_CachedIcon(dst_fnam);
 			}
 			OkCount++;
 		}
-		//’†’f
+		//ä¸­æ–­
 		catch (EAbort &e) {
-			msg[1] = 'C';  msg += get_LogErrMsg(EmptyStr, true, EmptyStr, err_id);
+			msg[1] = L'C';  msg += get_LogErrMsg(EmptyStr, true, EmptyStr, err_id);
 			failed = true;
 		}
-		//ƒGƒ‰[
+		//ã‚¨ãƒ©ãƒ¼
 		catch (...) {
 			ErrCount++;
 			set_LogErrMsg(msg, EmptyStr, fnam, err_id);
@@ -708,7 +861,7 @@ void __fastcall TTaskThread::CPY_core(
 			failed = true;
 		}
 
-		//ˆÚ“®‚É¸”s‚µ‚½ƒtƒ@ƒCƒ‹‚ÌƒfƒBƒŒƒNƒgƒŠ‚Íˆ—Œã‚Ìíœ‘ÎÛ‚©‚çœŠO
+		//ç§»å‹•ã«å¤±æ•—ã—ãŸãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯å‡¦ç†å¾Œã®å‰Šé™¤å¯¾è±¡ã‹ã‚‰é™¤å¤–
 		if (mov_sw && failed && skip_list) {
 			UnicodeString dnam = ExtractFilePath(fnam);
 			if (skip_list->IndexOf(dnam)==-1) skip_list->Add(dnam);
@@ -724,8 +877,8 @@ void __fastcall TTaskThread::CPY_core(
 }
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_CPY(
-	UnicodeString prm,	//ƒRƒs[Œ³ \t ƒRƒs[æ
-	bool mov_sw)		//true = ˆÚ“®/ false = ƒRƒs[ (default)
+	UnicodeString prm,	//ã‚³ãƒ”ãƒ¼å…ƒ \t ã‚³ãƒ”ãƒ¼å…ˆ
+	bool mov_sw)		//true = ç§»å‹•/ false = ã‚³ãƒ”ãƒ¼ (default)
 {
 	UnicodeString src_prm  = split_pre_tab(prm);
 	UnicodeString dst_path = prm;
@@ -738,9 +891,9 @@ void __fastcall TTaskThread::Task_CPY(
 	bool remove_ro	 = RemoveCdReadOnly && (src_drv_typ==DRIVE_CDROM);
 	IsRemote		 = (src_drv_typ==DRIVE_REMOTE || dst_drv_typ==DRIVE_REMOTE);
 
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	if (!ExtractFileName(src_prm).IsEmpty()) {
-		//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚É‚æ‚éƒtƒBƒ‹ƒ^ƒŠƒ“ƒO
+		//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã«ã‚ˆã‚‹ãƒ•ã‚£ãƒ«ã‚¿ãƒªãƒ³ã‚°
 		if (Config->FilterMode>0) {
 			bool ok = false;
 			TValueRelationship res = System::Dateutils::CompareDate(get_file_age(src_prm), Config->FilterTime);
@@ -754,16 +907,16 @@ void __fastcall TTaskThread::Task_CPY(
 
 		CPY_core(src_prm, dst_path, mov_sw, remove_ro);
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	else {
 		bool is_same_drv = SameText(get_root_name(src_prm), get_root_name(dst_path));
 		UnicodeString src_nam = ExcludeTrailingPathDelimiter(src_prm);
 		UnicodeString dst_nam = dst_path + ExtractFileName(src_nam);
 
-		//“¯–¼ƒtƒ@ƒCƒ‹‚ª‘¶İ
+		//åŒåãƒ•ã‚¡ã‚¤ãƒ«ãŒå­˜åœ¨
 		if (file_exists_x(dst_nam)) {
 			ErrCount++;
-			msg = make_LogHdr(_T("MOVE"), src_nam);
+			msg = make_LogHdr(L"MOVE", src_nam);
 			set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
 			AddLog(msg);
 			return;
@@ -772,17 +925,17 @@ void __fastcall TTaskThread::Task_CPY(
 		if (Config->DstPosMode==1 && FirstDstName.IsEmpty()) FirstDstName = dst_nam;
 		if (Config->DstPosMode==2) LastDstName = dst_nam;
 
-		//“¯ƒhƒ‰ƒCƒu“à‚Å‚ÌˆÚ“®
+		//åŒãƒ‰ãƒ©ã‚¤ãƒ–å†…ã§ã®ç§»å‹•
 		if (mov_sw && is_same_drv && !dir_exists(dst_nam)) {
-			msg = make_LogHdr(_T("MOVE"), src_nam);
+			msg = make_LogHdr(L"MOVE", src_nam);
 			try {
-				//ˆÚ“®æ‚ª‚È‚¯‚ê‚Îì¬
+				//ç§»å‹•å…ˆãŒãªã‘ã‚Œã°ä½œæˆ
 				if (!dir_exists(dst_path)) {
-					msg = make_LogHdr(_T("CREATE"), dst_path, true);
+					msg = make_LogHdr(L"CREATE", dst_path, true);
 					SetLastError(NO_ERROR);
 					if (!create_ForceDirs(dst_path)) Abort();
 				}
-				//ˆÚ“®
+				//ç§»å‹•
 				SetLastError(NO_ERROR);
 				if (!move_FileT(src_nam, dst_nam)) throw Exception(EmptyStr);
 				OkCount++;
@@ -793,36 +946,35 @@ void __fastcall TTaskThread::Task_CPY(
 			}
 			AddLog(msg);
 		}
-		//ƒRƒs[Œ³æ“¾
+		//ã‚³ãƒ”ãƒ¼å…ƒå–å¾—
 		else {
 			UnicodeString org_path = get_parent_path(src_prm);
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			auto fbuf = std::make_unique<TStringList>();
 			PreCount = 0;
-			GetFiles(src_prm, "*.*", fbuf.get(), true, true);
+			GetFiles(src_prm, L"*.*", fbuf.get(), true, true);
 			PreCount = 0;
 
-			//ƒfƒBƒŒƒNƒgƒŠ‚Ìƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğæ“¾
-			std::unique_ptr<TStringList> tbuf(new TStringList());
+			//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’å–å¾—
+			auto tbuf = std::make_unique<TStringList>();
 			if (Config->KeepTime) {
-				std::unique_ptr<TStringList> dbuf(new TStringList());
+				auto dbuf = std::make_unique<TStringList>();
 				dbuf->Add(src_prm);
 				PreCount = 1;
 				GetDirs(src_prm, dbuf.get());
 				PreCount = 0;
 				for (int i=0; i<dbuf->Count; i++) {
 					UnicodeString dnam = dbuf->Strings[i];
-					file_rec *fp = cre_new_file_rec(dnam);
 					TDateTime ft = get_file_age(dnam);
 					if (ft>(TDateTime)0) {
 						UnicodeString sub_path = get_tkn_r(dnam, org_path);
-						tbuf->Add(dst_path + sub_path + "\t" + FormatDateTime("yyyymmddhhnnss", ft));
+						tbuf->Add(dst_path + sub_path + L"\t" + FormatDateTime(L"yyyymmddhhnnss", ft));
 					}
 				}
 			}
 
 			if (!TaskCancel) {
-				std::unique_ptr<TStringList> skip_lst(new TStringList());
-				//ƒRƒs[
+				auto skip_lst = std::make_unique<TStringList>();
+				//ã‚³ãƒ”ãƒ¼
 				if (fbuf->Count>0) {
 					fbuf->Sort();
 					for (int i=0; i<fbuf->Count; i++) {
@@ -841,9 +993,9 @@ void __fastcall TTaskThread::Task_CPY(
 						}
 					}
 				}
-				//‹óƒfƒBƒŒƒNƒgƒŠ
+				//ç©ºãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 				else if (!dir_exists(dst_nam)) {
-					msg = make_LogHdr(_T("CREATE"), dst_nam, true);
+					msg = make_LogHdr(L"CREATE", dst_nam, true);
 					SetLastError(NO_ERROR);
 					if (create_ForceDirs(dst_nam)) {
 						dir_CopyAttr(src_prm, dst_nam, remove_ro);
@@ -858,13 +1010,13 @@ void __fastcall TTaskThread::Task_CPY(
 					AddLog(msg);
 				}
 
-				//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
+				//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
 				if (Config->KeepTime) {
 					for (int i=0; i<tbuf->Count; i++) {
 						UnicodeString dnam = get_pre_tab(tbuf->Strings[i]);
 						UnicodeString tstr = get_post_tab(tbuf->Strings[i]);
-						if (dir_exists(dnam) && TRegEx::IsMatch(tstr, "^\\d{14}$")) {
-							UnicodeString msg = make_LogHdr(_T("TIME"), dnam, true, 14);
+						if (dir_exists(dnam) && TRegEx::IsMatch(tstr, L"^\\d{14}$")) {
+							UnicodeString msg = make_LogHdr(L"TIME", dnam, true, 14);
 							try {
 								unsigned short y = tstr.SubString( 1, 4).ToIntDef(0);
 								unsigned short m = tstr.SubString( 5, 2).ToIntDef(0);
@@ -873,9 +1025,9 @@ void __fastcall TTaskThread::Task_CPY(
 								unsigned short n = tstr.SubString(11, 2).ToIntDef(0);
 								unsigned short s = tstr.SubString(13, 2).ToIntDef(0);
 								TDateTime dt = TDateTime(y, m, d, h, n, s, 0);
-								msg.cat_sprintf(_T("  %s"), format_DateTime(dt).c_str());
+								msg.cat_sprintf(L"  %s", format_DateTime(dt).c_str());
 								SetLastError(NO_ERROR);
-								AddDebugLog("Call SetFileTime");
+								AddDebugLog(L"Call SetFileTime");
 								bool is_dropbox = file_exists(ExcludeTrailingPathDelimiter(dnam) + DROPBOX_ADS);
 								if (is_dropbox) Sleep(250);
 								bool res = set_file_age(dnam, dt, ForceDel);
@@ -885,7 +1037,7 @@ void __fastcall TTaskThread::Task_CPY(
 									}
 								}
 								if (!res) set_LogErrMsg(msg);
-								AddDebugLog("Return");
+								AddDebugLog(L"Return");
 							}
 							catch (EConvertError &e) {
 								AddDebugLog(LoadUsrMsg(USTR_IllegalDate));
@@ -895,7 +1047,7 @@ void __fastcall TTaskThread::Task_CPY(
 					}
 				}
 
-				//ˆÚ“®Œ³‚ÌƒfƒBƒŒƒNƒgƒŠíœ
+				//ç§»å‹•å…ƒã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå‰Šé™¤
 				if (mov_sw) {
 					DEL_dirs(src_prm, skip_lst.get());
 					usr_TAG->Rename(src_prm, dst_nam);
@@ -904,39 +1056,39 @@ void __fastcall TTaskThread::Task_CPY(
 		}
 	}
 
-	//ƒGƒ‰[’†’f
-	if (ErrCancel) AddLog("C ƒGƒ‰[‚É‚æ‚èƒ^ƒXƒN‚ğ’†’f‚µ‚Ü‚µ‚½");
+	//ã‚¨ãƒ©ãƒ¼ä¸­æ–­
+	if (ErrCancel) AddLog(L"C ã‚¨ãƒ©ãƒ¼ã«ã‚ˆã‚Šã‚¿ã‚¹ã‚¯ã‚’ä¸­æ–­ã—ã¾ã—ãŸ");
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠíœ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::DEL_dirs(
-	UnicodeString pnam,			//íœ‚·‚éƒfƒBƒŒƒNƒgƒŠ
-	TStringList *skip_list)		//ƒXƒLƒbƒv‚·‚éƒfƒBƒŒƒNƒgƒŠ‚ÌƒŠƒXƒg	(default = NULL)
+	UnicodeString pnam,			//å‰Šé™¤ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
+	TStringList *skip_list)		//ã‚¹ã‚­ãƒƒãƒ—ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒªã‚¹ãƒˆ	(default = NULL)
 {
 	if (pnam.IsEmpty()) return;
 	pnam = to_path_name(pnam);
 	bool is_sym = is_SymLink(pnam);
 
-	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğŒŸõ‚µ‚Äíœ
+	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’æ¤œç´¢ã—ã¦å‰Šé™¤
 	if (!is_sym) {
-		UnicodeString sea_str = cv_ex_filename(pnam + "*");
+		UnicodeString sea_str = cv_ex_filename(pnam + L"*");
 		TSearchRec sr;
 		if (FindFirst(sea_str, faAnyFile, sr)==0) {
+			SearchRecGuard search_guard(sr);
 			do {
 				WaitIfPause();
-				if ((sr.Attr & faDirectory)==0 || ContainsStr("..", sr.Name)) continue;
+				if ((sr.Attr & faDirectory)==0 || IsDotDirectory(sr.Name)) continue;
 				DEL_dirs(pnam + sr.Name, skip_list);
 			} while(FindNext(sr)==0);
-			FindClose(sr);
 
 			Sleep(MIN_INTERVAL);
 		}
 	}
 
-	//ƒfƒBƒŒƒNƒgƒŠ‚ğíœ
-	UnicodeString msg = make_LogHdr(is_sym? _T("REMOVE") : _T("DELETE"), pnam, true);
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å‰Šé™¤
+	UnicodeString msg = make_LogHdr(is_sym? L"REMOVE" : L"DELETE", pnam, true);
 
 	try {
 		bool skiped = false;
@@ -965,15 +1117,15 @@ void __fastcall TTaskThread::DEL_dirs(
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹íœ
+//ãƒ•ã‚¡ã‚¤ãƒ«å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::DEL_core(
 	UnicodeString fnam,
-	bool use_trash,			//‚²‚İ” ‚ğg—p
-	TStringList *skip_list)	//ƒXƒLƒbƒv‚·‚éƒfƒBƒŒƒNƒgƒŠ	(default = NULL)
+	bool use_trash,			//ã”ã¿ç®±ã‚’ä½¿ç”¨
+	TStringList *skip_list)	//ã‚¹ã‚­ãƒƒãƒ—ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª	(default = NULL)
 {
 	CurFileName = fnam;
-	UnicodeString msg = make_LogHdr(_T("DELETE"), fnam);
+	UnicodeString msg = make_LogHdr(L"DELETE", fnam);
 
 	try {
 		SetLastError(NO_ERROR);
@@ -991,15 +1143,15 @@ void __fastcall TTaskThread::DEL_core(
 
 		UnicodeString snam = fnam;
 		UnicodeString lnam = split_ADS_name(snam);
-		if (SameText(get_extension(lnam), ".url") && ContainsText(snam, FAVICON_ADS)) del_CachedIcon(lnam);
+		if (SameText(get_extension(lnam), L".url") && ContainsText(snam, FAVICON_ADS)) del_CachedIcon(lnam);
 
 		OkCount++;
 	}
-	//’†’f
+	//ä¸­æ–­
 	catch (EAbort &e) {
-		msg[1] = 'C';
+		msg[1] = L'C';
 	}
-	//ƒGƒ‰[
+	//ã‚¨ãƒ©ãƒ¼
 	catch (...) {
 		ErrCount++;
 		set_LogErrMsg(msg, EmptyStr, fnam);
@@ -1012,13 +1164,14 @@ void __fastcall TTaskThread::DEL_core(
 
 	AddLog(msg);
 	CurFileName = EmptyStr;
+	CurProgress = -1;
 }
 //---------------------------------------------------------------------------
-//‚²‚İ” ‚É‚æ‚éƒfƒBƒŒƒNƒgƒŠíœ
+//ã”ã¿ç®±ã«ã‚ˆã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::DEL_dir_trash(UnicodeString dnam)
 {
-	UnicodeString msg = make_LogHdr(_T("DELETE"), dnam, true);
+	UnicodeString msg = make_LogHdr(L"DELETE", dnam, true);
 	try {
 		SetLastError(NO_ERROR);
 		if (!EX_set_writable(dnam)) Abort();
@@ -1032,35 +1185,35 @@ void __fastcall TTaskThread::DEL_dir_trash(UnicodeString dnam)
 	AddLog(msg);
 }
 //---------------------------------------------------------------------------
-void __fastcall TTaskThread::Task_DEL(UnicodeString prm)
+void __fastcall TTaskThread::Task_DEL(UnicodeString prm, bool dateSW)
 {
 	if (prm.IsEmpty()) return;
 
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	if (!ExtractFileName(prm).IsEmpty()) {
 		DEL_core(prm, DelUseTrash);
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ(––”ö‚ª \)
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª(æœ«å°¾ãŒ \)
 	else if (EX_dir_exists(prm)) {
-		//‚²‚İ” 
+		//ã”ã¿ç®±
 		if (DelUseTrash) {
 			DEL_dir_trash(prm);
 		}
 		else {
-			//ƒVƒ“ƒ{ƒŠƒbƒNƒŠƒ“ƒNAƒWƒƒƒ“ƒNƒVƒ‡ƒ“
+			//ã‚·ãƒ³ãƒœãƒªãƒƒã‚¯ãƒªãƒ³ã‚¯ã€ã‚¸ãƒ£ãƒ³ã‚¯ã‚·ãƒ§ãƒ³
 			if (is_SymLink(prm)) {
 				DEL_dirs(prm);
 			}
-			//’Êí
+			//é€šå¸¸
 			else {
-				//ƒfƒBƒŒƒNƒgƒŠ“à‚Ìíœ
-				std::unique_ptr<TStringList> fbuf(new TStringList());
+				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå†…ã®å‰Šé™¤
+				auto fbuf = std::make_unique<TStringList>();
 				PreCount = 0;
-				GetFiles(prm, "*.*", fbuf.get());
+				GetFiles(prm, L"*.*", fbuf.get(), false, false, dateSW);
 				PreCount = 0;
 
 				if (!TaskCancel) {
-					std::unique_ptr<TStringList> skip_lst(new TStringList());
+					auto skip_lst = std::make_unique<TStringList>();
 					for (int i=0; i<fbuf->Count; i++) {
 						UnicodeString fnam = fbuf->Strings[i];
 						if (!TaskCancel) {
@@ -1089,19 +1242,19 @@ void __fastcall TTaskThread::Task_DEL(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹Š®‘Síœ
+//ãƒ•ã‚¡ã‚¤ãƒ«å®Œå…¨å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::CMPDEL_core(
 	UnicodeString fnam,
-	TStringList *skip_list)	//ƒXƒLƒbƒv‚·‚éƒfƒBƒŒƒNƒgƒŠ	(default = NULL)
+	TStringList *skip_list)	//ã‚¹ã‚­ãƒƒãƒ—ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª	(default = NULL)
 {
-	//ƒn[ƒhƒŠƒ“ƒO‚Ìê‡A’Êííœ
+	//ãƒãƒ¼ãƒ‰ãƒªãƒ³ã‚°ã®å ´åˆã€é€šå¸¸å‰Šé™¤
 	if (get_HardLinkCount(fnam)>1) {
 		DEL_core(fnam, false);
 		return;
 	}
 
-	UnicodeString msg = make_LogHdr(_T("CMPDEL"), fnam);
+	UnicodeString msg = make_LogHdr(L"CMPDEL", fnam);
 	try {
 		SetLastError(NO_ERROR);
 		if (!EX_file_exists(fnam))		throw Exception(EmptyStr);
@@ -1111,68 +1264,64 @@ void __fastcall TTaskThread::CMPDEL_core(
 
 		CurFileName = fnam;
 		Randomize();
-		std::unique_ptr<char[]> wbuf(new char[CMPDEL_BUFF_SIZE]);
+		auto wbuf = std::make_unique<char[]>(CMPDEL_BUFF_SIZE);
 
-		if		(CmpDelOwCnt<=0) CmpDelOwCnt = 3;
-		else if (CmpDelOwCnt>50) CmpDelOwCnt = 50;
+		const int overwrite_count = (CmpDelOwCnt<=0)? 3 : std::min(CmpDelOwCnt, 50);
 
-		__int64 f_size	   = get_file_size(fnam);
-		__int64 total_sz   = f_size * CmpDelOwCnt;
-		__int64 written_sz = 0;
-		int wcnt = f_size / CMPDEL_BUFF_SIZE;
+		__int64 f_size = get_file_size(fnam);
+		if (f_size<0) throw Exception(EmptyStr);
+		long double total_sz = (long double)f_size * overwrite_count;
+		long double written_sz = 0;
+		__int64 wcnt = f_size / CMPDEL_BUFF_SIZE;
 		int rcnt = f_size % CMPDEL_BUFF_SIZE;
 		CurProgress = -1;
 
-		AddDebugLog("CreateFile");
-		HANDLE hFile = ::CreateFile(cv_ex_filename(fnam).c_str(),
-			GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-		if (hFile==INVALID_HANDLE_VALUE) throw Exception(EmptyStr);
+		AddDebugLog(L"CreateFile");
+		WinHandleGuard file(::CreateFile(cv_ex_filename(fnam).c_str(),
+			GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL));
+		if (!file.IsValid()) throw Exception(EmptyStr);
 
-		try {
-			for (int i=0; i<CmpDelOwCnt; i++) {
-				//ƒ‰ƒ“ƒ_ƒ€ƒpƒ^[ƒ“ì¬
-				for (int j=0; j<CMPDEL_BUFF_SIZE; j++) wbuf[j] = Random(256);
-				//æ“ª‚ÖƒV[ƒN
-				::SetFilePointer(hFile, 0, NULL, FILE_BEGIN);
-				//‘‚«‚İ
-				DWORD wbyt;
-				for (int j=0; j<wcnt; j++) {
-					WaitIfPause();
-					if (ReqTaskSlow) {
-						ReqTaskSlow = false;
-						Sleep(SLOW_INTERVAL);
-					}
-					else if (j%128==0) {
-						Sleep(MIN_INTERVAL);
-					}
+		LARGE_INTEGER file_start = {};
+		for (int i=0; i<overwrite_count; i++) {
+			//ãƒ©ãƒ³ãƒ€ãƒ ãƒ‘ã‚¿ãƒ¼ãƒ³ä½œæˆ
+			for (int j=0; j<CMPDEL_BUFF_SIZE; j++) wbuf[j] = Random(256);
+			//å…ˆé ­ã¸ã‚·ãƒ¼ã‚¯
+			if (!::SetFilePointerEx(file.Get(), file_start, NULL, FILE_BEGIN)) throw Exception(EmptyStr);
+			//æ›¸ãè¾¼ã¿
+			DWORD wbyt;
+			for (__int64 j=0; j<wcnt; j++) {
+				WaitIfPause();
+				if (ReqTaskSlow) {
+					ReqTaskSlow = false;
+					Sleep(SLOW_INTERVAL);
+				}
+				else if (j%128==0) {
+					Sleep(MIN_INTERVAL);
+				}
 
-					if (TaskCancel) throw Exception(EmptyStr);	//’†’f
-					if (!WriteFile(hFile, wbuf.get(), CMPDEL_BUFF_SIZE, &wbyt, NULL)) throw Exception(EmptyStr);
-					written_sz += wbyt;
-					CurProgress = 1.0*written_sz/total_sz;
-					if (Random(8)==0)
-						for (int k=0; k<CMPDEL_BUFF_SIZE; k++) wbuf[k] = Random(256);	//‚Æ‚«‚Ç‚«ƒpƒ^[ƒ“•ÏX
-				}
-				//’[”ƒoƒCƒg
-				if (rcnt>0) {
-					if (!WriteFile(hFile, wbuf.get(), rcnt, &wbyt, NULL)) throw Exception(EmptyStr);
-					written_sz += wbyt;
-					CurProgress = 1.0*written_sz/total_sz;
-				}
+				if (TaskCancel) Abort();
+				if (!WriteFile(file.Get(), wbuf.get(), CMPDEL_BUFF_SIZE, &wbyt, NULL) || wbyt!=CMPDEL_BUFF_SIZE)
+					throw Exception(EmptyStr);
+				written_sz += wbyt;
+				CurProgress = (total_sz>0)? (double)(written_sz/total_sz) : 1.0;
+				if (Random(8)==0)
+					for (int k=0; k<CMPDEL_BUFF_SIZE; k++) wbuf[k] = Random(256);	//ã¨ãã©ããƒ‘ã‚¿ãƒ¼ãƒ³å¤‰æ›´
 			}
-			//ƒTƒCƒY‚ğ0‚ÉØ‚è‹l‚ß‚é
-			::SetFilePointer(hFile, 0, NULL, FILE_BEGIN);
-			::SetEndOfFile(hFile);
-			AddDebugLog("CloseHandle");
-			::CloseHandle(hFile);
+			//ç«¯æ•°ãƒã‚¤ãƒˆ
+			if (rcnt>0) {
+				if (!WriteFile(file.Get(), wbuf.get(), rcnt, &wbyt, NULL) || wbyt!=(DWORD)rcnt)
+					throw Exception(EmptyStr);
+				written_sz += wbyt;
+				CurProgress = (total_sz>0)? (double)(written_sz/total_sz) : 1.0;
+			}
 		}
-		catch (...) {
-			AddDebugLog("CloseHandle");
-			::CloseHandle(hFile);
-			if (TaskCancel) Abort();
-		}
+		//ã‚µã‚¤ã‚ºã‚’0ã«åˆ‡ã‚Šè©°ã‚ã‚‹
+		if (!::SetFilePointerEx(file.Get(), file_start, NULL, FILE_BEGIN)) throw Exception(EmptyStr);
+		if (!::SetEndOfFile(file.Get())) throw Exception(EmptyStr);
+		AddDebugLog(L"CloseHandle");
+		file.Close();
 
-		//íœ
+		//å‰Šé™¤
 		if (!EX_delete_File(fnam)) throw Exception(EmptyStr);
 
 		del_CachedIcon(fnam);
@@ -1180,11 +1329,11 @@ void __fastcall TTaskThread::CMPDEL_core(
 
 		OkCount++;
 	}
-	//’†’f
+	//ä¸­æ–­
 	catch (EAbort &e) {
-		msg[1] = 'C';  msg += "\r\n    —v‹‚Í’†’f‚³‚ê‚Ü‚µ‚½B";
+		msg[1] = L'C';  msg += L"\r\n    è¦æ±‚ã¯ä¸­æ–­ã•ã‚Œã¾ã—ãŸã€‚";
 	}
-	//ƒGƒ‰[
+	//ã‚¨ãƒ©ãƒ¼
 	catch (...) {
 		ErrCount++;
 		set_LogErrMsg(msg, EmptyStr, fnam);
@@ -1197,6 +1346,7 @@ void __fastcall TTaskThread::CMPDEL_core(
 
 	AddLog(msg);
 	CurFileName = EmptyStr;
+	CurProgress = -1;
 }
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_CMPDEL(UnicodeString prm)
@@ -1205,12 +1355,12 @@ void __fastcall TTaskThread::Task_CMPDEL(UnicodeString prm)
 		CMPDEL_core(prm);
 	}
 	else if (EX_dir_exists(prm)) {
-		std::unique_ptr<TStringList> skip_lst(new TStringList());
+		auto skip_lst = std::make_unique<TStringList>();
 		if (!is_SymLink(prm)) {
-			//ƒfƒBƒŒƒNƒgƒŠ“à‚Ìíœ
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå†…ã®å‰Šé™¤
+			auto fbuf = std::make_unique<TStringList>();
 			PreCount = 0;
-			GetFiles(prm, "*.*", fbuf.get());
+			GetFiles(prm, L"*.*", fbuf.get());
 			PreCount = 0;
 
 			if (!TaskCancel) {
@@ -1227,7 +1377,7 @@ void __fastcall TTaskThread::Task_CMPDEL(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ\‘¢‚ÌƒRƒs[
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªæ§‹é€ ã®ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 {
@@ -1237,8 +1387,8 @@ void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 
 	bool remove_ro = RemoveCdReadOnly && (get_drive_type(src_prm)==DRIVE_CDROM);
 
-	//æ“¾
-	std::unique_ptr<TStringList> dbuf(new TStringList());
+	//å–å¾—
+	auto dbuf = std::make_unique<TStringList>();
 	dbuf->Add(src_prm);
 	if (!Config->NoSubDir) {
 		PreCount = 1;
@@ -1246,7 +1396,7 @@ void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 		PreCount = 0;
 	}
 
-	//ƒRƒs[(ì¬)
+	//ã‚³ãƒ”ãƒ¼(ä½œæˆ)
 	UnicodeString org_path = get_parent_path(src_prm);
 	for (int i=0; i<dbuf->Count && !TaskCancel; i++) {
 		WaitIfPause();
@@ -1255,13 +1405,13 @@ void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 		UnicodeString sub_path = dnam;
 		sub_path.Delete(1, org_path.Length());
 		UnicodeString dst_nam = dst_path + sub_path;
-		UnicodeString msg = make_LogHdr(_T("CREATE"), dst_nam, true);
+		UnicodeString msg = make_LogHdr(L"CREATE", dst_nam, true);
 		if (!dir_exists(dst_nam)) {
 			SetLastError(NO_ERROR);
 			if (create_ForceDirs(dst_nam)) {
-				//‘®«
+				//å±æ€§
 				dir_CopyAttr(dnam, dst_nam, remove_ro);
-				//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
+				//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
 				if (Config->KeepTime) {
 					TDateTime ft = get_file_age(dnam);
 					if (ft>(TDateTime)0) set_file_age(dst_nam, ft);
@@ -1275,7 +1425,7 @@ void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 		}
 		else {
 			SkipCount++;
-			if (LogHideSkip) msg = EmptyStr; else msg[1] = 'S';
+			if (LogHideSkip) msg = EmptyStr; else msg[1] = L'S';
 		}
 
 		if (!msg.IsEmpty()) AddLog(msg);
@@ -1283,7 +1433,7 @@ void __fastcall TTaskThread::Task_CPYDIR(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œƒtƒ@ƒCƒ‹‚Ì•ÏŠ·
+//ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«ã®å¤‰æ›
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 {
@@ -1294,10 +1444,10 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 	CurFileName = fnam;
 	bool is_wmf = test_MetaExt(ExtractFileExt(fnam));
 
-	UnicodeString msg = make_LogHdr(_T("CVIMG"), fnam);
+	UnicodeString msg = make_LogHdr(L"CVIMG", fnam);
 
-	std::unique_ptr<Graphics::TBitmap> i_img(new Graphics::TBitmap());
-	std::unique_ptr<Graphics::TBitmap> r_img(new Graphics::TBitmap());
+	auto i_img = std::make_unique<Graphics::TBitmap>();
+	auto r_img = std::make_unique<Graphics::TBitmap>();
 	try {
 		i_img->Canvas->Lock();
 		r_img->Canvas->Lock();
@@ -1305,41 +1455,41 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 			WaitIfPause();
 			if (!is_clip && !EX_file_exists(fnam)) throw Exception(EmptyStr);
 
-			//ˆ—‘O‚Éƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğæ‚Á‚Ä‚¨‚­
+			//å‡¦ç†å‰ã«ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’å–ã£ã¦ãŠã
 			TDateTime ft;
 			if (!is_clip && Config->KeepTime) ft = get_file_age(fnam);
 
-			//“Ç‚İ‚İ
-			std::unique_ptr<TMetafile> mf(new TMetafile());
+			//èª­ã¿è¾¼ã¿
+			auto mf = std::make_unique<TMetafile>();
 			unsigned int i_wd, i_hi;
-			//ƒNƒŠƒbƒvƒ{[ƒh
+			//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰
 			if (is_clip) {
 				if (!Clipboard()->HasFormat(CF_BITMAP)) UserAbort(USTR_NoObject);
 				i_img->Assign(Clipboard());
 				i_wd = i_img->Width;
 				i_hi = i_img->Height;
 			}
-			//ƒƒ^ƒtƒ@ƒCƒ‹
+			//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 			else if (is_wmf) {
 				mf->LoadFromFile(fnam);
 				i_wd = mf->Width;
 				i_hi = mf->Height;
 			}
-			//‰æ‘œƒtƒ@ƒCƒ‹
+			//ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«
 			else {
-				TColor bg = test_FileExt(ExtractFileExt(fnam), ".png.gif")? Config->CvImg_mgn_color : col_None;
+				TColor bg = test_FileExt(ExtractFileExt(fnam), L".png.gif")? Config->CvImg_mgn_color : col_None;
 				if (load_ImageFile(fnam, i_img.get(), (Config->CvImg_not_use_prvw? WICIMG_FRAME : WICIMG_PREVIEW), bg)==0)
 					UserAbort(USTR_FaildLoad);
 				i_wd = i_img->Width;
 				i_hi = i_img->Height;
 			}
-			if (i_wd==0 || i_hi==0) TextAbort(_T("Œ³‰æ‘œ‚ÌƒTƒCƒY‚ª•s³‚Å‚·B"));
+			if (i_wd==0 || i_hi==0) TextAbort(L"å…ƒç”»åƒã®ã‚µã‚¤ã‚ºãŒä¸æ­£ã§ã™ã€‚");
 
-			//k¬EŠg‘å
+			//ç¸®å°ãƒ»æ‹¡å¤§
 			if (Config->CvImg_scale_mode>0) {
 				float r, r0, r1;
 
-				//ƒpƒ‰ƒ[ƒ^ƒ`ƒFƒbƒN
+				//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãƒã‚§ãƒƒã‚¯
 				switch (Config->CvImg_scale_mode) {
 				case 1:
 					if (Config->CvImg_scale_prm1==0) UserAbort(USTR_IllegalParam);
@@ -1351,31 +1501,31 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					if (Config->CvImg_scale_prm1==0) UserAbort(USTR_IllegalParam);
 				}
 
-				//•ÏXƒTƒCƒY‚ğ‹‚ß‚é
+				//å¤‰æ›´ã‚µã‚¤ã‚ºã‚’æ±‚ã‚ã‚‹
 				switch (Config->CvImg_scale_mode) {
-				case 2:	//c‰¡‚Ì’·‚¢•û
-					if (i_wd>i_hi) {	//‰¡‚Ì•û‚ª’·‚¢
+				case 2:	//ç¸¦æ¨ªã®é•·ã„æ–¹
+					if (i_wd>i_hi) {	//æ¨ªã®æ–¹ãŒé•·ã„
 						r = 1.0 * i_hi / i_wd;
 						i_wd = Config->CvImg_scale_prm1;
 						i_hi = i_wd * r;
 					}
-					else {			//c‚Ì•û‚ª’·‚¢
+					else {			//ç¸¦ã®æ–¹ãŒé•·ã„
 						r = 1.0 * i_wd / i_hi;
 						i_hi = Config->CvImg_scale_prm1;
 						i_wd = i_hi * r;
 					}
 					break;
-				case 3:	//‰¡ƒTƒCƒY‚ğw’è
+				case 3:	//æ¨ªã‚µã‚¤ã‚ºã‚’æŒ‡å®š
 					r = 1.0 * i_hi / i_wd;
 					i_wd = Config->CvImg_scale_prm1;
 					i_hi = i_wd * r;
 					break;
-				case 4:	//cƒTƒCƒY‚ğw’è
+				case 4:	//ç¸¦ã‚µã‚¤ã‚ºã‚’æŒ‡å®š
 					r = 1.0 * i_wd / i_hi;
 					i_hi = Config->CvImg_scale_prm1;
 					i_wd = i_hi * r;
 					break;
-				case 5: case 7: //w’èƒTƒCƒY‚Éû‚ß‚é/ —]”’•t‚«
+				case 5: case 7: //æŒ‡å®šã‚µã‚¤ã‚ºã«åã‚ã‚‹/ ä½™ç™½ä»˜ã
 					r0 = 1.0 * i_wd / i_hi;
 					r1 = 1.0 * Config->CvImg_scale_prm1 / Config->CvImg_scale_prm2;
 					if (r0>r1) {
@@ -1389,11 +1539,11 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 						i_wd = i_hi * r;
 					}
 					break;
-				case 6:	//w’èƒTƒCƒY‚ÉƒXƒgƒŒƒbƒ`
+				case 6:	//æŒ‡å®šã‚µã‚¤ã‚ºã«ã‚¹ãƒˆãƒ¬ãƒƒãƒ
 					i_wd = Config->CvImg_scale_prm1;
 					i_hi = Config->CvImg_scale_prm2;
 					break;
-				case 8:	//w’èƒTƒCƒY‚É‡‚í‚¹‚ÄØ‚èo‚µ
+				case 8:	//æŒ‡å®šã‚µã‚¤ã‚ºã«åˆã‚ã›ã¦åˆ‡ã‚Šå‡ºã—
 					r0 = 1.0 * i_wd / i_hi;
 					r1 = 1.0 * Config->CvImg_scale_prm1 / Config->CvImg_scale_prm2;
 					if (r0<r1) {
@@ -1409,16 +1559,16 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					break;
 				}
 
-				//k¬EŠg‘å
-				//ƒƒ^ƒtƒ@ƒCƒ‹
+				//ç¸®å°ãƒ»æ‹¡å¤§
+				//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 				if (is_wmf) {
 					if (Config->CvImg_scale_mode==1) {
-						//”{—¦w’è
+						//å€ç‡æŒ‡å®š
 						float r = Config->CvImg_scale_prm1/100.0;
 						r_img->SetSize(i_wd * r, i_hi * r);
 					}
 					else {
-						//cE‰¡ƒTƒCƒYw’è
+						//ç¸¦ãƒ»æ¨ªã‚µã‚¤ã‚ºæŒ‡å®š
 						r_img->SetSize(i_wd, i_hi);
 					}
 					TRect rc = Rect(0, 0, r_img->Width, r_img->Height);
@@ -1426,23 +1576,23 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					r_img->Canvas->FillRect(rc);
 					r_img->Canvas->StretchDraw(rc, mf.get());
 				}
-				//‰æ‘œƒtƒ@ƒCƒ‹
+				//ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«
 				else {
-					//•âŠÔ‚·‚é
+					//è£œé–“ã™ã‚‹
 					if (Config->CvImg_scale_opt>=0 && Config->CvImg_scale_opt<=3) {
-						//”{—¦w’è
+						//å€ç‡æŒ‡å®š
 						if (Config->CvImg_scale_mode==1) {
 							if (!WIC_resize_image(i_img.get(), r_img.get(),
 								Config->CvImg_scale_prm1/100.0, 0, 0, Config->CvImg_scale_opt))
 									UserAbort(USTR_FaildProc);
 						}
-						//cE‰¡ƒTƒCƒYw’è
+						//ç¸¦ãƒ»æ¨ªã‚µã‚¤ã‚ºæŒ‡å®š
 						else {
 							if (!WIC_resize_image(i_img.get(), r_img.get(), 0.0, i_wd, i_hi, Config->CvImg_scale_opt))
 								UserAbort(USTR_FaildProc);
 						}
 					}
-					//•âŠÔ‚µ‚È‚¢
+					//è£œé–“ã—ãªã„
 					else {
 						int r_wd = i_wd;
 						int r_hi = i_hi;
@@ -1457,10 +1607,10 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					}
 				}
 
-				//Œ‹‰Ê‚ğŠ„‚è“–‚Ä‚é
+				//çµæœã‚’å‰²ã‚Šå½“ã¦ã‚‹
 				int xp, yp;
 				switch (Config->CvImg_scale_mode) {
-				case 7:	//—]”’‚ğ•t‚¯‚é
+				case 7:	//ä½™ç™½ã‚’ä»˜ã‘ã‚‹
 					xp = (Config->CvImg_scale_prm1 - i_wd)/2;
 					yp = (Config->CvImg_scale_prm2 - i_hi)/2;
 					i_img->SetSize(Config->CvImg_scale_prm1, Config->CvImg_scale_prm2);
@@ -1468,7 +1618,7 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					i_img->Canvas->FillRect(Rect(0, 0, Config->CvImg_scale_prm1, Config->CvImg_scale_prm2));
 					i_img->Canvas->Draw(xp, yp, r_img.get());
 					break;
-				case 8:	//Ø‚èo‚µ
+				case 8:	//åˆ‡ã‚Šå‡ºã—
 					xp = (i_wd - Config->CvImg_scale_prm1)/2;
 					yp = (i_hi - Config->CvImg_scale_prm2)/2;
 					i_img->SetSize(Config->CvImg_scale_prm1, Config->CvImg_scale_prm2);
@@ -1479,7 +1629,7 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 					i_img->Handle = r_img->ReleaseHandle();
 				}
 			}
-			//k¬EŠg‘å‚µ‚È‚¢
+			//ç¸®å°ãƒ»æ‹¡å¤§ã—ãªã„
 			else if (is_wmf) {
 				i_img->SetSize(mf->Width, mf->Height);
 				i_img->Canvas->Brush->Color = Config->CvImg_mgn_color;
@@ -1487,10 +1637,10 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 				i_img->Canvas->Draw(0, 0, mf.get());
 			}
 
-			//ƒOƒŒ[ƒXƒP[ƒ‹‰»
+			//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«åŒ–
 			if (Config->CvImg_grayscale) WIC_grayscale_image(i_img.get());
 
-			//ƒtƒ@ƒCƒ‹–¼‚Ì•ÏX
+			//ãƒ•ã‚¡ã‚¤ãƒ«åã®å¤‰æ›´
 			UnicodeString bnam;
 			if (is_clip) {
 				bnam = Config->CvImg_clip_name;
@@ -1515,12 +1665,12 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 			cat_DestFile(msg, cv_nam);
 			DstFileName = cv_nam;
 
-			//Œ`®•ÏŠ·‚µ‚Ä•Û‘¶
+			//å½¢å¼å¤‰æ›ã—ã¦ä¿å­˜
 			if (!WIC_save_image(cv_nam, i_img.get(),
 				Config->CvImg_quality, Config->CvImg_ycrcb, Config->CvImg_grayscale, Config->CvImg_cmp_mode))
 					UserAbort(USTR_FaildSave);
 
-			//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğİ’è
+			//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’è¨­å®š
 			if (!is_clip && Config->KeepTime && ft>(TDateTime)0) set_file_age(cv_nam, ft);
 
 			OkCount++;
@@ -1531,7 +1681,7 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 		}
 		catch (...) {
 			ErrCount++;
-			msg[1] = 'E';
+			msg[1] = L'E';
 		}
 	}
 	__finally {
@@ -1545,7 +1695,7 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//Jpeg ƒtƒ@ƒCƒ‹‚©‚ç Exif î•ñ‚ğíœ
+//Jpeg ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰ Exif æƒ…å ±ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_DLEXIF(UnicodeString prm)
 {
@@ -1553,13 +1703,13 @@ void __fastcall TTaskThread::Task_DLEXIF(UnicodeString prm)
 	UnicodeString onam = prm + ExtractFileName(fnam);
 
 	CurFileName = fnam;
-	UnicodeString msg = make_LogHdr(_T("DLEXIF"), fnam);
+	UnicodeString msg = make_LogHdr(L"DLEXIF", fnam);
 
 	try {
 		int res = EXIF_DelJpgExif(fnam, onam, Config->KeepTime);
 		if (res==-1) throw Exception(EmptyStr);
 		if (res==1) {
-			if (LogHideSkip) msg = EmptyStr; else msg[1] = 'S';
+			if (LogHideSkip) msg = EmptyStr; else msg[1] = L'S';
 			SkipCount++;
 		}
 		else {
@@ -1568,7 +1718,7 @@ void __fastcall TTaskThread::Task_DLEXIF(UnicodeString prm)
 	}
 	catch (...) {
 		ErrCount++;
-		msg[1] = 'E';
+		msg[1] = L'E';
 	}
 
 	if (!msg.IsEmpty()) AddLog(msg);
@@ -1576,7 +1726,7 @@ void __fastcall TTaskThread::Task_DLEXIF(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//HTMLƒwƒ‹ƒv(.chm)‚©‚çƒ\[ƒX‚ğ’Šo
+//HTMLãƒ˜ãƒ«ãƒ—(.chm)ã‹ã‚‰ã‚½ãƒ¼ã‚¹ã‚’æŠ½å‡º
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_EXTCHM(UnicodeString prm)
 {
@@ -1587,37 +1737,38 @@ void __fastcall TTaskThread::Task_EXTCHM(UnicodeString prm)
 	fnam = ExtractFileName(fnam);
 
 	UnicodeString cmdln;
-	cmdln.sprintf(_T("hh.exe -decompile %s %s"), o_dir.c_str(), fnam.c_str());
-	AddLog("  EXECUTE " + cmdln);
+	cmdln.sprintf(L"hh.exe -decompile \"%s\" \"%s\"", o_dir.c_str(), fnam.c_str());
+	AddLog(L"  EXECUTE " + cmdln);
 	STARTUPINFO si = {sizeof(STARTUPINFO)};
 	si.dwFlags	   = STARTF_USESHOWWINDOW;
 	si.wShowWindow = SW_SHOWNORMAL;
-	PROCESS_INFORMATION pi;
+	PROCESS_INFORMATION pi = {};
 	if (::CreateProcess(NULL, cmdln.c_str(), NULL, NULL, TRUE, 0, NULL, c_dir.c_str(), &si, &pi)) {
-		//I—¹‘Ò‚¿
-		while (::WaitForSingleObject(pi.hProcess, 50)==WAIT_TIMEOUT) Sleep(MIN_INTERVAL);
-		::CloseHandle(pi.hThread);
-		::CloseHandle(pi.hProcess);
+		WinHandleGuard thread(pi.hThread);
+		WinHandleGuard process(pi.hProcess);
+		//çµ‚äº†å¾…ã¡
+		while (!Terminated && !TaskCancel &&
+			   ::WaitForSingleObject(process.Get(), 50)==WAIT_TIMEOUT) Sleep(MIN_INTERVAL);
 	}
 	CurFileName = EmptyStr;
 }
 
 //---------------------------------------------------------------------------
-//ƒoƒbƒNƒAƒbƒv
+//ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_BACKUP(UnicodeString prm)
 {
 	UnicodeString src_path = split_pre_tab(prm);
 	UnicodeString dst_path = prm;
 
-	//ƒRƒs[Œ³æ“¾
-	std::unique_ptr<TStringList> src_lst(new TStringList());
+	//ã‚³ãƒ”ãƒ¼å…ƒå–å¾—
+	auto src_lst = std::make_unique<TStringList>();
 	PreCount = 0;
 	GetFilesEx(src_path, Config->Bakup_inc_mask, Config->Bakup_exc_mask, src_lst.get(),
 				Config->Bakup_sub_sw, Config->Bakup_skip_dir, NULL, true, true);
 	PreCount = 0;
 
-	//ƒRƒs[
+	//ã‚³ãƒ”ãƒ¼
 	if (src_lst->Count>0) {
 		src_lst->Sort();
 		for (int i=0; i<src_lst->Count && !TaskCancel; i++) {
@@ -1626,29 +1777,30 @@ void __fastcall TTaskThread::Task_BACKUP(UnicodeString prm)
 			UnicodeString sub_path = fnam;
 			sub_path.Delete(1, src_path.Length());
 			sub_path = ExtractFilePath(sub_path);
-			Task_CPY(fnam + "\t" + dst_path + sub_path);
+			Task_CPY(fnam + L"\t" + dst_path + sub_path);
 		}
 	}
 	if (TaskCancel) return;
-	AddLog("         ƒRƒs[I—¹" + get_ResCntStr(OkCount, ErrCount, SkipCount, 0, true));
+	AddLog(L"         ã‚³ãƒ”ãƒ¼çµ‚äº†" + get_ResCntStr(OkCount, ErrCount, SkipCount, 0, true));
 	SubCount = OkCount = SkipCount = ErrCount = 0;
 
-	//ƒ~ƒ‰[ƒŠƒ“ƒO
+	//ãƒŸãƒ©ãƒ¼ãƒªãƒ³ã‚°
 	if (Config->Bakup_mirror) {
 		UnicodeString msg;
-		msg.sprintf(_T("         ƒ~ƒ‰[ƒŠƒ“ƒOŠJn  %s"), dst_path.c_str());
+		msg.sprintf(L"         ãƒŸãƒ©ãƒ¼ãƒªãƒ³ã‚°é–‹å§‹  %s", dst_path.c_str());
 		if (!dir_exists(src_path)) {
-			set_LogErrMsg(msg, "ƒoƒbƒNƒAƒbƒvŒ³‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB");
+			set_LogErrMsg(msg, L"ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—å…ƒãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ã€‚");
 			AddLog(msg);
 			return;
 		}
 		AddLog(msg);
 
-		//ƒoƒbƒNƒAƒbƒvŒ³‚É‚È‚¢ƒtƒ@ƒCƒ‹‚ğíœ
-		std::unique_ptr<TStringList> dst_lst(new TStringList());
-		std::unique_ptr<TStringList> dir_lst(new TStringList());
+		//ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—å…ƒã«ãªã„ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å‰Šé™¤
+		auto dst_lst = std::make_unique<TStringList>();
+		auto dir_lst = std::make_unique<TStringList>();
 		PreCount = 0;
-		GetFilesEx(dst_path, "*.*", EmptyStr, dst_lst.get(), Config->Bakup_sub_sw, EmptyStr, dir_lst.get());
+		// str_match ã® *.* ã¯æ‹¡å¼µå­ã®ãªã„ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¸€è‡´ã—ãªã„ãŸã‚ã€å…¨ãƒ•ã‚¡ã‚¤ãƒ«ã¯ * ã§å–å¾—ã™ã‚‹ã€‚
+		GetFilesEx(dst_path, L"*", EmptyStr, dst_lst.get(), Config->Bakup_sub_sw, EmptyStr, dir_lst.get());
 		PreCount = 0;
 		for (int i=0; i<dst_lst->Count && !TaskCancel; i++) {
 			SubCount = dst_lst->Count - i;
@@ -1656,52 +1808,55 @@ void __fastcall TTaskThread::Task_BACKUP(UnicodeString prm)
 			if (!file_exists(src_path + get_tkn_r(fnam, dst_path))) Task_DEL(fnam);
 		}
 
-		//ƒoƒbƒNƒAƒbƒvŒ³‚É‚È‚¢ƒfƒBƒŒƒNƒgƒŠ‚ğíœ
+		//ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—å…ƒã«ãªã„ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å‰Šé™¤
 		if (Config->Bakup_sub_sw) {
 			for (int i=0; i<dir_lst->Count && !TaskCancel; i++) {
 				UnicodeString pnam = dir_lst->Strings[i];
 				UnicodeString snam = get_tkn_r(pnam, dst_path);
 				while (!snam.IsEmpty() && !dir_exists(src_path + snam) && dir_exists(pnam)) {
-					Task_DEL(IncludeTrailingPathDelimiter(pnam));
+					// å…ƒã«ãªã„ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‰Šé™¤ã§ã¯ã€ã‚³ãƒ”ãƒ¼ç”¨ã®æ—¥ä»˜æ¡ä»¶ã‚’é©ç”¨ã—ãªã„ã€‚
+					Task_DEL(IncludeTrailingPathDelimiter(pnam), false);
 					snam = get_parent_path(snam);
 				}
 			}
 		}
 
-		AddLog("         ƒ~ƒ‰[ƒŠƒ“ƒOI—¹" + get_ResCntStr(OkCount, ErrCount, SkipCount, 0, true));
+		AddLog(L"         ãƒŸãƒ©ãƒ¼ãƒªãƒ³ã‚°çµ‚äº†" + get_ResCntStr(OkCount, ErrCount, SkipCount, 0, true));
 		SubCount = OkCount = SkipCount = ErrCount = 0;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ìƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğÅVƒtƒ@ƒCƒ‹‚Ì‚à‚Ì‚Éİ’è
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’æœ€æ–°ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚‚ã®ã«è¨­å®š
 //---------------------------------------------------------------------------
 TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 {
 	dnam = IncludeTrailingPathDelimiter(dnam);
-	UnicodeString sea_str = dnam + "*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert("\\\\?\\", 1);
+	UnicodeString sea_str = dnam + L"*";
+	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
 
 	TDateTime dt = 0.0;
 	int i_cnt = 0;
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		int cnt = 0;
 		do {
 			WaitIfPause();
 			if ((sr.Attr & faDirectory)==0) continue;
-			if (ContainsStr("..", sr.Name)) continue;
+			if (IsDotDirectory(sr.Name)) continue;
 			if (!ShowHideAtr   && (sr.Attr & faHidden))  continue;
 			if (!ShowSystemAtr && (sr.Attr & faSysFile)) continue;
+			if (is_SymLink(dnam + sr.Name)) continue;
 			dt = std::max(dt, SetDirTime(dnam + sr.Name));
 			if (++cnt%32==0) Sleep(MIN_INTERVAL);
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 		i_cnt += cnt;
 	}
 
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		int cnt = 0;
 		do {
 			WaitIfPause();
@@ -1711,7 +1866,6 @@ TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 			dt = std::max(dt, sr.TimeStamp);
 			if (++cnt%128==0) Sleep(MIN_INTERVAL);
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 		i_cnt += cnt;
 	}
 
@@ -1719,10 +1873,10 @@ TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 		CurFileName = ExcludeTrailingPathDelimiter(dnam);
 		TDateTime o_dt = get_file_age(dnam);
 		if (!WithinPastMilliSeconds(o_dt, dt, TimeTolerance) && i_cnt>0) {
-			UnicodeString msg = make_LogHdr(_T("TIME"), dnam, true, 14);	//***
-			msg.cat_sprintf(_T("  %s ---> %s"), format_DateTime(o_dt).c_str(), format_DateTime(dt).c_str());
+			UnicodeString msg = make_LogHdr(L"TIME", dnam, true, 14);	//***
+			msg.cat_sprintf(L"  %s ---> %s", format_DateTime(o_dt).c_str(), format_DateTime(dt).c_str());
 			SetLastError(NO_ERROR);
-			AddDebugLog("Call SetFileTime");
+			AddDebugLog(L"Call SetFileTime");
 			if (set_file_age(dnam, dt, ForceDel)) {
 				OkCount++;
 			}
@@ -1730,7 +1884,7 @@ TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 				ErrCount++;
 				set_LogErrMsg(msg);
 			}
-			AddDebugLog("Return");
+			AddDebugLog(L"Return");
 			AddLog(msg);
 		}
 		else {
@@ -1749,29 +1903,31 @@ void __fastcall TTaskThread::Task_DIRTIME(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ÌNTFSˆ³k/‰ğœ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®NTFSåœ§ç¸®/è§£é™¤
 //---------------------------------------------------------------------------
 void TTaskThread::MakeCompList(UnicodeString dnam)
 {
 	dnam = IncludeTrailingPathDelimiter(dnam);
 
-	UnicodeString sea_str = dnam + "*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert("\\\\?\\", 1);
+	UnicodeString sea_str = dnam + L"*";
+	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		int cnt = 0;
 		do {
 			WaitIfPause();
 			if ((sr.Attr & faDirectory)==0) continue;
-			if (ContainsStr("..", sr.Name)) continue;
+			if (IsDotDirectory(sr.Name)) continue;
+			if (is_SymLink(dnam + sr.Name)) continue;
 			MakeCompList(dnam + sr.Name);
 			if (++cnt%32==0) Sleep(MIN_INTERVAL);
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 	}
 
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	if (!TaskCancel && FindFirst(sea_str, faAnyFile, sr)==0) {
+		SearchRecGuard search_guard(sr);
 		int cnt = 0;
 		do {
 			WaitIfPause();
@@ -1780,7 +1936,7 @@ void TTaskThread::MakeCompList(UnicodeString dnam)
 			UnicodeString fnam = dnam + sr.Name;
 			if (Config->DirComp_sw && Config->DirComp_ext_sw) {
 				UnicodeString fext = get_extension(fnam);
-				if (!test_TxtExt(fext) && !test_FileExt(fext, ".bmp.ico.wav")) {
+				if (!test_TxtExt(fext) && !test_FileExt(fext, L".bmp.ico.wav")) {
 					bool skip = test_FileExt(fext, FEXT_ARCHIVE) || test_FileExt(fext, FExt7zDll);
 					if (!skip) skip = test_FileExt(fext, FEXT_IMAGE FEXT_META);
 					if (!skip) skip = test_FileExt(fext, get_img_fext());
@@ -1796,7 +1952,6 @@ void TTaskThread::MakeCompList(UnicodeString dnam)
 			PreCount = TaskObjList->Count;
 			if (++cnt%128==0) Sleep(MIN_INTERVAL);		//***
 		} while(FindNext(sr)==0 && !TaskCancel);
-		FindClose(sr);
 	}
 
 	if (!TaskCancel) {
@@ -1807,6 +1962,7 @@ void TTaskThread::MakeCompList(UnicodeString dnam)
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Task_DIRCOMP(UnicodeString prm)
 {
+	TaskObjList->Clear();
 	PreCount = 0;
 	MakeCompList(prm);
 	PreCount = 0;
@@ -1830,9 +1986,9 @@ void __fastcall TTaskThread::Task_DIRCOMP(UnicodeString prm)
 			CurProgress = 1.0 * i/TaskObjList->Count;
 
 			UnicodeString fnam = TaskObjList->Strings[i];
-			bool is_dir = remove_end_s(fnam, '\\');
+			bool is_dir = remove_end_s(fnam, L'\\');
 			CurFileName = ExtractFileDir(fnam);
-			msg = make_LogHdr((Config->DirComp_sw? _T("COMP") : _T("UNCOMP")), fnam, is_dir);
+			msg = make_LogHdr((Config->DirComp_sw? L"COMP" : L"UNCOMP"), fnam, is_dir);
 			if (set_CompressAttr(fnam, Config->DirComp_sw)) {
 				OkCount++;
 				if (Config->DirComp_sw) {
@@ -1849,7 +2005,7 @@ void __fastcall TTaskThread::Task_DIRCOMP(UnicodeString prm)
 		}
 
 		if (r_size>0) {
-			AddLog(msg.sprintf(_T("         ƒTƒCƒY‚ª %s Œ¸­‚µ‚Ü‚µ‚½B"), get_size_str_G(r_size, 0, SizeDecDigits, 1).c_str()));
+			AddLog(msg.sprintf(L"         ã‚µã‚¤ã‚ºãŒ %s æ¸›å°‘ã—ã¾ã—ãŸã€‚", get_size_str_G(r_size, 0, SizeDecDigits, 1).c_str()));
 		}
 	}
 
@@ -1858,7 +2014,7 @@ void __fastcall TTaskThread::Task_DIRCOMP(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒXƒN‚ÌŠJn
+//ã‚¿ã‚¹ã‚¯ã®é–‹å§‹
 //---------------------------------------------------------------------------
 bool __fastcall TTaskThread::TaskStart()
 {
@@ -1873,18 +2029,18 @@ bool __fastcall TTaskThread::TaskStart()
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒXƒN‚ÌI—¹(’†’f)ˆ—
+//ã‚¿ã‚¹ã‚¯ã®çµ‚äº†(ä¸­æ–­)å‡¦ç†
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::FinishTask()
 {
-	//ƒƒO•\¦
+	//ãƒ­ã‚°è¡¨ç¤º
 	float tcnt = (GetTickCount() - StartCount)/1000.0;
 	TFormatSettings fs = TFormatSettings::Create();
-	UnicodeString msg = FormatDateTime("hh:nn:ss ", Now(), fs);
-	msg.cat_sprintf(_T("%sI—¹ %5.1f•b"), TaskCmdList->Values[CmdName].c_str(), tcnt);
+	UnicodeString msg = FormatDateTime(L"hh:nn:ss ", Now(), fs);
+	msg.cat_sprintf(L"%sçµ‚äº† %5.1fç§’", TaskCmdList->Values[CmdName].c_str(), tcnt);
 	msg += get_ResCntStr(OkCount, ErrCount, SkipCount, 0, true);
 	if (TaskCancel) {
-		msg.cat_sprintf(_T("  CANCELED:%u"), Config->TaskList->Count + 1);
+		msg.cat_sprintf(L"  CANCELED:%u", Config->TaskList->Count + 1);
 		Config->TaskList->Clear();
 		XCMD_Aborted = true;
 	}
@@ -1898,9 +2054,8 @@ void __fastcall TTaskThread::FinishTask()
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::Execute()
 {
-	::CoInitialize(NULL);
-
-	::timeBeginPeriod(MIN_INTERVAL);
+	ComInitializationGuard com;
+	TimerPeriodGuard timer_period(MIN_INTERVAL);
 
 	while (!Terminated) {
 		try {
@@ -1921,9 +2076,9 @@ void __fastcall TTaskThread::Execute()
 					CmdName = split_pre_tab(lbuf);
 					UnicodeString prmstr = lbuf;
 					if (!CmdName.IsEmpty() && !prmstr.IsEmpty()) {
-						AddDebugLog("Start:", CmdName);
+						AddDebugLog(L"Start:", CmdName);
 
-						switch (idx_of_word_i("CPY|MOV|DEL|CPYDIR|CMPDEL|CVIMG|DLEXIF|EXTCHM|BACKUP|DTIME|DCOMP", CmdName)) {
+						switch (idx_of_word_i(L"CPY|MOV|DEL|CPYDIR|CMPDEL|CVIMG|DLEXIF|EXTCHM|BACKUP|DTIME|DCOMP", CmdName)) {
 						case  0: Task_CPY(prmstr);			break;
 						case  1: Task_CPY(prmstr, true);	break;
 						case  2: Task_DEL(prmstr);			break;
@@ -1947,18 +2102,10 @@ void __fastcall TTaskThread::Execute()
 		}
 		catch (...) {
 			ErrCount++;
-			AddLog("E —áŠOƒGƒ‰[\r\n    " + SysErrorMessage(EVENT_E_INTERNALEXCEPTION));
+			AddLog(L"E ä¾‹å¤–ã‚¨ãƒ©ãƒ¼\r\n    " + SysErrorMessage(EVENT_E_INTERNALEXCEPTION));
 			TaskCancel = true;
 			FinishTask();
 		}
 	}
-
-	::timeEndPeriod(MIN_INTERVAL);
-
-	delete TaskObjList;
-	delete Config;
-	delete TaskRWLock;
-
-	::CoUninitialize();
 }
 //---------------------------------------------------------------------------

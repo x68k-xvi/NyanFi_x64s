@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DirDlg.h
- * @brief “o˜^ƒfƒBƒŒƒNƒgƒŠ/“ÁêƒtƒHƒ‹ƒ_ˆê——/QÆ
+ * @brief ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª/ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§/å‚ç…§
  */
 //---------------------------------------------------------------------------
 #ifndef DirDlgH
@@ -18,15 +18,16 @@
 #include <Vcl.Buttons.hpp>
 #include <Vcl.Menus.hpp>
 #include <Vcl.ToolWin.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 /**
- * @brief “o˜^ƒfƒBƒŒƒNƒgƒŠ/“ÁêƒtƒHƒ‹ƒ_ˆê——/QÆ
+ * @brief ç™»éŒ²ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª/ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§/å‚ç…§
  */
 class TRegDirDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AddItemAction;
 	TAction *AddNyanFiAction;
 	TAction *AddPathAction;
@@ -85,7 +86,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall RegDirHeaderDrawSection(THeaderControl *HeaderControl, THeaderSection *Section,
@@ -127,16 +127,17 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall FilterEditKeyPress(TObject *Sender, System::WideChar &Key);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	int SelIndex;
 
 	bool KeyHandled;
+	bool SpDirColumnInitialized;
 
-	UsrScrollPanel *ListScrPanel;	//ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+	std::unique_ptr<UsrScrollPanel> ListScrPanel;	//ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
-	TStringList *EnvVarList;
-	TStringList *SpDirList;
-	TStringList *SpDirBuff;
+	std::unique_ptr<TStringList> EnvVarList;
+	std::unique_ptr<TStringList> SpDirList;
+	std::unique_ptr<TStringList> SpDirBuff;
 
 	void __fastcall WmFormShowed(TMessage &msg);
 
@@ -147,18 +148,18 @@ private:	// ƒ†[ƒU[éŒ¾
 
 	void __fastcall WmNyanFiFlIcon(TMessage &msg) { RegDirListBox->Invalidate(); }
 
-	void __fastcall UpdateSpDirList(bool reload = false);
+	void __fastcall UpdateSpDirList(bool reload = false, bool force_update = false);
 	void __fastcall SetOptBtn();
 	int  __fastcall IndexOfDir(UnicodeString dnam);
 	void __fastcall ChangeItemActionExecute(int chg_mod);
 
 	UnicodeString __fastcall GetCurDirItem(bool dsp_sw = false, bool nam_sw = false, bool exe_sw = false);
 
-public:		// ƒ†[ƒU[éŒ¾
-	bool IsSpecial;		//!< “ÁêƒtƒHƒ‹ƒ_ˆê——
-	bool IsAddMode;		//!< ’Ç‰Áƒ‚[ƒh
-	bool IsSelect;		//!< ‘I‘ğƒ‚[ƒh
-	bool ToFilter;		//!< ƒtƒBƒ‹ƒ^—“‚ÉƒtƒH[ƒJƒX
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	bool IsSpecial;		//!< ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§
+	bool IsAddMode;		//!< è¿½åŠ ãƒ¢ãƒ¼ãƒ‰
+	bool IsSelect;		//!< é¸æŠãƒ¢ãƒ¼ãƒ‰
+	bool ToFilter;		//!< ãƒ•ã‚£ãƒ«ã‚¿æ¬„ã«ãƒ•ã‚©ãƒ¼ã‚«ã‚¹
 	UnicodeString CmdStr;
 
 	__fastcall TRegDirDlg(TComponent* Owner);

@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DistrDlg.h
- * @brief U‚è•ª‚¯ƒ_ƒCƒAƒƒO
+ * @brief æŒ¯ã‚Šåˆ†ã‘ãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //---------------------------------------------------------------------------
 #ifndef DistrDlgH
@@ -20,14 +20,15 @@
 #include <Vcl.Menus.hpp>
 #include "usr_spbar.h"
 #include <Vcl.Mask.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief U‚è•ª‚¯ƒ_ƒCƒAƒƒO
+ * @brief æŒ¯ã‚Šåˆ†ã‘ãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TDistributionDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AddRegAction;
 	TAction *ChgRegAction;
 	TAction *DelRegAction;
@@ -90,7 +91,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall PrvListHeaderDrawSection(THeaderControl *HeaderControl, THeaderSection *Section,
@@ -131,31 +131,37 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall GroupCheckActionExecute(TObject *Sender);
 	void __fastcall PrvListActionExecute(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	SttProgressBar *SttPrgBar;		//ƒvƒƒOƒŒƒXƒo[
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<SttProgressBar> SttPrgBar;	//ãƒ—ãƒ­ã‚°ãƒ¬ã‚¹ãƒãƒ¼
+	std::unique_ptr<TStringList> ItemListOwner;
+	std::unique_ptr<TStringList> DistrListOwner;
+
 	int PrvSortMode;
+	int RegTitleWidth;
+	int RegMaskWidth;
 	UnicodeString LastDistDir;
 	UnicodeString DistrFile;
-	bool RegEnabled;				//“o˜^“à—e‚Ì•ÏX‚ğ‹–‰Â
+	bool RegEnabled;				//ç™»éŒ²å†…å®¹ã®å¤‰æ›´ã‚’è¨±å¯
 
 	void __fastcall WmFormShowed(TMessage &msg);
 
 	void __fastcall AssignRegListBox();
+	void __fastcall UpdateRegColumnWidths();
 	bool __fastcall LoadDistrFile();
 	bool __fastcall SaveDistrFile();
 	void __fastcall UpdatePreview(bool upd = true);
 	UnicodeString __fastcall MakeRegItem(int idx = -1);
 	bool __fastcall MatchRegItem(int idx);
-	bool __fastcall MatchRegMask(UnicodeString mask, UnicodeString nnam);
+	bool __fastcall MatchRegMask(UnicodeString mask, const UnicodeString &nnam);
 	void __fastcall UpdateListItem(int idx);
 
-public:		// ƒ†[ƒU[éŒ¾
-	TStringList *ItemList;			//!< IN ‘ÎÛƒŠƒXƒg
-	TStringList *DistrList;			//!< OUT U‚è•ª‚¯ƒŠƒXƒg(ƒtƒ@ƒCƒ‹–¼ \t U‚è•ª‚¯æ)
-	UnicodeString OppPath;			//!< ”½‘ÎƒpƒX
-	bool IsMove;					//!< true=ˆÚ“®/ false=ƒRƒs[
-	bool ImmediateExe;				//!< Šm”F–³‚µ‚Å’¼‚¿‚ÉÀs
-	int  SkipCount;					//!< U‚è•ª‚¯æ•sİ‚É‚æ‚éƒXƒLƒbƒv”
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	TStringList *ItemList;			//!< IN å¯¾è±¡ãƒªã‚¹ãƒˆ (éæ‰€æœ‰)
+	TStringList *DistrList;			//!< OUT æŒ¯ã‚Šåˆ†ã‘ãƒªã‚¹ãƒˆ(ãƒ•ã‚¡ã‚¤ãƒ«å \t æŒ¯ã‚Šåˆ†ã‘å…ˆã€éæ‰€æœ‰)
+	UnicodeString OppPath;			//!< åå¯¾ãƒ‘ã‚¹
+	bool IsMove;					//!< true=ç§»å‹•/ false=ã‚³ãƒ”ãƒ¼
+	bool ImmediateExe;				//!< ç¢ºèªç„¡ã—ã§ç›´ã¡ã«å®Ÿè¡Œ
+	int  SkipCount;					//!< æŒ¯ã‚Šåˆ†ã‘å…ˆä¸åœ¨ã«ã‚ˆã‚‹ã‚¹ã‚­ãƒƒãƒ—æ•°
 
 	__fastcall TDistributionDlg(TComponent* Owner);
 

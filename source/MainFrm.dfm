@@ -280,6 +280,7 @@ object NyanFiForm: TNyanFiForm
           ParentBackground = False
           TabOrder = 1
           OnDockDrop = ImgSidePanelDockDrop
+          OnDockOver = ImgSidePanelDockOver
           object ToolBarI2: TToolBar
             Left = 0
             Top = 0

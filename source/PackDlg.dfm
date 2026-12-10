@@ -128,7 +128,6 @@ object PackArcDlg: TPackArcDlg
       Style = csDropDownList
       Anchors = [akLeft, akTop, akRight]
       TabOrder = 0
-      ExplicitWidth = 311
     end
     object SfxCheckBox: TCheckBox
       Left = 98

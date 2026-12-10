@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file KeyDlg.h
- * @brief ƒL[Š„‚è“–‚Äˆê——
+ * @brief ã‚­ãƒ¼å‰²ã‚Šå½“ã¦ä¸€è¦§
  */
 //---------------------------------------------------------------------------
 #ifndef KeyDlgH
 #define KeyDlgH
 
 //---------------------------------------------------------------------------
+#include <memory>
+
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <Vcl.ActnList.hpp>
@@ -23,11 +25,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒL[Š„‚è“–‚Äˆê——
+ * @brief ã‚­ãƒ¼å‰²ã‚Šå½“ã¦ä¸€è¦§
  */
 class TKeyListDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *HelpCmdAction;
 	TAction *MigemoAction;
 	TAction *ShowAllCmdAction;
@@ -60,7 +62,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall KeyTabControlDrawTab(TCustomTabControl *Control, int TabIndex, const TRect &Rect, bool Active);
 	void __fastcall KeyTabControlChange(TObject *Sender);
@@ -88,8 +89,9 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall HelpCmdActionUpdate(TObject *Sender);
 	void __fastcall OptionItemClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *CurList;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> CurList;
+	std::unique_ptr<TStringList> KeySymbolMatches;
 	int  KeySortMode;
 	bool KeyHandled;
 
@@ -100,8 +102,8 @@ private:	// ƒ†[ƒU[éŒ¾
 
 	void __fastcall GetStrList(TStringList *lst);
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *GridScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	UnicodeString CommandStr;
 	bool ToFilter;

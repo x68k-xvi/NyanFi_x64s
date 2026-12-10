@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// •¶š—ñ‘€ì															//
+ï»¿//----------------------------------------------------------------------//
+// æ–‡å­—åˆ—æ“ä½œ															//
 //																		//
 //----------------------------------------------------------------------//
 #include <vector>
@@ -9,7 +9,7 @@
 bool DebugOut = false;
 
 //---------------------------------------------------------------------------
-//ƒfƒoƒbƒO•¶š—ñ‘—M
+//ãƒ‡ãƒãƒƒã‚°æ–‡å­—åˆ—é€ä¿¡
 //---------------------------------------------------------------------------
 void OutDebugStr(UnicodeString s)
 {
@@ -17,10 +17,19 @@ void OutDebugStr(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-const _TCHAR *null_TCHAR = _T("");
+const _TCHAR *null_TCHAR = L"";
+
+namespace {
+int compare_ObjectValues(TObject *obj1, TObject *obj2)
+{
+	NativeInt val1 = reinterpret_cast<NativeInt>(obj1);
+	NativeInt val2 = reinterpret_cast<NativeInt>(obj2);
+	return (val1<val2)? -1 : ((val1>val2)? 1 : 0);
+}
+}
 
 //---------------------------------------------------------------------------
-//©‘R‡ƒ\[ƒg‚É‘Î‰‚µ‚½”äŠr
+//è‡ªç„¶é †ã‚½ãƒ¼ãƒˆã«å¯¾å¿œã—ãŸæ¯”è¼ƒ
 //---------------------------------------------------------------------------
 int __fastcall comp_NaturalOrder(TStringList *List, int Index1, int Index2)
 {
@@ -28,7 +37,7 @@ int __fastcall comp_NaturalOrder(TStringList *List, int Index1, int Index2)
 }
 
 //---------------------------------------------------------------------------
-//©‘R¸‡ •¶š—ñ (ƒJƒ“ƒ}‘Î‰/ “¯‚¶ê‡‚Í Objects ‚Å”äŠr)
+//è‡ªç„¶æ˜‡é † æ–‡å­—åˆ— (ã‚«ãƒ³ãƒå¯¾å¿œ/ åŒã˜å ´åˆã¯ Objects ã§æ¯”è¼ƒ)
 //---------------------------------------------------------------------------
 int __fastcall comp_AscendOrder(TStringList *List, int Index1, int Index2)
 {
@@ -39,11 +48,11 @@ int __fastcall comp_AscendOrder(TStringList *List, int Index1, int Index2)
 
 	int res = (!ns1.IsEmpty() && !ns2.IsEmpty())? StrCmpLogicalW(ns1.c_str(), ns2.c_str()) : 0;
 	if (res==0) res = StrCmpLogicalW(s1.c_str(), s2.c_str());
-	if (res==0) res = (int)List->Objects[Index1] - (int)List->Objects[Index2];
+	if (res==0) res = compare_ObjectValues(List->Objects[Index1], List->Objects[Index2]);
 	return res;
 }
 //---------------------------------------------------------------------------
-//©‘R~‡ •¶š—ñ (ƒJƒ“ƒ}‘Î‰/ “¯‚¶ê‡‚Í Objects ‚Å”äŠr)
+//è‡ªç„¶é™é † æ–‡å­—åˆ— (ã‚«ãƒ³ãƒå¯¾å¿œ/ åŒã˜å ´åˆã¯ Objects ã§æ¯”è¼ƒ)
 //---------------------------------------------------------------------------
 int __fastcall comp_DescendOrder(TStringList *List, int Index1, int Index2)
 {
@@ -54,26 +63,26 @@ int __fastcall comp_DescendOrder(TStringList *List, int Index1, int Index2)
 
 	int res = (!ns1.IsEmpty() && !ns2.IsEmpty())? StrCmpLogicalW(ns2.c_str(), ns1.c_str()) : 0;
 	if (res==0) res = StrCmpLogicalW(s2.c_str(), s1.c_str());
-	if (res==0) res = (int)List->Objects[Index2] - (int)List->Objects[Index1];
+	if (res==0) res = compare_ObjectValues(List->Objects[Index2], List->Objects[Index1]);
 	return res;
 }
 //---------------------------------------------------------------------------
-//¸‡ Objects
+//æ˜‡é † Objects
 //---------------------------------------------------------------------------
 int __fastcall comp_ObjectsOrder(TStringList *List, int Index1, int Index2)
 {
-	return (int)List->Objects[Index1] - (int)List->Objects[Index2];
+	return compare_ObjectValues(List->Objects[Index1], List->Objects[Index2]);
 }
 
 //---------------------------------------------------------------------------
-//CSV—p”äŠrŠÖ”
+//CSVç”¨æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
 int  USR_CsvCol 	 = 0;
 int  USR_CsvSortMode = 1;
 bool USR_CsvTopIsHdr = false;
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğ”’l‚Æ‚µ‚Ä”äŠr
+//æ–‡å­—åˆ—ã‚’æ•°å€¤ã¨ã—ã¦æ¯”è¼ƒ
 //---------------------------------------------------------------------------
 int comp_NumStr(UnicodeString s1, UnicodeString s2)
 {
@@ -94,14 +103,14 @@ int comp_NumStr(UnicodeString s1, UnicodeString s2)
 }
 
 //---------------------------------------------------------------------------
-//CSV ©‘R‡ (“¯‚¶ê‡‚Í Objects ‚Å”äŠr)
-//  ”’l‚Æ‚µ‚Ä”äŠr‚Å‚«‚È‚¯‚ê‚Î•¶š—ñ‡A“¯‚¶‚È‚ç‚Îs”Ô†‡
+//CSV è‡ªç„¶é † (åŒã˜å ´åˆã¯ Objects ã§æ¯”è¼ƒ)
+//  æ•°å€¤ã¨ã—ã¦æ¯”è¼ƒã§ããªã‘ã‚Œã°æ–‡å­—åˆ—é †ã€åŒã˜ãªã‚‰ã°è¡Œç•ªå·é †
 //---------------------------------------------------------------------------
 int __fastcall comp_CsvNaturalOrder(TStringList *List, int Index1, int Index2)
 {
-	if (USR_CsvTopIsHdr) {	//æ“ªs‚Í€–Ú–¼
-		if ((int)List->Objects[Index1]==0) return -1;
-		if ((int)List->Objects[Index2]==0) return  1;
+	if (USR_CsvTopIsHdr) {	//å…ˆé ­è¡Œã¯é …ç›®å
+		if (reinterpret_cast<NativeInt>(List->Objects[Index1])==0) return -1;
+		if (reinterpret_cast<NativeInt>(List->Objects[Index2])==0) return  1;
 	}
 
 	UnicodeString s1 = List->Strings[Index1];
@@ -113,19 +122,19 @@ int __fastcall comp_CsvNaturalOrder(TStringList *List, int Index1, int Index2)
 	s2 = get_csv_item(s2, USR_CsvCol);
 	int res = comp_NumStr(s1, s2);
 	if (res==0) res = StrCmpLogicalW(s1.c_str(), s2.c_str());
-	if (res==0) res = (int)List->Objects[Index1] - (int)List->Objects[Index2];
+	if (res==0) res = compare_ObjectValues(List->Objects[Index1], List->Objects[Index2]);
 	res *= USR_CsvSortMode;
 	return res;
 }
 //---------------------------------------------------------------------------
-//TSV ©‘R‡ (“¯‚¶ê‡‚Í Objects ‚Å”äŠr)
-//  ”’l‚Æ‚µ‚Ä”äŠr‚Å‚«‚È‚¯‚ê‚Î•¶š—ñ‡A“¯‚¶‚È‚ç‚Îs”Ô†‡
+//TSV è‡ªç„¶é † (åŒã˜å ´åˆã¯ Objects ã§æ¯”è¼ƒ)
+//  æ•°å€¤ã¨ã—ã¦æ¯”è¼ƒã§ããªã‘ã‚Œã°æ–‡å­—åˆ—é †ã€åŒã˜ãªã‚‰ã°è¡Œç•ªå·é †
 //---------------------------------------------------------------------------
 int __fastcall comp_TsvNaturalOrder(TStringList *List, int Index1, int Index2)
 {
-	if (USR_CsvTopIsHdr) {	//æ“ªs‚Í€–Ú–¼
-		if ((int)List->Objects[Index1]==0) return -1;
-		if ((int)List->Objects[Index2]==0) return  1;
+	if (USR_CsvTopIsHdr) {	//å…ˆé ­è¡Œã¯é …ç›®å
+		if (reinterpret_cast<NativeInt>(List->Objects[Index1])==0) return -1;
+		if (reinterpret_cast<NativeInt>(List->Objects[Index2])==0) return  1;
 	}
 
 	UnicodeString s1 = List->Strings[Index1];
@@ -133,24 +142,24 @@ int __fastcall comp_TsvNaturalOrder(TStringList *List, int Index1, int Index2)
 	if (SameStr(s1, TXLIMIT_MARK)) return 1;
 	if (SameStr(s2, TXLIMIT_MARK)) return -1;
 
-	TStringDynArray itm1 = SplitString(s1, "\t");
-	TStringDynArray itm2 = SplitString(s2, "\t");
-	s1  = (USR_CsvCol<itm1.Length)? itm1[USR_CsvCol] : EmptyStr;
-	s2  = (USR_CsvCol<itm2.Length)? itm2[USR_CsvCol] : EmptyStr;
+	TStringDynArray itm1 = SplitString(s1, L"\t");
+	TStringDynArray itm2 = SplitString(s2, L"\t");
+	s1  = (USR_CsvCol>=0 && USR_CsvCol<itm1.Length)? itm1[USR_CsvCol] : EmptyStr;
+	s2  = (USR_CsvCol>=0 && USR_CsvCol<itm2.Length)? itm2[USR_CsvCol] : EmptyStr;
 	int res = comp_NumStr(s1, s2);
 	if (res==0) res = StrCmpLogicalW(s1.c_str(), s2.c_str());
-	if (res==0) res = (int)List->Objects[Index1] - (int)List->Objects[Index2];
+	if (res==0) res = compare_ObjectValues(List->Objects[Index1], List->Objects[Index2]);
 	res *= USR_CsvSortMode;
 	return res;
 }
 //---------------------------------------------------------------------------
-//TSV •¶š—ñ‡
+//TSV æ–‡å­—åˆ—é †
 //---------------------------------------------------------------------------
 int __fastcall comp_TsvTextOrder(TStringList *List, int Index1, int Index2)
 {
-	if (USR_CsvTopIsHdr) {	//æ“ªs‚Í€–Ú–¼
-		if ((int)List->Objects[Index1]==0) return -1;
-		if ((int)List->Objects[Index2]==0) return  1;
+	if (USR_CsvTopIsHdr) {	//å…ˆé ­è¡Œã¯é …ç›®å
+		if (reinterpret_cast<NativeInt>(List->Objects[Index1])==0) return -1;
+		if (reinterpret_cast<NativeInt>(List->Objects[Index2])==0) return  1;
 	}
 
 	UnicodeString s1 = List->Strings[Index1];
@@ -158,16 +167,16 @@ int __fastcall comp_TsvTextOrder(TStringList *List, int Index1, int Index2)
 	if (SameStr(s1, TXLIMIT_MARK)) return 1;
 	if (SameStr(s2, TXLIMIT_MARK)) return -1;
 
-	TStringDynArray itm1 = SplitString(s1, "\t");
-	TStringDynArray itm2 = SplitString(s2, "\t");
-	s1  = (USR_CsvCol<itm1.Length)? itm1[USR_CsvCol] : EmptyStr;
-	s2  = (USR_CsvCol<itm2.Length)? itm2[USR_CsvCol] : EmptyStr;
+	TStringDynArray itm1 = SplitString(s1, L"\t");
+	TStringDynArray itm2 = SplitString(s2, L"\t");
+	s1  = (USR_CsvCol>=0 && USR_CsvCol<itm1.Length)? itm1[USR_CsvCol] : EmptyStr;
+	s2  = (USR_CsvCol>=0 && USR_CsvCol<itm2.Length)? itm2[USR_CsvCol] : EmptyStr;
 	return (CompareText(s1, s2) * USR_CsvSortMode);
 }
 
 //---------------------------------------------------------------------------
-//w’èƒZƒpƒŒ[ƒ^‚Ì‘O‚Ì•¶š—ñ‚ğæ“¾
-//  ƒZƒpƒŒ[ƒ^‚ªŒ©‚Â‚©‚ç‚È‚¢ê‡‚ÍA•¶š—ñ‚ğ‚»‚Ì‚Ü‚Ü•Ô‚·
+//æŒ‡å®šã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ã®å‰ã®æ–‡å­—åˆ—ã‚’å–å¾—
+//  ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ãŒè¦‹ã¤ã‹ã‚‰ãªã„å ´åˆã¯ã€æ–‡å­—åˆ—ã‚’ãã®ã¾ã¾è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString get_tkn(UnicodeString s, UnicodeString sp)
 {
@@ -175,8 +184,8 @@ UnicodeString get_tkn(UnicodeString s, UnicodeString sp)
 	return (p==0)? s : s.SubString(1, p - 1);
 }
 //---------------------------------------------------------------------------
-//w’èƒZƒpƒŒ[ƒ^‚ÌŒã‚Ì•¶š—ñ‚ğæ“¾
-//  ƒZƒpƒŒ[ƒ^‚ªŒ©‚Â‚©‚ç‚È‚¢ê‡‚ÍAEmptyStr ‚ğ•Ô‚·
+//æŒ‡å®šã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ã®å¾Œã®æ–‡å­—åˆ—ã‚’å–å¾—
+//  ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ãŒè¦‹ã¤ã‹ã‚‰ãªã„å ´åˆã¯ã€EmptyStr ã‚’è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString get_tkn_r(UnicodeString s, UnicodeString sp)
 {
@@ -185,8 +194,8 @@ UnicodeString get_tkn_r(UnicodeString s, UnicodeString sp)
 }
 
 //---------------------------------------------------------------------------
-//w’èƒZƒpƒŒ[ƒ^ŠÔ‚Ì•¶š—ñ‚ğæ“¾
-//  ŒãƒZƒpƒŒ[ƒ^‚ªŒ©‚Â‚©‚ç‚È‚¢ê‡‚ÍA‘OƒZƒpƒŒ[ƒ^ˆÈ~‚Ì•¶š—ñ‚ğ•Ô‚·
+//æŒ‡å®šã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿é–“ã®æ–‡å­—åˆ—ã‚’å–å¾—
+//  å¾Œã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ãŒè¦‹ã¤ã‹ã‚‰ãªã„å ´åˆã¯ã€å‰ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ä»¥é™ã®æ–‡å­—åˆ—ã‚’è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString get_tkn_m(UnicodeString s, UnicodeString sp1, UnicodeString sp2)
 {
@@ -194,62 +203,60 @@ UnicodeString get_tkn_m(UnicodeString s, UnicodeString sp1, UnicodeString sp2)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚Ì‘O‚Ì•¶š—ñ‚ğæ“¾
-//  ƒ^ƒu‚ª‚È‚¢ê‡‚ÍA•¶š—ñ‚ğ‚»‚Ì‚Ü‚Ü•Ô‚·
+//ã‚¿ãƒ–ã®å‰ã®æ–‡å­—åˆ—ã‚’å–å¾—
+//  ã‚¿ãƒ–ãŒãªã„å ´åˆã¯ã€æ–‡å­—åˆ—ã‚’ãã®ã¾ã¾è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString get_pre_tab(UnicodeString s)
 {
-	return get_tkn(s, '\t');
+	return get_tkn(s, L'\t');
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚ÌŒã‚Ì•¶š—ñ‚ğæ“¾
-//  ƒ^ƒu‚ª‚È‚¢ê‡‚ÍAEmptyStr ‚ğ•Ô‚·
+//ã‚¿ãƒ–ã®å¾Œã®æ–‡å­—åˆ—ã‚’å–å¾—
+//  ã‚¿ãƒ–ãŒãªã„å ´åˆã¯ã€EmptyStr ã‚’è¿”ã™
 //---------------------------------------------------------------------------
 UnicodeString get_post_tab(UnicodeString s)
 {
-	return get_tkn_r(s, '\t');
+	return get_tkn_r(s, L'\t');
 }
 
 //---------------------------------------------------------------------------
-//•¡”s•¶š—ñ‚Ì1s–Ú‚Ì“à—e‚ğæ“¾
+//è¤‡æ•°è¡Œæ–‡å­—åˆ—ã®1è¡Œç›®ã®å†…å®¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_first_line(UnicodeString s)
 {
-	UnicodeString ret_str;
-	for (int i=1; i<=s.Length(); i++) {
-		if (s.IsDelimiter("\r\n", i)) break;
-		ret_str.cat_sprintf(_T("%c"), s[i]);
-	}
-	return ret_str;
+	int p = s.Pos(L'\r');
+	int p_lf = s.Pos(L'\n');
+	if (p==0 || (p_lf>0 && p_lf<p)) p = p_lf;
+	return (p>0)? s.SubString(1, p - 1) : s;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ’†‚Ì (`) “à‚ğæ“¾
+//æ–‡å­—åˆ—ä¸­ã® (ï½) å†…ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_in_paren(UnicodeString s)
 {
-	int p1 = s.Pos('(');
-	int p2 = s.Pos(')');
+	int p1 = s.Pos(L'(');
+	int p2 = s.Pos(L')');
 	if (p1==0 || p2==0 || p1>=p2) return EmptyStr;
 	return s.SubString(p1 + 1,  p2 - p1 - 1);
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ’†‚Ì (`) “à‚ğæ“¾AŒ³•¶š—ñ‚Í (`) ‚ÌŒã‘±•¶š—ñ‚É
+//æ–‡å­—åˆ—ä¸­ã® (ï½) å†…ã‚’å–å¾—ã€å…ƒæ–‡å­—åˆ—ã¯ (ï½) ã®å¾Œç¶šæ–‡å­—åˆ—ã«
 //---------------------------------------------------------------------------
 UnicodeString split_in_paren(UnicodeString &s)
 {
-	return get_tkn_r(split_tkn(s, ')'), '(');
+	return get_tkn_r(split_tkn(s, L')'), L'(');
 }
 
 //---------------------------------------------------------------------------
-//‘OŒã‚Éƒ^ƒu‚ğŠÜ‚Ü‚È‚¢•¶š—ñ‚ğæ“¾
-//  •¡”s‚Ìê‡A‹ó‚Å‚È‚¢Å‰‚Ì•¶š—ñ
+//å‰å¾Œã«ã‚¿ãƒ–ã‚’å«ã¾ãªã„æ–‡å­—åˆ—ã‚’å–å¾—
+//  è¤‡æ•°è¡Œã®å ´åˆã€ç©ºã§ãªã„æœ€åˆã®æ–‡å­—åˆ—
 //---------------------------------------------------------------------------
 UnicodeString get_norm_str(UnicodeString s,
-	bool trim_sw)		//‘OŒã‚Ì‹ó”’‚â§Œä•¶š‚ğíœ	(default = false)
+	bool trim_sw)		//å‰å¾Œã®ç©ºç™½ã‚„åˆ¶å¾¡æ–‡å­—ã‚’å‰Šé™¤	(default = false)
 {
 	UnicodeString ret_str;
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	lst->Text = s;
 	for (int i=0; i<lst->Count; i++) {
 		ret_str = lst->Strings[i];
@@ -257,8 +264,8 @@ UnicodeString get_norm_str(UnicodeString s,
 			ret_str = Trim(ret_str);
 		}
 		else {
-			ret_str = TRegEx::Replace(ret_str, "^\\t+", EmptyStr);
-			ret_str = TRegEx::Replace(ret_str, "\\t+$", EmptyStr);
+			ret_str = TRegEx::Replace(ret_str, L"^\\t+", EmptyStr);
+			ret_str = TRegEx::Replace(ret_str, L"\\t+$", EmptyStr);
 		}
 		if (!ret_str.IsEmpty()) break;
 	}
@@ -266,11 +273,13 @@ UnicodeString get_norm_str(UnicodeString s,
 }
 
 //---------------------------------------------------------------------------
-//w’èƒZƒpƒŒ[ƒ^‘O‚Ì•¶š—ñ‚ğ•ª—£‚µ‚Äæ“¾
-//  ƒZƒpƒŒ[ƒ^‚ªŒ©‚Â‚©‚ç‚È‚¢ê‡‚ÍA•¶š—ñ‚ğ‚»‚Ì‚Ü‚Ü•Ô‚µAŒ³•¶š—ñ‚Í‹ó‚É
+//æŒ‡å®šã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿å‰ã®æ–‡å­—åˆ—ã‚’åˆ†é›¢ã—ã¦å–å¾—
+//  ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿ãŒè¦‹ã¤ã‹ã‚‰ãªã„å ´åˆã¯ã€æ–‡å­—åˆ—ã‚’ãã®ã¾ã¾è¿”ã—ã€å…ƒæ–‡å­—åˆ—ã¯ç©ºã«
 //---------------------------------------------------------------------------
 UnicodeString split_tkn(UnicodeString &s, UnicodeString sp)
 {
+	if (sp.IsEmpty()) return EmptyStr;
+
 	UnicodeString r;
 	int p = s.Pos(sp);
 	if (p==0) {
@@ -284,33 +293,33 @@ UnicodeString split_tkn(UnicodeString &s, UnicodeString sp)
 	return r;
 }
 //---------------------------------------------------------------------------
-//‹ó”’‹æØ‚è‘O‚Ì•¶š—ñ‚ğ•ª—£‚µ‚Äæ“¾(æ“ª•”•ª‚Ì‹ó”’‚ğl—¶)
+//ç©ºç™½åŒºåˆ‡ã‚Šå‰ã®æ–‡å­—åˆ—ã‚’åˆ†é›¢ã—ã¦å–å¾—(å…ˆé ­éƒ¨åˆ†ã®ç©ºç™½ã‚’è€ƒæ…®)
 //---------------------------------------------------------------------------
 UnicodeString split_tkn_spc(UnicodeString &s)
 {
 	UnicodeString r;
 	for (int i=1; i<=s.Length(); i++) {
 		if (s[i]!=' ') break;
-		r += " ";
+		r += L" ";
 	}
 	if (!r.IsEmpty()) s.Delete(1, r.Length());
 	return (r + split_tkn(s, ' '));
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒu‘O‚Ì•¶š—ñ‚ğ•ª—£‚µ‚Äæ“¾
-//  ƒ^ƒu‚ª‚È‚¢ê‡‚ÍA•¶š—ñ‚ğ‚»‚Ì‚Ü‚Ü•Ô‚µAŒ³•¶š—ñ‚Í‹ó‚É
+//ã‚¿ãƒ–å‰ã®æ–‡å­—åˆ—ã‚’åˆ†é›¢ã—ã¦å–å¾—
+//  ã‚¿ãƒ–ãŒãªã„å ´åˆã¯ã€æ–‡å­—åˆ—ã‚’ãã®ã¾ã¾è¿”ã—ã€å…ƒæ–‡å­—åˆ—ã¯ç©ºã«
 //---------------------------------------------------------------------------
 UnicodeString split_pre_tab(UnicodeString &s)
 {
-	return split_tkn(s, '\t');
+	return split_tkn(s, L'\t');
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚çà–¾•”•ª(^:`:)‚ğ•ª—£‚µæ“¾
+//æ–‡å­—åˆ—ã‹ã‚‰èª¬æ˜éƒ¨åˆ†(^:ï½:)ã‚’åˆ†é›¢ã—å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString split_dsc(UnicodeString &s)
 {
 	UnicodeString dsc;
-	if (!StartsStr("::{", s) && StartsStr(":", s)) {
+	if (!StartsStr(L"::{", s) && StartsStr(L":", s)) {
 		s.Delete(1, 1);
 		dsc = split_tkn(s, ':');
 		s = Trim(s);
@@ -319,7 +328,7 @@ UnicodeString split_dsc(UnicodeString &s)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚çæ“ª•¶š‚ğ•ª—£‚µæ“¾
+//æ–‡å­—åˆ—ã‹ã‚‰å…ˆé ­æ–‡å­—ã‚’åˆ†é›¢ã—å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString split_top_ch(UnicodeString &s)
 {
@@ -342,20 +351,22 @@ WideChar split_top_wch(UnicodeString &s)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“‚ğƒpƒ‰ƒ[ƒ^‚É•ª‰ğ
+//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ã‚’ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã«åˆ†è§£
 //---------------------------------------------------------------------------
 int split_cmd_line(UnicodeString s, TStringList *lst)
 {
+	if (!lst) return 0;
+
 	bool in_qut = false;
 	UnicodeString lbuf;
 	for (int i=1; i<=s.Length(); i++) {
 		WideChar c = s[i];
-		//ˆø—p•„ŠO
+		//å¼•ç”¨ç¬¦å¤–
 		if (!in_qut) {
-			if (c=='\"') {
+			if (c==L'\"') {
 				in_qut = true;
 			}
-			else if (c==' ') {
+			else if (c==L' ') {
 				if (!lbuf.IsEmpty()) {
 					lst->Add(lbuf);
 					lbuf = EmptyStr;
@@ -363,12 +374,12 @@ int split_cmd_line(UnicodeString s, TStringList *lst)
 				continue;
 			}
 		}
-		//ˆø—p•„“à
-		else if (c=='\"') {
+		//å¼•ç”¨ç¬¦å†…
+		else if (c==L'\"') {
 			in_qut = false;
 		}
 
-		lbuf.cat_sprintf(_T("%c"), c);
+		lbuf.cat_sprintf(L"%c", c);
 	}
 
 	if (!lbuf.IsEmpty()) lst->Add(lbuf);
@@ -377,47 +388,49 @@ int split_cmd_line(UnicodeString s, TStringList *lst)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“‚©‚çƒtƒ@ƒCƒ‹–¼‚ğ•ª—£
+//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ã‹ã‚‰ãƒ•ã‚¡ã‚¤ãƒ«åã‚’åˆ†é›¢
 //---------------------------------------------------------------------------
 UnicodeString split_file_param(UnicodeString &s)
 {
 	UnicodeString ret_str;
 	s = Trim(s);
-	if (remove_top_s(s, '\"')) {
-		ret_str = split_tkn(s, '\"');
+	if (remove_top_s(s, L'\"')) {
+		ret_str = split_tkn(s, L'\"');
 		s = Trim(s);
 	}
 	else {
-		ret_str = split_tkn(s, ' ');
+		ret_str = split_tkn(s, L' ');
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğw’è‹æØ‚è‚Å•ªŠ„
+//æ–‡å­—åˆ—ã‚’æŒ‡å®šåŒºåˆ‡ã‚Šã§åˆ†å‰²
 //---------------------------------------------------------------------------
 TStringDynArray split_strings_tab(UnicodeString s)
 {
-	return SplitString(s, "\t");
+	return SplitString(s, L"\t");
 }
 //---------------------------------------------------------------------------
 TStringDynArray split_strings_semicolon(UnicodeString s,
-	bool del_empty)		//EmptyStr ‚ğœŠO	(default = false)
+	bool del_empty)		//EmptyStr ã‚’é™¤å¤–	(default = false)
 {
 	if (del_empty) {
-		remove_top_s(s, ";");
-		remove_end_s(s, ";");
-		s = ReplaceStr(s, ";;", ";");
+		remove_top_s(s, L";");
+		remove_end_s(s, L";");
+		s = ReplaceStr(s, L";;", L";");
 	}
-	return SplitString(s, ";");
+	return SplitString(s, L";");
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚çw’èŒê‚ğíœ
-//  –ß‚è’l: ture=íœ‚µ‚½/ false=Œê‚ªŠÜ‚Ü‚ê‚Ä‚¢‚È‚¢
+//æ–‡å­—åˆ—ã‹ã‚‰æŒ‡å®šèªã‚’å‰Šé™¤
+//  æˆ»ã‚Šå€¤: ture=å‰Šé™¤ã—ãŸ/ false=èªãŒå«ã¾ã‚Œã¦ã„ãªã„
 //---------------------------------------------------------------------------
 bool remove_text(UnicodeString &s, UnicodeString w)
 {
+	if (w.IsEmpty()) return false;
+
 	if (ContainsText(s, w)) {
 		s = ReplaceText(s, w, EmptyStr);
 		return true;
@@ -428,8 +441,8 @@ bool remove_text(UnicodeString &s, UnicodeString w)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ìæ“ª‚Éw’èŒê‚ª‚ ‚Á‚½‚çíœ (‘å¬•¶š‚ğ–³‹)
-//  –ß‚è’l: ture=íœ‚µ‚½/ false=æ“ª‚ÉŒê‚ª‚È‚¢
+//æ–‡å­—åˆ—ã®å…ˆé ­ã«æŒ‡å®šèªãŒã‚ã£ãŸã‚‰å‰Šé™¤ (å¤§å°æ–‡å­—ã‚’ç„¡è¦–)
+//  æˆ»ã‚Šå€¤: ture=å‰Šé™¤ã—ãŸ/ false=å…ˆé ­ã«èªãŒãªã„
 //---------------------------------------------------------------------------
 bool remove_top_text(UnicodeString &s, UnicodeString w)
 {
@@ -439,50 +452,50 @@ bool remove_top_text(UnicodeString &s, UnicodeString w)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ìæ“ª‚Éw’èŒê‚ª‚ ‚Á‚½‚çíœ (‘å¬•¶š‚ğ‹æ•Ê)
-//  –ß‚è’l:  ture=íœ‚µ‚½/ false=æ“ª‚ÉŒê‚ª‚È‚¢
+//æ–‡å­—åˆ—ã®å…ˆé ­ã«æŒ‡å®šèªãŒã‚ã£ãŸã‚‰å‰Šé™¤ (å¤§å°æ–‡å­—ã‚’åŒºåˆ¥)
+//  æˆ»ã‚Šå€¤:  ture=å‰Šé™¤ã—ãŸ/ false=å…ˆé ­ã«èªãŒãªã„
 //---------------------------------------------------------------------------
 bool remove_top_s(UnicodeString &s, UnicodeString w)
 {
-	if (!StartsStr(w, s)) return false;
+	if (w.IsEmpty() || !StartsStr(w, s)) return false;
 	s.Delete(1, w.Length());
 	return true;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ìæ“ª‚É @ ‚ª‚ ‚Á‚½‚çíœ
-//  –ß‚è’l: ture=æ“ª‚Ì @ ‚ğíœ‚µ‚½
+//æ–‡å­—åˆ—ã®å…ˆé ­ã« @ ãŒã‚ã£ãŸã‚‰å‰Šé™¤
+//  æˆ»ã‚Šå€¤: ture=å…ˆé ­ã® @ ã‚’å‰Šé™¤ã—ãŸ
 //---------------------------------------------------------------------------
 bool remove_top_AT(UnicodeString &s)
 {
-	return remove_top_s(s, '@');
+	return remove_top_s(s, L'@');
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ìæ“ª‚É $ ‚ª‚ ‚Á‚½‚çíœ
-//  –ß‚è’l: ture=æ“ª‚Ì $ ‚ğíœ‚µ‚½
+//æ–‡å­—åˆ—ã®å…ˆé ­ã« $ ãŒã‚ã£ãŸã‚‰å‰Šé™¤
+//  æˆ»ã‚Šå€¤: ture=å…ˆé ­ã® $ ã‚’å‰Šé™¤ã—ãŸ
 //---------------------------------------------------------------------------
 bool remove_top_Dollar(UnicodeString &s)
 {
-	return remove_top_s(s, '$');
+	return remove_top_s(s, L'$');
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ì––”ö‚Éw’èŒê‚ª‚ ‚Á‚½‚çíœ (‘å¬•¶š‚ğ–³‹)
-//  –ß‚è’l: ture=––”öŒê‚ğíœ‚µ‚½
+//æ–‡å­—åˆ—ã®æœ«å°¾ã«æŒ‡å®šèªãŒã‚ã£ãŸã‚‰å‰Šé™¤ (å¤§å°æ–‡å­—ã‚’ç„¡è¦–)
+//  æˆ»ã‚Šå€¤: ture=æœ«å°¾èªã‚’å‰Šé™¤ã—ãŸ
 //---------------------------------------------------------------------------
 bool remove_end_text(UnicodeString &s, UnicodeString w)
 {
-	if (!EndsText(w, s)) return false;
+	if (w.IsEmpty() || !EndsText(w, s)) return false;
 	s.Delete(s.Length() - w.Length() + 1, w.Length());
 	return true;
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ì––”ö‚Éw’èŒê‚ª‚ ‚Á‚½‚çíœ (‘å¬•¶š‚ğ‹æ•Ê)
-//  –ß‚è’l: ture=––”öŒê‚ğíœ‚µ‚½
+//æ–‡å­—åˆ—ã®æœ«å°¾ã«æŒ‡å®šèªãŒã‚ã£ãŸã‚‰å‰Šé™¤ (å¤§å°æ–‡å­—ã‚’åŒºåˆ¥)
+//  æˆ»ã‚Šå€¤: ture=æœ«å°¾èªã‚’å‰Šé™¤ã—ãŸ
 //---------------------------------------------------------------------------
 bool remove_end_s(UnicodeString &s, UnicodeString w)
 {
-	if (!EndsStr(w, s)) return false;
+	if (w.IsEmpty() || !EndsStr(w, s)) return false;
 	s.Delete(s.Length() - w.Length() + 1, w.Length());
 	return true;
 }
@@ -494,14 +507,14 @@ void delete_end(UnicodeString &s)
 }
 
 //---------------------------------------------------------------------------
-//æ“ª‚ğœŠO‚µ‚½•¶š—ñ‚ğæ“¾
+//å…ˆé ­ã‚’é™¤å¤–ã—ãŸæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString exclude_top(UnicodeString s)
 {
 	return s.SubString(2, s.Length() - 1);
 }
 //---------------------------------------------------------------------------
-//æ“ª‚Æ––”ö‚ğœŠO‚µ‚½•¶š—ñ‚ğæ“¾
+//å…ˆé ­ã¨æœ«å°¾ã‚’é™¤å¤–ã—ãŸæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString exclude_top_end(UnicodeString s)
 {
@@ -509,22 +522,22 @@ UnicodeString exclude_top_end(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//‘SŠpƒXƒy[ƒX‚àl—¶‚µ‚½ƒgƒŠƒ~ƒ“ƒO
+//å…¨è§’ã‚¹ãƒšãƒ¼ã‚¹ã‚‚è€ƒæ…®ã—ãŸãƒˆãƒªãƒŸãƒ³ã‚°
 //---------------------------------------------------------------------------
 UnicodeString trim_ex(UnicodeString s)
 {
-	//æ“ª
+	//å…ˆé ­
 	for (;;) {
-		if (remove_top_s(s, "@")) continue;
-		if (remove_top_s(s, ' '))  continue;
-		if (remove_top_s(s, '\t')) continue;
+		if (remove_top_s(s, L"ã€€")) continue;
+		if (remove_top_s(s, L' '))  continue;
+		if (remove_top_s(s, L'\t')) continue;
 		break;
 	}
-	//––”ö
+	//æœ«å°¾
 	for (;;) {
-		if (remove_end_s(s, "@")) continue;
-		if (remove_end_s(s, ' '))  continue;
-		if (remove_end_s(s, '\t')) continue;
+		if (remove_end_s(s, L"ã€€")) continue;
+		if (remove_end_s(s, L' '))  continue;
+		if (remove_end_s(s, L'\t')) continue;
 		break;
 	}
 
@@ -532,7 +545,7 @@ UnicodeString trim_ex(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//¦ ^ ‚É‚æ‚éæ“ª‚Ì˜A‘±íœ‚ğ‰ñ”ğ‚µ‚½’uŠ·
+//â€» ^ ã«ã‚ˆã‚‹å…ˆé ­ã®é€£ç¶šå‰Šé™¤ã‚’å›é¿ã—ãŸç½®æ›
 //---------------------------------------------------------------------------
 UnicodeString replace_regex_2(UnicodeString s, UnicodeString ptn, UnicodeString rep, TRegExOptions opt)
 {
@@ -541,7 +554,6 @@ UnicodeString replace_regex_2(UnicodeString s, UnicodeString ptn, UnicodeString 
 	TMatchCollection mts = TRegEx::Matches(s, ptn, opt);
 	int p = 1;
 	if (mts.Count>0) {
-		std::unique_ptr<TStringList> lst(new TStringList());
 		for (int i=0; i<mts.Count; i++) {
 			if (mts.Item[i].Success) {
 				int idx = mts.Item[i].Index;
@@ -558,8 +570,8 @@ UnicodeString replace_regex_2(UnicodeString s, UnicodeString ptn, UnicodeString 
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚É‚µ‚½‚ª‚Á‚Ä•¶š—ñ‚ğ’uŠ·
-//  ƒŠƒXƒg‘®: ŒŸõ•¶š—ñ TAB ’uŠ·•¶š—ñ
+//ãƒªã‚¹ãƒˆã«ã—ãŸãŒã£ã¦æ–‡å­—åˆ—ã‚’ç½®æ›
+//  ãƒªã‚¹ãƒˆæ›¸å¼: æ¤œç´¢æ–‡å­—åˆ— TAB ç½®æ›æ–‡å­—åˆ—
 //---------------------------------------------------------------------------
 UnicodeString replace_str_by_list(UnicodeString s, TStringList *lst)
 {
@@ -572,29 +584,29 @@ UnicodeString replace_str_by_list(UnicodeString s, TStringList *lst)
 }
 
 //---------------------------------------------------------------------------
-//; ‹æØ‚è‚Å•¶š—ñ‚ğ’Ç‰Á
+//; åŒºåˆ‡ã‚Šã§æ–‡å­—åˆ—ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void cat_str_semicolon(UnicodeString &s, UnicodeString t)
 {
-	if (EndsStr(";", t)) t.Delete(t.Length(), 1);
+	if (EndsStr(L";", t)) t.Delete(t.Length(), 1);
 	if (t.IsEmpty()) return;
 
-	if (!s.IsEmpty() && !EndsStr(";", s)) s += ";";
+	if (!s.IsEmpty() && !EndsStr(L";", s)) s += L";";
 	s += t;
 }
 
 //---------------------------------------------------------------------------
-//w’è’·‚É‚È‚é‚Ü‚Åæ“ª‚É‹ó”’‚ğ‘}“ü
+//æŒ‡å®šé•·ã«ãªã‚‹ã¾ã§å…ˆé ­ã«ç©ºç™½ã‚’æŒ¿å…¥
 //---------------------------------------------------------------------------
 UnicodeString ins_spc_length(UnicodeString s, int len)
 {
 	int n = len - s.Length();
-	if (n>0) s.Insert(StringOfChar(_T(' '), n), 1);
+	if (n>0) s.Insert(StringOfChar(L' ', n), 1);
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª‹ó‚È‚çƒfƒtƒHƒ‹ƒg•¶š—ñ‚ğæ“¾
+//æ–‡å­—åˆ—ãŒç©ºãªã‚‰ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString def_if_empty(UnicodeString s, UnicodeString def)
 {
@@ -602,14 +614,14 @@ UnicodeString def_if_empty(UnicodeString s, UnicodeString def)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª‹ó‚Å‚È‚¢‚È‚ç‹æØ‚è•¶š—ñ‚ğ’Ç‰Á
+//æ–‡å­—åˆ—ãŒç©ºã§ãªã„ãªã‚‰åŒºåˆ‡ã‚Šæ–‡å­—åˆ—ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void cat_separator(UnicodeString &s, UnicodeString sep)
 {
 	if (!s.IsEmpty()) s += sep;
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ª‹ó‚Å‚È‚¢‚È‚ç‹æØ‚è•¶š—ñ‚ğ‘}“ü‚µ‚ÄAw’è•¶š—ñ‚ğ’Ç‰Á
+//æ–‡å­—åˆ—ãŒç©ºã§ãªã„ãªã‚‰åŒºåˆ‡ã‚Šæ–‡å­—åˆ—ã‚’æŒ¿å…¥ã—ã¦ã€æŒ‡å®šæ–‡å­—åˆ—ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void ins_sep_cat(UnicodeString &s, UnicodeString sep, UnicodeString s2)
 {
@@ -618,7 +630,7 @@ void ins_sep_cat(UnicodeString &s, UnicodeString sep, UnicodeString s2)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğ NativeInt ’l‚É•ÏŠ·
+//æ–‡å­—åˆ—ã‚’ NativeInt å€¤ã«å¤‰æ›
 //---------------------------------------------------------------------------
 NativeInt str_to_NativeInt(UnicodeString s)
 {
@@ -626,8 +638,8 @@ NativeInt str_to_NativeInt(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚ç®”’l‚ğ’Šo
-//I¸”s‚µ‚½‚ç—áŠO‚ğ‘—o
+//æ–‡å­—åˆ—ã‹ã‚‰æ•´æ•°å€¤ã‚’æŠ½å‡º
+//ï¼å¤±æ•—ã—ãŸã‚‰ä¾‹å¤–ã‚’é€å‡º
 //---------------------------------------------------------------------------
 int extract_int(UnicodeString s)
 {
@@ -636,8 +648,8 @@ int extract_int(UnicodeString s)
 	return s.ToInt();
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚ç®”’l‚ğ’Šo
-//–³Œø‚Ìê‡‚ÍƒfƒtƒHƒ‹ƒg’l‚ğ•Ô‚·
+//æ–‡å­—åˆ—ã‹ã‚‰æ•´æ•°å€¤ã‚’æŠ½å‡º
+//ç„¡åŠ¹ã®å ´åˆã¯ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤ã‚’è¿”ã™
 //---------------------------------------------------------------------------
 int extract_int_def(UnicodeString s, int def)
 {
@@ -647,7 +659,7 @@ int extract_int_def(UnicodeString s, int def)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ìæ“ª‚©‚ç”’l•”•ª‚ğæ“¾(ƒJƒ“ƒ}‚Í–³‹A+/-AƒRƒ“ƒ}‚É‘Î‰)
+//æ–‡å­—åˆ—ã®å…ˆé ­ã‹ã‚‰æ•°å€¤éƒ¨åˆ†ã‚’å–å¾—(ã‚«ãƒ³ãƒã¯ç„¡è¦–ã€+/-ã€ã‚³ãƒ³ãƒã«å¯¾å¿œ)
 //---------------------------------------------------------------------------
 UnicodeString extract_top_num_str(UnicodeString s)
 {
@@ -662,7 +674,7 @@ UnicodeString extract_top_num_str(UnicodeString s)
 				if (c=='+' || c=='-' || c=='.' || iswdigit(c)) ret_str = c;
 			}
 			else if (c==',') continue;
-			else if (iswdigit(c) || c=='.') ret_str.cat_sprintf(_T("%c"), c);
+			else if (iswdigit(c) || c=='.') ret_str.cat_sprintf(L"%c", c);
 			else break;
 		}
 	}
@@ -671,30 +683,31 @@ UnicodeString extract_top_num_str(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//long double ’l‚ğ•¶š—ñ‚É•ÏŠ·
+//long double å€¤ã‚’æ–‡å­—åˆ—ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString ldouble_to_str(
 	long double v,
-	int f_w)		//double ‚Ì¬”•”Œ…”	(default = 3)
+	int f_w)		//double ã®å°æ•°éƒ¨æ¡æ•°	(default = 3)
 {
 	UnicodeString ret_str;
 
 	long double ip;
-	//®”
+	//æ•´æ•°
 	if (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<=_I64_MAX) {
-		ret_str.sprintf(_T("%lld"), (__int64)ip);
+		ret_str.sprintf(L"%lld", (__int64)ip);
 	}
-	//À”
+	//å®Ÿæ•°
 	else {
-		ret_str.sprintf(_T("%.*LG"), 16, v);
-		if (v>=DBL_MIN && v<=DBL_MAX && ret_str.Pos('.') && f_w>0)
-			ret_str.sprintf(_T("%.*f"), f_w, (double)v);
+		ret_str.sprintf(L"%.*LG", 16, v);
+		long double abs_v = fabsl(v);
+		if ((v==0 || (abs_v>=DBL_MIN && abs_v<=DBL_MAX)) && ret_str.Pos(L'.') && f_w>0)
+			ret_str.sprintf(L"%.*f", f_w, (double)v);
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒTƒCƒY‚Ì”’l‚ğ•¶š—ñ‚É(TB‚Ü‚Å)
+//ã‚µã‚¤ã‚ºã®æ•°å€¤ã‚’æ–‡å­—åˆ—ã«(TBã¾ã§)
 //---------------------------------------------------------------------------
 UnicodeString get_size_str_T(__int64 sz, int dg)
 {
@@ -703,26 +716,26 @@ UnicodeString get_size_str_T(__int64 sz, int dg)
 	float sz_m = sz_k/1024.0;
 	float sz_g = sz_m/1024.0;
 
-	if		(sz_g>1024) szstr.sprintf(_T("%.*f TB"), dg, sz_g/1024.0);
-	else if (sz_m>1024) szstr.sprintf(_T("%.*f GB"), dg, sz_m/1024.0);
-	else if (sz_k>1024) szstr.sprintf(_T("%.*f MB"), dg, sz_k/1024.0);
-	else				szstr.sprintf(_T("%.*f KB"), dg, sz_k);
+	if		(sz_g>1024) szstr.sprintf(L"%.*f TB", dg, sz_g/1024.0);
+	else if (sz_m>1024) szstr.sprintf(L"%.*f GB", dg, sz_m/1024.0);
+	else if (sz_k>1024) szstr.sprintf(L"%.*f MB", dg, sz_k/1024.0);
+	else				szstr.sprintf(L"%.*f KB", dg, sz_k);
 
 	return szstr;
 }
 //---------------------------------------------------------------------------
-//ƒTƒCƒY‚Ì”’l‚ğ•¶š—ñ‚É(GB‚Ü‚Å)
+//ã‚µã‚¤ã‚ºã®æ•°å€¤ã‚’æ–‡å­—åˆ—ã«(GBã¾ã§)
 //---------------------------------------------------------------------------
 UnicodeString get_size_str_G(
 	__int64 sz,
-	int wd,		//Œ…w’è	(default = 10)
-	int dg)		//¬”Œ…	(default = 1)
+	int wd,		//æ¡æŒ‡å®š	(default = 10)
+	int dg)		//å°æ•°æ¡	(default = 1)
 {
 	UnicodeString szstr;
 	if (sz>=0) {
-		if		(sz>=1073741824ull)	szstr.sprintf(_T("%5.*f GB"), dg, 1.0*sz/1073741824ull);
-		else if (sz>=1048576ul)		szstr.sprintf(_T("%5.*f MB"), dg, 1.0*sz/1048576ul);
-		else						szstr = FormatFloat(",0", (double)sz);
+		if		(sz>=1073741824ull)	szstr.sprintf(L"%5.*f GB", dg, 1.0*sz/1073741824ull);
+		else if (sz>=1048576ul)		szstr.sprintf(L"%5.*f MB", dg, 1.0*sz/1048576ul);
+		else						szstr = FormatFloat(L",0", (double)sz);
 	}
 
 	return ins_spc_length(szstr, wd);
@@ -732,13 +745,13 @@ UnicodeString get_size_str_G(__int64 sz, int wd, int dg, int fmt_mode)
 {
 	UnicodeString szstr;
 	if (sz>=0) {
-		if		(sz>=1073741824ull)	szstr.sprintf(_T("%5.*f GB"), dg, 1.0*sz/1073741824ull);
-		else if (sz>=1048576ul)		szstr.sprintf(_T("%5.*f MB"), dg, 1.0*sz/1048576ul);
+		if		(sz>=1073741824ull)	szstr.sprintf(L"%5.*f GB", dg, 1.0*sz/1073741824ull);
+		else if (sz>=1048576ul)		szstr.sprintf(L"%5.*f MB", dg, 1.0*sz/1048576ul);
 		else {
 			if ((fmt_mode==1 && sz>=1024) || fmt_mode==2)
-				szstr.sprintf(_T("%5.*f KB"), dg, 1.0*sz/1024);
+				szstr.sprintf(L"%5.*f KB", dg, 1.0*sz/1024);
 			else
-				szstr = FormatFloat(",0", (double)sz);
+				szstr = FormatFloat(L",0", (double)sz);
 		}
 	}
 
@@ -748,14 +761,14 @@ UnicodeString get_size_str_G(__int64 sz, int wd, int dg, int fmt_mode)
 //---------------------------------------------------------------------------
 UnicodeString get_size_str_B(
 	__int64 sz,
-	int wd)		//Œ…w’è default = 14
+	int wd)		//æ¡æŒ‡å®š default = 14
 {
-	return ins_spc_length(((sz>=0)? FormatFloat(",0", (double)sz) : EmptyStr), wd);
+	return ins_spc_length(((sz>=0)? FormatFloat(L",0", (double)sz) : EmptyStr), wd);
 }
 //---------------------------------------------------------------------------
 UnicodeString get_size_str_C(int sz)
 {
-	return FormatFloat(",0", (double)sz);
+	return FormatFloat(L",0", (double)sz);
 }
 //---------------------------------------------------------------------------
 UnicodeString get_size_str_K(SIZE_T sz)
@@ -763,53 +776,53 @@ UnicodeString get_size_str_K(SIZE_T sz)
 	UnicodeString szstr;
 	if (sz>0) {
 		int sz_k = sz/1024;
-		szstr.sprintf(_T("%u KB"), (int) sz_k);
-		if (sz_k>=1000)    szstr.Insert(",", szstr.Length() - 5);
-		if (sz_k>=1000000) szstr.Insert(",", szstr.Length() - 9);
+		szstr.sprintf(L"%u KB", (int) sz_k);
+		if (sz_k>=1000)    szstr.Insert(L",", szstr.Length() - 5);
+		if (sz_k>=1000000) szstr.Insert(L",", szstr.Length() - 9);
 	}
 	else {
-		szstr = "???? KB";
+		szstr = L"???? KB";
 	}
 	return szstr;
 }
 
 //---------------------------------------------------------------------------
-//RRGGBBŒ`®‚Ì•¶š—ñ‚ğ TColor ‚É•ÏŠ·
+//RRGGBBå½¢å¼ã®æ–‡å­—åˆ—ã‚’ TColor ã«å¤‰æ›
 //---------------------------------------------------------------------------
 TColor xRRGGBB_to_col(UnicodeString s)
 {
 	return (s.Length()==6)?
-			TColor(RGB(("0x" + s.SubString(1,2)).ToIntDef(0),
-					   ("0x" + s.SubString(3,2)).ToIntDef(0),
-					   ("0x" + s.SubString(5,2)).ToIntDef(0))) :
+			TColor(RGB((L"0x" + s.SubString(1,2)).ToIntDef(0),
+					   (L"0x" + s.SubString(3,2)).ToIntDef(0),
+					   (L"0x" + s.SubString(5,2)).ToIntDef(0))) :
 			Graphics::clNone;
 }
 //---------------------------------------------------------------------------
-//TColor ‚ğRRGGBBŒ`®‚Ì•¶š—ñ‚É•ÏŠ·
+//TColor ã‚’RRGGBBå½¢å¼ã®æ–‡å­—åˆ—ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString col_to_xRRGGBB(TColor col)
 {
 	int cref = ColorToRGB(col);
-	return UnicodeString().sprintf(_T("%02X%02X%02X"), GetRValue(cref), GetGValue(cref), GetBValue(cref));
+	return UnicodeString().sprintf(L"%02X%02X%02X", GetRValue(cref), GetGValue(cref), GetBValue(cref));
 }
 
 //---------------------------------------------------------------------------
-//‘å¬•¶š‚ğ‹æ•Ê‚¹‚¸‚É•¶š—ñ‚ğŒŸõ
+//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥ã›ãšã«æ–‡å­—åˆ—ã‚’æ¤œç´¢
 //---------------------------------------------------------------------------
 int pos_i(
-	UnicodeString wd,	//ŒŸõŒê
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString wd,	//æ¤œç´¢èª
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	if (wd.IsEmpty()) return 0;
 	return s.UpperCase().Pos(wd.UpperCase());
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ªÅŒã‚ÉŒ»‚ê‚éˆÊ’u‚ğæ“¾
+//æ–‡å­—åˆ—ãŒæœ€å¾Œã«ç¾ã‚Œã‚‹ä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int pos_r(
-	UnicodeString wd,	//ŒŸõŒê
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString wd,	//æ¤œç´¢èª
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	if (wd.IsEmpty()) return 0;
 
@@ -826,43 +839,44 @@ int pos_r(
 }
 
 //---------------------------------------------------------------------------
-//‘å¬•¶š‚ğ‹æ•Ê‚¹‚¸‚É•¶š—ñ‚ªÅŒã‚ÉŒ»‚ê‚éˆÊ’u‚ğæ“¾
+//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥ã›ãšã«æ–‡å­—åˆ—ãŒæœ€å¾Œã«ç¾ã‚Œã‚‹ä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int pos_r_i(
-	UnicodeString wd,	//ŒŸõŒê
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString wd,	//æ¤œç´¢èª
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	if (wd.IsEmpty()) return 0;
 
-	UnicodeString ss = s;
-	int p = 0;
+	wd = wd.UpperCase();
+	s  = s.UpperCase();
+	int p = 0, p0 = 1;
 	for (;;) {
-		int p1 = pos_i(wd, ss);
+		int p1 = PosEx(wd, s, p0);
 		if (p1==0) break;
-		ss.Delete(1, p1);
-		p += p1;
+		p = p1;
+		p0 = p + 1;
 	}
 
 	return p;
 }
 
 //---------------------------------------------------------------------------
-//ˆø—p•„ŠO‚ÅA•¶š—ñ‚ªÅŒã‚ÉŒ»‚ê‚éˆÊ’u‚ğæ“¾
+//å¼•ç”¨ç¬¦å¤–ã§ã€æ–‡å­—åˆ—ãŒæœ€å¾Œã«ç¾ã‚Œã‚‹ä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int pos_r_q(
-	UnicodeString wd,	//ŒŸõŒê( \v ‚Íœ‚­)
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString wd,	//æ¤œç´¢èª( \v ã¯é™¤ã)
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	if (wd.IsEmpty()) return 0;
 	UnicodeString ss;
 	bool q_flag = false;
 	for (int i=1; i<=s.Length(); i++) {
 		WideChar c = s[i];
-		//ˆø—p•„ŠO
+		//å¼•ç”¨ç¬¦å¤–
 		if (!q_flag) {
 			if (c=='\"') q_flag = true;
 		}
-		//ˆø—p•„“à
+		//å¼•ç”¨ç¬¦å†…
 		else {
 			if (c=='\"')
 				q_flag = false;
@@ -875,15 +889,15 @@ int pos_r_q(
 }
 
 //---------------------------------------------------------------------------
-//ˆø—p•„ŠO‚ÅA: ‚ªÅŒã‚ÉŒ»‚ê‚éˆÊ’u‚ğæ“¾ (:\\ ‚Íœ‚­)
+//å¼•ç”¨ç¬¦å¤–ã§ã€: ãŒæœ€å¾Œã«ç¾ã‚Œã‚‹ä½ç½®ã‚’å–å¾— (:\\ ã¯é™¤ã)
 //---------------------------------------------------------------------------
 int pos_r_q_colon(UnicodeString s)
 {
-	return pos_r_q(":", ReplaceStr(s, ":\\", "\f\f"));
+	return pos_r_q(L":", ReplaceStr(s, L":\\", L"\f\f"));
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚É‘å•¶š‚ªŠÜ‚Ü‚ê‚Ä‚¢‚é‚©?
+//æ–‡å­—åˆ—ã«å¤§æ–‡å­—ãŒå«ã¾ã‚Œã¦ã„ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool contains_upper(UnicodeString s)
 {
@@ -891,16 +905,16 @@ bool contains_upper(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ÉŒŸõŒê‚ªŠÜ‚Ü‚ê‚Ä‚¢‚é‚©?
-//  AND(' ') / OR('|') ŒŸõ‘Î‰
+//æ–‡å­—åˆ—ã«æ¤œç´¢èªãŒå«ã¾ã‚Œã¦ã„ã‚‹ã‹?
+//  AND(' ') / OR('|') æ¤œç´¢å¯¾å¿œ
 //---------------------------------------------------------------------------
 bool contains_word_and_or(
 	UnicodeString s,
-	UnicodeString kwd,	//ŒŸõŒê
-	bool case_sw)		//‘å¬•¶š‹æ•Ê
+	UnicodeString kwd,	//æ¤œç´¢èª
+	bool case_sw)		//å¤§å°æ–‡å­—åŒºåˆ¥
 {
-	std::unique_ptr<TStringList> ptn_lst(new TStringList());
-	TStringDynArray wd_lst = SplitString(Trim(kwd), " ");
+	auto ptn_lst = std::make_unique<TStringList>();
+	TStringDynArray wd_lst = SplitString(Trim(kwd), L" ");
 	for (int i=0; i<wd_lst.Length; i++) if (!wd_lst[i].IsEmpty()) ptn_lst->Add(wd_lst[i]);
 
 	if (ptn_lst->Count==0) return false;
@@ -923,13 +937,13 @@ bool contains_word_and_or(
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚É‚ ‚¢‚Ü‚¢Œê‚ªŠÜ‚Ü‚ê‚Ä‚¢‚é‚©?
+//æ–‡å­—åˆ—ã«ã‚ã„ã¾ã„èªãŒå«ã¾ã‚Œã¦ã„ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool contains_fuzzy_word(
 	UnicodeString s,
-	UnicodeString kwd,	//ŒŸõŒê
-	bool case_sw,		//‘å¬•¶š‹æ•Ê		(default = false)
-	UnicodeString sp)	//ƒŠƒXƒgƒZƒpƒŒ[ƒ^	(default = EmptyStr)
+	UnicodeString kwd,	//æ¤œç´¢èª
+	bool case_sw,		//å¤§å°æ–‡å­—åŒºåˆ¥		(default = false)
+	UnicodeString sp)	//ãƒªã‚¹ãƒˆã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿	(default = EmptyStr)
 {
 	if (kwd.IsEmpty()) return false;
 
@@ -958,60 +972,60 @@ bool contains_fuzzy_word(
 }
 
 //---------------------------------------------------------------------------
-// | ‹æØ‚èƒŠƒXƒg‚Éw’èŒê‚ªŠÜ‚Ü‚ê‚Ä‚¢‚é‚©H
+// | åŒºåˆ‡ã‚Šãƒªã‚¹ãƒˆã«æŒ‡å®šèªãŒå«ã¾ã‚Œã¦ã„ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool contained_wd_i(UnicodeString lst, UnicodeString wd)
 {
 	if (wd.IsEmpty()) return false;
 
-	if (!StartsStr("|", lst)) lst.Insert("|" ,1);
-	if (!EndsStr("|", lst))   lst += "|";
-	return ContainsText(lst, "|" + wd + "|");
+	if (!StartsStr(L"|", lst)) lst.Insert(L"|" ,1);
+	if (!EndsStr(L"|", lst))   lst += L"|";
+	return ContainsText(lst, L"|" + wd + L"|");
 }
 
 //---------------------------------------------------------------------------
-// | ‹æØ‚èƒŠƒXƒg‚ÌŒê‚ğŠÜ‚ñ‚Å‚¢‚é‚©H
+// | åŒºåˆ‡ã‚Šãƒªã‚¹ãƒˆã®èªã‚’å«ã‚“ã§ã„ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool contains_wd_i(UnicodeString s, UnicodeString lst)
 {
-	TStringDynArray w_lst = SplitString(lst, "|");
+	TStringDynArray w_lst = SplitString(lst, L"|");
 	for (int i=0; i<w_lst.Length; i++) if (ContainsText(s, w_lst[i])) return true;
 	return false;
 }
 
 //---------------------------------------------------------------------------
-// | ‹æØ‚èƒŠƒXƒg‚©‚çw’èƒCƒ“ƒfƒbƒNƒX‚ÌŒê‚ğæ“¾
+// | åŒºåˆ‡ã‚Šãƒªã‚¹ãƒˆã‹ã‚‰æŒ‡å®šã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã®èªã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_word_i_idx(UnicodeString lst, int idx)
 {
-	TStringDynArray w_lst = SplitString(lst, "|");
+	TStringDynArray w_lst = SplitString(lst, L"|");
 	return (idx>=0 && idx<w_lst.Length)? w_lst[idx] : EmptyStr;
 }
 //---------------------------------------------------------------------------
-// | ‹æØ‚èƒŠƒXƒg‚©‚çw’èŒê‚ÌƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
+// | åŒºåˆ‡ã‚Šãƒªã‚¹ãƒˆã‹ã‚‰æŒ‡å®šèªã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int idx_of_word_i(UnicodeString lst, UnicodeString wd)
 {
-	TStringDynArray w_lst = SplitString(lst, "|");
+	TStringDynArray w_lst = SplitString(lst, L"|");
 	int idx = -1;
 	for (int i=0; i<w_lst.Length && idx==-1; i++) if (SameText(w_lst[i], wd)) idx = i;
 	return idx;
 }
 //---------------------------------------------------------------------------
-// | ‹æØ‚èƒŠƒXƒg‚É‚ ‚é€–Ú‚©?
+// | åŒºåˆ‡ã‚Šãƒªã‚¹ãƒˆã«ã‚ã‚‹é …ç›®ã‹?
 //---------------------------------------------------------------------------
 bool test_word_i(UnicodeString w, UnicodeString list)
 {
 	if (list.IsEmpty() || w.IsEmpty()) return false;
-	if (!StartsStr('|', w))		w.Insert("|", 1);
-	if (!EndsStr('|', w)) 		w += "|";
-	if (!StartsStr('|', list))	list.Insert("|", 1);
-	if (!EndsStr('|', list)) 	list += "|";
+	if (!StartsStr('|', w))		w.Insert(L"|", 1);
+	if (!EndsStr('|', w)) 		w += L"|";
+	if (!StartsStr('|', list))	list.Insert(L"|", 1);
+	if (!EndsStr('|', list)) 	list += L"|";
 	return ContainsText(list, w);
 }
 
 //---------------------------------------------------------------------------
-//ƒƒCƒ‹ƒhƒJ[ƒh‚ğŠÜ‚Şƒpƒ^[ƒ“‚É‚æ‚é•¶š—ñˆê’v
+//ãƒ¯ã‚¤ãƒ«ãƒ‰ã‚«ãƒ¼ãƒ‰ã‚’å«ã‚€ãƒ‘ã‚¿ãƒ¼ãƒ³ã«ã‚ˆã‚‹æ–‡å­—åˆ—ä¸€è‡´
 //---------------------------------------------------------------------------
 bool str_match(UnicodeString ptn, UnicodeString s)
 {
@@ -1020,14 +1034,14 @@ bool str_match(UnicodeString ptn, UnicodeString s)
 	UnicodeString next_ptn = ptn.SubString(2, ptn.Length() - 1);
 
 	if (c.IsEmpty())		return s.IsEmpty();
-	if (SameStr(c, "*"))	return str_match(next_ptn, s) || (!s.IsEmpty() && str_match(ptn, next_str));
-	if (SameStr(c, "?"))	return !s.IsEmpty() && str_match(next_ptn, next_str);
+	if (SameStr(c, L"*"))	return str_match(next_ptn, s) || (!s.IsEmpty() && str_match(ptn, next_str));
+	if (SameStr(c, L"?"))	return !s.IsEmpty() && str_match(next_ptn, next_str);
 
 	return (CompareText(c, s.SubString(1, 1))==0) && str_match(next_ptn, next_str);
 }
 
 //---------------------------------------------------------------------------
-//³‹K•\Œ»ƒpƒ^[ƒ“‚Ìƒ`ƒFƒbƒN
+//æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ã®ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool chk_RegExPtn(UnicodeString ptn)
 {
@@ -1043,7 +1057,7 @@ bool chk_RegExPtn(UnicodeString ptn)
 }
 
 //---------------------------------------------------------------------------
-// ; ‹æØ‚è•¶š—ñ‚©‚ç³‹K•\Œ»ƒpƒ^[ƒ“(/`/)‚ğ’Šo
+// ; åŒºåˆ‡ã‚Šæ–‡å­—åˆ—ã‹ã‚‰æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³(/ï½/)ã‚’æŠ½å‡º
 //---------------------------------------------------------------------------
 UnicodeString extract_prm_RegExPtn(UnicodeString &s)
 {
@@ -1058,12 +1072,12 @@ UnicodeString extract_prm_RegExPtn(UnicodeString &s)
 		}
 	}
 
-	//ŠY“–ƒpƒ‰ƒ[ƒ^‚ª‚ ‚Á‚½‚çíœ
+	//è©²å½“ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãŒã‚ã£ãŸã‚‰å‰Šé™¤
 	if (idx!=-1) {
 		UnicodeString lbuf;
 		for (int i=0; i<lst.Length; i++) {
 			if (i==idx) continue;
-			ins_sep_cat(lbuf, ";", lst[i]);
+			ins_sep_cat(lbuf, L";", lst[i]);
 		}
 		s = lbuf;
 	}
@@ -1072,28 +1086,28 @@ UnicodeString extract_prm_RegExPtn(UnicodeString &s)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Éw’èŒê(‚Ü‚½‚Íƒpƒ^[ƒ“)‚ªŠÜ‚Ü‚ê‚Ä‚¢‚é‚©H
-//  –ß‚è’l: ƒ}ƒbƒ`‚µ‚½•”•ª‚Ì•¶š—ñ
+//æ–‡å­—åˆ—ã«æŒ‡å®šèª(ã¾ãŸã¯ãƒ‘ã‚¿ãƒ¼ãƒ³)ãŒå«ã¾ã‚Œã¦ã„ã‚‹ã‹ï¼Ÿ
+//  æˆ»ã‚Šå€¤: ãƒãƒƒãƒã—ãŸéƒ¨åˆ†ã®æ–‡å­—åˆ—
 //---------------------------------------------------------------------------
 UnicodeString ptn_match_str(
-	UnicodeString ptn,	//ƒL[ƒ[ƒh (;‚Å‹æØ‚Á‚Ä•¡”w’è‰Â)
-						//  /`/ ‚È‚ç³‹K•\Œ»ƒpƒ^[ƒ“
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString ptn,	//ã‚­ãƒ¼ãƒ¯ãƒ¼ãƒ‰ (;ã§åŒºåˆ‡ã£ã¦è¤‡æ•°æŒ‡å®šå¯)
+						//  /ï½/ ãªã‚‰æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	if (ptn.IsEmpty() || s.IsEmpty()) return EmptyStr;
 
-	TStringDynArray p_lst = SplitString(ptn, ";");
+	TStringDynArray p_lst = SplitString(ptn, L";");
 	TRegExOptions opt; opt << roIgnoreCase;
 	try {
 		UnicodeString ret_str;
 		for (int i=0; i<p_lst.Length && ret_str.IsEmpty(); i++) {
 			UnicodeString kwd = p_lst[i];	if (kwd.IsEmpty()) continue;
-			//³‹K•\Œ»
+			//æ­£è¦è¡¨ç¾
 			if (is_regex_slash(kwd)) {
 				TMatch mt = TRegEx::Match(s, exclude_top_end(kwd), opt);
 				ret_str = mt.Success? mt.Value : EmptyStr;
 			}
-			//’Êí
+			//é€šå¸¸
 			else {
 				int p = pos_i(kwd, s);
 				ret_str = (p>0)? s.SubString(p, kwd.Length()) : EmptyStr;
@@ -1106,21 +1120,21 @@ UnicodeString ptn_match_str(
 	}
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Éw’èŒê(‚Ü‚½‚Íƒpƒ^[ƒ“)‚Ån‚Ü‚é‚©H
+//æ–‡å­—åˆ—ã«æŒ‡å®šèª(ã¾ãŸã¯ãƒ‘ã‚¿ãƒ¼ãƒ³)ã§å§‹ã¾ã‚‹ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool starts_ptn(
-	UnicodeString ptn,	//ŠJn•¶š—ñ (/`/ ‚È‚ç³‹K•\Œ»ƒpƒ^[ƒ“)
-	UnicodeString s)	//‘ÎÛ•¶š—ñ
+	UnicodeString ptn,	//é–‹å§‹æ–‡å­—åˆ— (/ï½/ ãªã‚‰æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³)
+	UnicodeString s)	//å¯¾è±¡æ–‡å­—åˆ—
 {
 	try {
 		bool res;
-		//³‹K•\Œ»
+		//æ­£è¦è¡¨ç¾
 		if (is_regex_slash(ptn)) {
 			TRegExOptions opt; opt << roIgnoreCase;
 			TMatch mt = TRegEx::Match(s, exclude_top_end(ptn), opt);
 			res = mt.Success && (mt.Index==1);
 		}
-		//’Êí
+		//é€šå¸¸
 		else {
 			res = StartsText(ptn, s);
 		}
@@ -1132,28 +1146,28 @@ bool starts_ptn(
 }
 
 //---------------------------------------------------------------------------
-//‚ ‚¢‚Ü‚¢ŒŸõƒpƒ^[ƒ“‚ğæ“¾
+//ã‚ã„ã¾ã„æ¤œç´¢ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_fuzzy_ptn(UnicodeString kwd,
-	bool sep_sw)	//\s,\\,/ ‹æØ‚è‚ğ‚Ü‚½‚ª‚È‚¢	(default = false)
+	bool sep_sw)	//\s,\\,/ åŒºåˆ‡ã‚Šã‚’ã¾ãŸãŒãªã„	(default = false)
 {
 	UnicodeString ptn;
 	for (int i=1; i<=kwd.Length(); i++) {
-		if (i>1) ptn += sep_sw? "[^\\s\\\\/]*?" : ".*?";
+		if (i>1) ptn += sep_sw? L"[^\\s\\\\/]*?" : L".*?";
 		ptn += TRegEx::Escape(kwd[i]);
 	}
 	return ptn;
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõŒêƒŠƒXƒgì¬
+//æ¤œç´¢èªãƒªã‚¹ãƒˆä½œæˆ
 //---------------------------------------------------------------------------
 void get_find_wd_list(UnicodeString wd, TStringList *lst)
 {
 	for (;;) {
 		if (wd.IsEmpty()) break;
-		int ph = wd.Pos(' ');
-		int pw = wd.Pos("@");
+		int ph = wd.Pos(L' ');
+		int pw = wd.Pos(L"ã€€");
 		int p = (ph && !pw)? ph : (!ph && pw)? pw : (ph && pw)? std::min(ph, pw) : 0;
 		if (p==1) {
 			wd.Delete(1, 1);
@@ -1167,56 +1181,56 @@ void get_find_wd_list(UnicodeString wd, TStringList *lst)
 		}
 	}
 
-	//‹ó”’‚âƒ^ƒu‚ğ•ÏŠ·
+	//ç©ºç™½ã‚„ã‚¿ãƒ–ã‚’å¤‰æ›
 	for (int i=0; i<lst->Count; i++) lst->Strings[i] = conv_esc_char(lst->Strings[i]);
 }
 
 //---------------------------------------------------------------------------
-//•¡”‚Ì•¶š—ñ‚ğ OR/AND ŒŸõ
+//è¤‡æ•°ã®æ–‡å­—åˆ—ã‚’ OR/AND æ¤œç´¢
 //---------------------------------------------------------------------------
 bool find_mlt(
-	UnicodeString wd,	//ŒŸõŒê (•¡”‚Ìê‡‚Í”¼Šp‚Ü‚½‚Í‘SŠp‹ó”’‚Å‹æØ‚éj
-	UnicodeString s,	//‘ÎÛ•¶š—ñ
-	bool and_sw,		//ANDŒŸõ			(default = false)
-	bool not_sw,		//NOTŒŸõ			(default = false)
-	bool case_sw,		//‘å¬•¶š‚ğ‹æ•Ê	(default = false)
-	bool word_sw)		//’PŒê’PˆÊ			(default = false)
+	UnicodeString wd,	//æ¤œç´¢èª (è¤‡æ•°ã®å ´åˆã¯åŠè§’ã¾ãŸã¯å…¨è§’ç©ºç™½ã§åŒºåˆ‡ã‚‹ï¼‰
+	UnicodeString s,	//å¯¾è±¡æ–‡å­—åˆ—
+	bool and_sw,		//ANDæ¤œç´¢			(default = false)
+	bool not_sw,		//NOTæ¤œç´¢			(default = false)
+	bool case_sw,		//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥	(default = false)
+	bool word_sw)		//å˜èªå˜ä½			(default = false)
 {
 	if (wd.IsEmpty()) return false;
 
-	//ŒŸõŒêƒŠƒXƒgì¬
-	std::unique_ptr<TStringList> wlst(new TStringList());
+	//æ¤œç´¢èªãƒªã‚¹ãƒˆä½œæˆ
+	auto wlst = std::make_unique<TStringList>();
 	get_find_wd_list(wd, wlst.get());
 
-	//ŒŸõ
+	//æ¤œç´¢
 	bool ret = and_sw;
 	for (int i=0; i<wlst->Count; i++) {
 		int p = case_sw? s.Pos(wlst->Strings[i]) : pos_i(wlst->Strings[i], s);
 
-		//’PŒê
+		//å˜èª
 		if (p>0 && word_sw) {
 			if (!is_word(s, p, wlst->Strings[i].Length())) p = 0;
 		}
 
 		if (!not_sw) {
-			//ŠÜ‚Ş
+			//å«ã‚€
 			if (p>0) {
-				//‚¢‚¸‚ê‚©‚ğ
+				//ã„ãšã‚Œã‹ã‚’
 				if (!and_sw) { ret = true; break; }
 			}
 			else {
-				//‘S‚Ä‚ğ
+				//å…¨ã¦ã‚’
 				if (and_sw) { ret = false; break; }
 			}
 		}
 		else {
-			//ŠÜ‚Ü‚È‚¢
+			//å«ã¾ãªã„
 			if (p==0) {
-				//‚¢‚¸‚ê‚©‚ğ
+				//ã„ãšã‚Œã‹ã‚’
 				if (!and_sw) { ret = true; break; }
 			}
 			else {
-				//‘S‚Ä‚ğ
+				//å…¨ã¦ã‚’
 				if (and_sw) { ret = false; break; }
 			}
 		}
@@ -1226,22 +1240,22 @@ bool find_mlt(
 }
 
 //---------------------------------------------------------------------------
-//•¡”‚Ì•¶š—ñ‚ğŒŸõ‚µAƒ}ƒbƒ`‚µ‚½Œê‚ÌƒŠƒXƒg‚ğæ“¾‚·‚é
+//è¤‡æ•°ã®æ–‡å­—åˆ—ã‚’æ¤œç´¢ã—ã€ãƒãƒƒãƒã—ãŸèªã®ãƒªã‚¹ãƒˆã‚’å–å¾—ã™ã‚‹
 //---------------------------------------------------------------------------
 bool find_mlt_str(
-	UnicodeString wd,	//ŒŸõŒê (•¡”‚Ìê‡‚Í”¼Šp‚Ü‚½‚Í‘SŠp‹ó”’‚Å‹æØ‚éj
-	UnicodeString s,	//‘ÎÛ•¶š—ñ
-	TStringList *lst,	//[o] ÀÛ‚Éƒ}ƒbƒ`‚µ‚½Œê‚ÌƒŠƒXƒg
-	bool case_sw)		//‘å¬•¶š‚ğ‹æ•Ê	(default = false)
+	UnicodeString wd,	//æ¤œç´¢èª (è¤‡æ•°ã®å ´åˆã¯åŠè§’ã¾ãŸã¯å…¨è§’ç©ºç™½ã§åŒºåˆ‡ã‚‹ï¼‰
+	UnicodeString s,	//å¯¾è±¡æ–‡å­—åˆ—
+	TStringList *lst,	//[o] å®Ÿéš›ã«ãƒãƒƒãƒã—ãŸèªã®ãƒªã‚¹ãƒˆ
+	bool case_sw)		//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥	(default = false)
 {
 	lst->Clear();
 	if (wd.IsEmpty()) return false;
 
-	//ŒŸõŒêƒŠƒXƒgì¬
-	std::unique_ptr<TStringList> wlst(new TStringList());
+	//æ¤œç´¢èªãƒªã‚¹ãƒˆä½œæˆ
+	auto wlst = std::make_unique<TStringList>();
 	get_find_wd_list(wd, wlst.get());
 
-	//ŒŸõ
+	//æ¤œç´¢
 	for (int i=0; i<wlst->Count; i++) {
 		UnicodeString wd = wlst->Strings[i];
 		int p = case_sw? s.Pos(wd) : pos_i(wd, s);
@@ -1255,20 +1269,20 @@ bool find_mlt_str(
 }
 
 //---------------------------------------------------------------------------
-//s”‚ğæ“¾
+//è¡Œæ•°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_line_count(UnicodeString s)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	lst->Text = s;
 	return lst->Count;
 }
 
 //---------------------------------------------------------------------------
-//TStringDynArray ‚É•¶š—ñ‚ğ’Ç‰Á
+//TStringDynArray ã«æ–‡å­—åˆ—ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void add_dyn_array(TStringDynArray &lst, UnicodeString s,
-	bool no_dupl)	//Šù‘¶‚Ìê‡‚Í’Ç‰Á‚µ‚È‚¢	(default = false)
+	bool no_dupl)	//æ—¢å­˜ã®å ´åˆã¯è¿½åŠ ã—ãªã„	(default = false)
 {
 	if (no_dupl) {
 		for (int i=0; i<lst.Length; i++) if (SameText(s, lst[i])) return;
@@ -1279,7 +1293,7 @@ void add_dyn_array(TStringDynArray &lst, UnicodeString s,
 	lst[len]   = s;
 }
 //---------------------------------------------------------------------------
-//TStringDynArray ‚Ì€–Ú“à—eæ“¾
+//TStringDynArray ã®é …ç›®å†…å®¹å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_array_item(TStringDynArray items, int idx)
 {
@@ -1287,16 +1301,17 @@ UnicodeString get_array_item(TStringDynArray items, int idx)
 }
 
 //---------------------------------------------------------------------------
-//CSV€–Ú“à—eæ“¾
+//CSVé …ç›®å†…å®¹å–å¾—
 //---------------------------------------------------------------------------
 TStringDynArray get_csv_array(UnicodeString src, int size,
-	bool force_size)	//ƒTƒCƒY‚ğ‹­§“I‚Éİ’è  (default = false)
+	bool force_size)	//ã‚µã‚¤ã‚ºã‚’å¼·åˆ¶çš„ã«è¨­å®š  (default = false)
 {
 	TStringDynArray ret_array;
+	if (size<0) size = 0;
 	ret_array.Length = size;
-	std::unique_ptr<TStringList> rec(new TStringList());
-	rec->Delimiter		 = ',';
-	rec->QuoteChar		 = '\"';
+	auto rec = std::make_unique<TStringList>();
+	rec->Delimiter		 = L',';
+	rec->QuoteChar		 = L'\"';
 	rec->StrictDelimiter = true;
 	rec->DelimitedText	 = src;
 	for (int i=0; i<rec->Count && i<size; i++) ret_array[i] = rec->Strings[i];
@@ -1308,9 +1323,9 @@ UnicodeString get_csv_item(UnicodeString src, int idx)
 {
 	if (src.IsEmpty()) return EmptyStr;
 
-	std::unique_ptr<TStringList> rec(new TStringList());
-	rec->Delimiter		 = ',';
-	rec->QuoteChar		 = '\"';
+	auto rec = std::make_unique<TStringList>();
+	rec->Delimiter		 = L',';
+	rec->QuoteChar		 = L'\"';
 	rec->StrictDelimiter = true;
 	rec->DelimitedText	 = src;
 	return (idx>=0 && idx<rec->Count)? rec->Strings[idx] : EmptyStr;
@@ -1320,21 +1335,21 @@ UnicodeString get_tsv_item(UnicodeString src, int idx)
 {
 	if (src.IsEmpty()) return EmptyStr;
 
-	TStringDynArray rec = SplitString(src, "\t");
+	TStringDynArray rec = SplitString(src, L"\t");
 	return (idx>=0 && idx<rec.Length)? rec[idx] : EmptyStr;
 }
 
 //---------------------------------------------------------------------------
-//CSV€–Ú‚ğì¬
+//CSVé …ç›®ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 UnicodeString make_csv_str(UnicodeString s)
 {
-	return UnicodeString().sprintf(_T("\"%s\""), ReplaceStr(s, "\"", "\"\"").c_str());
+	return UnicodeString().sprintf(L"\"%s\"", ReplaceStr(s, L"\"", L"\"\"").c_str());
 }
 //---------------------------------------------------------------------------
 UnicodeString make_csv_str(bool sw)
 {
-	return UnicodeString().sprintf(_T("\"%u\""), sw? 1 : 0);
+	return UnicodeString().sprintf(L"\"%u\"", sw? 1 : 0);
 }
 
 //---------------------------------------------------------------------------
@@ -1342,7 +1357,7 @@ UnicodeString make_csv_rec_str(TStringDynArray lst)
 {
 	UnicodeString lbuf;
 	for (int i=0; i<lst.Length; i++) {
-		if (i>0) lbuf += ",";
+		if (i>0) lbuf += L",";
 		lbuf += make_csv_str(lst[i]);
 	}
 	return lbuf;
@@ -1352,11 +1367,11 @@ UnicodeString make_csv_rec_str(TStringDynArray lst)
 UnicodeString make_csv_rec_str(std::initializer_list<UnicodeString> lst)
 {
 	UnicodeString lbuf;
-    for (UnicodeString value : lst) ins_sep_cat(lbuf, ",", make_csv_str(value));
+    for (UnicodeString value : lst) ins_sep_cat(lbuf, L",", make_csv_str(value));
 	return lbuf;
 }
 //---------------------------------------------------------------------------
-//CSV‚ÌƒŠƒXƒg‚©‚ç p ”Ô–Ú‚Ì€–Ú‚ª s ‚ÌƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
+//CSVã®ãƒªã‚¹ãƒˆã‹ã‚‰ p ç•ªç›®ã®é …ç›®ãŒ s ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int indexof_csv_list(TStringList *lst, UnicodeString s, int p)
 {
@@ -1367,7 +1382,7 @@ int indexof_csv_list(TStringList *lst, UnicodeString s, int p)
 	return idx;
 }
 //---------------------------------------------------------------------------
-//CSV‚ÌƒŠƒXƒg‚©‚ç p ”Ô–Ú‚Ì€–Ú‚ª s ‚ÌƒŒƒR[ƒh‚ğæ“¾
+//CSVã®ãƒªã‚¹ãƒˆã‹ã‚‰ p ç•ªç›®ã®é …ç›®ãŒ s ã®ãƒ¬ã‚³ãƒ¼ãƒ‰ã‚’å–å¾—
 //---------------------------------------------------------------------------
 TStringDynArray record_of_csv_list(TStringList *lst, UnicodeString s, int p, int size)
 {
@@ -1380,119 +1395,119 @@ TStringDynArray record_of_csv_list(TStringList *lst, UnicodeString s, int p, int
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒXƒP[ƒvƒV[ƒPƒ“ƒX•¶š‚Ì•ÏŠ·
+//ã‚¨ã‚¹ã‚±ãƒ¼ãƒ—ã‚·ãƒ¼ã‚±ãƒ³ã‚¹æ–‡å­—ã®å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString conv_esc_char(UnicodeString s)
 {
 	if (s.IsEmpty()) return EmptyStr;
 
-	s = ReplaceStr(s, "\\\\", "\f");	//\\ ‚ğˆê“I‚É \f ‚É•Ï‚¦‚Ä‚¨‚¢‚Ä
-	s = ReplaceStr(s, "\\t",  "\t");	//ƒ^ƒu
-	s = ReplaceStr(s, "\\n",  "\r\n");	//‰üs
-	s = ReplaceStr(s, "\\s",  " ");		//NyanFi ŒÅ—L
-	s = ReplaceStr(s, "\\0",  "");		//ƒkƒ‹
-	s = ReplaceStr(s, "\f",   "\\");	//\\(\f) ‚ğ \ ‚É•ÏŠ·
+	s = ReplaceStr(s, L"\\\\", L"\f");		//\\ ã‚’ä¸€æ™‚çš„ã« \f ã«å¤‰ãˆã¦ãŠã„ã¦
+	s = ReplaceStr(s, L"\\t",  L"\t");		//ã‚¿ãƒ–
+	s = ReplaceStr(s, L"\\n",  L"\r\n");	//æ”¹è¡Œ
+	s = ReplaceStr(s, L"\\s",  L" ");		//NyanFi å›ºæœ‰
+	s = ReplaceStr(s, L"\\0",  L"");		//ãƒŒãƒ«
+	s = ReplaceStr(s, L"\f",   L"\\");		//\\(\f) ã‚’ \ ã«å¤‰æ›
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//’uŠ· \\ ¨ /
+//ç½®æ› \\ â†’ /
 //---------------------------------------------------------------------------
 UnicodeString yen_to_slash(UnicodeString s)
 {
-	return ReplaceStr(s, "\\", "/");
+	return ReplaceStr(s, L"\\", L"/");
 }
 //---------------------------------------------------------------------------
-//’uŠ· / ¨ \\
+//ç½®æ› / â†’ \\
 //---------------------------------------------------------------------------
 UnicodeString slash_to_yen(UnicodeString s)
 {
-	return ReplaceStr(s, "/", "\\");
+	return ReplaceStr(s, L"/", L"\\");
 }
 
 //---------------------------------------------------------------------------
-//SHA-1 ‚ğ7Œ…‚Ì’ZkŒ`‚É•ÏŠ·
+//SHA-1 ã‚’7æ¡ã®çŸ­ç¸®å½¢ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString sha1_to_short(UnicodeString s)
 {
-	return TRegEx::Replace(s, "\\b([0-9a-f]{7})[0-9a-f]{33}\\b", "\\1");
+	return TRegEx::Replace(s, L"\\b([0-9a-f]{7})[0-9a-f]{33}\\b", L"\\1");
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ”»’è
+//æ–‡å­—åˆ—åˆ¤å®š
 //---------------------------------------------------------------------------
 bool equal_1(UnicodeString s)
 {
-	return (_tcscmp(s.c_str(), _T("1"))==0);
+	return (_tcscmp(s.c_str(), L"1")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_0(UnicodeString s)
 {
-	return (_tcscmp(s.c_str(), _T("0"))==0);
+	return (_tcscmp(s.c_str(), L"0")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_ENTER(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("ENTER"))==0);
+	return (_tcsicmp(s.c_str(), L"ENTER")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_ESC(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("ESC"))==0);
+	return (_tcsicmp(s.c_str(), L"ESC")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_TAB(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("TAB"))==0);
+	return (_tcsicmp(s.c_str(), L"TAB")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_DEL(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("DEL"))==0);
+	return (_tcsicmp(s.c_str(), L"DEL")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_LEFT(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("LEFT"))==0);
+	return (_tcsicmp(s.c_str(), L"LEFT")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_RIGHT(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("RIGHT"))==0);
+	return (_tcsicmp(s.c_str(), L"RIGHT")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_UP(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("UP"))==0);
+	return (_tcsicmp(s.c_str(), L"UP")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_DOWN(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("DOWN"))==0);
+	return (_tcsicmp(s.c_str(), L"DOWN")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_HOME(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("HOME"))==0);
+	return (_tcsicmp(s.c_str(), L"HOME")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_END(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("END"))==0);
+	return (_tcsicmp(s.c_str(), L"END")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_F1(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("F1"))==0);
+	return (_tcsicmp(s.c_str(), L"F1")==0);
 }
 //---------------------------------------------------------------------------
 bool equal_F5(UnicodeString s)
 {
-	return (_tcsicmp(s.c_str(), _T("F5"))==0);
+	return (_tcsicmp(s.c_str(), L"F5")==0);
 }
 
 //---------------------------------------------------------------------------
-//‰p”•¶š—ñ‚©?
+//è‹±æ•°æ–‡å­—åˆ—ã‹?
 //---------------------------------------------------------------------------
 bool is_alnum_str(UnicodeString s)
 {
@@ -1505,113 +1520,113 @@ bool is_alnum_str(UnicodeString s)
 	return true;
 }
 //---------------------------------------------------------------------------
-//‰p’PŒê‚©?
+//è‹±å˜èªã‹?
 //---------------------------------------------------------------------------
 bool is_word(UnicodeString s, int p, int len)
 {
     int flag = 0;
-	if (p>0 && len>0) {
+	if (p>0 && len>0 && p<=s.Length() && len<=s.Length() - p + 1) {
 		WideChar c = (p>1)? s[p - 1] : ' ';
-		if (!isalnum(c) && c!='_') flag++;
+		if (!_istalnum(c) && c!='_') flag++;
 		int p2 = p + len - 1;
 		c = (p2<s.Length())? s[p2 + 1] : ' ';
-		if (!isalnum(c) && c!='_') flag++;
+		if (!_istalnum(c) && c!='_') flag++;
 	}
     return (flag==2);
 }
 
 //---------------------------------------------------------------------------
-//ƒZƒpƒŒ[ƒ^(=="-") ?
+//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿(=="-") ?
 //---------------------------------------------------------------------------
 bool is_separator(UnicodeString s)
 {
-	return (_tcscmp(s.c_str(), _T("-"))==0);
+	return (_tcscmp(s.c_str(), L"-")==0);
 }
 
 //---------------------------------------------------------------------------
 bool starts_tchs(UnicodeString lst, UnicodeString s)
 {
-	return s.IsDelimiter(lst, 1);
+	return !s.IsEmpty() && s.IsDelimiter(lst, 1);
 }
 //---------------------------------------------------------------------------
 bool ends_tchs(UnicodeString lst, UnicodeString s)
 {
-	return s.IsDelimiter(lst, s.Length());
+	return !s.IsEmpty() && s.IsDelimiter(lst, s.Length());
 }
 
 //---------------------------------------------------------------------------
-// @ ‚Ån‚Ü‚é‚© ?
+// @ ã§å§‹ã¾ã‚‹ã‹ ?
 //---------------------------------------------------------------------------
 bool starts_AT(UnicodeString s)
 {
-	return StartsStr('@', s);
+	return StartsStr(L'@', s);
 }
 //---------------------------------------------------------------------------
-// $ ‚Ån‚Ü‚é‚© ?
+// $ ã§å§‹ã¾ã‚‹ã‹ ?
 //---------------------------------------------------------------------------
 bool starts_Dollar(UnicodeString s)
 {
-	return StartsStr('$', s);
+	return StartsStr(L'$', s);
 }
 
 //---------------------------------------------------------------------------
-// \ ‚ÅI‚í‚é ?
+// \ ã§çµ‚ã‚ã‚‹ ?
 //---------------------------------------------------------------------------
 bool ends_PathDlmtr(UnicodeString s)
 {
-	return EndsStr('\\', s);
+	return EndsStr(L'\\', s);
 }
 //---------------------------------------------------------------------------
-// \ ‚ğŠÜ‚Ş ?
+// \ ã‚’å«ã‚€ ?
 //---------------------------------------------------------------------------
 bool contains_PathDlmtr(UnicodeString s)
 {
-	return ContainsStr(s, "\\");
+	return ContainsStr(s, L"\\");
 }
 //---------------------------------------------------------------------------
-// / ‚ğŠÜ‚Ş ?
+// / ã‚’å«ã‚€ ?
 //---------------------------------------------------------------------------
 bool contains_Slash(UnicodeString s)
 {
-	return ContainsStr(s, "/");
+	return ContainsStr(s, L"/");
 }
 
 //---------------------------------------------------------------------------
-//ŠÜ‚Ü‚ê‚Ä‚¢‚é \ ‚ÌŒÂ”‚ğæ“¾
+//å«ã¾ã‚Œã¦ã„ã‚‹ \ ã®å€‹æ•°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int count_PathDlmtr(UnicodeString s)
 {
 	int cnt = 0;
-	for (int i=1; i<=s.Length(); i++) if (s[i]=='\\') cnt++;
+	for (int i=1; i<=s.Length(); i++) if (s[i]==L'\\') cnt++;
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-// /`/ (³‹K•\Œ») ?
+// /ï½/ (æ­£è¦è¡¨ç¾) ?
 //---------------------------------------------------------------------------
 bool is_regex_slash(UnicodeString s)
 {
-	return (s.Length()>=2 && StartsStr('/', s) && EndsStr('/', s));
+	return (s.Length()>=2 && StartsStr(L'/', s) && EndsStr(L'/', s));
 }
 
 //---------------------------------------------------------------------------
-//ˆø—p•„‚ÅˆÍ‚Ü‚ê‚Ä‚¢‚é‚©?
+//å¼•ç”¨ç¬¦ã§å›²ã¾ã‚Œã¦ã„ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool is_quot(UnicodeString s)
 {
-	return (s.Length()>=2 && ((StartsStr('\"', s) && EndsStr('\"', s)) || ((StartsStr('\'', s) && EndsStr('\'', s)))));
+	return (s.Length()>=2 && ((StartsStr(L'\"', s) && EndsStr(L'\"', s)) || ((StartsStr(L'\'', s) && EndsStr(L'\'', s)))));
 }
 //---------------------------------------------------------------------------
-//‹ó”’‚ğŠÜ‚ñ‚Å‚¢‚éê‡Aˆø—p•„‚ÅˆÍ‚Ş
+//ç©ºç™½ã‚’å«ã‚“ã§ã„ã‚‹å ´åˆã€å¼•ç”¨ç¬¦ã§å›²ã‚€
 //---------------------------------------------------------------------------
 UnicodeString add_quot_if_spc(UnicodeString s)
 {
-	if (!is_quot(s) && (ContainsStr(s, " ") || ContainsStr(s, "@"))) s = "\"" + s + "\"";
+	if (!is_quot(s) && (ContainsStr(s, L" ") || ContainsStr(s, L"ã€€"))) s = L"\"" + s + L"\"";
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//ˆø—p•„‚ğŠO‚·
+//å¼•ç”¨ç¬¦ã‚’å¤–ã™
 //---------------------------------------------------------------------------
 UnicodeString exclude_quot(UnicodeString s)
 {
@@ -1620,14 +1635,14 @@ UnicodeString exclude_quot(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//TStringList Vlues[name] ‚Ì®”’l‚ğæ“¾
+//TStringList Vlues[name] ã®æ•´æ•°å€¤ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_ListIntVal(TStringList *lst, UnicodeString name, int def)
 {
-	return lst->Values[name].ToIntDef(def);
+	return lst? lst->Values[name].ToIntDef(def) : def;
 }
 //---------------------------------------------------------------------------
-//TStringList Vlues[name] ‚ª‹ó‚©?
+//TStringList Vlues[name] ãŒç©ºã‹?
 //---------------------------------------------------------------------------
 bool ListVal_is_empty(TStringList *lst, UnicodeString name)
 {
@@ -1638,11 +1653,11 @@ bool ListVal_is_empty(TStringList *lst, UnicodeString name)
 //---------------------------------------------------------------------------
 bool ListVal_equal_1(TStringList *lst, UnicodeString name)
 {
-	return SameStr(lst->Values[name], "1");
+	return SameStr(lst->Values[name], L"1");
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğ—š—ğ‚Æ‚µ‚Äd•¡‚È‚µ‚Å’Ç‰Á
+//æ–‡å­—åˆ—ã‚’å±¥æ­´ã¨ã—ã¦é‡è¤‡ãªã—ã§è¿½åŠ 
 //---------------------------------------------------------------------------
 void add_as_history(TStrings *lst, UnicodeString s)
 {
@@ -1654,13 +1669,13 @@ void add_as_history(TStrings *lst, UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//m•b‚©‚çŠÔ•¶š—ñ‚Ö
+//mç§’ã‹ã‚‰æ™‚é–“æ–‡å­—åˆ—ã¸
 //---------------------------------------------------------------------------
 UnicodeString __fastcall mSecToTStr(
 	unsigned int ms,
-	bool cs)			//1/100•b‚ğ•\¦ (default = true)
+	bool cs)			//1/100ç§’ã‚’è¡¨ç¤º (default = true)
 {
-	int scnt = ms/1000;	//•b
+	int scnt = ms/1000;	//ç§’
 	int c = (int)(ms/10.0 + 0.5) % 100;
 	int s = scnt % 60;	scnt /= 60;
 	int m = scnt % 60;
@@ -1668,45 +1683,45 @@ UnicodeString __fastcall mSecToTStr(
 
 	UnicodeString ret_str;
 	if (cs) {
-		ret_str.sprintf(_T("%02u:%02u:%02u.%02u"), h, m, s, c);
+		ret_str.sprintf(L"%02u:%02u:%02u.%02u", h, m, s, c);
 	}
 	else {
 		if (c>50) s++;
-		ret_str.sprintf(_T("%02u:%02u:%02u"), h, m, s);
+		ret_str.sprintf(L"%02u:%02u:%02u", h, m, s);
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//ƒpƒ‰ƒ[ƒ^‚ğm•b‚É•ÏŠ·
+//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã‚’mç§’ã«å¤‰æ›
 //---------------------------------------------------------------------------
 int param_to_mSec(UnicodeString prm)
 {
 	int k;
-	if		(remove_end_text(prm, "S")) k = 1000;
-	else if (remove_end_text(prm, "M")) k = (60*1000);
-	else if (remove_end_text(prm, "H")) k = (60*60*1000);
-	else								k = 1;
+	if		(remove_end_text(prm, L"S")) k = 1000;
+	else if (remove_end_text(prm, L"M")) k = (60*1000);
+	else if (remove_end_text(prm, L"H")) k = (60*60*1000);
+	else								 k = 1;
 	return prm.ToIntDef(0) * k;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚Ì•\¦•‚ğæ“¾
+//æ–‡å­—åˆ—ã®è¡¨ç¤ºå¹…ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_TextWidth(
 	TCanvas *cv,
-	UnicodeString s,	//•¶š—ñ
-	bool spc_sw)		//”¼/‘SŠp‹ó”’‚Ì‘ã‘Ö•¶š‚ğl—¶	(default = false)
+	UnicodeString s,	//æ–‡å­—åˆ—
+	bool spc_sw)		//åŠ/å…¨è§’ç©ºç™½ã®ä»£æ›¿æ–‡å­—ã‚’è€ƒæ…®	(default = false)
 {
 	int wd = 0;
 
 	if (spc_sw) {
-		int hs_wd = cv->TextWidth(">");
+		int hs_wd = cv->TextWidth(L">");
 		int zs_wd = std::min(abs(cv->Font->Height), hs_wd * 2);
 		for (int i=1; i<=s.Length(); i++) {
 			WideChar c = s[i];
 			switch (c) {
-			case '>': wd += hs_wd; break;
-			case '<': wd += zs_wd; break;
+			case L'>': wd += hs_wd; break;
+			case L'<': wd += zs_wd; break;
 			default:
 				wd += cv->TextWidth(c);
 			}
@@ -1720,12 +1735,12 @@ int get_TextWidth(
 }
 
 //---------------------------------------------------------------------------
-//w’è•¶š”‚Ì•\¦•‚ğæ“¾
+//æŒ‡å®šæ–‡å­—æ•°ã®è¡¨ç¤ºå¹…ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_CharWidth(
 	TCanvas *cv,
-	int n,			//•¶š”	(”¼Šp’PˆÊ)
-	int mgn)		//—]—T		(default = 0);
+	int n,			//æ–‡å­—æ•°	(åŠè§’å˜ä½)
+	int mgn)		//ä½™è£•		(default = 0);
 {
 	TEXTMETRIC tm;
 	::GetTextMetrics(cv->Handle , &tm);
@@ -1733,23 +1748,23 @@ int get_CharWidth(
 }
 
 //---------------------------------------------------------------------------
-//TPanel “à‚Å‚Ì•¶š—ñ•‚ğæ“¾
+//TPanel å†…ã§ã®æ–‡å­—åˆ—å¹…ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_WidthInPanel(
 	UnicodeString s,
 	TPanel *pp,
-	bool d2d_sw)	//Direct2D ‚Åæ“¾	(default = false)
+	bool d2d_sw)	//Direct2D ã§å–å¾—	(default = false)
 {
 	int wd = 0;
 	HDC hDc = ::GetDC(pp->Handle);
 	if (hDc) {
 		if (d2d_sw && TDirect2DCanvas::Supported()) {
-			std::unique_ptr<TDirect2DCanvas> dcv(new TDirect2DCanvas(hDc, pp->ClientRect));
+			auto dcv = std::make_unique<TDirect2DCanvas>(hDc, pp->ClientRect);
 			dcv->Font->Assign(pp->Font);
 			wd = dcv->TextWidth(s);
 		}
 		else {
-			std::unique_ptr<TCanvas> cv(new TCanvas());
+			auto cv = std::make_unique<TCanvas>();
 			cv->Handle = hDc;
 			cv->Font->Assign(pp->Font);
 			wd = cv->TextWidth(s);
@@ -1760,7 +1775,7 @@ int get_WidthInPanel(
 }
 
 //---------------------------------------------------------------------------
-//”¼ŠpŠ·Z‚Ì•¶š—ñ’·‚ğæ“¾
+//åŠè§’æ›ç®—ã®æ–‡å­—åˆ—é•·ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int str_len_half(UnicodeString s)
 {
@@ -1771,7 +1786,7 @@ int str_len_half(UnicodeString s)
 		for (int i=1; i<=s.Length(); i++) {
 			if (!s.IsTrailSurrogate(i)) {
 				if (s[i]!=s_u[i] && s_u[i]=='?')
-					r_u += "H";
+					r_u += L"ï¼Ÿ";
 				else
 					r_u += s_u[i];
 			}
@@ -1782,7 +1797,7 @@ int str_len_half(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ƒTƒƒQ[ƒgƒyƒA‚ğl—¶‚µ‚Ä•¶š’·‚ğæ“¾
+//ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢ã‚’è€ƒæ…®ã—ã¦æ–‡å­—é•·ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int str_len_unicode(UnicodeString s)
 {
@@ -1792,43 +1807,43 @@ int str_len_unicode(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//”¼ŠpŠ·Z‚ÌÅ‘å•‚ğXV
+//åŠè§’æ›ç®—ã®æœ€å¤§å¹…ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void max_len_half(
-	int &w,				//[o] Å‘å•
+	int &w,				//[o] æœ€å¤§å¹…
 	UnicodeString s)
 {
 	w = std::max(w, str_len_half(s));
 }
 
 //---------------------------------------------------------------------------
-//w’è•(”¼Šp’PˆÊ)“à‚Å•¶š—ñ‚ª‰E‹l‚É‚È‚é‚æ‚¤‚É‹ó”’‚ğ‘}“ü
+//æŒ‡å®šå¹…(åŠè§’å˜ä½)å†…ã§æ–‡å­—åˆ—ãŒå³è©°ã«ãªã‚‹ã‚ˆã†ã«ç©ºç™½ã‚’æŒ¿å…¥
 //---------------------------------------------------------------------------
 UnicodeString align_r_str(UnicodeString s, int wd, UnicodeString post_s)
 {
 	int n = str_len_half(s);
-	if (n<wd) s.Insert(StringOfChar(_T(' '), wd - n), 1);
+	if (n<wd) s.Insert(StringOfChar(L' ', wd - n), 1);
 	return s + post_s;
 }
 //---------------------------------------------------------------------------
-//w’è•(”¼Šp’PˆÊ)“à‚Å•¶š—ñ‚ª¶‹l‚É‚È‚é‚æ‚¤‚É‹ó”’‚ğ‘}“ü
+//æŒ‡å®šå¹…(åŠè§’å˜ä½)å†…ã§æ–‡å­—åˆ—ãŒå·¦è©°ã«ãªã‚‹ã‚ˆã†ã«ç©ºç™½ã‚’æŒ¿å…¥
 //---------------------------------------------------------------------------
 UnicodeString align_l_str(UnicodeString s, int wd, UnicodeString post_s)
 {
 	int n = str_len_half(s);
-	if (n<wd) s += StringOfChar(_T(' '), wd - n);
+	if (n<wd) s += StringOfChar(L' ', wd - n);
 	return s + post_s;
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ªw’è•‚Éû‚Ü‚é‚æ‚¤‚É’²®
+//æ–‡å­—åˆ—ãŒæŒ‡å®šå¹…ã«åã¾ã‚‹ã‚ˆã†ã«èª¿æ•´
 //---------------------------------------------------------------------------
 UnicodeString minimize_str(
-	UnicodeString s,	//‘ÎÛ•¶š—ñ
+	UnicodeString s,	//å¯¾è±¡æ–‡å­—åˆ—
 	TCanvas *cv,
-	int  wd,			//§ŒÀ•
-	bool omit_end,		//––”ö‚ğÈ—ª (default = false : ’†ŠÔ‚ğÈ—ª)
-	bool spc_sw)		//”¼/‘SŠp‹ó”’‚Ì‘ã‘Ö•¶š‚ğl—¶	(default = false)
+	int  wd,			//åˆ¶é™å¹…
+	bool omit_end,		//æœ«å°¾ã‚’çœç•¥ (default = false : ä¸­é–“ã‚’çœç•¥)
+	bool spc_sw)		//åŠ/å…¨è§’ç©ºç™½ã®ä»£æ›¿æ–‡å­—ã‚’è€ƒæ…®	(default = false)
 {
 	if (s.IsEmpty()) return EmptyStr;
 
@@ -1845,7 +1860,7 @@ UnicodeString minimize_str(
 				s = s.SubString(1, s.Length() - n);
 				ww = get_TextWidth(cv, s, spc_sw);
 			}
-			s += "c";
+			s += L"â€¦";
 
 			int p = s.Length() - 1;
 			while (p>0) {
@@ -1861,7 +1876,7 @@ UnicodeString minimize_str(
 				}
 			}
 			if (p==0) p = 1;
-			s.Insert("c", p);	p += 1;
+			s.Insert(L"â€¦", p);	p += 1;
 
 			for (int i=0; i<3; i++) {
 				int n = std::max((ww - wd)/wz, 1);  if (n<=1) break;
@@ -1880,44 +1895,47 @@ UnicodeString minimize_str(
 
 //---------------------------------------------------------------------------
 UnicodeString fit_str(
-	UnicodeString s,	//‘ÎÛ•¶š—ñ
+	UnicodeString s,	//å¯¾è±¡æ–‡å­—åˆ—
 	TCanvas *cv,
-	int  wd,			//§ŒÀ•
-	bool omit_end)		//––”ö‚ğÈ—ª (default = false : ’†ŠÔ‚ğÈ—ª)
+	int  wd,			//åˆ¶é™å¹…
+	bool omit_end)		//æœ«å°¾ã‚’çœç•¥ (default = false : ä¸­é–“ã‚’çœç•¥)
 {
 	if (cv->TextWidth(s) > wd) {
 		s = minimize_str(s, cv, wd, omit_end);
 	}
 	else {
 		for (;;) {
-			if (cv->TextWidth(s + " ")>wd) break;
-			s += " ";
+			if (cv->TextWidth(s + L" ")>wd) break;
+			s += L" ";
 		}
 	}
 	return s;
 }
 
 //---------------------------------------------------------------------------
-//‘SŠp/”¼Šp•ÏŠ·
+//å…¨è§’/åŠè§’å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString to_Full_or_Half(UnicodeString s, bool to_w)
 {
+	if (s.IsEmpty()) return s;
+
 	const int size_s = s.Length() + 1;
 	int size_d = ::LCMapString(::GetUserDefaultLCID(), (to_w? LCMAP_FULLWIDTH : LCMAP_HALFWIDTH), s.c_str(), size_s, NULL, 0);
+	if (size_d<=0) return s;
 	std::unique_ptr<_TCHAR[]> sbuf(new _TCHAR[size_d]);
 	::ZeroMemory(sbuf.get(), size_d * sizeof(_TCHAR));
-	::LCMapString(::GetUserDefaultLCID(), (to_w? LCMAP_FULLWIDTH : LCMAP_HALFWIDTH), s.c_str(), size_s, sbuf.get(), size_d);
+	if (::LCMapString(::GetUserDefaultLCID(), (to_w? LCMAP_FULLWIDTH : LCMAP_HALFWIDTH), s.c_str(), size_s, sbuf.get(), size_d)<=0) return s;
 	return UnicodeString(sbuf.get());
 }
 //---------------------------------------------------------------------------
-//‘SŠp‚É•ÏŠ·
+//å…¨è§’ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString to_FullWidth(UnicodeString s)
 {
 	return to_Full_or_Half(s, true);
 }
 //---------------------------------------------------------------------------
-//”¼Šp‚É•ÏŠ·
+//åŠè§’ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString to_HalfWidth(UnicodeString s)
 {
@@ -1925,16 +1943,16 @@ UnicodeString to_HalfWidth(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//Œrüs‚©H
+//ç½«ç·šè¡Œã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 int is_RuledLine(UnicodeString s)
 {
-	return SameStr(s, StringOfChar(_T('„Ÿ'), s.Length())) ? 1 :
-			(SameStr(s, StringOfChar(_T('„ª'), s.Length()))? 2 : 0);
+	return SameStr(s, StringOfChar(L'â”€', s.Length())) ? 1 :
+			(SameStr(s, StringOfChar(L'â”', s.Length()))? 2 : 0);
 }
 
 //---------------------------------------------------------------------------
-//Œrüs•¶š—ñ‚ğæ“¾ (---- -------- ...)
+//ç½«ç·šè¡Œæ–‡å­—åˆ—ã‚’å–å¾— (---- -------- ...)
 //---------------------------------------------------------------------------
 UnicodeString make_RuledLine(int cnt, ...)
 {
@@ -1944,7 +1962,7 @@ UnicodeString make_RuledLine(int cnt, ...)
 	va_start(ap, cnt);
 	for (int i=0; i<cnt; i++) {
 		int w = va_arg(ap, int);
-		if (w>0) ins_sep_cat(ret_str, " ", StringOfChar(_T('-'), w));
+		if (w>0) ins_sep_cat(ret_str, L" ", StringOfChar(L'-', w));
 	}
 	va_end(ap);
 
@@ -1952,32 +1970,32 @@ UnicodeString make_RuledLine(int cnt, ...)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒhƒŒƒX•¶š—ñ‚ğæ“¾
+//ã‚¢ãƒ‰ãƒ¬ã‚¹æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_AddrStr(__int64 adr,
-	int w)		//•\¦Œ… (default = 0)
+	int w)		//è¡¨ç¤ºæ¡ (default = 0)
 {
 	UnicodeString ret_str;
 	if (adr>=0) {
 		unsigned int adr_l = adr & 0xffffffffLL;
 		int adr_h = adr >> 32;
-		ret_str.sprintf(_T("%08X"), adr_l);
-		ret_str.Insert(":", 5);
-		if (adr_h>0) ret_str = IntToHex(adr_h, 1) + ":" + ret_str;
+		ret_str.sprintf(L"%08X", adr_l);
+		ret_str.Insert(L":", 5);
+		if (adr_h>0) ret_str = IntToHex(adr_h, 1) + L":" + ret_str;
 		ret_str = align_r_str(ret_str, w);
 	}
 	else {
-		ret_str = "____:____";
+		ret_str = L"____:____";
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒXƒyƒNƒg”ä•¶š—ñ‚ğæ“¾
+//ã‚¢ã‚¹ãƒšã‚¯ãƒˆæ¯”æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_AspectStr(int w, int h)
 {
-	if (w==0 || h==0) return EmptyStr;
+	if (w<=0 || h<=0) return EmptyStr;
 
 	int w1 = w;
 	int h1 = h;
@@ -1992,145 +2010,145 @@ UnicodeString get_AspectStr(int w, int h)
 
 	UnicodeString ret_str;
 	if (w<20) {
-		ret_str.cat_sprintf(_T("%u : %u"), w, h);
+		ret_str.cat_sprintf(L"%u : %u", w, h);
 	}
 	else {
 		if (w>h)
-			ret_str.cat_sprintf(_T("%5.4g : 1"), 1.0 * w/h);
+			ret_str.cat_sprintf(L"%5.4g : 1", 1.0 * w/h);
 		else
-			ret_str.cat_sprintf(_T("1 : %5.4g"), 1.0 * h/w);
+			ret_str.cat_sprintf(L"1 : %5.4g", 1.0 * h/w);
 	}
 	return Trim(ret_str);
 }
 
 //---------------------------------------------------------------------------
-//•¶šƒZƒbƒg–¼‚ğæ“¾
+//æ–‡å­—ã‚»ãƒƒãƒˆåã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_NameOfCharSet(int charset)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	lst->Text =
-		"ANSI=0\n"
-		"DEFAULT=1\n"
-		"SYMBOL=2\n"
-		"MAC=77\n"
-		"SHIFTJIS=128\n"
-		"HANGUL=129\n"
-		"JOHAB=130\n"
-		"GB2312=134\n"
-		"CHINESEBIG5=136\n"
-		"GREEK=161\n"
-		"TURKISH=162\n"
-		"VIETNAMESE=163\n"
-		"HEBREW=177\n"
-		"ARABIC=178\n"
-		"BALTIC=186\n"
-		"RUSSIAN=204\n"
-		"THAI=222\n"
-		"EASTEUROPE=238\n"
-		"OEM=255\n";
+		L"ANSI=0\n"
+		L"DEFAULT=1\n"
+		L"SYMBOL=2\n"
+		L"MAC=77\n"
+		L"SHIFTJIS=128\n"
+		L"HANGUL=129\n"
+		L"JOHAB=130\n"
+		L"GB2312=134\n"
+		L"CHINESEBIG5=136\n"
+		L"GREEK=161\n"
+		L"TURKISH=162\n"
+		L"VIETNAMESE=163\n"
+		L"HEBREW=177\n"
+		L"ARABIC=178\n"
+		L"BALTIC=186\n"
+		L"RUSSIAN=204\n"
+		L"THAI=222\n"
+		L"EASTEUROPE=238\n"
+		L"OEM=255\n";
 
 	UnicodeString ret_str;
 	for (int i=0; i<lst->Count; i++) {
 		if (lst->ValueFromIndex[i].ToIntDef(0)==charset) {
-			ret_str.sprintf(_T("%s (%u)"), lst->Names[i].c_str(), charset);
+			ret_str.sprintf(L"%s (%u)", lst->Names[i].c_str(), charset);
 			break;
 		}
 	}
-	if (ret_str.IsEmpty()) ret_str.sprintf(_T("??? (%u)"), charset);
+	if (ret_str.IsEmpty()) ret_str.sprintf(L"??? (%u)", charset);
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//•¶š‚ÌƒEƒGƒCƒg–¼‚ğæ“¾
+//æ–‡å­—ã®ã‚¦ã‚¨ã‚¤ãƒˆåã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_NameOfWeight(int w)
 {
 	UnicodeString ret_str =
-		(w==0)?   "DONTCARE (0)" :
-		(w==100)? "THIN (100)" :
-		(w==200)? "EXTRALIGHT (200)" :
-		(w==300)? "LIGHT (300)" :
-		(w==400)? "NORMAL (400)" :
-		(w==500)? "MEDIUM (500)" :
-		(w==600)? "SEMIBOLD (600)" :
-		(w==700)? "BOLD (700)" :
-		(w==800)? "EXTRABOLD (800)" :
-		(w==900)? "HEAVY (900" : "";
+		(w==0)?   L"DONTCARE (0)" :
+		(w==100)? L"THIN (100)" :
+		(w==200)? L"EXTRALIGHT (200)" :
+		(w==300)? L"LIGHT (300)" :
+		(w==400)? L"NORMAL (400)" :
+		(w==500)? L"MEDIUM (500)" :
+		(w==600)? L"SEMIBOLD (600)" :
+		(w==700)? L"BOLD (700)" :
+		(w==800)? L"EXTRABOLD (800)" :
+		(w==900)? L"HEAVY (900" : L"";
 
-	if (ret_str.IsEmpty()) ret_str.sprintf(_T("??? (%u)"), w);
+	if (ret_str.IsEmpty()) ret_str.sprintf(L"??? (%u)", w);
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒR[ƒhƒy[ƒWƒŠƒXƒg
+//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ãƒªã‚¹ãƒˆ
 //---------------------------------------------------------------------------
 const UnicodeString CodePageList =
-	"Shift_JIS=932\n"
-	"ISO-8859-1=1252\n"
-	"UTF-16=1200\n"
-	"UTF-16(BE)=1201\n"		//UTF-16 (Big Endian)
-	"US-ASCII=20127\n"
-	"EUC-JP=20932\n"
-	"ISO-2022-JP=50220\n"
-	"UTF-7=65000\n"
-	"UTF-8=65001\n";
+	L"Shift_JIS=932\n"
+	L"ISO-8859-1=1252\n"
+	L"UTF-16=1200\n"
+	L"UTF-16(BE)=1201\n"		//UTF-16 (Big Endian)
+	L"US-ASCII=20127\n"
+	L"EUC-JP=20932\n"
+	L"ISO-2022-JP=50220\n"
+	L"UTF-7=65000\n"
+	L"UTF-8=65001\n";
 
 const UnicodeString CodePageListX =
-	"Shift_JIS=932\n"
-	"Shift-JIS=932\n"
-	"X-SJIS=932\n"
-	"ISO-8859-1=1252\n"
-	"UTF-16=1200\n"
-	"UTF-16(BE)=1201\n"
-	"US-ASCII=20127\n"
-	"EUC-JP=20932\n"
-	"X-EUC-JP=20932\n"
-	"ISO-2022-JP=50220\n"
-	"UTF-7=65000\n"
-	"UTF-8=65001\n";
+	L"Shift_JIS=932\n"
+	L"Shift-JIS=932\n"
+	L"X-SJIS=932\n"
+	L"ISO-8859-1=1252\n"
+	L"UTF-16=1200\n"
+	L"UTF-16(BE)=1201\n"
+	L"US-ASCII=20127\n"
+	L"EUC-JP=20932\n"
+	L"X-EUC-JP=20932\n"
+	L"ISO-2022-JP=50220\n"
+	L"UTF-7=65000\n"
+	L"UTF-8=65001\n";
 
 //---------------------------------------------------------------------------
-//ƒR[ƒhƒy[ƒW‚Ì–¼‘O‚ğæ“¾
+//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã®åå‰ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_NameOfCodePage(
 	int code_page,
-	bool long_sw,		//true = ’·‚¢•\¦	(default = false)
-	bool has_bom)		//true = BOM•t‚«	(default = false)
+	bool long_sw,		//true = é•·ã„è¡¨ç¤º	(default = false)
+	bool has_bom)		//true = BOMä»˜ã	(default = false)
 {
 	UnicodeString ret_str;
 	if (code_page>0) {
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		lst->Text = CodePageList;
 		for (int i=0; i<lst->Count; i++) {
 			if (lst->ValueFromIndex[i].ToIntDef(0)==code_page) {
 				ret_str = lst->Names[i];
-				if (long_sw) ret_str = ReplaceText(ret_str, "(BE)", " (Big Endian)");
+				if (long_sw) ret_str = ReplaceText(ret_str, L"(BE)", L" (Big Endian)");
 				break;
 			}
 		}
 
-		if (ret_str.IsEmpty()) ret_str.sprintf(_T("%u"), code_page);
+		if (ret_str.IsEmpty()) ret_str.sprintf(L"%u", code_page);
 		if (code_page==1200 || code_page==1201 || code_page==65001) {
 			if (long_sw)
-				ret_str += (has_bom? " BOM•t‚«" : " BOM–³‚µ");
+				ret_str += (has_bom? L" BOMä»˜ã" : L" BOMç„¡ã—");
 			else
-				ret_str += (has_bom? " BOM•t" : " BOM–³");
+				ret_str += (has_bom? L" BOMä»˜" : L" BOMç„¡");
 		}
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//–¼‘O‚ÌƒR[ƒhƒy[ƒW‚ğæ“¾
+//åå‰ã®ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_CodePageOfName(UnicodeString code_name)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	lst->Text = CodePageListX;
 	return lst->Values[code_name].ToIntDef(0);
 }
 
 //---------------------------------------------------------------------------
-//UnicodeƒuƒƒbƒN–¼‚ğæ“¾
+//Unicodeãƒ–ãƒ­ãƒƒã‚¯åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_UnicodeBlockName(int code)
 {
@@ -2139,306 +2157,306 @@ UnicodeString get_UnicodeBlockName(int code)
 		int end_cd;
 		const _TCHAR *name;
 	} blk_list[] = {
-		{0x000000, 0x00007f, _T("Šî–{ƒ‰ƒeƒ“•¶š")},
-		{0x000080, 0x0000ff, _T("ƒ‰ƒeƒ“1•â•")},
-		{0x000100, 0x00017f, _T("ƒ‰ƒeƒ“•¶šŠg’£A")},
-		{0x000180, 0x00024f, _T("ƒ‰ƒeƒ“•¶šŠg’£B")},
-		{0x000250, 0x0002af, _T("IPAŠg’£")},
-		{0x0002b0, 0x0002ff, _T("‘Oi‚ğ”º‚¤Cü•¶š")},
-		{0x000300, 0x00036f, _T("‡¬‰Â”\‚Èƒ_ƒCƒAƒNƒŠƒeƒBƒJƒ‹ƒ}[ƒN")},
-		{0x000370, 0x0003ff, _T("ƒMƒŠƒVƒA•¶š‹y‚ÑƒRƒvƒg•¶š")},
-		{0x000400, 0x0004ff, _T("ƒLƒŠƒ‹•¶š")},
-		{0x000500, 0x00052f, _T("ƒLƒŠƒ‹•¶š•â•")},
-		{0x000530, 0x00058f, _T("ƒAƒ‹ƒƒjƒA•¶š")},
-		{0x000590, 0x0005ff, _T("ƒwƒuƒ‰ƒC•¶š")},
-		{0x000600, 0x0006ff, _T("ƒAƒ‰ƒrƒA•¶š")},
-		{0x000700, 0x00074f, _T("ƒVƒŠƒA•¶š")},
-		{0x000750, 0x00077f, _T("ƒAƒ‰ƒrƒA•¶š•â•")},
-		{0x000780, 0x0007bf, _T("ƒ^[ƒi•¶š")},
-		{0x0007c0, 0x0007ff, _T("ƒ“ƒR•¶š")},
-		{0x000800, 0x00083f, _T("ƒTƒ}ƒŠƒA•¶š")},
-		{0x000840, 0x00085f, _T("ƒ}ƒ“ƒ_•¶š")},
-		{0x000860, 0x00086f, _T("ƒVƒŠƒA•¶šŠg’£")},
-		{0x0008a0, 0x0008ff, _T("ƒAƒ‰ƒrƒA•¶šŠg’£A")},
-		{0x000900, 0x00097f, _T("ƒf[ƒ”ƒ@ƒi[ƒKƒŠ[•¶š")},
-		{0x000980, 0x0009ff, _T("ƒxƒ“ƒKƒ‹•¶š")},
-		{0x000a00, 0x000a7f, _T("ƒOƒ‹ƒ€ƒL[•¶š")},
-		{0x000a80, 0x000aff, _T("ƒOƒWƒƒƒ‰[ƒg•¶š")},
-		{0x000b00, 0x000b7f, _T("ƒIƒŠƒ„[•¶š")},
-		{0x000b80, 0x000bff, _T("ƒ^ƒ~ƒ‹•¶š")},
-		{0x000c00, 0x000c7f, _T("ƒeƒ‹ƒO•¶š")},
-		{0x000c80, 0x000cff, _T("ƒJƒ“ƒiƒ_•¶š")},
-		{0x000d00, 0x000d7f, _T("ƒ}ƒ‰ƒ„[ƒ‰ƒ€•¶š")},
-		{0x000d80, 0x000dff, _T("ƒVƒ“ƒnƒ‰•¶š")},
-		{0x000e00, 0x000e7f, _T("ƒ^ƒC•¶š")},
-		{0x000e80, 0x000eff, _T("ƒ‰ƒIƒX•¶š")},
-		{0x000f00, 0x000fff, _T("ƒ`ƒxƒbƒg•¶š")},
-		{0x001000, 0x00109f, _T("ƒrƒ‹ƒ}•¶š")},
-		{0x0010a0, 0x0010ff, _T("ƒOƒ‹ƒWƒA•¶š")},
-		{0x001100, 0x0011ff, _T("ƒnƒ“ƒOƒ‹š•ê")},
-		{0x001200, 0x00137f, _T("ƒGƒ`ƒIƒsƒA•¶š")},
-		{0x001380, 0x00139f, _T("ƒGƒ`ƒIƒsƒA•¶š•â•")},
-		{0x0013a0, 0x0013ff, _T("ƒ`ƒFƒƒL[•¶š")},
-		{0x001400, 0x00167f, _T("“‡ƒJƒiƒ_æZ–¯•¶š")},
-		{0x001680, 0x00169f, _T("ƒIƒKƒ€•¶š")},
-		{0x0016a0, 0x0016ff, _T("ƒ‹[ƒ“•¶š")},
-		{0x001700, 0x00171f, _T("ƒ^ƒKƒƒO•¶š")},
-		{0x001720, 0x00173f, _T("ƒnƒkƒmƒI•¶š")},
-		{0x001740, 0x00175f, _T("ƒuƒqƒbƒh•¶š")},
-		{0x001760, 0x00177f, _T("ƒ^ƒOƒoƒkƒA•¶š")},
-		{0x001780, 0x0017ff, _T("ƒNƒ[ƒ‹•¶š")},
-		{0x001800, 0x0018af, _T("ƒ‚ƒ“ƒSƒ‹•¶š")},
-		{0x0018b0, 0x0018ff, _T("“‡ƒJƒiƒ_æZ–¯•¶šŠg’£")},
-		{0x001900, 0x00194f, _T("ƒŠƒ“ƒu•¶š")},
-		{0x001950, 0x00197f, _T("ƒ^ƒCEƒi•¶š")},
-		{0x001980, 0x0019df, _T("Vƒ^ƒCƒ•¶š")},
-		{0x0019e0, 0x0019ff, _T("ƒNƒ[ƒ‹•¶š—p‹L†")},
-		{0x001a00, 0x001a1f, _T("ƒuƒMƒX•¶š")},
-		{0x001a20, 0x001aaf, _T("ƒ^ƒCƒ^ƒ€•¶š")},
-		{0x001ab0, 0x001aff, _T("‡¬‰Â”\‚Èƒ_ƒCƒAƒNƒŠƒeƒBƒJƒ‹ƒ}[ƒNŠg’£")},
-		{0x001b00, 0x001b7f, _T("ƒoƒŠ•¶š")},
-		{0x001b80, 0x001bbf, _T("ƒXƒ“ƒ_•¶š")},
-		{0x001bc0, 0x001bff, _T("ƒoƒ^ƒN•¶š")},
-		{0x001c00, 0x001c4f, _T("ƒŒƒvƒ`ƒƒ•¶š")},
-		{0x001c50, 0x001c7f, _T("ƒIƒ‹ƒ`ƒL•¶š")},
-		{0x001c80, 0x001c8f, _T("ƒLƒŠƒ‹•¶šŠg’£C")},
-		{0x001c90, 0x001cbf, _T("ƒOƒ‹ƒWƒA•¶šŠg’£")},
-		{0x001cc0, 0x001ccf, _T("ƒXƒ“ƒ_•¶š•â•")},
-		{0x001cd0, 0x001cff, _T("ƒ”ƒF[ƒ_—pŠg’£")},
-		{0x001d00, 0x001d7f, _T("‰¹º‹L†Šg’£")},
-		{0x001d80, 0x001dbf, _T("‰¹º‹L†Šg’£•â•")},
-		{0x001dc0, 0x001dff, _T("‡¬‰Â”\‚Èƒ_ƒCƒAƒNƒŠƒeƒBƒJƒ‹ƒ}[ƒN•â•")},
-		{0x001e00, 0x001eff, _T("ƒ‰ƒeƒ“•¶šŠg’£’Ç‰Á")},
-		{0x001f00, 0x001fff, _T("ƒMƒŠƒVƒA•¶šŠg’£")},
-		{0x002000, 0x00206f, _T("ˆê”Ê‹å“Ç“_")},
-		{0x002070, 0x00209f, _T("ã•t‚«E‰º•t‚«")},
-		{0x0020a0, 0x0020cf, _T("’Ê‰İ‹L†")},
-		{0x0020d0, 0x0020ff, _T("‡¬‰Â”\‚È‹L†—pƒ_ƒCƒAƒNƒŠƒeƒBƒJƒ‹ƒ}[ƒN")},
-		{0x002100, 0x00214f, _T("•¶š—l‹L†")},
-		{0x002150, 0x00218f, _T("”š‚É€‚¸‚é‚à‚Ì")},
-		{0x002190, 0x0021ff, _T("–îˆó")},
-		{0x002200, 0x0022ff, _T("”Šw‹L†")},
-		{0x002300, 0x0023ff, _T("‚»‚Ì‘¼‚Ì‹Zp—p‹L†")},
-		{0x002400, 0x00243f, _T("§Œä‹@”\—p‹L†")},
-		{0x002440, 0x00245f, _T("ŒõŠw“I•¶š”F¯")},
-		{0x002460, 0x0024ff, _T("ˆÍ‚İ‰p”š")},
-		{0x002500, 0x00257f, _T("Œrü‘f•Ğ")},
-		{0x002580, 0x00259f, _T("ƒuƒƒbƒN—v‘f")},
-		{0x0025a0, 0x0025ff, _T("Šô‰½Šw–Í—l")},
-		{0x002600, 0x0026ff, _T("‚»‚Ì‘¼‚Ì‹L†")},
-		{0x002700, 0x0027bf, _T("‘•ü‹L†")},
-		{0x0027c0, 0x0027ef, _T("‚»‚Ì‘¼‚Ì”Šw‹L†A")},
-		{0x0027f0, 0x0027ff, _T("•â•–îˆóA")},
-		{0x002800, 0x0028ff, _T("“_š}Œ`")},
-		{0x002900, 0x00297f, _T("•â•–îˆóB")},
-		{0x002980, 0x0029ff, _T("‚»‚Ì‘¼‚Ì”Šw‹L†B")},
-		{0x002a00, 0x002aff, _T("•â•”Šw‹L†")},
-		{0x002b00, 0x002bff, _T("‚»‚Ì‘¼‚Ì‹L†‹y‚Ñ–îˆó")},
-		{0x002c00, 0x002c5f, _T("ƒOƒ‰ƒSƒ‹•¶š")},
-		{0x002c60, 0x002c7f, _T("ƒ‰ƒeƒ“•¶šŠg’£C")},
-		{0x002c80, 0x002cff, _T("ƒRƒvƒg•¶š")},
-		{0x002d00, 0x002d2f, _T("ƒOƒ‹ƒWƒA•¶š•â•")},
-		{0x002d30, 0x002d7f, _T("ƒeƒBƒtƒBƒiƒO•¶š")},
-		{0x002d80, 0x002ddf, _T("ƒGƒ`ƒIƒsƒA•¶šŠg’£")},
-		{0x002de0, 0x002dff, _T("ƒLƒŠƒ‹•¶šŠg’£A")},
-		{0x002e00, 0x002e7f, _T("•â•‹å“Ç“_")},
-		{0x002e80, 0x002eff, _T("CJK•”ñ•â•")},
-		{0x002f00, 0x002fdf, _T("Nà†•”ñ")},
-		{0x002ff0, 0x002fff, _T("Š¿š\¬‹Lq•¶š")},
-		{0x003000, 0x00303f, _T("CJK‚Ì‹L†‹y‚Ñ‹å“Ç“_")},
-		{0x003040, 0x00309f, _T("•½‰¼–¼")},
-		{0x0030a0, 0x0030ff, _T("•Ğ‰¼–¼")},
-		{0x003100, 0x00312f, _T("’‰¹š•ê")},
-		{0x003130, 0x00318f, _T("ƒnƒ“ƒOƒ‹ŒİŠ·š•ê")},
-		{0x003190, 0x00319f, _T("Š¿•¶—p‹L†")},
-		{0x0031a0, 0x0031bf, _T("’‰¹š•êŠg’£")},
-		{0x0031c0, 0x0031ef, _T("CJK‚Ì•M‰æ")},
-		{0x0031f0, 0x0031ff, _T("•Ğ‰¼–¼Šg’£")},
-		{0x003200, 0x0032ff, _T("ˆÍ‚İCJK•¶šEŒ")},
-		{0x003300, 0x0033ff, _T("CJKŒİŠ·—p•¶š")},
-		{0x003400, 0x004dbf, _T("CJK“‡Š¿šŠg’£A")},
-		{0x004dc0, 0x004dff, _T("ˆÕŒo‹L†")},
-		{0x004e00, 0x009fff, _T("CJK“‡Š¿š")},
-		{0x00a000, 0x00a48f, _T("ƒC•¶š")},
-		{0x00a490, 0x00a4cf, _T("ƒC•¶š•”ñ")},
-		{0x00a4d0, 0x00a4ff, _T("ƒŠƒX•¶š")},
-		{0x00a500, 0x00a63f, _T("ƒ”ƒ@ƒC•¶š")},
-		{0x00a640, 0x00a69f, _T("ƒLƒŠƒ‹•¶šŠg’£B")},
-		{0x00a6a0, 0x00a6ff, _T("ƒoƒ€ƒ“•¶š")},
-		{0x00a700, 0x00a71f, _T("º’²Cü•¶š")},
-		{0x00a720, 0x00a7ff, _T("ƒ‰ƒeƒ“•¶šŠg’£D")},
-		{0x00a800, 0x00a82f, _T("ƒVƒƒeƒBEƒiƒOƒŠ•¶š")},
-		{0x00a830, 0x00a83f, _T("ƒCƒ“ƒhŠµ—p”—Ê‹L†")},
-		{0x00a840, 0x00a87f, _T("ƒpƒXƒp•¶š")},
-		{0x00a880, 0x00a8df, _T("ƒTƒEƒ‰[ƒVƒ…ƒgƒ‰•¶š")},
-		{0x00a8e0, 0x00a8ff, _T("ƒf[ƒ”ƒ@ƒi[ƒKƒŠ[•¶šŠg’£")},
-		{0x00a900, 0x00a92f, _T("ƒJƒ„[•¶š")},
-		{0x00a930, 0x00a95f, _T("ƒ‹ƒWƒƒƒ“•¶š")},
-		{0x00a960, 0x00a97f, _T("ƒnƒ“ƒOƒ‹š•êŠg’£A")},
-		{0x00a980, 0x00a9df, _T("ƒWƒƒƒ•¶š")},
-		{0x00a9e0, 0x00a9ff, _T("ƒrƒ‹ƒ}•¶šŠg’£B")},
-		{0x00aa00, 0x00aa5f, _T("ƒ`ƒƒƒ€•¶š")},
-		{0x00aa60, 0x00aa7f, _T("ƒrƒ‹ƒ}•¶šŠg’£A")},
-		{0x00aa80, 0x00aadf, _T("ƒ^ƒCEƒ”ƒBƒGƒg•¶š")},
-		{0x00aae0, 0x00aaff, _T("ƒƒCƒeƒC•¶šŠg’£")},
-		{0x00ab00, 0x00ab2f, _T("ƒGƒ`ƒIƒsƒA•¶šŠg’£A")},
-		{0x00ab30, 0x00ab6f, _T("ƒ‰ƒeƒ“•¶šŠg’£E")},
-		{0x00ab70, 0x00abbf, _T("ƒ`ƒFƒƒL[•¶š•â•")},
-		{0x00abc0, 0x00abff, _T("ƒƒCƒeƒC•¶š")},
-		{0x00ac00, 0x00d7af, _T("ƒnƒ“ƒOƒ‹‰¹ß•¶š")},
-		{0x00d7b0, 0x00d7ff, _T("ƒnƒ“ƒOƒ‹š•êŠg’£B")},
-		{0x00d800, 0x00db7f, _T("ƒTƒƒQ[ƒg")},
-		{0x00db80, 0x00dbff, _T("ƒTƒƒQ[ƒg")},
-		{0x00dc00, 0x00dfff, _T("ƒTƒƒQ[ƒg")},
-		{0x00e000, 0x00f8ff, _T("„—p—Ìˆæ")},
-		{0x00f900, 0x00faff, _T("CJKŒİŠ·Š¿š")},
-		{0x00fb00, 0x00fb4f, _T("ƒAƒ‹ƒtƒ@ƒxƒbƒg•\¦Œ`")},
-		{0x00fb50, 0x00fdff, _T("ƒAƒ‰ƒrƒA•\¦Œ`A")},
-		{0x00fe00, 0x00fe0f, _T("šŒ`‘I‘ğq")},
-		{0x00fe10, 0x00fe1f, _T("c‘‚«Œ`")},
-		{0x00fe20, 0x00fe2f, _T("‡¬‰Â”\‚È”¼‹L†")},
-		{0x00fe30, 0x00fe4f, _T("CJKŒİŠ·Œ`")},
-		{0x00fe50, 0x00fe6f, _T("¬šŒ`")},
-		{0x00fe70, 0x00feff, _T("ƒAƒ‰ƒrƒA•\¦Œ`B")},
-		{0x00ff00, 0x00ffef, _T("”¼ŠpE‘SŠpŒ`")},
-		{0x00fff0, 0x00ffff, _T("“Áê—p“r•¶š")},
-		{0x010000, 0x01007f, _T("ü•¶šB‰¹ß•¶š")},
-		{0x010080, 0x0100ff, _T("ü•¶šB•\ˆÓ•¶š")},
-		{0x010100, 0x01013f, _T("ƒG[ƒQ”š")},
-		{0x010140, 0x01018f, _T("ŒÃ‘ãƒMƒŠƒVƒA”š")},
-		{0x010190, 0x0101cf, _T("ŒÃ‘ã‹L†")},
-		{0x0101d0, 0x0101ff, _T("ƒtƒ@ƒCƒXƒgƒX‚Ì‰~”Õ•¶š")},
-		{0x010280, 0x01029f, _T("ƒŠƒ…ƒLƒA•¶š")},
-		{0x0102a0, 0x0102df, _T("ƒJƒŠƒA•¶š")},
-		{0x0102e0, 0x0102ff, _T("ƒRƒvƒgEƒGƒpƒNƒg”š")},
-		{0x010300, 0x01032f, _T("ŒÃ‘ãƒCƒ^ƒŠƒA•¶š")},
-		{0x010330, 0x01034f, _T("ƒS[ƒg•¶š")},
-		{0x010350, 0x01037f, _T("ŒÃƒyƒ‹ƒ€•¶š")},
-		{0x010380, 0x01039f, _T("ƒEƒKƒŠƒg•¶š")},
-		{0x0103a0, 0x0103df, _T("ŒÃ‘ãƒyƒ‹ƒVƒƒ•¶š")},
-		{0x010400, 0x01044f, _T("ƒfƒUƒŒƒbƒg•¶š")},
-		{0x010450, 0x01047f, _T("ƒVƒ‡[•¶š")},
-		{0x010480, 0x0104af, _T("ƒIƒXƒ}ƒjƒA•¶š")},
-		{0x0104b0, 0x0104ff, _T("ƒIƒZ[ƒW•¶š")},
-		{0x010500, 0x01052f, _T("ƒGƒ‹ƒoƒTƒ“•¶š")},
-		{0x010530, 0x01056f, _T("ƒJƒtƒJƒXEƒAƒ‹ƒoƒjƒA•¶š")},
-		{0x010600, 0x01077f, _T("ü•¶šA")},
-		{0x010800, 0x01083f, _T("ƒLƒvƒƒX‰¹ß•¶š")},
-		{0x010840, 0x01085f, _T("’é‘ƒAƒ‰ƒ€•¶š")},
-		{0x010860, 0x01087f, _T("ƒpƒ‹ƒ~ƒ‰•¶š")},
-		{0x010880, 0x0108af, _T("ƒiƒoƒeƒA•¶š")},
-		{0x0108e0, 0x0108ff, _T("ƒnƒgƒ‰•¶š")},
-		{0x010900, 0x01091f, _T("ƒtƒFƒjƒLƒA•¶š")},
-		{0x010920, 0x01093f, _T("ƒŠƒ…ƒfƒBƒA•¶š")},
-		{0x010980, 0x01099f, _T("ƒƒƒG•¶š²‘‘Ì")},
-		{0x0109a0, 0x0109ff, _T("ƒƒƒG•¶š‘‘‘Ì")},
-		{0x010a00, 0x010a5f, _T("ƒJƒ[ƒVƒ…ƒeƒB[•¶š")},
-		{0x010a60, 0x010a7f, _T("ŒÃ‘ã“ìƒAƒ‰ƒrƒA•¶š")},
-		{0x010a80, 0x010a9f, _T("ŒÃ‘ã–kƒAƒ‰ƒrƒA•¶š")},
-		{0x010ac0, 0x010aff, _T("ƒ}ƒj•¶š")},
-		{0x010b00, 0x010b3f, _T("ƒAƒ”ƒFƒXƒ^•¶š")},
-		{0x010b40, 0x010b5f, _T("”è•¶ƒpƒ‹ƒeƒBƒA•¶š")},
-		{0x010b60, 0x010b7f, _T("”è•¶ƒpƒtƒ‰ƒ”ƒB•¶š")},
-		{0x010b80, 0x010baf, _T("•Òƒpƒtƒ‰ƒ”ƒB•¶š")},
-		{0x010c00, 0x010c4f, _T("“Ë™Î•¶š")},
-		{0x010c80, 0x010cff, _T("ŒÃƒnƒ“ƒKƒŠ[•¶š")},
-		{0x010d00, 0x010d3f, _T("ƒnƒj[ƒtƒB[Eƒƒqƒ“ƒMƒƒ•¶š")},
-		{0x010e60, 0x010e7f, _T("ƒ‹ƒ~”š‹L†")},
-		{0x010f00, 0x010f2f, _T("ŒÃƒ\ƒOƒh•¶š")},
-		{0x010f30, 0x010f6f, _T("ƒ\ƒOƒh•¶š")},
-		{0x010fe0, 0x010fff, _T("ƒGƒŠƒ}ƒCƒX•¶š")},
-		{0x011000, 0x01107f, _T("ƒuƒ‰[ƒtƒ~[•¶š")},
-		{0x011080, 0x0110cf, _T("ƒJƒCƒeƒB[•¶š")},
-		{0x0110d0, 0x0110ff, _T("ƒ\ƒ‰ƒ“ƒOƒ\ƒ“ƒyƒ“ƒO•¶š")},
-		{0x011100, 0x01114f, _T("ƒ`ƒƒƒNƒ}•¶š")},
-		{0x011150, 0x01117f, _T("ƒ}ƒn[ƒWƒƒƒj[•¶š")},
-		{0x011180, 0x0111df, _T("ƒVƒƒ[ƒ‰ƒ_[•¶š")},
-		{0x0111e0, 0x0111ff, _T("‹ŒƒVƒ“ƒnƒ‰”š")},
-		{0x011200, 0x01124f, _T("ƒzƒWƒƒ•¶š")},
-		{0x011280, 0x0112af, _T("ƒ€ƒ‹ƒ^[ƒj[•¶š")},
-		{0x0112b0, 0x0112ff, _T("ƒtƒ_[ƒ[ƒfƒB[•¶š")},
-		{0x011300, 0x01137f, _T("ƒOƒ‰ƒ“ƒ^•¶š")},
-		{0x011400, 0x01147f, _T("ƒlƒ•¶š")},
-		{0x011480, 0x0114df, _T("ƒeƒBƒ‹ƒt[ƒ^•¶š")},
-		{0x011580, 0x0115ff, _T("»“Ü•¶š")},
-		{0x011600, 0x01165f, _T("ƒ‚[ƒfƒB[•¶š")},
-		{0x011660, 0x01167f, _T("ƒ‚ƒ“ƒSƒ‹•¶š•â•")},
-		{0x011680, 0x0116cf, _T("ƒ^[ƒNƒŠ[•¶š")},
-		{0x011700, 0x01173f, _T("ƒA[ƒzƒ€•¶š")},
-		{0x011800, 0x01184f, _T("ƒh[ƒOƒŠ[•¶š")},
-		{0x0118a0, 0x0118ff, _T("ƒƒ‰ƒ“ƒOEƒNƒVƒeƒB•¶š")},
-		{0x0119a0, 0x0119ff, _T("ƒiƒ“ƒfƒBƒi[ƒKƒŠ[•¶š")},
-		{0x011a00, 0x011a4f, _T("ƒUƒiƒoƒUƒ‹•ûŒ`•¶š")},
-		{0x011a50, 0x011aaf, _T("ƒ\ƒˆƒ“ƒ{•¶š")},
-		{0x011ac0, 0x011aff, _T("ƒpƒEEƒ`ƒ“EƒnƒE•¶š")},
-		{0x011c00, 0x011c6f, _T("ƒoƒCƒNƒVƒ…ƒL[•¶š")},
-		{0x011c70, 0x011cbf, _T("ƒ}ƒ‹ƒ`ƒFƒ“•¶š")},
-		{0x011d00, 0x011d5f, _T("ƒ}ƒTƒ‰ƒ€EƒS[ƒ“ƒfƒB[•¶š")},
-		{0x011d60, 0x011daf, _T("ƒOƒ“ƒWƒƒƒ‰EƒS[ƒ“ƒfƒB[•¶š")},
-		{0x011ee0, 0x011eff, _T("ƒ}ƒJƒbƒTƒ‹•¶š")},
-		{0x011fc0, 0x011fff, _T("ƒ^ƒ~ƒ‹•¶š•â•")},
-		{0x012000, 0x0123ff, _T("¶Œ`•¶š")},
-		{0x012400, 0x01247f, _T("¶Œ`•¶š‚Ì”š‹y‚Ñ‹å“Ç“_")},
-		{0x012480, 0x01254f, _T("ƒVƒ…ƒ[ƒ‹¶Œ`•¶š")},
-		{0x013000, 0x01342f, _T("ƒGƒWƒvƒg¹•¶š")},
-		{0x013430, 0x01343f, _T("ƒGƒWƒvƒg¹•¶š‘®§Œä‹L†")},
-		{0x014400, 0x01467f, _T("ƒAƒiƒgƒŠƒA¹•¶š")},
-		{0x016800, 0x016a3f, _T("ƒoƒ€ƒ“•¶š•â•")},
-		{0x016a40, 0x016a6f, _T("ƒ€ƒ•¶š")},
-		{0x016ad0, 0x016aff, _T("ƒoƒT•¶š")},
-		{0x016b00, 0x016b8f, _T("ƒpƒnƒEEƒtƒ‚ƒ“•¶š")},
-		{0x016e40, 0x016e9f, _T("ƒƒfƒtƒ@ƒCƒhƒŠƒ“•¶š")},
-		{0x016f00, 0x016f9f, _T("ƒ~ƒƒƒI•¶š")},
-		{0x016fe0, 0x016fff, _T("Š¿š‚Ì‹L†‹y‚Ñ‹å“Ç“_")},
-		{0x017000, 0x0187ff, _T("¼‰Ä•¶š")},
-		{0x018800, 0x018aff, _T("¼‰Ä•¶š‚Ì\¬—v‘f")},
-		{0x01b000, 0x01b0ff, _T("‰¼–¼•â•")},
-		{0x01b100, 0x01b12f, _T("‰¼–¼Šg’£A")},
-		{0x01b130, 0x01b16f, _T("¬‘‚«‰¼–¼Šg’£")},
-		{0x01b170, 0x01b2ff, _T("—‘")},
-		{0x01bc00, 0x01bc9f, _T("ƒfƒ…ƒvƒƒƒCƒG®‘¬‹L")},
-		{0x01bca0, 0x01bcaf, _T("‘¬‹L‘®§Œä‹L†")},
-		{0x01d000, 0x01d0ff, _T("ƒrƒUƒ“ƒ`ƒ“‰¹Šy‹L†")},
-		{0x01d100, 0x01d1ff, _T("‰¹Šy‹L†")},
-		{0x01d200, 0x01d24f, _T("ŒÃ‘ãƒMƒŠƒVƒA‰¹•„‹L†")},
-		{0x01d2e0, 0x01d2ff, _T("ƒ}ƒ„”š")},
-		{0x01d300, 0x01d35f, _T("‘¾ŒºŒo‹L†")},
-		{0x01d360, 0x01d37f, _T("Z–Ø—p”š")},
-		{0x01d400, 0x01d7ff, _T("”Šw—p‰p”š‹L†")},
-		{0x01d800, 0x01daaf, _T("ƒTƒbƒgƒ“è˜b•\‹L–@")},
-		{0x01e000, 0x01e02f, _T("ƒOƒ‰ƒSƒ‹•¶š•â•")},
-		{0x01e100, 0x01e14f, _T("Nyiakeng•¶š")},
-		{0x01e2c0, 0x01e2ff, _T("ƒƒ“ƒ`ƒ‡•¶š")},
-		{0x01e800, 0x01e8df, _T("ƒƒ“ƒf•¶š")},
-		{0x01e900, 0x01e95f, _T("ƒAƒhƒ‰ƒ€•¶š")},
-		{0x01ec70, 0x01ecbf, _T("ƒCƒ“ƒhEƒVƒ„ƒN”š")},
-		{0x01ed00, 0x01ed4f, _T("ƒIƒXƒ}ƒ“EƒVƒ„ƒN”š")},
-		{0x01ee00, 0x01eeff, _T("ƒAƒ‰ƒrƒA”š‹L†")},
-		{0x01f000, 0x01f02f, _T("ƒ}[ƒWƒƒƒ“‹L†")},
-		{0x01f030, 0x01f09f, _T("ƒhƒ~ƒm‹L†")},
-		{0x01f0a0, 0x01f0ff, _T("ƒgƒ‰ƒ“ƒv‹L†")},
-		{0x01f100, 0x01f1ff, _T("ˆÍ‚İ‰p”š•â•")},
-		{0x01f200, 0x01f2ff, _T("ˆÍ‚İŠ¿š•â•")},
-		{0x01f300, 0x01f5ff, _T("‚»‚Ì‘¼‚Ì‹L†‹y‚ÑŠG‹L†")},
-		{0x01f600, 0x01f64f, _T("Šç•¶š")},
-		{0x01f650, 0x01f67f, _T("‘•ü—pŠG‹L†")},
-		{0x01f680, 0x01f6ff, _T("Œğ’Ê‹y‚Ñ’n}‹L†")},
-		{0x01f700, 0x01f77f, _T("˜B‹àp‹L†")},
-		{0x01f780, 0x01f7ff, _T("Šô‰½Šw–Í—lŠg’£")},
-		{0x01f800, 0x01f8ff, _T("•â•–îˆóC")},
-		{0x01f900, 0x01f9ff, _T("•â•‹L†‹y‚ÑŠG‹L†")},
-		{0x01fa00, 0x01fa6f, _T("ƒ`ƒFƒX‹L†")},
-		{0x01fa70, 0x01faff, _T("‹L†‹y‚ÑŠG‹L†Šg’£A")},
-		{0x020000, 0x02a6df, _T("CJK“‡Š¿šŠg’£B")},
-		{0x02a700, 0x02b73f, _T("CJK“‡Š¿šŠg’£C")},
-		{0x02b740, 0x02b81f, _T("CJK“‡Š¿šŠg’£D")},
-		{0x02b820, 0x02ceaf, _T("CJK“‡Š¿šŠg’£E")},
-		{0x02ceb0, 0x02ebef, _T("CJK“‡Š¿šŠg’£F")},
-		{0x02f800, 0x02fa1f, _T("CJKŒİŠ·Š¿š•â•")},
-		{0x0e0000, 0x0e007f, _T("ƒ^ƒO")},
-		{0x0e0100, 0x0e01ef, _T("šŒ`‘I‘ğq•â•")},
-		{0x0f0000, 0x0fffff, _T("•â•„—p—ÌˆæA")},
-		{0x100000, 0x10ffff, _T("•â•„—p—ÌˆæB")}
+		{0x000000, 0x00007f, L"åŸºæœ¬ãƒ©ãƒ†ãƒ³æ–‡å­—"},
+		{0x000080, 0x0000ff, L"ãƒ©ãƒ†ãƒ³1è£œåŠ©"},
+		{0x000100, 0x00017f, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µA"},
+		{0x000180, 0x00024f, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µB"},
+		{0x000250, 0x0002af, L"IPAæ‹¡å¼µ"},
+		{0x0002b0, 0x0002ff, L"å‰é€²ã‚’ä¼´ã†ä¿®é£¾æ–‡å­—"},
+		{0x000300, 0x00036f, L"åˆæˆå¯èƒ½ãªãƒ€ã‚¤ã‚¢ã‚¯ãƒªãƒ†ã‚£ã‚«ãƒ«ãƒãƒ¼ã‚¯"},
+		{0x000370, 0x0003ff, L"ã‚®ãƒªã‚·ã‚¢æ–‡å­—åŠã³ã‚³ãƒ—ãƒˆæ–‡å­—"},
+		{0x000400, 0x0004ff, L"ã‚­ãƒªãƒ«æ–‡å­—"},
+		{0x000500, 0x00052f, L"ã‚­ãƒªãƒ«æ–‡å­—è£œåŠ©"},
+		{0x000530, 0x00058f, L"ã‚¢ãƒ«ãƒ¡ãƒ‹ã‚¢æ–‡å­—"},
+		{0x000590, 0x0005ff, L"ãƒ˜ãƒ–ãƒ©ã‚¤æ–‡å­—"},
+		{0x000600, 0x0006ff, L"ã‚¢ãƒ©ãƒ“ã‚¢æ–‡å­—"},
+		{0x000700, 0x00074f, L"ã‚·ãƒªã‚¢æ–‡å­—"},
+		{0x000750, 0x00077f, L"ã‚¢ãƒ©ãƒ“ã‚¢æ–‡å­—è£œåŠ©"},
+		{0x000780, 0x0007bf, L"ã‚¿ãƒ¼ãƒŠæ–‡å­—"},
+		{0x0007c0, 0x0007ff, L"ãƒ³ã‚³æ–‡å­—"},
+		{0x000800, 0x00083f, L"ã‚µãƒãƒªã‚¢æ–‡å­—"},
+		{0x000840, 0x00085f, L"ãƒãƒ³ãƒ€æ–‡å­—"},
+		{0x000860, 0x00086f, L"ã‚·ãƒªã‚¢æ–‡å­—æ‹¡å¼µ"},
+		{0x0008a0, 0x0008ff, L"ã‚¢ãƒ©ãƒ“ã‚¢æ–‡å­—æ‹¡å¼µA"},
+		{0x000900, 0x00097f, L"ãƒ‡ãƒ¼ãƒ´ã‚¡ãƒŠãƒ¼ã‚¬ãƒªãƒ¼æ–‡å­—"},
+		{0x000980, 0x0009ff, L"ãƒ™ãƒ³ã‚¬ãƒ«æ–‡å­—"},
+		{0x000a00, 0x000a7f, L"ã‚°ãƒ«ãƒ ã‚­ãƒ¼æ–‡å­—"},
+		{0x000a80, 0x000aff, L"ã‚°ã‚¸ãƒ£ãƒ©ãƒ¼ãƒˆæ–‡å­—"},
+		{0x000b00, 0x000b7f, L"ã‚ªãƒªãƒ¤ãƒ¼æ–‡å­—"},
+		{0x000b80, 0x000bff, L"ã‚¿ãƒŸãƒ«æ–‡å­—"},
+		{0x000c00, 0x000c7f, L"ãƒ†ãƒ«ã‚°æ–‡å­—"},
+		{0x000c80, 0x000cff, L"ã‚«ãƒ³ãƒŠãƒ€æ–‡å­—"},
+		{0x000d00, 0x000d7f, L"ãƒãƒ©ãƒ¤ãƒ¼ãƒ©ãƒ æ–‡å­—"},
+		{0x000d80, 0x000dff, L"ã‚·ãƒ³ãƒãƒ©æ–‡å­—"},
+		{0x000e00, 0x000e7f, L"ã‚¿ã‚¤æ–‡å­—"},
+		{0x000e80, 0x000eff, L"ãƒ©ã‚ªã‚¹æ–‡å­—"},
+		{0x000f00, 0x000fff, L"ãƒãƒ™ãƒƒãƒˆæ–‡å­—"},
+		{0x001000, 0x00109f, L"ãƒ“ãƒ«ãƒæ–‡å­—"},
+		{0x0010a0, 0x0010ff, L"ã‚°ãƒ«ã‚¸ã‚¢æ–‡å­—"},
+		{0x001100, 0x0011ff, L"ãƒãƒ³ã‚°ãƒ«å­—æ¯"},
+		{0x001200, 0x00137f, L"ã‚¨ãƒã‚ªãƒ”ã‚¢æ–‡å­—"},
+		{0x001380, 0x00139f, L"ã‚¨ãƒã‚ªãƒ”ã‚¢æ–‡å­—è£œåŠ©"},
+		{0x0013a0, 0x0013ff, L"ãƒã‚§ãƒ­ã‚­ãƒ¼æ–‡å­—"},
+		{0x001400, 0x00167f, L"çµ±åˆã‚«ãƒŠãƒ€å…ˆä½æ°‘æ–‡å­—"},
+		{0x001680, 0x00169f, L"ã‚ªã‚¬ãƒ æ–‡å­—"},
+		{0x0016a0, 0x0016ff, L"ãƒ«ãƒ¼ãƒ³æ–‡å­—"},
+		{0x001700, 0x00171f, L"ã‚¿ã‚¬ãƒ­ã‚°æ–‡å­—"},
+		{0x001720, 0x00173f, L"ãƒãƒŒãƒã‚ªæ–‡å­—"},
+		{0x001740, 0x00175f, L"ãƒ–ãƒ’ãƒƒãƒ‰æ–‡å­—"},
+		{0x001760, 0x00177f, L"ã‚¿ã‚°ãƒãƒŒã‚¢æ–‡å­—"},
+		{0x001780, 0x0017ff, L"ã‚¯ãƒ¡ãƒ¼ãƒ«æ–‡å­—"},
+		{0x001800, 0x0018af, L"ãƒ¢ãƒ³ã‚´ãƒ«æ–‡å­—"},
+		{0x0018b0, 0x0018ff, L"çµ±åˆã‚«ãƒŠãƒ€å…ˆä½æ°‘æ–‡å­—æ‹¡å¼µ"},
+		{0x001900, 0x00194f, L"ãƒªãƒ³ãƒ–æ–‡å­—"},
+		{0x001950, 0x00197f, L"ã‚¿ã‚¤ãƒ»ãƒŠæ–‡å­—"},
+		{0x001980, 0x0019df, L"æ–°ã‚¿ã‚¤ãƒ­æ–‡å­—"},
+		{0x0019e0, 0x0019ff, L"ã‚¯ãƒ¡ãƒ¼ãƒ«æ–‡å­—ç”¨è¨˜å·"},
+		{0x001a00, 0x001a1f, L"ãƒ–ã‚®ã‚¹æ–‡å­—"},
+		{0x001a20, 0x001aaf, L"ã‚¿ã‚¤ã‚¿ãƒ æ–‡å­—"},
+		{0x001ab0, 0x001aff, L"åˆæˆå¯èƒ½ãªãƒ€ã‚¤ã‚¢ã‚¯ãƒªãƒ†ã‚£ã‚«ãƒ«ãƒãƒ¼ã‚¯æ‹¡å¼µ"},
+		{0x001b00, 0x001b7f, L"ãƒãƒªæ–‡å­—"},
+		{0x001b80, 0x001bbf, L"ã‚¹ãƒ³ãƒ€æ–‡å­—"},
+		{0x001bc0, 0x001bff, L"ãƒã‚¿ã‚¯æ–‡å­—"},
+		{0x001c00, 0x001c4f, L"ãƒ¬ãƒ—ãƒãƒ£æ–‡å­—"},
+		{0x001c50, 0x001c7f, L"ã‚ªãƒ«ãƒã‚­æ–‡å­—"},
+		{0x001c80, 0x001c8f, L"ã‚­ãƒªãƒ«æ–‡å­—æ‹¡å¼µC"},
+		{0x001c90, 0x001cbf, L"ã‚°ãƒ«ã‚¸ã‚¢æ–‡å­—æ‹¡å¼µ"},
+		{0x001cc0, 0x001ccf, L"ã‚¹ãƒ³ãƒ€æ–‡å­—è£œåŠ©"},
+		{0x001cd0, 0x001cff, L"ãƒ´ã‚§ãƒ¼ãƒ€ç”¨æ‹¡å¼µ"},
+		{0x001d00, 0x001d7f, L"éŸ³å£°è¨˜å·æ‹¡å¼µ"},
+		{0x001d80, 0x001dbf, L"éŸ³å£°è¨˜å·æ‹¡å¼µè£œåŠ©"},
+		{0x001dc0, 0x001dff, L"åˆæˆå¯èƒ½ãªãƒ€ã‚¤ã‚¢ã‚¯ãƒªãƒ†ã‚£ã‚«ãƒ«ãƒãƒ¼ã‚¯è£œåŠ©"},
+		{0x001e00, 0x001eff, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µè¿½åŠ "},
+		{0x001f00, 0x001fff, L"ã‚®ãƒªã‚·ã‚¢æ–‡å­—æ‹¡å¼µ"},
+		{0x002000, 0x00206f, L"ä¸€èˆ¬å¥èª­ç‚¹"},
+		{0x002070, 0x00209f, L"ä¸Šä»˜ããƒ»ä¸‹ä»˜ã"},
+		{0x0020a0, 0x0020cf, L"é€šè²¨è¨˜å·"},
+		{0x0020d0, 0x0020ff, L"åˆæˆå¯èƒ½ãªè¨˜å·ç”¨ãƒ€ã‚¤ã‚¢ã‚¯ãƒªãƒ†ã‚£ã‚«ãƒ«ãƒãƒ¼ã‚¯"},
+		{0x002100, 0x00214f, L"æ–‡å­—æ§˜è¨˜å·"},
+		{0x002150, 0x00218f, L"æ•°å­—ã«æº–ãšã‚‹ã‚‚ã®"},
+		{0x002190, 0x0021ff, L"çŸ¢å°"},
+		{0x002200, 0x0022ff, L"æ•°å­¦è¨˜å·"},
+		{0x002300, 0x0023ff, L"ãã®ä»–ã®æŠ€è¡“ç”¨è¨˜å·"},
+		{0x002400, 0x00243f, L"åˆ¶å¾¡æ©Ÿèƒ½ç”¨è¨˜å·"},
+		{0x002440, 0x00245f, L"å…‰å­¦çš„æ–‡å­—èªè­˜"},
+		{0x002460, 0x0024ff, L"å›²ã¿è‹±æ•°å­—"},
+		{0x002500, 0x00257f, L"ç½«ç·šç´ ç‰‡"},
+		{0x002580, 0x00259f, L"ãƒ–ãƒ­ãƒƒã‚¯è¦ç´ "},
+		{0x0025a0, 0x0025ff, L"å¹¾ä½•å­¦æ¨¡æ§˜"},
+		{0x002600, 0x0026ff, L"ãã®ä»–ã®è¨˜å·"},
+		{0x002700, 0x0027bf, L"è£…é£¾è¨˜å·"},
+		{0x0027c0, 0x0027ef, L"ãã®ä»–ã®æ•°å­¦è¨˜å·A"},
+		{0x0027f0, 0x0027ff, L"è£œåŠ©çŸ¢å°A"},
+		{0x002800, 0x0028ff, L"ç‚¹å­—å›³å½¢"},
+		{0x002900, 0x00297f, L"è£œåŠ©çŸ¢å°B"},
+		{0x002980, 0x0029ff, L"ãã®ä»–ã®æ•°å­¦è¨˜å·B"},
+		{0x002a00, 0x002aff, L"è£œåŠ©æ•°å­¦è¨˜å·"},
+		{0x002b00, 0x002bff, L"ãã®ä»–ã®è¨˜å·åŠã³çŸ¢å°"},
+		{0x002c00, 0x002c5f, L"ã‚°ãƒ©ã‚´ãƒ«æ–‡å­—"},
+		{0x002c60, 0x002c7f, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µC"},
+		{0x002c80, 0x002cff, L"ã‚³ãƒ—ãƒˆæ–‡å­—"},
+		{0x002d00, 0x002d2f, L"ã‚°ãƒ«ã‚¸ã‚¢æ–‡å­—è£œåŠ©"},
+		{0x002d30, 0x002d7f, L"ãƒ†ã‚£ãƒ•ã‚£ãƒŠã‚°æ–‡å­—"},
+		{0x002d80, 0x002ddf, L"ã‚¨ãƒã‚ªãƒ”ã‚¢æ–‡å­—æ‹¡å¼µ"},
+		{0x002de0, 0x002dff, L"ã‚­ãƒªãƒ«æ–‡å­—æ‹¡å¼µA"},
+		{0x002e00, 0x002e7f, L"è£œåŠ©å¥èª­ç‚¹"},
+		{0x002e80, 0x002eff, L"CJKéƒ¨é¦–è£œåŠ©"},
+		{0x002f00, 0x002fdf, L"åº·ç…•éƒ¨é¦–"},
+		{0x002ff0, 0x002fff, L"æ¼¢å­—æ§‹æˆè¨˜è¿°æ–‡å­—"},
+		{0x003000, 0x00303f, L"CJKã®è¨˜å·åŠã³å¥èª­ç‚¹"},
+		{0x003040, 0x00309f, L"å¹³ä»®å"},
+		{0x0030a0, 0x0030ff, L"ç‰‡ä»®å"},
+		{0x003100, 0x00312f, L"æ³¨éŸ³å­—æ¯"},
+		{0x003130, 0x00318f, L"ãƒãƒ³ã‚°ãƒ«äº’æ›å­—æ¯"},
+		{0x003190, 0x00319f, L"æ¼¢æ–‡ç”¨è¨˜å·"},
+		{0x0031a0, 0x0031bf, L"æ³¨éŸ³å­—æ¯æ‹¡å¼µ"},
+		{0x0031c0, 0x0031ef, L"CJKã®ç­†ç”»"},
+		{0x0031f0, 0x0031ff, L"ç‰‡ä»®åæ‹¡å¼µ"},
+		{0x003200, 0x0032ff, L"å›²ã¿CJKæ–‡å­—ãƒ»æœˆ"},
+		{0x003300, 0x0033ff, L"CJKäº’æ›ç”¨æ–‡å­—"},
+		{0x003400, 0x004dbf, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µA"},
+		{0x004dc0, 0x004dff, L"æ˜“çµŒè¨˜å·"},
+		{0x004e00, 0x009fff, L"CJKçµ±åˆæ¼¢å­—"},
+		{0x00a000, 0x00a48f, L"ã‚¤æ–‡å­—"},
+		{0x00a490, 0x00a4cf, L"ã‚¤æ–‡å­—éƒ¨é¦–"},
+		{0x00a4d0, 0x00a4ff, L"ãƒªã‚¹æ–‡å­—"},
+		{0x00a500, 0x00a63f, L"ãƒ´ã‚¡ã‚¤æ–‡å­—"},
+		{0x00a640, 0x00a69f, L"ã‚­ãƒªãƒ«æ–‡å­—æ‹¡å¼µB"},
+		{0x00a6a0, 0x00a6ff, L"ãƒãƒ ãƒ³æ–‡å­—"},
+		{0x00a700, 0x00a71f, L"å£°èª¿ä¿®é£¾æ–‡å­—"},
+		{0x00a720, 0x00a7ff, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µD"},
+		{0x00a800, 0x00a82f, L"ã‚·ãƒ­ãƒ†ã‚£ãƒ»ãƒŠã‚°ãƒªæ–‡å­—"},
+		{0x00a830, 0x00a83f, L"ã‚¤ãƒ³ãƒ‰æ…£ç”¨æ•°é‡è¨˜å·"},
+		{0x00a840, 0x00a87f, L"ãƒ‘ã‚¹ãƒ‘æ–‡å­—"},
+		{0x00a880, 0x00a8df, L"ã‚µã‚¦ãƒ©ãƒ¼ã‚·ãƒ¥ãƒˆãƒ©æ–‡å­—"},
+		{0x00a8e0, 0x00a8ff, L"ãƒ‡ãƒ¼ãƒ´ã‚¡ãƒŠãƒ¼ã‚¬ãƒªãƒ¼æ–‡å­—æ‹¡å¼µ"},
+		{0x00a900, 0x00a92f, L"ã‚«ãƒ¤ãƒ¼æ–‡å­—"},
+		{0x00a930, 0x00a95f, L"ãƒ«ã‚¸ãƒ£ãƒ³æ–‡å­—"},
+		{0x00a960, 0x00a97f, L"ãƒãƒ³ã‚°ãƒ«å­—æ¯æ‹¡å¼µA"},
+		{0x00a980, 0x00a9df, L"ã‚¸ãƒ£ãƒ¯æ–‡å­—"},
+		{0x00a9e0, 0x00a9ff, L"ãƒ“ãƒ«ãƒæ–‡å­—æ‹¡å¼µB"},
+		{0x00aa00, 0x00aa5f, L"ãƒãƒ£ãƒ æ–‡å­—"},
+		{0x00aa60, 0x00aa7f, L"ãƒ“ãƒ«ãƒæ–‡å­—æ‹¡å¼µA"},
+		{0x00aa80, 0x00aadf, L"ã‚¿ã‚¤ãƒ»ãƒ´ã‚£ã‚¨ãƒˆæ–‡å­—"},
+		{0x00aae0, 0x00aaff, L"ãƒ¡ã‚¤ãƒ†ã‚¤æ–‡å­—æ‹¡å¼µ"},
+		{0x00ab00, 0x00ab2f, L"ã‚¨ãƒã‚ªãƒ”ã‚¢æ–‡å­—æ‹¡å¼µA"},
+		{0x00ab30, 0x00ab6f, L"ãƒ©ãƒ†ãƒ³æ–‡å­—æ‹¡å¼µE"},
+		{0x00ab70, 0x00abbf, L"ãƒã‚§ãƒ­ã‚­ãƒ¼æ–‡å­—è£œåŠ©"},
+		{0x00abc0, 0x00abff, L"ãƒ¡ã‚¤ãƒ†ã‚¤æ–‡å­—"},
+		{0x00ac00, 0x00d7af, L"ãƒãƒ³ã‚°ãƒ«éŸ³ç¯€æ–‡å­—"},
+		{0x00d7b0, 0x00d7ff, L"ãƒãƒ³ã‚°ãƒ«å­—æ¯æ‹¡å¼µB"},
+		{0x00d800, 0x00db7f, L"ã‚µãƒ­ã‚²ãƒ¼ãƒˆ"},
+		{0x00db80, 0x00dbff, L"ã‚µãƒ­ã‚²ãƒ¼ãƒˆ"},
+		{0x00dc00, 0x00dfff, L"ã‚µãƒ­ã‚²ãƒ¼ãƒˆ"},
+		{0x00e000, 0x00f8ff, L"ç§ç”¨é ˜åŸŸ"},
+		{0x00f900, 0x00faff, L"CJKäº’æ›æ¼¢å­—"},
+		{0x00fb00, 0x00fb4f, L"ã‚¢ãƒ«ãƒ•ã‚¡ãƒ™ãƒƒãƒˆè¡¨ç¤ºå½¢"},
+		{0x00fb50, 0x00fdff, L"ã‚¢ãƒ©ãƒ“ã‚¢è¡¨ç¤ºå½¢A"},
+		{0x00fe00, 0x00fe0f, L"å­—å½¢é¸æŠå­"},
+		{0x00fe10, 0x00fe1f, L"ç¸¦æ›¸ãå½¢"},
+		{0x00fe20, 0x00fe2f, L"åˆæˆå¯èƒ½ãªåŠè¨˜å·"},
+		{0x00fe30, 0x00fe4f, L"CJKäº’æ›å½¢"},
+		{0x00fe50, 0x00fe6f, L"å°å­—å½¢"},
+		{0x00fe70, 0x00feff, L"ã‚¢ãƒ©ãƒ“ã‚¢è¡¨ç¤ºå½¢B"},
+		{0x00ff00, 0x00ffef, L"åŠè§’ãƒ»å…¨è§’å½¢"},
+		{0x00fff0, 0x00ffff, L"ç‰¹æ®Šç”¨é€”æ–‡å­—"},
+		{0x010000, 0x01007f, L"ç·šæ–‡å­—BéŸ³ç¯€æ–‡å­—"},
+		{0x010080, 0x0100ff, L"ç·šæ–‡å­—Bè¡¨æ„æ–‡å­—"},
+		{0x010100, 0x01013f, L"ã‚¨ãƒ¼ã‚²æ•°å­—"},
+		{0x010140, 0x01018f, L"å¤ä»£ã‚®ãƒªã‚·ã‚¢æ•°å­—"},
+		{0x010190, 0x0101cf, L"å¤ä»£è¨˜å·"},
+		{0x0101d0, 0x0101ff, L"ãƒ•ã‚¡ã‚¤ã‚¹ãƒˆã‚¹ã®å††ç›¤æ–‡å­—"},
+		{0x010280, 0x01029f, L"ãƒªãƒ¥ã‚­ã‚¢æ–‡å­—"},
+		{0x0102a0, 0x0102df, L"ã‚«ãƒªã‚¢æ–‡å­—"},
+		{0x0102e0, 0x0102ff, L"ã‚³ãƒ—ãƒˆãƒ»ã‚¨ãƒ‘ã‚¯ãƒˆæ•°å­—"},
+		{0x010300, 0x01032f, L"å¤ä»£ã‚¤ã‚¿ãƒªã‚¢æ–‡å­—"},
+		{0x010330, 0x01034f, L"ã‚´ãƒ¼ãƒˆæ–‡å­—"},
+		{0x010350, 0x01037f, L"å¤ãƒšãƒ«ãƒ æ–‡å­—"},
+		{0x010380, 0x01039f, L"ã‚¦ã‚¬ãƒªãƒˆæ–‡å­—"},
+		{0x0103a0, 0x0103df, L"å¤ä»£ãƒšãƒ«ã‚·ãƒ£æ–‡å­—"},
+		{0x010400, 0x01044f, L"ãƒ‡ã‚¶ãƒ¬ãƒƒãƒˆæ–‡å­—"},
+		{0x010450, 0x01047f, L"ã‚·ãƒ§ãƒ¼æ–‡å­—"},
+		{0x010480, 0x0104af, L"ã‚ªã‚¹ãƒãƒ‹ã‚¢æ–‡å­—"},
+		{0x0104b0, 0x0104ff, L"ã‚ªã‚»ãƒ¼ã‚¸æ–‡å­—"},
+		{0x010500, 0x01052f, L"ã‚¨ãƒ«ãƒã‚µãƒ³æ–‡å­—"},
+		{0x010530, 0x01056f, L"ã‚«ãƒ•ã‚«ã‚¹ãƒ»ã‚¢ãƒ«ãƒãƒ‹ã‚¢æ–‡å­—"},
+		{0x010600, 0x01077f, L"ç·šæ–‡å­—A"},
+		{0x010800, 0x01083f, L"ã‚­ãƒ—ãƒ­ã‚¹éŸ³ç¯€æ–‡å­—"},
+		{0x010840, 0x01085f, L"å¸å›½ã‚¢ãƒ©ãƒ æ–‡å­—"},
+		{0x010860, 0x01087f, L"ãƒ‘ãƒ«ãƒŸãƒ©æ–‡å­—"},
+		{0x010880, 0x0108af, L"ãƒŠãƒãƒ†ã‚¢æ–‡å­—"},
+		{0x0108e0, 0x0108ff, L"ãƒãƒˆãƒ©æ–‡å­—"},
+		{0x010900, 0x01091f, L"ãƒ•ã‚§ãƒ‹ã‚­ã‚¢æ–‡å­—"},
+		{0x010920, 0x01093f, L"ãƒªãƒ¥ãƒ‡ã‚£ã‚¢æ–‡å­—"},
+		{0x010980, 0x01099f, L"ãƒ¡ãƒ­ã‚¨æ–‡å­—æ¥·æ›¸ä½“"},
+		{0x0109a0, 0x0109ff, L"ãƒ¡ãƒ­ã‚¨æ–‡å­—è‰æ›¸ä½“"},
+		{0x010a00, 0x010a5f, L"ã‚«ãƒ­ãƒ¼ã‚·ãƒ¥ãƒ†ã‚£ãƒ¼æ–‡å­—"},
+		{0x010a60, 0x010a7f, L"å¤ä»£å—ã‚¢ãƒ©ãƒ“ã‚¢æ–‡å­—"},
+		{0x010a80, 0x010a9f, L"å¤ä»£åŒ—ã‚¢ãƒ©ãƒ“ã‚¢æ–‡å­—"},
+		{0x010ac0, 0x010aff, L"ãƒãƒ‹æ–‡å­—"},
+		{0x010b00, 0x010b3f, L"ã‚¢ãƒ´ã‚§ã‚¹ã‚¿æ–‡å­—"},
+		{0x010b40, 0x010b5f, L"ç¢‘æ–‡ãƒ‘ãƒ«ãƒ†ã‚£ã‚¢æ–‡å­—"},
+		{0x010b60, 0x010b7f, L"ç¢‘æ–‡ãƒ‘ãƒ•ãƒ©ãƒ´ã‚£æ–‡å­—"},
+		{0x010b80, 0x010baf, L"è©©ç·¨ãƒ‘ãƒ•ãƒ©ãƒ´ã‚£æ–‡å­—"},
+		{0x010c00, 0x010c4f, L"çªå¥æ–‡å­—"},
+		{0x010c80, 0x010cff, L"å¤ãƒãƒ³ã‚¬ãƒªãƒ¼æ–‡å­—"},
+		{0x010d00, 0x010d3f, L"ãƒãƒ‹ãƒ¼ãƒ•ã‚£ãƒ¼ãƒ»ãƒ­ãƒ’ãƒ³ã‚®ãƒ£æ–‡å­—"},
+		{0x010e60, 0x010e7f, L"ãƒ«ãƒŸæ•°å­—è¨˜å·"},
+		{0x010f00, 0x010f2f, L"å¤ã‚½ã‚°ãƒ‰æ–‡å­—"},
+		{0x010f30, 0x010f6f, L"ã‚½ã‚°ãƒ‰æ–‡å­—"},
+		{0x010fe0, 0x010fff, L"ã‚¨ãƒªãƒã‚¤ã‚¹æ–‡å­—"},
+		{0x011000, 0x01107f, L"ãƒ–ãƒ©ãƒ¼ãƒ•ãƒŸãƒ¼æ–‡å­—"},
+		{0x011080, 0x0110cf, L"ã‚«ã‚¤ãƒ†ã‚£ãƒ¼æ–‡å­—"},
+		{0x0110d0, 0x0110ff, L"ã‚½ãƒ©ãƒ³ã‚°ã‚½ãƒ³ãƒšãƒ³ã‚°æ–‡å­—"},
+		{0x011100, 0x01114f, L"ãƒãƒ£ã‚¯ãƒæ–‡å­—"},
+		{0x011150, 0x01117f, L"ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ‹ãƒ¼æ–‡å­—"},
+		{0x011180, 0x0111df, L"ã‚·ãƒ£ãƒ¼ãƒ©ãƒ€ãƒ¼æ–‡å­—"},
+		{0x0111e0, 0x0111ff, L"æ—§ã‚·ãƒ³ãƒãƒ©æ•°å­—"},
+		{0x011200, 0x01124f, L"ãƒ›ã‚¸ãƒ£æ–‡å­—"},
+		{0x011280, 0x0112af, L"ãƒ ãƒ«ã‚¿ãƒ¼ãƒ‹ãƒ¼æ–‡å­—"},
+		{0x0112b0, 0x0112ff, L"ãƒ•ãƒ€ãƒ¼ãƒ¯ãƒ¼ãƒ‡ã‚£ãƒ¼æ–‡å­—"},
+		{0x011300, 0x01137f, L"ã‚°ãƒ©ãƒ³ã‚¿æ–‡å­—"},
+		{0x011400, 0x01147f, L"ãƒãƒ¯æ–‡å­—"},
+		{0x011480, 0x0114df, L"ãƒ†ã‚£ãƒ«ãƒ•ãƒ¼ã‚¿æ–‡å­—"},
+		{0x011580, 0x0115ff, L"æ‚‰æ›‡æ–‡å­—"},
+		{0x011600, 0x01165f, L"ãƒ¢ãƒ¼ãƒ‡ã‚£ãƒ¼æ–‡å­—"},
+		{0x011660, 0x01167f, L"ãƒ¢ãƒ³ã‚´ãƒ«æ–‡å­—è£œåŠ©"},
+		{0x011680, 0x0116cf, L"ã‚¿ãƒ¼ã‚¯ãƒªãƒ¼æ–‡å­—"},
+		{0x011700, 0x01173f, L"ã‚¢ãƒ¼ãƒ›ãƒ æ–‡å­—"},
+		{0x011800, 0x01184f, L"ãƒ‰ãƒ¼ã‚°ãƒªãƒ¼æ–‡å­—"},
+		{0x0118a0, 0x0118ff, L"ãƒ¯ãƒ©ãƒ³ã‚°ãƒ»ã‚¯ã‚·ãƒ†ã‚£æ–‡å­—"},
+		{0x0119a0, 0x0119ff, L"ãƒŠãƒ³ãƒ‡ã‚£ãƒŠãƒ¼ã‚¬ãƒªãƒ¼æ–‡å­—"},
+		{0x011a00, 0x011a4f, L"ã‚¶ãƒŠãƒã‚¶ãƒ«æ–¹å½¢æ–‡å­—"},
+		{0x011a50, 0x011aaf, L"ã‚½ãƒ¨ãƒ³ãƒœæ–‡å­—"},
+		{0x011ac0, 0x011aff, L"ãƒ‘ã‚¦ãƒ»ãƒãƒ³ãƒ»ãƒã‚¦æ–‡å­—"},
+		{0x011c00, 0x011c6f, L"ãƒã‚¤ã‚¯ã‚·ãƒ¥ã‚­ãƒ¼æ–‡å­—"},
+		{0x011c70, 0x011cbf, L"ãƒãƒ«ãƒã‚§ãƒ³æ–‡å­—"},
+		{0x011d00, 0x011d5f, L"ãƒã‚µãƒ©ãƒ ãƒ»ã‚´ãƒ¼ãƒ³ãƒ‡ã‚£ãƒ¼æ–‡å­—"},
+		{0x011d60, 0x011daf, L"ã‚°ãƒ³ã‚¸ãƒ£ãƒ©ãƒ»ã‚´ãƒ¼ãƒ³ãƒ‡ã‚£ãƒ¼æ–‡å­—"},
+		{0x011ee0, 0x011eff, L"ãƒã‚«ãƒƒã‚µãƒ«æ–‡å­—"},
+		{0x011fc0, 0x011fff, L"ã‚¿ãƒŸãƒ«æ–‡å­—è£œåŠ©"},
+		{0x012000, 0x0123ff, L"æ¥”å½¢æ–‡å­—"},
+		{0x012400, 0x01247f, L"æ¥”å½¢æ–‡å­—ã®æ•°å­—åŠã³å¥èª­ç‚¹"},
+		{0x012480, 0x01254f, L"ã‚·ãƒ¥ãƒ¡ãƒ¼ãƒ«æ¥”å½¢æ–‡å­—"},
+		{0x013000, 0x01342f, L"ã‚¨ã‚¸ãƒ—ãƒˆè–åˆ»æ–‡å­—"},
+		{0x013430, 0x01343f, L"ã‚¨ã‚¸ãƒ—ãƒˆè–åˆ»æ–‡å­—æ›¸å¼åˆ¶å¾¡è¨˜å·"},
+		{0x014400, 0x01467f, L"ã‚¢ãƒŠãƒˆãƒªã‚¢è–åˆ»æ–‡å­—"},
+		{0x016800, 0x016a3f, L"ãƒãƒ ãƒ³æ–‡å­—è£œåŠ©"},
+		{0x016a40, 0x016a6f, L"ãƒ ãƒ­æ–‡å­—"},
+		{0x016ad0, 0x016aff, L"ãƒã‚µæ–‡å­—"},
+		{0x016b00, 0x016b8f, L"ãƒ‘ãƒã‚¦ãƒ»ãƒ•ãƒ¢ãƒ³æ–‡å­—"},
+		{0x016e40, 0x016e9f, L"ãƒ¡ãƒ‡ãƒ•ã‚¡ã‚¤ãƒ‰ãƒªãƒ³æ–‡å­—"},
+		{0x016f00, 0x016f9f, L"ãƒŸãƒ£ã‚ªæ–‡å­—"},
+		{0x016fe0, 0x016fff, L"æ¼¢å­—ã®è¨˜å·åŠã³å¥èª­ç‚¹"},
+		{0x017000, 0x0187ff, L"è¥¿å¤æ–‡å­—"},
+		{0x018800, 0x018aff, L"è¥¿å¤æ–‡å­—ã®æ§‹æˆè¦ç´ "},
+		{0x01b000, 0x01b0ff, L"ä»®åè£œåŠ©"},
+		{0x01b100, 0x01b12f, L"ä»®åæ‹¡å¼µA"},
+		{0x01b130, 0x01b16f, L"å°æ›¸ãä»®åæ‹¡å¼µ"},
+		{0x01b170, 0x01b2ff, L"å¥³æ›¸"},
+		{0x01bc00, 0x01bc9f, L"ãƒ‡ãƒ¥ãƒ—ãƒ­ãƒ¯ã‚¤ã‚¨å¼é€Ÿè¨˜"},
+		{0x01bca0, 0x01bcaf, L"é€Ÿè¨˜æ›¸å¼åˆ¶å¾¡è¨˜å·"},
+		{0x01d000, 0x01d0ff, L"ãƒ“ã‚¶ãƒ³ãƒãƒ³éŸ³æ¥½è¨˜å·"},
+		{0x01d100, 0x01d1ff, L"éŸ³æ¥½è¨˜å·"},
+		{0x01d200, 0x01d24f, L"å¤ä»£ã‚®ãƒªã‚·ã‚¢éŸ³ç¬¦è¨˜å·"},
+		{0x01d2e0, 0x01d2ff, L"ãƒãƒ¤æ•°å­—"},
+		{0x01d300, 0x01d35f, L"å¤ªç„çµŒè¨˜å·"},
+		{0x01d360, 0x01d37f, L"ç®—æœ¨ç”¨æ•°å­—"},
+		{0x01d400, 0x01d7ff, L"æ•°å­¦ç”¨è‹±æ•°å­—è¨˜å·"},
+		{0x01d800, 0x01daaf, L"ã‚µãƒƒãƒˆãƒ³æ‰‹è©±è¡¨è¨˜æ³•"},
+		{0x01e000, 0x01e02f, L"ã‚°ãƒ©ã‚´ãƒ«æ–‡å­—è£œåŠ©"},
+		{0x01e100, 0x01e14f, L"Nyiakengæ–‡å­—"},
+		{0x01e2c0, 0x01e2ff, L"ãƒ¯ãƒ³ãƒãƒ§æ–‡å­—"},
+		{0x01e800, 0x01e8df, L"ãƒ¡ãƒ³ãƒ‡æ–‡å­—"},
+		{0x01e900, 0x01e95f, L"ã‚¢ãƒ‰ãƒ©ãƒ æ–‡å­—"},
+		{0x01ec70, 0x01ecbf, L"ã‚¤ãƒ³ãƒ‰ãƒ»ã‚·ãƒ¤ã‚¯æ•°å­—"},
+		{0x01ed00, 0x01ed4f, L"ã‚ªã‚¹ãƒãƒ³ãƒ»ã‚·ãƒ¤ã‚¯æ•°å­—"},
+		{0x01ee00, 0x01eeff, L"ã‚¢ãƒ©ãƒ“ã‚¢æ•°å­—è¨˜å·"},
+		{0x01f000, 0x01f02f, L"ãƒãƒ¼ã‚¸ãƒ£ãƒ³è¨˜å·"},
+		{0x01f030, 0x01f09f, L"ãƒ‰ãƒŸãƒè¨˜å·"},
+		{0x01f0a0, 0x01f0ff, L"ãƒˆãƒ©ãƒ³ãƒ—è¨˜å·"},
+		{0x01f100, 0x01f1ff, L"å›²ã¿è‹±æ•°å­—è£œåŠ©"},
+		{0x01f200, 0x01f2ff, L"å›²ã¿æ¼¢å­—è£œåŠ©"},
+		{0x01f300, 0x01f5ff, L"ãã®ä»–ã®è¨˜å·åŠã³çµµè¨˜å·"},
+		{0x01f600, 0x01f64f, L"é¡”æ–‡å­—"},
+		{0x01f650, 0x01f67f, L"è£…é£¾ç”¨çµµè¨˜å·"},
+		{0x01f680, 0x01f6ff, L"äº¤é€šåŠã³åœ°å›³è¨˜å·"},
+		{0x01f700, 0x01f77f, L"éŒ¬é‡‘è¡“è¨˜å·"},
+		{0x01f780, 0x01f7ff, L"å¹¾ä½•å­¦æ¨¡æ§˜æ‹¡å¼µ"},
+		{0x01f800, 0x01f8ff, L"è£œåŠ©çŸ¢å°C"},
+		{0x01f900, 0x01f9ff, L"è£œåŠ©è¨˜å·åŠã³çµµè¨˜å·"},
+		{0x01fa00, 0x01fa6f, L"ãƒã‚§ã‚¹è¨˜å·"},
+		{0x01fa70, 0x01faff, L"è¨˜å·åŠã³çµµè¨˜å·æ‹¡å¼µA"},
+		{0x020000, 0x02a6df, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µB"},
+		{0x02a700, 0x02b73f, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µC"},
+		{0x02b740, 0x02b81f, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µD"},
+		{0x02b820, 0x02ceaf, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µE"},
+		{0x02ceb0, 0x02ebef, L"CJKçµ±åˆæ¼¢å­—æ‹¡å¼µF"},
+		{0x02f800, 0x02fa1f, L"CJKäº’æ›æ¼¢å­—è£œåŠ©"},
+		{0x0e0000, 0x0e007f, L"ã‚¿ã‚°"},
+		{0x0e0100, 0x0e01ef, L"å­—å½¢é¸æŠå­è£œåŠ©"},
+		{0x0f0000, 0x0fffff, L"è£œåŠ©ç§ç”¨é ˜åŸŸA"},
+		{0x100000, 0x10ffff, L"è£œåŠ©ç§ç”¨é ˜åŸŸB"}
 	};
 
 	UnicodeString ret_str;
@@ -2453,368 +2471,372 @@ UnicodeString get_UnicodeBlockName(int code)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚ç³‹K•\Œ»ƒpƒ^[ƒ“‚ÉŠî‚Ã‚¢‚Äƒ†ƒjƒR[ƒhƒ|ƒCƒ“ƒg‚ğ’Šo
+//æ–‡å­—åˆ—ã‹ã‚‰æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ã«åŸºã¥ã„ã¦ãƒ¦ãƒ‹ã‚³ãƒ¼ãƒ‰ãƒã‚¤ãƒ³ãƒˆã‚’æŠ½å‡º
 //---------------------------------------------------------------------------
 int extract_UnicodePoint(UnicodeString &s, UnicodeString ptn, bool dec_sw)
 {
-	UnicodeString v = "0";
+	UnicodeString v = L"0";
 	TMatch mt = TRegEx::Match(s, ptn);
 	if (mt.Success && mt.Groups.Count>1 && mt.Groups.Item[1].Success) {
-		v = mt.Groups.Item[1].Value;  if (!dec_sw) v.Insert("0x", 1);
+		v = mt.Groups.Item[1].Value;  if (!dec_sw) v.Insert(L"0x", 1);
 		s = mt.Value;
 	}
 	return v.ToIntDef(0);
 }
 //---------------------------------------------------------------------------
-//ƒ†ƒjƒR[ƒhƒ|ƒCƒ“ƒg‚ğ•¶š‚É•ÏŠ·
+//ãƒ¦ãƒ‹ã‚³ãƒ¼ãƒ‰ãƒã‚¤ãƒ³ãƒˆã‚’æ–‡å­—ã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString UnicodePointToStr(int uc)
 {
+	if (uc<0 || uc>0x10ffff || (uc>=0xd800 && uc<=0xdfff)) return EmptyStr;
+
 	UnicodeString c;
-	int plane = uc >> 16;
-	if (plane>0) {
-		int ld2 = ((uc >> 10) & 0x3F) + 0xd800 + 0x0040 * (plane - 1);
-		int tl2 = (uc & 0x3ff) + 0xdc00;
-		c.sprintf(_T("%c%c"), ld2, tl2);
+	if (uc>0xffff) {
+		int value = uc - 0x10000;
+		int ld2 = 0xd800 + (value >> 10);
+		int tl2 = 0xdc00 + (value & 0x3ff);
+		c.sprintf(L"%c%c", ld2, tl2);
 	}
 	else {
-		c.sprintf(_T("%c"), uc);
+		c.sprintf(L"%c", uc);
 	}
 	return c;
 }
 //---------------------------------------------------------------------------
-//ƒTƒƒQ[ƒgƒyƒA‚ğƒ†ƒjƒR[ƒhƒ|ƒCƒ“ƒg‚É•ÏŠ·
+//ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢ã‚’ãƒ¦ãƒ‹ã‚³ãƒ¼ãƒ‰ãƒã‚¤ãƒ³ãƒˆã«å¤‰æ›
 //---------------------------------------------------------------------------
 int SurrogateToUnicodePoint(UnicodeString c)
 {
-	if (c.Length()<2) return 0;
+	if (c.Length()<2 || !c.IsLeadSurrogate(1) || !c.IsTrailSurrogate(2)) return 0;
 	unsigned int ld = (unsigned int)c[1];
 	unsigned int tl = (unsigned int)c[2];
-	int plane = ((ld - 0xd800) / 0x0040) + 1;
-	int ld2 = ld - (0xd800 + 0x0040 * (plane - 1));
-	int tl2 = tl - 0xdc00;
-	return (plane * 0x10000 + ld2* 0x100 + ld2* 0x300 + tl2);
+	return 0x10000 + ((ld - 0xd800) << 10) + (tl - 0xdc00);
 }
 
 //---------------------------------------------------------------------------
-//•¶šÀ‘ÌQÆ‚©‚ç”’l•¶šQÆ‚Ö
+//æ–‡å­—å®Ÿä½“å‚ç…§ã‹ã‚‰æ•°å€¤æ–‡å­—å‚ç…§ã¸
 //---------------------------------------------------------------------------
 UnicodeString ChEntRef_to_NumChRef(UnicodeString s)
 {
-	std::unique_ptr<TStringList> ent_lst(new TStringList());
+	auto ent_lst = std::make_unique<TStringList>();
 	ent_lst->Text =
-		"&quot;\t&#34;\n"
-		"&lt;\t&#60;\n"
-		"&gt;\t&#62;\n"
-		"&nbsp;\t&#160;\n"
-		"&iexcl;\t&#161;\n"
-		"&cent;\t&#162;\n"
-		"&pound;\t&#163;\n"
-		"&curren;\t&#164;\n"
-		"&yen;\t&#165;\n"
-		"&brvbar;\t&#166;\n"
-		"&sect;\t&#167;\n"
-		"&uml;\t&#168;\n"
-		"&copy;\t&#169;\n"
-		"&ordf;\t&#170;\n"
-		"&laquo;\t&#171;\n"
-		"&not;\t&#172;\n"
-		"&shy;\t&#173;\n"
-		"&reg;\t&#174;\n"
-		"&macr;\t&#175;\n"
-		"&deg;\t&#176;\n"
-		"&plusmn;\t&#177;\n"
-		"&sup2;\t&#178;\n"
-		"&sup3;\t&#179;\n"
-		"&acute;\t&#180;\n"
-		"&micro;\t&#181;\n"
-		"&para;\t&#182;\n"
-		"&middot;\t&#183;\n"
-		"&cedil;\t&#184;\n"
-		"&sup1;\t&#185;\n"
-		"&ordm;\t&#186;\n"
-		"&raquo;\t&#187;\n"
-		"&frac14;\t&#188;\n"
-		"&frac12;\t&#189;\n"
-		"&frac34;\t&#190;\n"
-		"&iquest;\t&#191;\n"
-		"&Agrave;\t&#192;\n"
-		"&Aacute;\t&#193;\n"
-		"&Acirc;\t&#194;\n"
-		"&Atilde;\t&#195;\n"
-		"&Auml;\t&#196;\n"
-		"&Aring;\t&#197;\n"
-		"&AElig;\t&#198;\n"
-		"&Ccedil;\t&#199;\n"
-		"&Egrave;\t&#200;\n"
-		"&Eacute;\t&#201;\n"
-		"&Ecirc;\t&#202;\n"
-		"&Euml;\t&#203;\n"
-		"&Igrave;\t&#204;\n"
-		"&Iacute;\t&#205;\n"
-		"&Icirc;\t&#206;\n"
-		"&Iuml;\t&#207;\n"
-		"&ETH;\t&#208;\n"
-		"&Ntilde;\t&#209;\n"
-		"&Ograve;\t&#210;\n"
-		"&Oacute;\t&#211;\n"
-		"&Ocirc;\t&#212;\n"
-		"&Otilde;\t&#213;\n"
-		"&Ouml;\t&#214;\n"
-		"&times;\t&#215;\n"
-		"&Oslash;\t&#216;\n"
-		"&Ugrave;\t&#217;\n"
-		"&Uacute;\t&#218;\n"
-		"&Ucirc;\t&#219;\n"
-		"&Uuml;\t&#220;\n"
-		"&Yacute;\t&#221;\n"
-		"&THORN;\t&#222;\n"
-		"&szlig;\t&#223;\n"
-		"&agrave;\t&#224;\n"
-		"&aacute;\t&#225;\n"
-		"&acirc;\t&#226;\n"
-		"&atilde;\t&#227;\n"
-		"&auml;\t&#228;\n"
-		"&aring;\t&#229;\n"
-		"&aelig;\t&#230;\n"
-		"&ccedil;\t&#231;\n"
-		"&egrave;\t&#232;\n"
-		"&eacute;\t&#233;\n"
-		"&ecirc;\t&#234;\n"
-		"&euml;\t&#235;\n"
-		"&igrave;\t&#236;\n"
-		"&iacute;\t&#237;\n"
-		"&icirc;\t&#238;\n"
-		"&iuml;\t&#239;\n"
-		"&eth;\t&#240;\n"
-		"&ntilde;\t&#241;\n"
-		"&ograve;\t&#242;\n"
-		"&oacute;\t&#243;\n"
-		"&ocirc;\t&#244;\n"
-		"&otilde;\t&#245;\n"
-		"&ouml;\t&#246;\n"
-		"&divide;\t&#247;\n"
-		"&oslash;\t&#248;\n"
-		"&ugrave;\t&#249;\n"
-		"&uacute;\t&#250;\n"
-		"&ucirc;\t&#251;\n"
-		"&uuml;\t&#252;\n"
-		"&yacute;\t&#253;\n"
-		"&thorn;\t&#254;\n"
-		"&yuml;\t&#255;\n"
-		"&OElig;\t&#338;\n"
-		"&oelig;\t&#339;\n"
-		"&Scaron;\t&#352;\n"
-		"&scaron;\t&#353;\n"
-		"&Yuml;\t&#376;\n"
-		"&fnof;\t&#402;\n"
-		"&circ;\t&#710;\n"
-		"&tilde;\t&#732;\n"
-		"&Alpha;\t&#913;\n"
-		"&Beta;\t&#914;\n"
-		"&Gamma;\t&#915;\n"
-		"&Delta;\t&#916;\n"
-		"&Epsilon;\t&#917;\n"
-		"&Zeta;\t&#918;\n"
-		"&Eta;\t&#919;\n"
-		"&Theta;\t&#920;\n"
-		"&Iota;\t&#921;\n"
-		"&Kappa;\t&#922;\n"
-		"&Lambda;\t&#923;\n"
-		"&Mu;\t&#924;\n"
-		"&Nu;\t&#925;\n"
-		"&Xi;\t&#926;\n"
-		"&Omicron;\t&#927;\n"
-		"&Pi;\t&#928;\n"
-		"&Rho;\t&#929;\n"
-		"&Sigma;\t&#931;\n"
-		"&Tau;\t&#932;\n"
-		"&Upsilon;\t&#933;\n"
-		"&Phi;\t&#934;\n"
-		"&Chi;\t&#935;\n"
-		"&Psi;\t&#936;\n"
-		"&Omega;\t&#937;\n"
-		"&alpha;\t&#945;\n"
-		"&beta;\t&#946;\n"
-		"&gamma;\t&#947;\n"
-		"&delta;\t&#948;\n"
-		"&epsilon;\t&#949;\n"
-		"&zeta;\t&#950;\n"
-		"&eta;\t&#951;\n"
-		"&theta;\t&#952;\n"
-		"&iota;\t&#953;\n"
-		"&kappa;\t&#954;\n"
-		"&lambda;\t&#955;\n"
-		"&mu;\t&#956;\n"
-		"&nu;\t&#957;\n"
-		"&xi;\t&#958;\n"
-		"&omicron;\t&#959;\n"
-		"&pi;\t&#960;\n"
-		"&rho;\t&#961;\n"
-		"&sigmaf;\t&#962;\n"
-		"&sigma;\t&#963;\n"
-		"&tau;\t&#964;\n"
-		"&upsilon;\t&#965;\n"
-		"&phi;\t&#966;\n"
-		"&chi;\t&#967;\n"
-		"&psi;\t&#968;\n"
-		"&omega;\t&#969;\n"
-		"&thetasym;\t&#977;\n"
-		"&upsih;\t&#978;\n"
-		"&piv;\t&#982;\n"
-		"&bull;\t&#8226;\n"
-		"&hellip;\t&#8230;\n"
-		"&prime;\t&#8242;\n"
-		"&Prime;\t&#8243;\n"
-		"&oline;\t&#8254;\n"
-		"&frasl;\t&#8260;\n"
-		"&weierp;\t&#8472;\n"
-		"&image;\t&#8465;\n"
-		"&real;\t&#8476;\n"
-		"&trade;\t&#8482;\n"
-		"&alefsym;\t&#8501;\n"
-		"&larr;\t&#8592;\n"
-		"&uarr;\t&#8593;\n"
-		"&rarr;\t&#8594;\n"
-		"&darr;\t&#8595;\n"
-		"&harr;\t&#8596;\n"
-		"&crarr;\t&#8629;\n"
-		"&lArr;\t&#8656;\n"
-		"&uArr;\t&#8657;\n"
-		"&rArr;\t&#8658;\n"
-		"&dArr;\t&#8659;\n"
-		"&hArr;\t&#8660;\n"
-		"&forall;\t&#8704;\n"
-		"&part;\t&#8706;\n"
-		"&exist;\t&#8707;\n"
-		"&empty;\t&#8709;\n"
-		"&nabla;\t&#8711;\n"
-		"&isin;\t&#8712;\n"
-		"&notin;\t&#8713;\n"
-		"&ni;\t&#8715;\n"
-		"&prod;\t&#8719;\n"
-		"&sum;\t&#8721;\n"
-		"&minus;\t&#8722;\n"
-		"&lowast;\t&#8727;\n"
-		"&radic;\t&#8730;\n"
-		"&prop;\t&#8733;\n"
-		"&infin;\t&#8734;\n"
-		"&ang;\t&#8736;\n"
-		"&and;\t&#8743;\n"
-		"&or;\t&#8744;\n"
-		"&cap;\t&#8745;\n"
-		"&cup;\t&#8746;\n"
-		"&int;\t&#8747;\n"
-		"&there4;\t&#8756;\n"
-		"&sim;\t&#8764;\n"
-		"&cong;\t&#8773;\n"
-		"&asymp;\t&#8776;\n"
-		"&ne;\t&#8800;\n"
-		"&equiv;\t&#8801;\n"
-		"&le;\t&#8804;\n"
-		"&ge;\t&#8805;\n"
-		"&sub;\t&#8834;\n"
-		"&sup;\t&#8835;\n"
-		"&nsub;\t&#8836;\n"
-		"&sube;\t&#8838;\n"
-		"&supe;\t&#8839;\n"
-		"&oplus;\t&#8853;\n"
-		"&otimes;\t&#8855;\n"
-		"&perp;\t&#8869;\n"
-		"&sdot;\t&#8901;\n"
-		"&lceil;\t&#8968;\n"
-		"&rceil;\t&#8969;\n"
-		"&lfloor;\t&#8970;\n"
-		"&rfloor;\t&#8971;\n"
-		"&lang;\t&#9001;\n"
-		"&rang;\t&#9002;\n"
-		"&loz;\t&#9674;\n"
-		"&spades;\t&#9824;\n"
-		"&clubs;\t&#9827;\n"
-		"&hearts;\t&#9829;\n"
-		"&diams;\t&#9830;\n"
-		"&ensp;\t&#8194;\n"
-		"&emsp;\t&#8195;\n"
-		"&thinsp;\t&#8201;\n"
-		"&zwnj;\t&#8204;\n"
-		"&zwj;\t&#8205;\n"
-		"&lrm;\t&#8206;\n"
-		"&rlm;\t&#8207;\n"
-		"&ndash;\t&#8211;\n"
-		"&mdash;\t&#8212;\n"
-		"&lsquo;\t&#8216;\n"
-		"&rsquo;\t&#8217;\n"
-		"&sbquo;\t&#8218;\n"
-		"&ldquo;\t&#8220;\n"
-		"&rdquo;\t&#8221;\n"
-		"&bdquo;\t&#8222;\n"
-		"&dagger;\t&#8224;\n"
-		"&Dagger;\t&#8225;\n"
-		"&permil;\t&#8240;\n"
-		"&lsaquo;\t&#8249;\n"
-		"&rsaquo;\t&#8250;\n"
-		"&euro;\t&#8364;\n";
+		L"&quot;\t&#34;\n"
+		L"&lt;\t&#60;\n"
+		L"&gt;\t&#62;\n"
+		L"&nbsp;\t&#160;\n"
+		L"&iexcl;\t&#161;\n"
+		L"&cent;\t&#162;\n"
+		L"&pound;\t&#163;\n"
+		L"&curren;\t&#164;\n"
+		L"&yen;\t&#165;\n"
+		L"&brvbar;\t&#166;\n"
+		L"&sect;\t&#167;\n"
+		L"&uml;\t&#168;\n"
+		L"&copy;\t&#169;\n"
+		L"&ordf;\t&#170;\n"
+		L"&laquo;\t&#171;\n"
+		L"&not;\t&#172;\n"
+		L"&shy;\t&#173;\n"
+		L"&reg;\t&#174;\n"
+		L"&macr;\t&#175;\n"
+		L"&deg;\t&#176;\n"
+		L"&plusmn;\t&#177;\n"
+		L"&sup2;\t&#178;\n"
+		L"&sup3;\t&#179;\n"
+		L"&acute;\t&#180;\n"
+		L"&micro;\t&#181;\n"
+		L"&para;\t&#182;\n"
+		L"&middot;\t&#183;\n"
+		L"&cedil;\t&#184;\n"
+		L"&sup1;\t&#185;\n"
+		L"&ordm;\t&#186;\n"
+		L"&raquo;\t&#187;\n"
+		L"&frac14;\t&#188;\n"
+		L"&frac12;\t&#189;\n"
+		L"&frac34;\t&#190;\n"
+		L"&iquest;\t&#191;\n"
+		L"&Agrave;\t&#192;\n"
+		L"&Aacute;\t&#193;\n"
+		L"&Acirc;\t&#194;\n"
+		L"&Atilde;\t&#195;\n"
+		L"&Auml;\t&#196;\n"
+		L"&Aring;\t&#197;\n"
+		L"&AElig;\t&#198;\n"
+		L"&Ccedil;\t&#199;\n"
+		L"&Egrave;\t&#200;\n"
+		L"&Eacute;\t&#201;\n"
+		L"&Ecirc;\t&#202;\n"
+		L"&Euml;\t&#203;\n"
+		L"&Igrave;\t&#204;\n"
+		L"&Iacute;\t&#205;\n"
+		L"&Icirc;\t&#206;\n"
+		L"&Iuml;\t&#207;\n"
+		L"&ETH;\t&#208;\n"
+		L"&Ntilde;\t&#209;\n"
+		L"&Ograve;\t&#210;\n"
+		L"&Oacute;\t&#211;\n"
+		L"&Ocirc;\t&#212;\n"
+		L"&Otilde;\t&#213;\n"
+		L"&Ouml;\t&#214;\n"
+		L"&times;\t&#215;\n"
+		L"&Oslash;\t&#216;\n"
+		L"&Ugrave;\t&#217;\n"
+		L"&Uacute;\t&#218;\n"
+		L"&Ucirc;\t&#219;\n"
+		L"&Uuml;\t&#220;\n"
+		L"&Yacute;\t&#221;\n"
+		L"&THORN;\t&#222;\n"
+		L"&szlig;\t&#223;\n"
+		L"&agrave;\t&#224;\n"
+		L"&aacute;\t&#225;\n"
+		L"&acirc;\t&#226;\n"
+		L"&atilde;\t&#227;\n"
+		L"&auml;\t&#228;\n"
+		L"&aring;\t&#229;\n"
+		L"&aelig;\t&#230;\n"
+		L"&ccedil;\t&#231;\n"
+		L"&egrave;\t&#232;\n"
+		L"&eacute;\t&#233;\n"
+		L"&ecirc;\t&#234;\n"
+		L"&euml;\t&#235;\n"
+		L"&igrave;\t&#236;\n"
+		L"&iacute;\t&#237;\n"
+		L"&icirc;\t&#238;\n"
+		L"&iuml;\t&#239;\n"
+		L"&eth;\t&#240;\n"
+		L"&ntilde;\t&#241;\n"
+		L"&ograve;\t&#242;\n"
+		L"&oacute;\t&#243;\n"
+		L"&ocirc;\t&#244;\n"
+		L"&otilde;\t&#245;\n"
+		L"&ouml;\t&#246;\n"
+		L"&divide;\t&#247;\n"
+		L"&oslash;\t&#248;\n"
+		L"&ugrave;\t&#249;\n"
+		L"&uacute;\t&#250;\n"
+		L"&ucirc;\t&#251;\n"
+		L"&uuml;\t&#252;\n"
+		L"&yacute;\t&#253;\n"
+		L"&thorn;\t&#254;\n"
+		L"&yuml;\t&#255;\n"
+		L"&OElig;\t&#338;\n"
+		L"&oelig;\t&#339;\n"
+		L"&Scaron;\t&#352;\n"
+		L"&scaron;\t&#353;\n"
+		L"&Yuml;\t&#376;\n"
+		L"&fnof;\t&#402;\n"
+		L"&circ;\t&#710;\n"
+		L"&tilde;\t&#732;\n"
+		L"&Alpha;\t&#913;\n"
+		L"&Beta;\t&#914;\n"
+		L"&Gamma;\t&#915;\n"
+		L"&Delta;\t&#916;\n"
+		L"&Epsilon;\t&#917;\n"
+		L"&Zeta;\t&#918;\n"
+		L"&Eta;\t&#919;\n"
+		L"&Theta;\t&#920;\n"
+		L"&Iota;\t&#921;\n"
+		L"&Kappa;\t&#922;\n"
+		L"&Lambda;\t&#923;\n"
+		L"&Mu;\t&#924;\n"
+		L"&Nu;\t&#925;\n"
+		L"&Xi;\t&#926;\n"
+		L"&Omicron;\t&#927;\n"
+		L"&Pi;\t&#928;\n"
+		L"&Rho;\t&#929;\n"
+		L"&Sigma;\t&#931;\n"
+		L"&Tau;\t&#932;\n"
+		L"&Upsilon;\t&#933;\n"
+		L"&Phi;\t&#934;\n"
+		L"&Chi;\t&#935;\n"
+		L"&Psi;\t&#936;\n"
+		L"&Omega;\t&#937;\n"
+		L"&alpha;\t&#945;\n"
+		L"&beta;\t&#946;\n"
+		L"&gamma;\t&#947;\n"
+		L"&delta;\t&#948;\n"
+		L"&epsilon;\t&#949;\n"
+		L"&zeta;\t&#950;\n"
+		L"&eta;\t&#951;\n"
+		L"&theta;\t&#952;\n"
+		L"&iota;\t&#953;\n"
+		L"&kappa;\t&#954;\n"
+		L"&lambda;\t&#955;\n"
+		L"&mu;\t&#956;\n"
+		L"&nu;\t&#957;\n"
+		L"&xi;\t&#958;\n"
+		L"&omicron;\t&#959;\n"
+		L"&pi;\t&#960;\n"
+		L"&rho;\t&#961;\n"
+		L"&sigmaf;\t&#962;\n"
+		L"&sigma;\t&#963;\n"
+		L"&tau;\t&#964;\n"
+		L"&upsilon;\t&#965;\n"
+		L"&phi;\t&#966;\n"
+		L"&chi;\t&#967;\n"
+		L"&psi;\t&#968;\n"
+		L"&omega;\t&#969;\n"
+		L"&thetasym;\t&#977;\n"
+		L"&upsih;\t&#978;\n"
+		L"&piv;\t&#982;\n"
+		L"&bull;\t&#8226;\n"
+		L"&hellip;\t&#8230;\n"
+		L"&prime;\t&#8242;\n"
+		L"&Prime;\t&#8243;\n"
+		L"&oline;\t&#8254;\n"
+		L"&frasl;\t&#8260;\n"
+		L"&weierp;\t&#8472;\n"
+		L"&image;\t&#8465;\n"
+		L"&real;\t&#8476;\n"
+		L"&trade;\t&#8482;\n"
+		L"&alefsym;\t&#8501;\n"
+		L"&larr;\t&#8592;\n"
+		L"&uarr;\t&#8593;\n"
+		L"&rarr;\t&#8594;\n"
+		L"&darr;\t&#8595;\n"
+		L"&harr;\t&#8596;\n"
+		L"&crarr;\t&#8629;\n"
+		L"&lArr;\t&#8656;\n"
+		L"&uArr;\t&#8657;\n"
+		L"&rArr;\t&#8658;\n"
+		L"&dArr;\t&#8659;\n"
+		L"&hArr;\t&#8660;\n"
+		L"&forall;\t&#8704;\n"
+		L"&part;\t&#8706;\n"
+		L"&exist;\t&#8707;\n"
+		L"&empty;\t&#8709;\n"
+		L"&nabla;\t&#8711;\n"
+		L"&isin;\t&#8712;\n"
+		L"&notin;\t&#8713;\n"
+		L"&ni;\t&#8715;\n"
+		L"&prod;\t&#8719;\n"
+		L"&sum;\t&#8721;\n"
+		L"&minus;\t&#8722;\n"
+		L"&lowast;\t&#8727;\n"
+		L"&radic;\t&#8730;\n"
+		L"&prop;\t&#8733;\n"
+		L"&infin;\t&#8734;\n"
+		L"&ang;\t&#8736;\n"
+		L"&and;\t&#8743;\n"
+		L"&or;\t&#8744;\n"
+		L"&cap;\t&#8745;\n"
+		L"&cup;\t&#8746;\n"
+		L"&int;\t&#8747;\n"
+		L"&there4;\t&#8756;\n"
+		L"&sim;\t&#8764;\n"
+		L"&cong;\t&#8773;\n"
+		L"&asymp;\t&#8776;\n"
+		L"&ne;\t&#8800;\n"
+		L"&equiv;\t&#8801;\n"
+		L"&le;\t&#8804;\n"
+		L"&ge;\t&#8805;\n"
+		L"&sub;\t&#8834;\n"
+		L"&sup;\t&#8835;\n"
+		L"&nsub;\t&#8836;\n"
+		L"&sube;\t&#8838;\n"
+		L"&supe;\t&#8839;\n"
+		L"&oplus;\t&#8853;\n"
+		L"&otimes;\t&#8855;\n"
+		L"&perp;\t&#8869;\n"
+		L"&sdot;\t&#8901;\n"
+		L"&lceil;\t&#8968;\n"
+		L"&rceil;\t&#8969;\n"
+		L"&lfloor;\t&#8970;\n"
+		L"&rfloor;\t&#8971;\n"
+		L"&lang;\t&#9001;\n"
+		L"&rang;\t&#9002;\n"
+		L"&loz;\t&#9674;\n"
+		L"&spades;\t&#9824;\n"
+		L"&clubs;\t&#9827;\n"
+		L"&hearts;\t&#9829;\n"
+		L"&diams;\t&#9830;\n"
+		L"&ensp;\t&#8194;\n"
+		L"&emsp;\t&#8195;\n"
+		L"&thinsp;\t&#8201;\n"
+		L"&zwnj;\t&#8204;\n"
+		L"&zwj;\t&#8205;\n"
+		L"&lrm;\t&#8206;\n"
+		L"&rlm;\t&#8207;\n"
+		L"&ndash;\t&#8211;\n"
+		L"&mdash;\t&#8212;\n"
+		L"&lsquo;\t&#8216;\n"
+		L"&rsquo;\t&#8217;\n"
+		L"&sbquo;\t&#8218;\n"
+		L"&ldquo;\t&#8220;\n"
+		L"&rdquo;\t&#8221;\n"
+		L"&bdquo;\t&#8222;\n"
+		L"&dagger;\t&#8224;\n"
+		L"&Dagger;\t&#8225;\n"
+		L"&permil;\t&#8240;\n"
+		L"&lsaquo;\t&#8249;\n"
+		L"&rsaquo;\t&#8250;\n"
+		L"&euro;\t&#8364;\n";
 	return replace_str_by_list(s, ent_lst.get());
 }
 
 //---------------------------------------------------------------------------
-//UTF8ƒ`ƒFƒbƒN
+//UTF8ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
-int check_UTF8(BYTE *bp, int size)
+int check_UTF8(BYTE *bp, int size, bool allow_incomplete_tail)
 {
+	if (!bp || size<=0) return 0;
+
 	int cnt = 0;
-	try {
-		int i = 0;
-		while (i<size) {
-			if (bp[i]<0x80) {
-				i++;
-			}
-			else {
-				int bn;
-				if		(0xc2<=bp[i] && bp[i]<=0xdf) bn = 1;
-				else if (0xe0<=bp[i] && bp[i]<=0xef) bn = 2;
-				else if (0xf0<=bp[i] && bp[i]<=0xf4) bn = 3;
-				else Abort();
-				i++;	if (i==size) break;
-				for (int j=0; j<bn && i<size; j++) {
-					if (0x80<=bp[i] && bp[i]<=0xbf) {
-						i++;	if (i==size) break;
-					}
-					else Abort();
-				}
-				cnt++;
-			}
+	int i = 0;
+	while (i<size) {
+		BYTE lead = bp[i];
+		if (lead<0x80) {
+			i++;
+			continue;
 		}
-	}
-	catch (...) {
-		cnt = 0;
+
+		int bn;
+		if		(lead>=0xc2 && lead<=0xdf) bn = 1;
+		else if (lead>=0xe0 && lead<=0xef) bn = 2;
+		else if (lead>=0xf0 && lead<=0xf4) bn = 3;
+		else return 0;
+		// A sampled prefix may end in the middle of a UTF-8 character.
+		if (i + 1>=size) return allow_incomplete_tail? cnt : 0;
+
+		BYTE next = bp[i + 1];
+		if ((lead==0xe0 && next<0xa0) || (lead==0xed && next>0x9f) ||
+			(lead==0xf0 && next<0x90) || (lead==0xf4 && next>0x8f)) return 0;
+		for (int j=1; j<=bn && i + j<size; j++) {
+			if (bp[i + j]<0x80 || bp[i + j]>0xbf) return 0;
+		}
+		if (i + bn>=size) return allow_incomplete_tail? cnt : 0;
+		i += bn + 1;
+		cnt++;
 	}
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ‚ƒŠƒXƒgƒŠ[ƒ€‚ÌƒR[ƒhƒy[ƒW‚ğæ“¾
-//  –ß‚è’l: ƒR[ƒhƒy[ƒW (0:•s–¾/ -1:ƒoƒCƒiƒŠ)
+//ãƒ¡ãƒ¢ãƒªã‚¹ãƒˆãƒªãƒ¼ãƒ ã®ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ (0:ä¸æ˜/ -1:ãƒã‚¤ãƒŠãƒª)
 //---------------------------------------------------------------------------
 int get_MemoryCodePage(
 	TMemoryStream *ms,
-	bool *has_bom)		//[o] BOM—L‚è	(default = NULL)
+	bool *has_bom,		//[o] BOMæœ‰ã‚Š	(default = NULL)
+	bool is_partial)	// true: stream contains only a prefix of the source
 {
 	int code_page = 0;
 	if (has_bom) *has_bom = false;
+	if (!ms || ms->Size<0 || ms->Size>0x7fffffffLL) return -1;
 
-	int src_size = ms->Size;
+	int src_size = static_cast<int>(ms->Size);
 	if (src_size==0) return 932;
 
-	//—\”õ”»’è
+	//äºˆå‚™åˆ¤å®š
 	BYTE *bp = (BYTE*)ms->Memory;
-	int x00_cnt	= 0;	//0x00 ‚ÌŒÂ”
-	int z_rpt	= 0;	//0x00 ‚Ì˜A‘±”
-	int z_max	= 0;	//0x00 ‚ÌÅ‘å˜A‘±”
-	int esc_cnt = 0;	//ESC ‚ÌŒÂ”
-	int asc_cnt = 0;	//ASCII ‚ÌŒÂ”
-	int ltn_cnt = 0;	//ISO8859(Latin-1‚ğ‘z’è) ‚ÌŒÂ”
-	int b7_cnt	= 0;	//b7==1 ‚ÌŒÂ”
+	if (!bp) return -1;
+	int x00_cnt	= 0;	//0x00 ã®å€‹æ•°
+	int z_rpt	= 0;	//0x00 ã®é€£ç¶šæ•°
+	int z_max	= 0;	//0x00 ã®æœ€å¤§é€£ç¶šæ•°
+	int esc_cnt = 0;	//ESC ã®å€‹æ•°
+	int asc_cnt = 0;	//ASCII ã®å€‹æ•°
+	int ltn_cnt = 0;	//ISO8859(Latin-1ã‚’æƒ³å®š) ã®å€‹æ•°
+	int b7_cnt	= 0;	//b7==1 ã®å€‹æ•°
 
 	for (int i=0; i<src_size; i++) {
 		BYTE b0 = bp[i];
@@ -2830,21 +2852,22 @@ int get_MemoryCodePage(
 			if (b0 & 0x80)				 b7_cnt++;
 		}
 	}
+	if (z_rpt>z_max) z_max = z_rpt;
 
-	if (z_max>3 || (src_size<3 && x00_cnt>0)) return -1;	//ƒoƒCƒiƒŠ[
+	if (z_max>3 || (src_size<3 && x00_cnt>0)) return -1;	//ãƒã‚¤ãƒŠãƒªãƒ¼
 
-	//BOM‚Ì—L–³‚ğƒ`ƒFƒbƒN
-	if		(bp[0]==0xfe && bp[1]==0xff)				code_page = 1201;		//UTF-16BE BOM•t
-	else if (bp[0]==0xff && bp[1]==0xfe)				code_page = 1200;		//UTF-16 (LE) BOM•t
-	else if (bp[0]==0xef && bp[1]==0xbb && bp[2]==0xbf)	code_page = CP_UTF8;	//UTF-8 BOM•t
+	//BOMã®æœ‰ç„¡ã‚’ãƒã‚§ãƒƒã‚¯
+	if		(src_size>=2 && bp[0]==0xfe && bp[1]==0xff)				code_page = 1201;		//UTF-16BE BOMä»˜
+	else if (src_size>=2 && bp[0]==0xff && bp[1]==0xfe)				code_page = 1200;		//UTF-16 (LE) BOMä»˜
+	else if (src_size>=3 && bp[0]==0xef && bp[1]==0xbb && bp[2]==0xbf)	code_page = CP_UTF8;	//UTF-8 BOMä»˜
 
 	if (code_page>0) {
 		if (has_bom) *has_bom = true;
 		return code_page;
 	}
 
-	//BOM–³‚µ
-	if (check_UTF8(bp, src_size)>0) code_page = CP_UTF8;	//UTF-8 BOM–³‚µ
+	//BOMç„¡ã—
+	if (check_UTF8(bp, src_size, is_partial)>0) code_page = CP_UTF8;	//UTF-8 BOMç„¡ã—
 	if (code_page>0) return code_page;
 
 	if (x00_cnt==0) {
@@ -2947,9 +2970,9 @@ int get_MemoryCodePage(
 		if (code_page>0) return code_page;
 	}
 
-	//UTF-16‚©?
+	//UTF-16ã‹?
 	int be_asc = 1, le_asc = 1;
-	int be_hk  = 1, le_hk  = 1;		//‚Ğ‚ç‚ª‚ÈAƒJƒ^ƒJƒi
+	int be_hk  = 1, le_hk  = 1;		//ã²ã‚‰ãŒãªã€ã‚«ã‚¿ã‚«ãƒŠ
 	src_size -= (src_size%2);
 	for (int i=0; i<src_size-1; i+=2) {
 		BYTE b0 = bp[i];
@@ -2974,30 +2997,35 @@ int get_MemoryCodePage(
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ‚ƒŠƒXƒgƒŠ[ƒ€‚ÌƒR[ƒhƒy[ƒW‚ğ”»’è‚µA•¶š—ñ‚Æ‚µ‚Äæ“¾
+//ãƒ¡ãƒ¢ãƒªã‚¹ãƒˆãƒªãƒ¼ãƒ ã®ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã‚’åˆ¤å®šã—ã€æ–‡å­—åˆ—ã¨ã—ã¦å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_MemoryStrins(TMemoryStream *ms)
 {
-	//ƒR[ƒhƒy[ƒWæ“¾
-	ms->Seek(0, soFromBeginning);
+	if (!ms || ms->Size<=0 || ms->Size>0x7fffffffLL) return EmptyStr;
+	int src_size = static_cast<int>(ms->Size);
+
+	//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸å–å¾—
+	ms->Position = 0;
 	int code_page = get_MemoryCodePage(ms);
 	if (code_page<0)  return EmptyStr;
 	if (code_page==0) code_page = 932;
 
-	//ƒoƒbƒtƒ@‚É“Ç‚İ‚İ
+	//ãƒãƒƒãƒ•ã‚¡ã«èª­ã¿è¾¼ã¿
 	TBytes Bytes;
-	Bytes.Length = ms->Size;
-	ms->Seek(0, soFromBeginning);
-	ms->Read(Bytes, ms->Size);
+	Bytes.Length = src_size;
+	ms->Position = 0;
+	int read_size = ms->Read(Bytes, src_size);
+	if (read_size<=0) return EmptyStr;
+	Bytes.Length = read_size;
 
-	//ƒGƒ“ƒR[ƒh
+	//ã‚¨ãƒ³ã‚³ãƒ¼ãƒ‰
 	std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(code_page));
 	return enc->GetString(Bytes, 0, Bytes.Length);
 }
 
 //---------------------------------------------------------------------------
-//ƒTƒƒQ[ƒgƒyƒA•¶š‚ğƒ`ƒFƒbƒN
-//–ß‚è’l: Œ©‚Â‚©‚Á‚½•¶š‚ğ‹ó”’‹æØ‚è‚Å˜AŒ‹‚µ‚Ä•Ô‚·B‚È‚¯‚ê‚Î EmptyStr
+//ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢æ–‡å­—ã‚’ãƒã‚§ãƒƒã‚¯
+//æˆ»ã‚Šå€¤: è¦‹ã¤ã‹ã£ãŸæ–‡å­—ã‚’ç©ºç™½åŒºåˆ‡ã‚Šã§é€£çµã—ã¦è¿”ã™ã€‚ãªã‘ã‚Œã° EmptyStr
 //---------------------------------------------------------------------------
 UnicodeString check_Surrogates(UnicodeString s)
 {
@@ -3006,24 +3034,24 @@ UnicodeString check_Surrogates(UnicodeString s)
 	int i = 1;
 	while(i<=s_len) {
 		if (s.IsLeadSurrogate(i)) {
-			cat_separator(ret_str, " ");
-			ret_str.cat_sprintf(_T("%c"), s[i++]);
-			if (i<=s_len && s.IsTrailSurrogate(i)) ret_str.cat_sprintf(_T("%c"), s[i++]);
+			cat_separator(ret_str, L" ");
+			ret_str.cat_sprintf(L"%c", s[i++]);
+			if (i<=s_len && s.IsTrailSurrogate(i)) ret_str.cat_sprintf(L"%c", s[i++]);
 		}
 		else i++;
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//ŠÂ‹«ˆË‘¶•¶š(ƒ[ƒ}”šAˆÍ‚İ•¶šA’PˆÊ‹L†A‡¬•¶š‚È‚Ç)‚ğƒ`ƒFƒbƒN
-//–ß‚è’l: Œ©‚Â‚©‚Á‚½•¶š‚ğ‹ó”’‹æØ‚è‚Å˜AŒ‹‚µ‚Ä•Ô‚·B‚È‚¯‚ê‚Î EmptyStr
+//ç’°å¢ƒä¾å­˜æ–‡å­—(ãƒ­ãƒ¼ãƒæ•°å­—ã€å›²ã¿æ–‡å­—ã€å˜ä½è¨˜å·ã€åˆæˆæ–‡å­—ãªã©)ã‚’ãƒã‚§ãƒƒã‚¯
+//æˆ»ã‚Šå€¤: è¦‹ã¤ã‹ã£ãŸæ–‡å­—ã‚’ç©ºç™½åŒºåˆ‡ã‚Šã§é€£çµã—ã¦è¿”ã™ã€‚ãªã‘ã‚Œã° EmptyStr
 //---------------------------------------------------------------------------
 UnicodeString check_EnvDepandChars(UnicodeString s)
 {
-	int tbl[] = {0x2116, 0x2121,							//‡‚ ‡„
-				 0x2211, 0x221a, 0x221f,					//‡” ã ‡˜
-				 0x2220, 0x2229, 0x222a, 0x222b, 0x222e,	//Ú ¿ ¾ ç ‡“
-				 0x2235, 0x2252, 0x2261, 0x22a5, 0x22bf};	//æ à ß Û ‡™
+	int tbl[] = {0x2116, 0x2121,							//â„– â„¡
+				 0x2211, 0x221a, 0x221f,					//âˆ‘ âˆš âˆŸ
+				 0x2220, 0x2229, 0x222a, 0x222b, 0x222e,	//âˆ  âˆ© âˆª âˆ« âˆ®
+				 0x2235, 0x2252, 0x2261, 0x22a5, 0x22bf};	//âˆµ â‰’ â‰¡ âŠ¥ âŠ¿
 	int n = sizeof(tbl)/sizeof(tbl[0]);
 
 	UnicodeString ret_str;
@@ -3035,22 +3063,22 @@ UnicodeString check_EnvDepandChars(UnicodeString s)
 			(c>=0x2150 && c<=0x218f) || (c>=0x2194 && c<=0x219f) || (c>=0x2460 && c<=0x24ef) ||
 			(c>=0x2600 && c<=0x266f) || (c>=0x3220 && c<=0x324f) || (c>=0x3280 && c<=0x33ff))
 		{
-			cat_separator(ret_str, " ");
-			ret_str.cat_sprintf(_T("%c"), s[i]);
+			cat_separator(ret_str, L" ");
+			ret_str.cat_sprintf(L"%c", s[i]);
 		}
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//•W€‰»‚³‚ê‚½ƒŒ[ƒxƒ“ƒVƒ…ƒ^ƒCƒ“‹——£‚ğæ“¾
-//  Å‘å•¶š”=256
-//–ß‚è’l: 0`1000
+//æ¨™æº–åŒ–ã•ã‚ŒãŸãƒ¬ãƒ¼ãƒ™ãƒ³ã‚·ãƒ¥ã‚¿ã‚¤ãƒ³è·é›¢ã‚’å–å¾—
+//  æœ€å¤§æ–‡å­—æ•°=256
+//æˆ»ã‚Šå€¤: 0ï½1000
 //---------------------------------------------------------------------------
 int get_NrmLevenshteinDistance(UnicodeString s1, UnicodeString s2,
-	bool ig_case,	//‘å¬•¶š‚ğ–³‹	(default = false)
-	bool ig_num,	//”š•”•ª‚ğ–³‹	(default = false)
-	bool ig_fh)		//‘SŠp/”¼Šp‚ğ–³‹	(default = false)
+	bool ig_case,	//å¤§å°æ–‡å­—ã‚’ç„¡è¦–	(default = false)
+	bool ig_num,	//æ•°å­—éƒ¨åˆ†ã‚’ç„¡è¦–	(default = false)
+	bool ig_fh)		//å…¨è§’/åŠè§’ã‚’ç„¡è¦–	(default = false)
 {
 	if (s1.IsEmpty() || s2.IsEmpty()) return SameStr(s1, s2)? 0 : 1000;
 
@@ -3060,14 +3088,15 @@ int get_NrmLevenshteinDistance(UnicodeString s1, UnicodeString s2,
 	}
 
 	if (ig_num) {
-		s1 = TRegEx::Replace(s1, "\\d", EmptyStr);
-		s2 = TRegEx::Replace(s2, "\\d", EmptyStr);
+		s1 = TRegEx::Replace(s1, L"\\d", EmptyStr);
+		s2 = TRegEx::Replace(s2, L"\\d", EmptyStr);
 	}
 
 	if (ig_fh) {
 		s1 = to_FullWidth(s1);
 		s2 = to_FullWidth(s2);
 	}
+	if (s1.IsEmpty() || s2.IsEmpty()) return SameStr(s1, s2)? 0 : 1000;
 
 	int len1 = std::min(s1.Length(), 256);
 	int len2 = std::min(s2.Length(), 256);
@@ -3093,72 +3122,81 @@ int get_NrmLevenshteinDistance(UnicodeString s1, UnicodeString s2,
 //---------------------------------------------------------------------------
 UnicodeString get_JsonValStr(TJSONValue *val)
 {
+	if (!val) return L"null";
+
 	return
-		val->ClassNameIs("TJSONTrue")  ? UnicodeString("true") :
-		val->ClassNameIs("TJSONFalse") ? UnicodeString("false") :
-		val->ClassNameIs("TJSONNull")  ? UnicodeString("null") :
-		val->ClassNameIs("TJSONString")? ("\"" + val->Value() + "\"") : val->Value();
+		val->ClassNameIs(L"TJSONTrue")  ? UnicodeString(L"true") :
+		val->ClassNameIs(L"TJSONFalse") ? UnicodeString(L"false") :
+		val->ClassNameIs(L"TJSONNull")  ? UnicodeString(L"null") :
+		val->ClassNameIs(L"TJSONString")? (L"\"" + val->Value() + L"\"") : val->Value();
 }
 
 //---------------------------------------------------------------------------
-//JSON•¶š—ñ‚Ì®Œ`
+//JSONæ–‡å­—åˆ—ã®æ•´å½¢
 //---------------------------------------------------------------------------
 void format_Json(TJSONValue *val, TStringList *lst, int lvl)
 {
-	if (!val) return;
+	if (!val || !lst) return;
+	if (lvl<0) lvl = 0;
 
-	UnicodeString ind_str = StringOfChar(_T('\t'), lvl + 1);
-	if (val->ClassNameIs("TJSONObject")) {
+	UnicodeString ind_str = StringOfChar(L'\t', lvl + 1);
+	if (val->ClassNameIs(L"TJSONObject")) {
 		TJSONObject* obj = dynamic_cast<TJSONObject*>(val);
 		if (obj) {
-			if (lvl==0) lst->Add("{");
+			if (lvl==0) lst->Add(L"{");
 			for (int i=0; i<obj->Count; i++) {
 				TJSONPair* pair = obj->Pairs[i];
-				UnicodeString lbuf = ind_str + "\"" + pair->JsonString->Value() + "\": ";
-				UnicodeString dlmt = (i<(obj->Count-1))? "," : "";
-				bool is_ary = pair->JsonValue->ClassNameIs("TJSONArray");
-				if (pair->JsonValue->ClassNameIs("TJSONObject") || is_ary) {
-					lst->Add(lbuf + (is_ary? "[" : "{"));
-					format_Json(pair->JsonValue, lst, lvl + 1);
-					lst->Add(ind_str + (is_ary? "]" : "}") + dlmt);
+				if (!pair || !pair->JsonString) continue;
+				TJSONValue *pair_val = pair->JsonValue;
+				UnicodeString lbuf = ind_str + L"\"" + pair->JsonString->Value() + L"\": ";
+				UnicodeString dlmt = (i<(obj->Count-1))? L"," : L"";
+				bool is_ary = pair_val && pair_val->ClassNameIs(L"TJSONArray");
+				if (pair_val && (pair_val->ClassNameIs(L"TJSONObject") || is_ary)) {
+					lst->Add(lbuf + (is_ary? L"[" : L"{"));
+					format_Json(pair_val, lst, lvl + 1);
+					lst->Add(ind_str + (is_ary? L"]" : L"}") + dlmt);
 				}
 				else {
-					lst->Add(lbuf + get_JsonValStr(pair->JsonValue) + dlmt);
+					lst->Add(lbuf + get_JsonValStr(pair_val) + dlmt);
 				}
 			}
-			if (lvl==0) lst->Add("}");
+			if (lvl==0) lst->Add(L"}");
 		}
 	}
-	else if (val->ClassNameIs("TJSONArray")) {
+	else if (val->ClassNameIs(L"TJSONArray")) {
 		TJSONArray* ary = dynamic_cast<TJSONArray*>(val);
 		if (ary) {
-			if (lvl==0) lst->Add("[");
+			if (lvl==0) lst->Add(L"[");
 			for (int i=0; i<ary->Count; i++) {
 				TJSONValue *itm = ary->Items[i];
-				UnicodeString dlmt = (i<(ary->Count-1))? "," : "";
-				bool is_ary = itm->ClassNameIs("TJSONArray");
-				if (itm->ClassNameIs("TJSONObject") || itm->ClassNameIs("TJSONArray")) {
-					lst->Add(ind_str + (is_ary? "[" : "{"));
+				UnicodeString dlmt = (i<(ary->Count-1))? L"," : L"";
+				if (!itm) {
+					lst->Add(ind_str + L"null" + dlmt);
+					continue;
+				}
+				bool is_ary = itm->ClassNameIs(L"TJSONArray");
+				if (itm->ClassNameIs(L"TJSONObject") || itm->ClassNameIs(L"TJSONArray")) {
+					lst->Add(ind_str + (is_ary? L"[" : L"{"));
 					format_Json(itm, lst, lvl + 1);
-					lst->Add(ind_str + (is_ary? "]" : "}") + dlmt);
+					lst->Add(ind_str + (is_ary? L"]" : L"}") + dlmt);
 				}
 				else {
 					lst->Add(ind_str + get_JsonValStr(itm) + dlmt);
 				}
 			}
-			if (lvl==0) lst->Add("]");
+			if (lvl==0) lst->Add(L"]");
 		}
 	}
 	else {
-		lst->Add(ind_str + "\"" + val->Value() + "\": " + get_JsonValStr(val));
+		lst->Add(ind_str + L"\"" + val->Value() + L"\": " + get_JsonValStr(val));
 	}
 }
 
 //---------------------------------------------------------------------------
-//#nnnn Œ`®‚Ì’l‚ğ•¶š—ñ‚ÉƒfƒR[ƒh
+//#nnnn å½¢å¼ã®å€¤ã‚’æ–‡å­—åˆ—ã«ãƒ‡ã‚³ãƒ¼ãƒ‰
 //---------------------------------------------------------------------------
 UnicodeString decode_TxtVal(UnicodeString s,
-	bool with_q)	//•¶š—ñ‚È‚çˆø—p•„‚ÅˆÍ‚Ş	(default = false)
+	bool with_q)	//æ–‡å­—åˆ—ãªã‚‰å¼•ç”¨ç¬¦ã§å›²ã‚€	(default = false)
 {
 	UnicodeString sbuf;
 
@@ -3168,16 +3206,16 @@ UnicodeString decode_TxtVal(UnicodeString s,
 			sbuf += split_tkn(s, '\'');
 			is_str = true;
 		}
-		else if (remove_top_s(s, '#')) {
-			UnicodeString tmpstr = split_tkn(s, '\'');
-			if (!s.IsEmpty()) s.Insert("\'", 1);
-			TStringDynArray c_lst = SplitString(tmpstr, "#");
+		else if (remove_top_s(s, L'#')) {
+			UnicodeString tmpstr = split_tkn(s, L'\'');
+			if (!s.IsEmpty()) s.Insert(L"\'", 1);
+			TStringDynArray c_lst = SplitString(tmpstr, L"#");
 			UnicodeString tstr;
 			for (int j=0; j<c_lst.Length; j++) {
 				int c = c_lst[j].ToIntDef(0);
 				switch (c) {
-				case 0x0d: tstr += "\\r"; break;
-				case 0x0a: tstr += "\\n"; break;
+				case 0x0d: tstr += L"\\r"; break;
+				case 0x0a: tstr += L"\\n"; break;
 				default:   tstr += wchar_t(c);
 				}
 			}
@@ -3190,28 +3228,28 @@ UnicodeString decode_TxtVal(UnicodeString s,
 		}
 	}
 
-	if (is_str && with_q) sbuf = "\'" + sbuf + "\'";
+	if (is_str && with_q) sbuf = L"\'" + sbuf + L"\'";
 	return sbuf;
 }
 
 //---------------------------------------------------------------------------
-//.dfm ƒtƒ@ƒCƒ‹“à‚Ì•¶š‚ğƒfƒR[ƒh
+//.dfm ãƒ•ã‚¡ã‚¤ãƒ«å†…ã®æ–‡å­—ã‚’ãƒ‡ã‚³ãƒ¼ãƒ‰
 //---------------------------------------------------------------------------
 UnicodeString conv_DfmText(UnicodeString s)
 {
 	UnicodeString lbuf = s;
-	if (lbuf.Pos('=')) {
-		UnicodeString nbuf = split_tkn(lbuf, '=') + "= ";
+	if (lbuf.Pos(L'=')) {
+		UnicodeString nbuf = split_tkn(lbuf, L'=') + L"= ";
 		lbuf = TrimLeft(lbuf);
-		if (starts_tchs("\'#", lbuf)) {
+		if (starts_tchs(L"\'#", lbuf)) {
 			s = nbuf + decode_TxtVal(lbuf, true);
 		}
 	}
 	else {
 		lbuf = TrimLeft(lbuf);
-		if (starts_tchs("\'#", lbuf)) {
-			UnicodeString end_s = remove_end_s(lbuf, ')')? ")" : "";
-			s = StringOfChar(_T(' '), s.Length() - TrimLeft(s).Length()) + decode_TxtVal(lbuf, true) + end_s;
+		if (starts_tchs(L"\'#", lbuf)) {
+			UnicodeString end_s = remove_end_s(lbuf, L')')? L")" : L"";
+			s = StringOfChar(L' ', s.Length() - TrimLeft(s).Length()) + decode_TxtVal(lbuf, true) + end_s;
 		}
 	}
 	return s;
@@ -3219,28 +3257,32 @@ UnicodeString conv_DfmText(UnicodeString s)
 //---------------------------------------------------------------------------
 void conv_DfmText(TStringList *txt_lst)
 {
+	if (!txt_lst) return;
+
 	for (int i=0; i<txt_lst->Count; i++) txt_lst->Strings[i] = conv_DfmText(txt_lst->Strings[i]);
 }
 
 //---------------------------------------------------------------------------
-//ƒCƒ“ƒfƒbƒNƒX‚©‚çƒƒjƒ…[—pƒAƒNƒZƒ‰ƒŒ[ƒ^•¶š—ñ‚ğì¬
+//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‹ã‚‰ãƒ¡ãƒ‹ãƒ¥ãƒ¼ç”¨ã‚¢ã‚¯ã‚»ãƒ©ãƒ¬ãƒ¼ã‚¿æ–‡å­—åˆ—ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 UnicodeString make_MenuAccStr(
-	int idx, 		//ƒCƒ“ƒfƒbƒNƒX”Ô†
-	bool alp_sw)	//true = A`Z‚ğg—p	(default = false : 1`9,0 ‚Ì‚İ)
+	int idx, 		//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ç•ªå·
+	bool alp_sw)	//true = Aï½Zã‚’ä½¿ç”¨	(default = false : 1ï½9,0 ã®ã¿)
 {
 	UnicodeString ret_str;
-	if (idx<10)
-		ret_str.sprintf(_T("&%u: "), (idx + 1)%10);
+	if (idx<0)
+		ret_str = L"   ";
+	else if (idx<10)
+		ret_str.sprintf(L"&%u: ", (idx + 1)%10);
 	else if (alp_sw && idx<36)
-		ret_str.sprintf(_T("&%c: "), (char)('A' + (idx - 10)));
+		ret_str.sprintf(L"&%c: ", (char)('A' + (idx - 10)));
 	else
-		ret_str = "   ";
+		ret_str = L"   ";
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//Ÿ‚ÌƒAƒ‹ƒtƒ@ƒxƒbƒg•¶š—ñ‚ğæ“¾
+//æ¬¡ã®ã‚¢ãƒ«ãƒ•ã‚¡ãƒ™ãƒƒãƒˆæ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_NextAlStr(UnicodeString s)
 {
@@ -3260,7 +3302,7 @@ UnicodeString get_NextAlStr(UnicodeString s)
 			c_flag = true;
 		}
 	}
-	if (c_flag) s.Insert("A", 1);
+	if (c_flag) s.Insert(L"A", 1);
 
 	if (lo_sw) s = s.LowerCase();
 
@@ -3268,14 +3310,14 @@ UnicodeString get_NextAlStr(UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğ TDateTime ‚É•ÏŠ·
-//I•ÏŠ·‚Å‚«‚È‚¢ê‡—áŠO‚ğ‘—o
+//æ–‡å­—åˆ—ã‚’ TDateTime ã«å¤‰æ›
+//ï¼å¤‰æ›ã§ããªã„å ´åˆä¾‹å¤–ã‚’é€å‡º
 //---------------------------------------------------------------------------
 TDateTime str_to_DateTime(
 	UnicodeString ts,
-	bool sw_dt)			//”š‚ğ“ú•t‚É•ÏŠ·	(default = false)
+	bool sw_dt)			//æ•°å­—ã‚’æ—¥ä»˜ã«å¤‰æ›	(default = false)
 {
-	TMatch mt = TRegEx::Match(ts, "^(\\d{4})[-/](\\d{2})[-/](\\d{2})(?:\\s(\\d{2}):(\\d{2}):(\\d{2}))?\\b");
+	TMatch mt = TRegEx::Match(ts, L"^(\\d{4})[-/](\\d{2})[-/](\\d{2})(?:\\s(\\d{2}):(\\d{2}):(\\d{2}))?\\b");
 	if (mt.Success && (mt.Groups.Count==4 || mt.Groups.Count==7)) {
 		unsigned short y = mt.Groups.Item[1].Value.ToIntDef(0);
 		unsigned short m = mt.Groups.Item[2].Value.ToIntDef(0);
@@ -3291,7 +3333,7 @@ TDateTime str_to_DateTime(
 		}
 	}
 
-	mt = TRegEx::Match(ts, "^(\\d{2}):(\\d{2})(?::(\\d{2}))?\\b");
+	mt = TRegEx::Match(ts, L"^(\\d{2}):(\\d{2})(?::(\\d{2}))?\\b");
 	if (mt.Success && (mt.Groups.Count==3 || mt.Groups.Count==4)) {
 		unsigned short h = mt.Groups.Item[1].Value.ToIntDef(0);
 		unsigned short n = mt.Groups.Item[2].Value.ToIntDef(0);
@@ -3304,7 +3346,7 @@ TDateTime str_to_DateTime(
 		}
 	}
 
-	if (sw_dt && TRegEx::IsMatch(ts, "^\\d+$")) {
+	if (sw_dt && TRegEx::IsMatch(ts, L"^\\d+$")) {
 		return TDate(ts.ToIntDef(0));
 	}
 	else {

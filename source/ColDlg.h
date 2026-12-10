@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file ColDlg.h
- * @brief ƒeƒLƒXƒgƒrƒ…[ƒA‚Ì”zF
+ * @brief ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã®é…è‰²
  */
 //---------------------------------------------------------------------------
 #ifndef ColDlgH
 #define ColDlgH
 
 //---------------------------------------------------------------------------
+#include <memory>
+
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <Vcl.Controls.hpp>
@@ -22,11 +24,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒeƒLƒXƒgƒrƒ…[ƒA‚Ì”zFƒ_ƒCƒAƒƒO
+ * @brief ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã®é…è‰²ãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TColorDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *DisableColAction;
 	TAction *OkAction;
 	TActionList *ActionList1;
@@ -45,7 +47,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	bool __fastcall FormHelp(WORD Command, THelpEventData Data, bool &CallHelp);
 	void __fastcall ColorListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
 	void __fastcall RefColBtnClick(TObject *Sender);
@@ -61,11 +62,11 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall DisableColActionExecute(TObject *Sender);
 	void __fastcall DisableColActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *ColBufList;
-	UsrSwatchPanel *SwatchPanel;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> ColBufList;
+	UsrSwatchPanel *SwatchPanel;	//!< VCL æ‰€æœ‰ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	TTxtViewer *ObjViewer;
 	UnicodeString FileName;
 

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉTÉuÉrÉÖÅ[ÉA														//
+//  „Çµ„Éñ„Éì„É•„Éº„Ç¢														//
 //----------------------------------------------------------------------//
 #include "usr_wic.h"
 #include "usr_id3.h"
@@ -16,10 +16,12 @@ TSubViewer *SubViewer;
 
 //---------------------------------------------------------------------------
 __fastcall TSubViewer::TSubViewer(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  hasBitmap(false),
+	  formFileInf(false),
+	  isClip(false),
+	  FImgLocked(false)
 {
-	formFileInf = isClip = false;
-	ImgLocked	= false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::FormCreate(TObject *Sender)
@@ -29,18 +31,18 @@ void __fastcall TSubViewer::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::FormShow(TObject *Sender)
 {
-	//ÉtÉ@ÉCÉãèÓïÒÉ_ÉCÉAÉçÉOÇ∆èdÇ»ÇÁÇ»Ç¢ÇÊÇ§Ç…èâä˙âª
-	if (formFileInf && !IniFile->KeyExists(SCT_General, "SubViewerFILeft")) {
+	//„Éï„Ç°„Ç§„É´ÊÉÖÂ†±„ÉÄ„Ç§„Ç¢„É≠„Ç∞„Å®Èáç„Å™„Çâ„Å™„ÅÑ„Çà„ÅÜ„Å´ÂàùÊúüÂåñ
+	if (formFileInf && !IniFile->KeyExists(SCT_General, L"SubViewerFILeft")) {
 		Top  = FileInfoDlg->Top;
 		Left = FileInfoDlg->Left + FileInfoDlg->Width;
-		IniFile->SavePosInfo(this, "SubViewerFI");
+		IniFile->SavePosInfo(this, L"SubViewerFI");
 	}
 
 	IniFile->LoadPosInfo(this, false,
-		(ScrMode==SCMD_TVIEW)? "SubViewerTV" : (ScrMode==SCMD_IVIEW)? "SubViewerIV" :
-		formFileInf? "SubViewerFI" : "SubViewer");
+		(ScrMode==SCMD_TVIEW)? L"SubViewerTV" : (ScrMode==SCMD_IVIEW)? L"SubViewerIV" :
+		formFileInf? L"SubViewerFI" : L"SubViewer");
 
-	ImgPanel->Color = IniFile->ReadColGen(_T("SubViewerBgCol"),	col_bgImage);
+	ImgPanel->Color = IniFile->ReadColGen(L"SubViewerBgCol",	col_bgImage);
 	Color = ImgPanel->Color;
 
 	SetToolWinBorder(this);
@@ -49,29 +51,32 @@ void __fastcall TSubViewer::FormShow(TObject *Sender)
 void __fastcall TSubViewer::FormHide(TObject *Sender)
 {
 	IniFile->SavePosInfo(this,
-		(ScrMode==SCMD_TVIEW)? "SubViewerTV" : (ScrMode==SCMD_IVIEW)? "SubViewerIV" :
-		formFileInf? "SubViewerFI" : "SubViewer");
+		(ScrMode==SCMD_TVIEW)? L"SubViewerTV" : (ScrMode==SCMD_IVIEW)? L"SubViewerIV" :
+		formFileInf? L"SubViewerFI" : L"SubViewer");
 
-	IniFile->WriteIntGen(_T("SubViewerBgCol"),	(int)ImgPanel->Color);
+	IniFile->WriteIntGen(L"SubViewerBgCol",	(int)ImgPanel->Color);
 
-	Image1->Picture->Assign(NULL);
+	Image1->Picture->Assign(nullptr);
+	Image1->Transparent = false;
 	FileName	= EmptyStr;
 	formFileInf = isClip = false;
 	ImgLocked	= false;
 	hasBitmap	= false;
+	TitleInf = ZoomInf = EmptyStr;
+	Caption = L"none";
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::FormResize(TObject *Sender)
 {
 	if (!TitleInf.IsEmpty() && Image1->Picture->Width>0 && Image1->Picture->Height>0) {
-		ZoomInf.sprintf(_T("  (%4.1f%%)"), GetZoomRatio());
+		ZoomInf.sprintf(L"  (%4.1f%%)", GetZoomRatio());
 		Caption = TitleInf + ZoomInf;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ÉYÅ[ÉÄî{ó¶(%)ÇéÊìæ
+//„Ç∫„Éº„É†ÂÄçÁéá(%)„ÇíÂèñÂæó
 //---------------------------------------------------------------------------
 double __fastcall TSubViewer::GetZoomRatio()
 {
@@ -83,14 +88,14 @@ double __fastcall TSubViewer::GetZoomRatio()
 }
 
 //---------------------------------------------------------------------------
-//âÊëúÇÃï`âÊ
+//ÁîªÂÉè„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 {
 	try {
-		hasBitmap = false;
 		UnicodeString ex_str;
 		if (isClip) {
+			hasBitmap = false;
 			if (!Clipboard()->HasFormat(CF_BITMAP)) Abort();
 			Image1->Picture->Assign(Clipboard());
 			Image1->Transparent = false;
@@ -99,11 +104,12 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 		}
 		else {
 			if (ImgLocked) return;
+			hasBitmap = false;
 			if (!file_exists(fnam)) Abort();
 
 			UnicodeString fext = ExtractFileExt(fnam);
 			if (test_GifExt(fext)) {
-				std::unique_ptr<TGIFImage> gif_buf(new TGIFImage());
+				auto gif_buf = std::make_unique<TGIFImage>();
 				gif_buf->LoadFromFile(fnam);
 				gif_buf->Animate	 = true;
 				gif_buf->Transparent = true;
@@ -111,13 +117,13 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 				Image1->Transparent = true;
 			}
 			else if (test_MetaExt(fext)) {
-				std::unique_ptr<TMetafile> meta_buf(new TMetafile());
+				auto meta_buf = std::make_unique<TMetafile>();
 				meta_buf->LoadFromFile(fnam);
 				Image1->Picture->Assign(meta_buf.get());
 				Image1->Transparent = true;
 			}
 			else {
-				std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+				auto bmp = std::make_unique<Graphics::TBitmap>();
 				if (test_Mp3Ext(fext)) {
 					if (!ID3_GetImage(fnam, bmp.get())) Abort();
 				}
@@ -131,14 +137,14 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 					if (test_ExifExt(fext)) {
 						int ori = 0;
 						ex_str	= get_ExifInfStr(fnam, &ori);
-						//âÒì]
+						//ÂõûËª¢
 						int rot = (ori==6)? 1 : (ori==3)? 2 : (ori==8)? 3 : 0;
 						if (RotViewImg && rot>0 && res!=LOADED_BY_WIC) WIC_rotate_image(bmp.get(), rot);
 					}
 					else if (test_PngExt(fext))
 						ex_str = get_PngInfStr(fnam);
-					else if (SameText(fext, ".webp"))
-						ex_str = get_WebpInfStr(ViewFileName);
+					else if (SameText(fext, L".webp"))
+						ex_str = get_WebpInfStr(fnam);
 
 				}
 				else if (test_FileExt(fext, FEXT_INDIVICO)) {
@@ -169,36 +175,38 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 			FileName = fnam;
 		}
 
-		//ÉTÉCÉY
-		if (ex_str.IsEmpty() || ex_str.Pos(" Å~ ")==0) {
-			ins_sep_cat(ex_str, "  ", get_wd_x_hi_str(Image1->Picture->Width, Image1->Picture->Height));
+		//„Çµ„Ç§„Ç∫
+		if (ex_str.IsEmpty() || ex_str.Pos(L" √ó ")==0) {
+			ins_sep_cat(ex_str, L"  ", get_wd_x_hi_str(Image1->Picture->Width, Image1->Picture->Height));
 		}
 
 		if (isClip)
-			TitleInf.sprintf(_T("ÉNÉäÉbÉvÉ{Å[Éh  %s"), ex_str.c_str());
+			TitleInf.sprintf(L"„ÇØ„É™„ÉÉ„Éó„Éú„Éº„Éâ  %s", ex_str.c_str());
 		else
-			TitleInf.sprintf(_T("%s  %s"), ExtractFileName(FileName).c_str(), ex_str.c_str());
+			TitleInf.sprintf(L"%s  %s", ExtractFileName(FileName).c_str(), ex_str.c_str());
 
-		//ï\é¶î{ó¶
-		ZoomInf.sprintf(_T("  (%4.1f%%)"), GetZoomRatio());
+		//Ë°®Á§∫ÂÄçÁéá
+		ZoomInf.sprintf(L"  (%4.1f%%)", GetZoomRatio());
 
 		Caption = TitleInf + ZoomInf;
 	}
 	catch (...) {
-		Image1->Picture->Assign(NULL);
+		Image1->Picture->Assign(nullptr);
+		Image1->Transparent = false;
 		FileName = EmptyStr;
 		TitleInf = ZoomInf = EmptyStr;
-		Caption  = "none";
+		hasBitmap = false;
+		Caption  = L"none";
 	}
 }
 
 //---------------------------------------------------------------------------
-//âÒì]
+//ÂõûËª¢
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::RotateImage(int rn)
 {
 	if (Visible && hasBitmap) {
-		std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+		auto bmp = std::make_unique<Graphics::TBitmap>();
 		bmp->Assign(Image1->Picture->Bitmap);
 		WIC_rotate_image(bmp.get(), rn);
 		Image1->Picture->Bitmap->Assign(bmp.get());
@@ -206,7 +214,7 @@ void __fastcall TSubViewer::RotateImage(int rn)
 }
 
 //---------------------------------------------------------------------------
-//ÉçÉbÉN
+//„É≠„ÉÉ„ÇØ
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::LockImage()
 {
@@ -232,14 +240,14 @@ void __fastcall TSubViewer::FormClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//É|ÉbÉvÉAÉbÉvÉÅÉjÉÖÅ[
+//„Éù„ÉÉ„Éó„Ç¢„ÉÉ„Éó„É°„Éã„É•„Éº
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::PopupMenu1Popup(TObject *Sender)
 {
 	LockItem->Checked = ImgLocked;
 }
 //---------------------------------------------------------------------------
-//îwåiêFÇê›íË
+//ËÉåÊôØËâ≤„ÇíË®≠ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::BgColItemClick(TObject *Sender)
 {
@@ -253,7 +261,7 @@ void __fastcall TSubViewer::BgColItemClick(TObject *Sender)
 	Application->MainForm->SetFocus();
 }
 //---------------------------------------------------------------------------
-//ÉçÉbÉN
+//„É≠„ÉÉ„ÇØ
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::LockItemClick(TObject *Sender)
 {
@@ -263,7 +271,7 @@ void __fastcall TSubViewer::LockItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//90ìxâÒì]
+//90Â∫¶ÂõûËª¢
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::RotateActionExecute(TObject *Sender)
 {

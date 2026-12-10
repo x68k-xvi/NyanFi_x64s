@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ExeCommands —pŠÖ”													//
+//  ExeCommands ç”¨é–¢æ•°													//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
 #include "usr_file_ex.h"
@@ -13,13 +13,15 @@
 #include "InpExDlg.h"
 #include "usr_excmd.h"
 
+#include <climits>
+
 //---------------------------------------------------------------------------
-// ExeCmdsList ƒNƒ‰ƒX
+// ExeCmdsList ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 ExeCmdsList::ExeCmdsList(UnicodeString cmds)
 {
 	CmdRec  = NULL;
-	CmdList = new TStringList();
+	CmdList = std::make_unique<TStringList>();
 
 	LineNo = 0;
 	PC = 0;
@@ -30,10 +32,10 @@ ExeCmdsList::ExeCmdsList(UnicodeString cmds)
 
 	for (int i=0; i<MAX_REPEAT_LEVEL; i++) RepCnt[i] = RepTop[i] = 0;
 
-	//à–¾‚ğ“Ç‚İ”ò‚Î‚·
+	//èª¬æ˜ã‚’èª­ã¿é£›ã°ã™
 	split_dsc(cmds);
 
-	//ƒtƒ@ƒCƒ‹‚©‚ç“Ç‚İ‚Ş
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰èª­ã¿è¾¼ã‚€
 	bool loaded  = false;
 	if (remove_top_AT(cmds)) {
 		FileName = to_absolute_name(exclude_quot(cmds));
@@ -43,7 +45,7 @@ ExeCmdsList::ExeCmdsList(UnicodeString cmds)
 		}
 
 		int idx = CmdFileList->IndexOf(FileName);
-		//Šù“Ç
+		//æ—¢èª­
 		if (idx!=-1) {
 			CmdRec = (cmdf_rec*)CmdFileList->Objects[idx];
 			if (CmdRec->noreload || WithinPastMilliSeconds(CmdRec->f_time, get_file_age(FileName), TimeTolerance)) {
@@ -52,36 +54,42 @@ ExeCmdsList::ExeCmdsList(UnicodeString cmds)
 			}
 			CmdRec->exe_count++;
 		}
-		//–¢“Ç
+		//æœªèª­
 		else {
-			CmdRec = new cmdf_rec;
-			CmdRec->file_buf  = new TStringList();
-			CmdRec->cmd_list  = new TStringList();
+			auto cmd_rec  = std::make_unique<cmdf_rec>();
+			auto file_buf = std::make_unique<TStringList>();
+			auto cmd_list = std::make_unique<TStringList>();
+			cmd_rec->file_buf = file_buf.get();
+			cmd_rec->cmd_list = cmd_list.get();
+			CmdRec = cmd_rec.get();
 			CmdRec->f_time	  = get_file_age(FileName);
 			CmdRec->exe_count = 1;
 			CmdRec->noreload  = false;
 			CmdFileList->AddObject(FileName, (TObject*)CmdRec);
+			cmd_rec.release();
+			file_buf.release();
+			cmd_list.release();
 		}
 
 		if (!loaded) {
 			CmdRec->file_buf->LoadFromFile(FileName);
-			std::unique_ptr<TStringList> f_buf(new TStringList());
+			auto f_buf = std::make_unique<TStringList>();
 			f_buf->Assign(CmdRec->file_buf);
-			//s”Ô†‚ğ•t‰Á
+			//è¡Œç•ªå·ã‚’ä»˜åŠ 
 			for (int i=0; i<f_buf->Count; i++) {
 				UnicodeString lbuf = Trim(f_buf->Strings[i]);
-				if (lbuf.IsEmpty() || StartsStr(';', lbuf)) continue;
-				f_buf->Strings[i] = UnicodeString().sprintf(_T("”%u: %s"), i + 1, lbuf.c_str());
+				if (lbuf.IsEmpty() || StartsStr(L';', lbuf)) continue;
+				f_buf->Strings[i] = UnicodeString().sprintf(L"ï¼ƒ%u: %s", i + 1, lbuf.c_str());
 			}
-			//ƒRƒƒ“ƒgA‹ós‚ğíœ/ ‘Oˆ—
+			//ã‚³ãƒ¡ãƒ³ãƒˆã€ç©ºè¡Œã‚’å‰Šé™¤/ å‰å‡¦ç†
 			int i = 0;
 			while (i<f_buf->Count) {
 				UnicodeString lbuf = Trim(f_buf->Strings[i]);
-				if (EndsText(" #noreload", lbuf)) {
+				if (EndsText(L" #noreload", lbuf)) {
 					CmdRec->noreload = true;
 					f_buf->Delete(i);
 				}
-				else if (lbuf.IsEmpty() || StartsStr(';', lbuf)) {
+				else if (lbuf.IsEmpty() || StartsStr(L';', lbuf)) {
 					f_buf->Delete(i);
 				}
 				else i++;
@@ -90,75 +98,76 @@ ExeCmdsList::ExeCmdsList(UnicodeString cmds)
 		}
 	}
 
-	//ƒRƒ}ƒ“ƒhƒŠƒXƒg‚ğì¬
+	//ã‚³ãƒãƒ³ãƒ‰ãƒªã‚¹ãƒˆã‚’ä½œæˆ
 	if (!loaded) {
-		cmds = ReplaceStr(cmds, "\t",   " ");
-		cmds = ReplaceStr(cmds, ":\\",  "\f");	//‹æØ‚è•¶š‚Æ‚Ì¬“¯‚ğ”ğ‚¯‚é‚½‚ßˆê’uŠ·
-		cmds = ReplaceStr(cmds, "\r\n", ":");
+		cmds = ReplaceStr(cmds, L"\t",   L" ");
+		cmds = ReplaceStr(cmds, L":\\",  L"\f");	//åŒºåˆ‡ã‚Šæ–‡å­—ã¨ã®æ··åŒã‚’é¿ã‘ã‚‹ãŸã‚ä¸€æ™‚ç½®æ›
+		cmds = ReplaceStr(cmds, L"\r\n", L":");
 
 		UnicodeString c_buf;
 		int p = 1;
 		bool in_qut = false;
 		while (p<=cmds.Length()) {
 			WideChar c = cmds[p];
-			//ˆø—p•„ŠO
+			//å¼•ç”¨ç¬¦å¤–
 			if (!in_qut) {
-				if (c==':') {
-					c_buf = Trim(ReplaceStr(c_buf, "\f", ":\\"));
+				if (c==L':') {
+					c_buf = Trim(ReplaceStr(c_buf, L"\f", L":\\"));
 					if (!c_buf.IsEmpty()) CmdList->Add(c_buf);
 					c_buf = EmptyStr;
 				}
 				else {
-					if (c=='\"') in_qut = true;
+					if (c==L'\"') in_qut = true;
 					c_buf += c;
 				}
 			}
-			//ˆø—p•„“à
+			//å¼•ç”¨ç¬¦å†…
 			else {
-				if (c=='\"') in_qut = false;
+				if (c==L'\"') in_qut = false;
 				c_buf += c;
 			}
 			p++;
 		}
-		c_buf = Trim(ReplaceStr(c_buf, "\f", ":\\"));
+		c_buf = Trim(ReplaceStr(c_buf, L"\f", L":\\"));
 		if (!c_buf.IsEmpty()) CmdList->Add(c_buf);
 
-		if (CmdRec) CmdRec->cmd_list->Assign(CmdList);
+		if (CmdRec) CmdRec->cmd_list->Assign(CmdList.get());
 	}
 
-	if (CmdList->Count==0) ErrMsg = "—LŒø‚ÈƒRƒ}ƒ“ƒh‚ª‚ ‚è‚Ü‚¹‚ñ";
+	if (CmdList->Count==0) ErrMsg = L"æœ‰åŠ¹ãªã‚³ãƒãƒ³ãƒ‰ãŒã‚ã‚Šã¾ã›ã‚“";
 }
 //---------------------------------------------------------------------------
-ExeCmdsList::~ExeCmdsList()
-{
-	delete CmdList;
-};
+ExeCmdsList::~ExeCmdsList() = default;
 
 //---------------------------------------------------------------------------
-//‘Oˆ—AƒRƒ}ƒ“ƒh/ƒpƒ‰ƒ[ƒ^‚Ìæ‚èo‚µ
+//å‰å‡¦ç†ã€ã‚³ãƒãƒ³ãƒ‰/ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã®å–ã‚Šå‡ºã—
 //---------------------------------------------------------------------------
 bool ExeCmdsList::Preproc(UnicodeString &cmd, UnicodeString &prm)
 {
+	if (!CmdList || PC<0 || PC>=CmdList->Count) {
+		EndOfCmds = true;
+		return false;
+	}
 	CmdStr = CmdList->Strings[PC];
-	//s”Ô†
-	if (remove_top_s(CmdStr, "”")) {
-		LineNo = CmdStr.ToIntDef(0);
+	//è¡Œç•ªå·
+	if (remove_top_s(CmdStr, L"ï¼ƒ")) {
+		LineNo = get_tkn(CmdStr, L':').ToIntDef(0);
 		IncPC();
 		return false;
 	}
-	//ƒ‰ƒxƒ‹
-	if (StartsStr('#', CmdStr)) {
+	//ãƒ©ãƒ™ãƒ«
+	if (StartsStr(L'#', CmdStr)) {
 		if (RepLevel!=-1) UserAbort(USTR_BadStatmet);
 		IncPC();
 		return false;
 	}
 
-	//ƒRƒ}ƒ“ƒhAƒpƒ‰ƒ[ƒ^
+	//ã‚³ãƒãƒ³ãƒ‰ã€ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
 	cmd = get_CmdStr(CmdStr);
 	prm = get_PrmStr(CmdStr);
-	if (!SameText(cmd, "ReplaceBuffer")) prm = exclude_quot(prm);
+	if (!SameText(cmd, L"ReplaceBuffer")) prm = exclude_quot(prm);
 
-	if (SameText(cmd, "Exit")) EndOfCmds = true;
+	if (SameText(cmd, L"Exit")) EndOfCmds = true;
 
 	return !EndOfCmds;
 }
@@ -180,26 +189,26 @@ bool ExeCmdsList::proc_Repeat(UnicodeString cmd, UnicodeString prm)
 	bool handled = true;
 
 	try {
-		int idx = idx_of_word_i("Repeat|EndRepeat|Break|Continue", cmd);
+		int idx = idx_of_word_i(L"Repeat|EndRepeat|Break|Continue", cmd);
 		bool to_brk = false;
 		switch (idx) {
 		case 0:	//Repeat
-			if (RepLevel>=(MAX_REPEAT_LEVEL - 1)) TextAbort(_T("‚±‚êˆÈã‘½d‰»‚Å‚«‚Ü‚¹‚ñB"));
+			if (RepLevel>=(MAX_REPEAT_LEVEL - 1)) TextAbort(L"ã“ã‚Œä»¥ä¸Šå¤šé‡åŒ–ã§ãã¾ã›ã‚“ã€‚");
 			RepLevel++;
 			if (prm.IsEmpty()) {
 				RepCnt[RepLevel] = -2;
 			}
-			else if (SameText(prm, "YN")) {
+			else if (SameText(prm, L"YN")) {
 				RepCnt[RepLevel] = -1;
 			}
 			else {
-				if (SameText(prm, "IN")) prm = inputbox_ex(_T("Repeat"), _T("ŒJ‚è•Ô‚µ‰ñ”"), EmptyStr, true);
+				if (SameText(prm, L"IN")) prm = inputbox_ex(L"Repeat", L"ç¹°ã‚Šè¿”ã—å›æ•°", EmptyStr, true);
 				RepCnt[RepLevel] = prm.ToIntDef(0);
 				to_brk = (RepCnt[RepLevel]==0);
 			}
 			RepTop[RepLevel] = ++PC;
 
-			if (to_brk) proc_Repeat("Break", EmptyStr);
+			if (to_brk) proc_Repeat(L"Break", EmptyStr);
 			break;
 
 		case 1:	//EndRepeat
@@ -207,7 +216,7 @@ bool ExeCmdsList::proc_Repeat(UnicodeString cmd, UnicodeString prm)
 			if (RepCnt[RepLevel]>0) {
 				RepCnt[RepLevel]--;
 			}
-			else if (RepCnt[RepLevel]==-1 && !msgbox_Sure(_T("ŒJ‚è•Ô‚µ‚Ü‚·‚©?"))) {
+			else if (RepCnt[RepLevel]==-1 && !msgbox_Sure(L"ç¹°ã‚Šè¿”ã—ã¾ã™ã‹?")) {
 				RepCnt[RepLevel] = 0;
 			}
 
@@ -238,7 +247,7 @@ bool ExeCmdsList::proc_Repeat(UnicodeString cmd, UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//EndRepeat ‚ğ’T‚·
+//EndRepeat ã‚’æ¢ã™
 //---------------------------------------------------------------------------
 bool ExeCmdsList::search_EndRepeat()
 {
@@ -246,10 +255,10 @@ bool ExeCmdsList::search_EndRepeat()
 	int level  = 0;
 	for (int i=PC; i<CmdList->Count; i++) {
 		UnicodeString cmd = get_CmdStr(CmdList->Strings[i]);
-		if (SameText(cmd, "Repeat")) {
+		if (SameText(cmd, L"Repeat")) {
 			level++;
 		}
-		else if (SameText(cmd, "EndRepeat")) {
+		else if (SameText(cmd, L"EndRepeat")) {
 			if (level==0) {
 				end_pc = i; break;
 			}
@@ -269,11 +278,11 @@ bool ExeCmdsList::proc_Goto(UnicodeString label)
 {
 	PC = -1;
 	for (int i=0; i<CmdList->Count; i++) {
-		if (SameText("#" + label, CmdList->Strings[i])) { PC = i; break; }
+		if (SameText(L"#" + label, CmdList->Strings[i])) { PC = i; break; }
 	}
 
 	if (PC==-1) {
-		ErrMsg.sprintf(_T("ƒ‰ƒxƒ‹ %s ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ"), label.c_str());
+		ErrMsg.sprintf(L"ãƒ©ãƒ™ãƒ« %s ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“", label.c_str());
 		return false;
 	}
 
@@ -285,29 +294,29 @@ bool ExeCmdsList::proc_IfCnd(bool cnd, UnicodeString prm)
 {
 	try {
 		if (cnd) {
-			//ƒpƒ‰ƒ[ƒ^‚ ‚è
+			//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã‚ã‚Š
 			if (!prm.IsEmpty()) {
-				if (SameText(prm, "Exit")) {
+				if (SameText(prm, L"Exit")) {
 					EndOfCmds = true;
 				}
-				else if (contained_wd_i(_T("Break|Continue"), prm)) {
+				else if (contained_wd_i(L"Break|Continue", prm)) {
 					if (RepLevel==-1) UserAbort(USTR_BadStatmet);
 					if (!search_EndRepeat()) UserAbort(USTR_BadStatmet);
-					if (SameText(prm, "Break")) {
+					if (SameText(prm, L"Break")) {
 						RepLevel--;  IncPC();
 					}
 				}
-				else if (StartsText("Goto", prm)) {
-					if (!proc_Goto(get_tkn_r(prm, '_'))) throw EAbort(ErrMsg);
+				else if (StartsText(L"Goto", prm)) {
+					if (!proc_Goto(get_tkn_r(prm, L'_'))) throw EAbort(ErrMsg);
 				}
 				else UserAbort(USTR_SyntaxError);
 			}
-			//ƒpƒ‰ƒ[ƒ^‚È‚µ
+			//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãªã—
 			else {
 				IfCnt++;  IncPC();
 			}
 		}
-		//‹U
+		//å½
 		else {
 			IncPC();
 			if (!EndOfCmds && prm.IsEmpty()) {
@@ -315,14 +324,14 @@ bool ExeCmdsList::proc_IfCnd(bool cnd, UnicodeString prm)
 				int if_lvl = 0;
 				while (!EndOfCmds) {
 					UnicodeString lbuf = CmdList->Strings[PC];
-					if (StartsText("If", lbuf) && !ContainsStr(lbuf, "_")) {
+					if (StartsText(L"If", lbuf) && !ContainsStr(lbuf, L"_")) {
 						if_lvl++;
 					}
 					else {
 						if (if_lvl==0) {
-							if (contained_wd_i(_T("Else|EndIf"), lbuf)) break;
+							if (contained_wd_i(L"Else|EndIf", lbuf)) break;
 						}
-						else if (SameText(lbuf, "EndIf")) {
+						else if (SameText(lbuf, L"EndIf")) {
 							if_lvl--;
 						}
 					}
@@ -342,16 +351,16 @@ bool ExeCmdsList::proc_IfCnd(bool cnd, UnicodeString prm)
 //---------------------------------------------------------------------------
 bool ExeCmdsList::proc_IfElseEnd(UnicodeString cmd)
 {
-	if (SameText(cmd, "Else")) {
+	if (SameText(cmd, L"Else")) {
 		if (IfCnt==0) UserAbort(USTR_BadStatmet);
 		IncPC();
 		int if_lvl = 0;
 		while (!EndOfCmds) {
 			UnicodeString lbuf = CmdList->Strings[PC];
-			if (StartsText("If", lbuf) && !ContainsStr(lbuf, "_")) {
+			if (StartsText(L"If", lbuf) && !ContainsStr(lbuf, L"_")) {
 				if_lvl++;
 			}
-			else if (SameText(lbuf, "EndIf")) {
+			else if (SameText(lbuf, L"EndIf")) {
 				if (if_lvl==0) break;
 				if_lvl--;
 			}
@@ -360,7 +369,7 @@ bool ExeCmdsList::proc_IfElseEnd(UnicodeString cmd)
 		if (EndOfCmds) UserAbort(USTR_BadStatmet);
 		IncPC();
 	}
-	else if (SameText(cmd, "EndIf")) {
+	else if (SameText(cmd, L"EndIf")) {
 		if (IfCnt==0) UserAbort(USTR_BadStatmet);
 		IfCnt--;  IncPC();
 	}
@@ -370,100 +379,100 @@ bool ExeCmdsList::proc_IfElseEnd(UnicodeString cmd)
 }
 
 //---------------------------------------------------------------------------
-//•â•ƒRƒ}ƒ“ƒhƒŠƒXƒg
+//è£œåŠ©ã‚³ãƒãƒ³ãƒ‰ãƒªã‚¹ãƒˆ
 const UnicodeString XCMD_SubCmds =
-	"ActivateWnd\n"
-	"Add\n"
-	"AppendBuffer\n"
-	"CallCommands\n"
-	"Debug\n"
-	"Download\n"
-	"Echo\n"
-	"EchoOff\n"
-	"EchoOn\n"
-	"EchoT\n"
-	"Edit\n"
-	"FileExists\n"
-	"FilterBuffer\n"
-	"FlashWin\n"
-	"Format\n"
-	"FormatDI\n"
-	"FormatDT\n"
-	"FormatFN\n"
-	"Git\n"
-	"GrepSetMask\n"
-	"GrepStart\n"
-	"Hint\n"
-	"Input\n"
-	"Ins\n"
-	"JumpCommands\n"
-	"ListBuffer\n"
-	"ListVar\n"
-	"LoadBuffer\n"
-	"MatchBuffer\n"
-	"MatchDir\n"
-	"MatchExt\n"
-	"MatchName\n"
-	"Mid\n"
-	"MsgBox\n"
-	"MsgBoxYN\n"
-	"MsgBoxYNC\n"
-	"MsgOff\n"
-	"Nop\n"
-	"PlaySound\n"
-	"PopIndex\n"
-	"PopTopIndex\n"
-	"PopupMenu\n"
-	"PopVar\n"
-	"PushIndex\n"
-	"PushTopIndex\n"
-	"PushVar\n"
-	"Random\n"
-	"ReadINI\n"
-	"Redraw\n"
-	"ReplaceBuffer\n"
-	"ReturnCommands\n"
-	"Right\n"
-	"SaveBuffer\n"
-	"SearchDown\n"
-	"SearchDownD\n"
-	"SearchDownF\n"
-	"SearchUp\n"
-	"SearchUpD\n"
-	"SearchUpF\n"
-	"SendCommands\n"
-	"Set\n"
-	"SetClipboard\n"
-	"SetCopyMode\n"
-	"SetExeDir\n"
-	"SetExeFile\n"
-	"SetExeOpt\n"
-	"SetExeParam\n"
-	"SetFileTime\n"
-	"SetIndex\n"
-	"ShellExecute\n"
-	"Sleep\n"
-	"Test\n"
-	"Timer\n"
-	"Trim\n"
-	"WaitForKey\n"
-	"WaitForTask\n"
-	"WaitForTask2\n"
-	"Warn\n"
-	"WriteINI\n";
+	L"ActivateWnd\n"
+	L"Add\n"
+	L"AppendBuffer\n"
+	L"CallCommands\n"
+	L"Debug\n"
+	L"Download\n"
+	L"Echo\n"
+	L"EchoOff\n"
+	L"EchoOn\n"
+	L"EchoT\n"
+	L"Edit\n"
+	L"FileExists\n"
+	L"FilterBuffer\n"
+	L"FlashWin\n"
+	L"Format\n"
+	L"FormatDI\n"
+	L"FormatDT\n"
+	L"FormatFN\n"
+	L"Git\n"
+	L"GrepSetMask\n"
+	L"GrepStart\n"
+	L"Hint\n"
+	L"Input\n"
+	L"Ins\n"
+	L"JumpCommands\n"
+	L"ListBuffer\n"
+	L"ListVar\n"
+	L"LoadBuffer\n"
+	L"MatchBuffer\n"
+	L"MatchDir\n"
+	L"MatchExt\n"
+	L"MatchName\n"
+	L"Mid\n"
+	L"MsgBox\n"
+	L"MsgBoxYN\n"
+	L"MsgBoxYNC\n"
+	L"MsgOff\n"
+	L"Nop\n"
+	L"PlaySound\n"
+	L"PopIndex\n"
+	L"PopTopIndex\n"
+	L"PopupMenu\n"
+	L"PopVar\n"
+	L"PushIndex\n"
+	L"PushTopIndex\n"
+	L"PushVar\n"
+	L"Random\n"
+	L"ReadINI\n"
+	L"Redraw\n"
+	L"ReplaceBuffer\n"
+	L"ReturnCommands\n"
+	L"Right\n"
+	L"SaveBuffer\n"
+	L"SearchDown\n"
+	L"SearchDownD\n"
+	L"SearchDownF\n"
+	L"SearchUp\n"
+	L"SearchUpD\n"
+	L"SearchUpF\n"
+	L"SendCommands\n"
+	L"Set\n"
+	L"SetClipboard\n"
+	L"SetCopyMode\n"
+	L"SetExeDir\n"
+	L"SetExeFile\n"
+	L"SetExeOpt\n"
+	L"SetExeParam\n"
+	L"SetFileTime\n"
+	L"SetIndex\n"
+	L"ShellExecute\n"
+	L"Sleep\n"
+	L"Test\n"
+	L"Timer\n"
+	L"Trim\n"
+	L"WaitForKey\n"
+	L"WaitForTask\n"
+	L"WaitForTask2\n"
+	L"Warn\n"
+	L"WriteINI\n";
 
-//’è‹`Ï‚İ•Ï”‚Ì–¼‘OƒŠƒXƒg
+//å®šç¾©æ¸ˆã¿å¤‰æ•°ã®åå‰ãƒªã‚¹ãƒˆ
 const UnicodeString XCMD_VarNames =
-	"BaseName|Battery|Buffer|BufferCount|BufferIndex|BufferLength|BufferLine|Clipboard|CodePage|CurFiles|CurPath|"
-	"CursorPosX|CursorPosY|Date|DirCount|DirName|DownloadName|ExePath|ExitCode|FileCount|FileName|FileSize|FileSizeF|"
-	"FileTime|FileTimeF|LastLogText|LastWatchLog|LineNo|LineText|MatchedStr|MenuIndex|MenuStr|ModalResult|NamePart|"
-	"OppPath|PageSize|ScrMode|SelCount|SelDirCount|SelFileCount|SelFiles|SelText|SortMode|TabGroup|TabNo|TaskCount|"
-	"ThisName|Time|TmpPath|UserName|VolumeLabel|WinHeight|WinWidth|"
-	"LogOkCount|LogNgCount|LogErrCount|LogSkipCount|"
-	"TaskOkCount|TaskErrCount|TaskSkipCount|";
+	L"BaseName|Battery|Buffer|BufferCount|BufferIndex|BufferLength|BufferLine|Clipboard|CodePage|CurFiles|CurPath|"
+	L"CursorPosX|CursorPosY|Date|DirCount|DirName|DownloadName|ExePath|ExitCode|FileCount|FileName|FileSize|FileSizeF|"
+	L"FileTime|FileTimeF|LastLogText|LastWatchLog|LineNo|LineText|MatchedStr|MenuIndex|MenuStr|ModalResult|NamePart|"
+	L"OppPath|PageSize|ScrMode|SelCount|SelDirCount|SelFileCount|SelFiles|SelText|SortMode|TabGroup|TabNo|TaskCount|"
+	L"ThisName|Time|TmpPath|UserName|VolumeLabel|WinHeight|WinWidth|"
+	L"LogOkCount|LogNgCount|LogErrCount|LogSkipCount|"
+	L"TaskOkCount|TaskErrCount|TaskSkipCount|";
 
 //---------------------------------------------------------------------------
-//ExeCommands ‚Ìˆ—
+//ExeCommands ã®å‡¦ç†
 //---------------------------------------------------------------------------
 bool XCMD_IsBusy;
 bool XCMD_Aborted;
@@ -471,24 +480,32 @@ bool XCMD_MsgOff;
 bool XCMD_BufChanged;
 bool XCMD_FileChanged;
 
-TForm *LastModalForm = NULL;
+TForm *LastModalForm = nullptr;
 TModalResult XCMD_ModalResult;
 
 bool XCMD_Debugging;
 bool XCMD_Debug_Step, XCMD_Debug_Go, XCMD_Debug_List, XCMD_Debug_Exit, XCMD_Debug_Quit, XCMD_Debug_Help;
 
-TStringList *XCMD_XList;
-TStringList *XCMD_WatchList;
-TStringList *XCMD_IdxStack;
-TStringList *XCMD_TopIdxStack;
-TStringList *XCMD_VarStack;
+namespace {
+	std::unique_ptr<TStringList> XCMD_XListOwner;
+	std::unique_ptr<TStringList> XCMD_WatchListOwner;
+	std::unique_ptr<TStringList> XCMD_IdxStackOwner;
+	std::unique_ptr<TStringList> XCMD_TopIdxStackOwner;
+	std::unique_ptr<TStringList> XCMD_VarStackOwner;
+}
+
+TStringList *XCMD_XList = nullptr;
+TStringList *XCMD_WatchList = nullptr;
+TStringList *XCMD_IdxStack = nullptr;
+TStringList *XCMD_TopIdxStack = nullptr;
+TStringList *XCMD_VarStack = nullptr;
 
 ExeCmdsList *XCMD_xlp;
 UnicodeString XCMD_cmd, XCMD_prm;
 
 int  XCMD_last_task_id;
 int  XCMD_tim_cnt;
-int  XCMD_start_cnt;
+DWORD XCMD_start_cnt;
 TDateTime XCMD_tim_t;
 bool XCMD_echo_on, XCMD_echo_lno, XCMD_view_log, XCMD_view_clip;
 bool XCMD_clip_changed;
@@ -506,41 +523,55 @@ __int64   XCMD_f_size;
 TDateTime XCMD_f_time;
 
 //---------------------------------------------------------------------------
-//‰Šú‰»
+//åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void XCMD_Initialize(UnicodeString &opt)
 {
-	XCMD_XList		 = new TStringList();
-	XCMD_WatchList	 = new TStringList();
-	XCMD_IdxStack	 = new TStringList();
-	XCMD_TopIdxStack = new TStringList();
-	XCMD_VarStack	 = new TStringList();
+	if (XCMD_XList || XCMD_WatchList || XCMD_IdxStack || XCMD_TopIdxStack || XCMD_VarStack)
+		XCMD_Uninitialize();
 
-	//•Ï”ƒŠƒXƒg‰Šú‰»
+	auto x_list = std::make_unique<TStringList>();
+	auto watch_list = std::make_unique<TStringList>();
+	auto idx_stack = std::make_unique<TStringList>();
+	auto top_idx_stack = std::make_unique<TStringList>();
+	auto var_stack = std::make_unique<TStringList>();
+
+	XCMD_XListOwner = std::move(x_list);
+	XCMD_WatchListOwner = std::move(watch_list);
+	XCMD_IdxStackOwner = std::move(idx_stack);
+	XCMD_TopIdxStackOwner = std::move(top_idx_stack);
+	XCMD_VarStackOwner = std::move(var_stack);
+	XCMD_XList = XCMD_XListOwner.get();
+	XCMD_WatchList = XCMD_WatchListOwner.get();
+	XCMD_IdxStack = XCMD_IdxStackOwner.get();
+	XCMD_TopIdxStack = XCMD_TopIdxStackOwner.get();
+	XCMD_VarStack = XCMD_VarStackOwner.get();
+
+	//å¤‰æ•°ãƒªã‚¹ãƒˆåˆæœŸåŒ–
 	int i = 0;
 	while (i<XCMD_VarList->Count) {
-		if (StartsStr("..", XCMD_VarList->Strings[i])) i++; else XCMD_VarList->Delete(i);
+		if (StartsStr(L"..", XCMD_VarList->Strings[i])) i++; else XCMD_VarList->Delete(i);
 	}
 
-	XCMD_set_Var(_T("CodePage"),	932);
+	XCMD_set_Var(L"CodePage",	932);
 	XCMD_chg_CodePage = false;
 
-	XCMD_set_Var(_T("UserName"),	UserName);
-	XCMD_set_Var(_T("ExePath"),		ExePath);
-	XCMD_set_Var(_T("TmpPath"),		TempPathA);
-	XCMD_set_Var(_T("BufferIndex"),	0);
-	XCMD_set_Var(_T("ModalResult"),	(int)mrNone);
-	XCMD_set_Var(_T("TabGroup"),	get_base_name(TabGroupName));
+	XCMD_set_Var(L"UserName",	UserName);
+	XCMD_set_Var(L"ExePath",		ExePath);
+	XCMD_set_Var(L"TmpPath",		TempPathA);
+	XCMD_set_Var(L"BufferIndex",	0);
+	XCMD_set_Var(L"ModalResult",	(int)mrNone);
+	XCMD_set_Var(L"TabGroup",	get_base_name(TabGroupName));
 
-	XCMD_set_Var(_T("LogOkCount"),		0);
-	XCMD_set_Var(_T("LogNgCount"),		0);
-	XCMD_set_Var(_T("LogErrCount"),		0);
-	XCMD_set_Var(_T("LogSkipCount"),	0);
-	XCMD_set_Var(_T("TaskOkCount"),		0);
-	XCMD_set_Var(_T("TaskErrCount"),	0);
-	XCMD_set_Var(_T("TaskSkipCount"),	0);
+	XCMD_set_Var(L"LogOkCount",		0);
+	XCMD_set_Var(L"LogNgCount",		0);
+	XCMD_set_Var(L"LogErrCount",		0);
+	XCMD_set_Var(L"LogSkipCount",	0);
+	XCMD_set_Var(L"TaskOkCount",		0);
+	XCMD_set_Var(L"TaskErrCount",	0);
+	XCMD_set_Var(L"TaskSkipCount",	0);
 
-	//‚·‚Å‚ÉÀs’†ƒ^ƒXƒN‚ÌÅ‘åID‚ğæ“¾
+	//ã™ã§ã«å®Ÿè¡Œä¸­ã‚¿ã‚¹ã‚¯ã®æœ€å¤§IDã‚’å–å¾—
 	XCMD_last_task_id = -1;
 	for (int i=0; i<MAX_TASK_THREAD; i++) {
 		TTaskThread *tp = TaskThread[i];
@@ -555,15 +586,15 @@ void XCMD_Initialize(UnicodeString &opt)
 	XCMD_f_size		= -1;
 	XCMD_f_time		= 0;
 
-	if (SameText(opt, "EL")) {
+	if (SameText(opt, L"EL")) {
 		XCMD_echo_on = true;  XCMD_echo_lno = true;
 		opt = EmptyStr;
 	}
-	else if (SameText(opt, "ViewLog")) {
+	else if (SameText(opt, L"ViewLog")) {
 		XCMD_view_log = true;
 		opt = EmptyStr;
 	}
-	else if (SameText(opt, "ViewClip")) {
+	else if (SameText(opt, L"ViewClip")) {
 		XCMD_view_clip = true;
 		opt = EmptyStr;
 	}
@@ -580,31 +611,37 @@ void XCMD_Initialize(UnicodeString &opt)
 }
 
 //---------------------------------------------------------------------------
-//I—¹ˆ—
+//çµ‚äº†å‡¦ç†
 //---------------------------------------------------------------------------
 void XCMD_Uninitialize()
 {
 	del_file_rec(XCMD_cfp);
+	XCMD_cfp = NULL;
 
-	for (int i=0; i<XCMD_XList->Count; i++) delete (ExeCmdsList*)XCMD_XList->Objects[i];
-	delete XCMD_XList;
+	if (XCMD_XList) {
+		for (int i=0; i<XCMD_XList->Count; i++) delete (ExeCmdsList*)XCMD_XList->Objects[i];
+		XCMD_XList->Clear();
+	}
+	XCMD_XListOwner.reset();
 	XCMD_XList = NULL;
 	XCMD_xlp   = NULL;
 
-	delete XCMD_WatchList;		XCMD_WatchList	 = NULL;
-	delete XCMD_IdxStack;		XCMD_IdxStack	 = NULL;
-	delete XCMD_TopIdxStack;	XCMD_TopIdxStack = NULL;
-	delete XCMD_VarStack;		XCMD_VarStack	 = NULL;
+	XCMD_WatchListOwner.reset();	XCMD_WatchList	 = NULL;
+	XCMD_IdxStackOwner.reset();	XCMD_IdxStack	 = NULL;
+	XCMD_TopIdxStackOwner.reset(); XCMD_TopIdxStack = NULL;
+	XCMD_VarStackOwner.reset();	XCMD_VarStack	 = NULL;
 }
 
 //---------------------------------------------------------------------------
 void XCMD_set_Var(const _TCHAR *name, UnicodeString v)
 {
+	if (!name || !XCMD_VarList) return;
 	XCMD_VarList->Values[name] = v;
 }
 //---------------------------------------------------------------------------
 void XCMD_set_Var(const _TCHAR *name, int v)
 {
+	if (!name || !XCMD_VarList) return;
 	XCMD_VarList->Values[name] = v;
 }
 
@@ -615,7 +652,7 @@ bool XCMD_TestDelParam(UnicodeString prm)
 	int idx = -1;
 	for (int i=0; i<lst.Length && idx==-1; i++) if (SameText(prm, lst[i])) idx = i;
 
-	//ŠY“–ƒpƒ‰ƒ[ƒ^‚ª‚ ‚Á‚½‚çíœ
+	//è©²å½“ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãŒã‚ã£ãŸã‚‰å‰Šé™¤
 	if (idx!=-1) {
 		UnicodeString lbuf;
 		for (int i=0; i<lst.Length; i++) if (i!=idx) cat_str_semicolon(lbuf, lst[i]);
@@ -626,28 +663,36 @@ bool XCMD_TestDelParam(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒŠƒXƒg‚ğ’Ç‰Á
+//ã‚³ãƒãƒ³ãƒ‰ãƒªã‚¹ãƒˆã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 ExeCmdsList *XCMD_AddCmdsList(UnicodeString cmds, bool is_call)
 {
-	XCMD_xlp = new ExeCmdsList(cmds);
+	if (!XCMD_XList) return nullptr;
+
+	auto xlp = std::make_unique<ExeCmdsList>(cmds);
+	ExeCmdsList *new_xlp = xlp.get();
 
 	if (is_call) {
-		XCMD_XList->AddObject(XCMD_xlp->FileName, (TObject*)XCMD_xlp);
+		XCMD_XList->AddObject(new_xlp->FileName, (TObject*)new_xlp);
 	}
 	else {
+		XCMD_xlp = NULL;
 		for (int i=0; i<XCMD_XList->Count; i++) delete (ExeCmdsList*)XCMD_XList->Objects[i];
 		XCMD_XList->Clear();
-		XCMD_XList->AddObject(XCMD_xlp->FileName, (TObject*)XCMD_xlp);
+		XCMD_XList->AddObject(new_xlp->FileName, (TObject*)new_xlp);
 	}
 
+	XCMD_xlp = new_xlp;
+	xlp.release();
 	return XCMD_xlp;
 }
 //---------------------------------------------------------------------------
-//ŒÄ‚Ño‚µŒ³‚É–ß‚é
+//å‘¼ã³å‡ºã—å…ƒã«æˆ»ã‚‹
 //---------------------------------------------------------------------------
 ExeCmdsList *XCMD_Return()
 {
+	if (!XCMD_XList) return nullptr;
+
 	if (XCMD_XList->Count>1) {
 		int idx = XCMD_XList->Count - 1;
 		delete (ExeCmdsList*)XCMD_XList->Objects[idx];
@@ -663,11 +708,11 @@ ExeCmdsList *XCMD_Return()
 		return XCMD_xlp;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 //---------------------------------------------------------------------------
-//ƒJƒŒƒ“ƒg‚Ìƒtƒ@ƒCƒ‹€–Ú‚ğİ’è
+//ã‚«ãƒ¬ãƒ³ãƒˆã®ãƒ•ã‚¡ã‚¤ãƒ«é …ç›®ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 file_rec *XCMD_set_cfp(UnicodeString fnam, UnicodeString cnam, file_rec *cfp)
 {
@@ -707,7 +752,7 @@ file_rec *XCMD_set_cfp(UnicodeString fnam, UnicodeString cnam, file_rec *cfp)
 		XCMD_selected	= XCMD_cfp->selected;
 		XCMD_is_virtual = XCMD_cfp->is_virtual;
 		XCMD_is_img 	= XCMD_is_file && is_Viewable(XCMD_cfp);
-		XCMD_is_log 	= str_match(ExePath + "tasklog*.txt", XCMD_cur_f_name);
+		XCMD_is_log 	= str_match(ExePath + L"tasklog*.txt", XCMD_cur_f_name);
 		XCMD_f_size		= XCMD_cfp->f_size;
 		XCMD_f_time		= XCMD_cfp->f_time;
 	}
@@ -719,40 +764,40 @@ file_rec *XCMD_set_cfp(UnicodeString fnam, UnicodeString cnam, file_rec *cfp)
 		XCMD_f_time = 0;
 	}
 
-	//ƒJƒŒƒ“ƒg‚ÌXV
+	//ã‚«ãƒ¬ãƒ³ãƒˆã®æ›´æ–°
 	XCMD_cur_path = (ScrMode==SCMD_FLIST)? cnam : ExtractFilePath(XCMD_cur_f_name);
-	if (!SameText(XCMD_cur_path, XCMD_VarList->Values["CurPath"])) {
-		XCMD_set_Var(_T("CurPath"), XCMD_cur_path);
-		XCMD_set_Var(_T("VolumeLabel"), CurStt->is_FTP? EmptyStr : get_VolumeInfo(XCMD_cur_path));
+	if (!SameText(XCMD_cur_path, XCMD_VarList->Values[L"CurPath"])) {
+		XCMD_set_Var(L"CurPath", XCMD_cur_path);
+		XCMD_set_Var(L"VolumeLabel", CurStt->is_FTP? EmptyStr : get_VolumeInfo(XCMD_cur_path));
 	}
 
-	//ƒtƒ@ƒCƒ‹–¼‚È‚Ç‚ğXV
-	if (!SameText(XCMD_cur_f_name, XCMD_VarList->Values["FileName"])) {
-		//’è‹`Ï‚İ•Ï”‚ÌXV
-		XCMD_set_Var(_T("FileName"), XCMD_cur_f_name);
-		XCMD_set_Var(_T("BaseName"), XCMD_cur_bnam);
-		XCMD_set_Var(_T("DirName"),  ExtractFileDir(XCMD_cur_f_name));
-		XCMD_set_Var(_T("NamePart"), ExtractFileName(XCMD_cur_f_name));
+	//ãƒ•ã‚¡ã‚¤ãƒ«åãªã©ã‚’æ›´æ–°
+	if (!SameText(XCMD_cur_f_name, XCMD_VarList->Values[L"FileName"])) {
+		//å®šç¾©æ¸ˆã¿å¤‰æ•°ã®æ›´æ–°
+		XCMD_set_Var(L"FileName", XCMD_cur_f_name);
+		XCMD_set_Var(L"BaseName", XCMD_cur_bnam);
+		XCMD_set_Var(L"DirName",  ExtractFileDir(XCMD_cur_f_name));
+		XCMD_set_Var(L"NamePart", ExtractFileName(XCMD_cur_f_name));
 		XCMD_FileChanged = true;
 	}
 
-	//’è‹`Ï‚İ•Ï”‚ÌXV
-	XCMD_set_Var(_T("FileSize"),	XCMD_f_size);
-	XCMD_set_Var(_T("FileSizeF"),	get_FileSizeStr(XCMD_f_size));
-	XCMD_set_Var(_T("FileTime"),	format_DateTime(XCMD_f_time));
-	XCMD_set_Var(_T("FileTimeF"),	get_TimeStampStr(XCMD_f_time));
+	//å®šç¾©æ¸ˆã¿å¤‰æ•°ã®æ›´æ–°
+	XCMD_set_Var(L"FileSize",	XCMD_f_size);
+	XCMD_set_Var(L"FileSizeF",	get_FileSizeStr(XCMD_f_size));
+	XCMD_set_Var(L"FileTime",	format_DateTime(XCMD_f_time));
+	XCMD_set_Var(L"FileTimeF",	get_TimeStampStr(XCMD_f_time));
 
 	XCMD_marked = false;
 	XCMD_is_top = XCMD_is_end = false;
 	TListBox *lp  = FileListBox[CurListTag];
 
 	switch (ScrMode) {
-	case SCMD_FLIST:	//ƒtƒ@ƒCƒ‰[
+	case SCMD_FLIST:	//ãƒ•ã‚¡ã‚¤ãƒ©ãƒ¼
 		XCMD_is_top = (lp->ItemIndex == 0);
 		XCMD_is_end = (lp->ItemIndex == lp->Count-1);
 		XCMD_marked = IniFile->IsMarked(XCMD_cur_r_name);
 		break;
-	case SCMD_TVIEW:	//ƒeƒLƒXƒgƒrƒ…[ƒA
+	case SCMD_TVIEW:	//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢
 		if (TxtViewer->isReady) {
 			XCMD_is_top	= (TxtViewer->CurPos.y == 0);
 			XCMD_is_end	= (TxtViewer->CurPos.y == TxtViewer->MaxDispLine-1);
@@ -760,7 +805,7 @@ file_rec *XCMD_set_cfp(UnicodeString fnam, UnicodeString cnam, file_rec *cfp)
 			XCMD_marked = TxtViewer->IsMarked();
 		}
 		break;
-	case SCMD_IVIEW:	//ƒCƒ[ƒWƒrƒ…[ƒA
+	case SCMD_IVIEW:	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 		XCMD_is_top	= (v_idx == 0);
 		XCMD_is_end	= (v_idx == ViewFileList->Count-1);
 		XCMD_marked	= IniFile->IsMarked(ViewFileName);
@@ -771,47 +816,47 @@ file_rec *XCMD_set_cfp(UnicodeString fnam, UnicodeString cnam, file_rec *cfp)
 }
 
 //---------------------------------------------------------------------------
-//•Ï”‚Ì‰ğŒˆ (ŠÂ‹«•Ï”‚ğŠÜ‚Ş)
+//å¤‰æ•°ã®è§£æ±º (ç’°å¢ƒå¤‰æ•°ã‚’å«ã‚€)
 //---------------------------------------------------------------------------
 UnicodeString XCMD_eval_Var(UnicodeString prm)
 {
-	TMatchCollection mts = TRegEx::Matches(prm, "%[^%]+%");
+	TMatchCollection mts = TRegEx::Matches(prm, L"%[^%]+%");
 	if (mts.Count>0) {
 		UnicodeString s;
 		int cp = 1;
-		std::unique_ptr<TStringList> rlst(new TStringList());
+		auto rlst = std::make_unique<TStringList>();
 		for (int i=0; i<mts.Count; i++) {
 			UnicodeString vbuf = mts.Item[i].Value;
 			UnicodeString nstr = exclude_top_end(vbuf);
 			UnicodeString rstr = EmptyStr;
-			//•¶š—ñƒŠƒXƒg‚ÌsQÆ (%•Ï”–¼[ƒCƒ“ƒfƒbƒNƒX]%)
-			if (EndsStr(']', nstr)) {
-				UnicodeString istr = get_tkn_m(nstr, '[', ']');
-				std::unique_ptr<TStringList> vlst(new TStringList());
-				vlst->Text = XCMD_VarList->Values[get_tkn(nstr, '[')];
+			//æ–‡å­—åˆ—ãƒªã‚¹ãƒˆã®è¡Œå‚ç…§ (%å¤‰æ•°å[ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹]%)
+			if (EndsStr(L']', nstr)) {
+				UnicodeString istr = get_tkn_m(nstr, L'[', L']');
+				auto vlst = std::make_unique<TStringList>();
+				vlst->Text = XCMD_VarList->Values[get_tkn(nstr, L'[')];
 				if (vlst->Count>0) {
 					int idx = istr.ToIntDef(-1);
 					if (idx==-1) idx = XCMD_VarList->Values[istr].ToIntDef(-1);
 					rstr = (idx>=0 && idx<vlst->Count)? vlst->Strings[idx] : EmptyStr;
 				}
 			}
-			//s” (%•Ï”–¼.Count%)
-			else if (EndsText(".Count", nstr)) {
-				std::unique_ptr<TStringList> vlst(new TStringList());
+			//è¡Œæ•° (%å¤‰æ•°å.Count%)
+			else if (EndsText(L".Count", nstr)) {
+				auto vlst = std::make_unique<TStringList>();
 				vlst->Text = XCMD_VarList->Values[nstr.SubString(1, nstr.Length() - 6)];
 				rstr = IntToStr(vlst->Count);
 			}
-			//‘•¶š” (%•Ï”–¼.Length%)
-			else if (EndsText(".Length", nstr)) {
-				std::unique_ptr<TStringList> vlst(new TStringList());
+			//ç·æ–‡å­—æ•° (%å¤‰æ•°å.Length%)
+			else if (EndsText(L".Length", nstr)) {
+				auto vlst = std::make_unique<TStringList>();
 				vlst->Text = XCMD_VarList->Values[nstr.SubString(1, nstr.Length() - 7)];
 				rstr = IntToStr(vlst->Text.Length());
 			}
-			//’Êí
+			//é€šå¸¸
 			else {
 				int idx = XCMD_VarList->IndexOfName(nstr);
 				if (idx!=-1)		rstr = XCMD_VarList->ValueFromIndex[idx];
-				if (rstr.IsEmpty()) rstr = GetEnvironmentVariable(nstr);	//ŠÂ‹«•Ï”
+				if (rstr.IsEmpty()) rstr = GetEnvironmentVariable(nstr);	//ç’°å¢ƒå¤‰æ•°
 			}
 
 			int i_p = mts.Item[i].Index;
@@ -827,28 +872,28 @@ UnicodeString XCMD_eval_Var(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//’è‹`Ï‚İ•Ï”‚ÌXV
+//å®šç¾©æ¸ˆã¿å¤‰æ•°ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void XCMD_upd_Var()
 {
-	XCMD_set_Var(_T("ThisName"),	XCMD_xlp? XCMD_xlp->FileName : EmptyStr);
-	XCMD_set_Var(_T("Date"),		format_Date(Now()));
-	XCMD_set_Var(_T("Time"),		FormatDateTime("hh:nn:ss", Now()));
-	XCMD_set_Var(_T("TabNo"),		CurTabIndex + 1);
-	XCMD_set_Var(_T("FileCount"),	CurStt->f_cnt);
-	XCMD_set_Var(_T("DirCount"),	CurStt->d_cnt);
-	XCMD_set_Var(_T("SelCount"),	GetSelCount(GetCurList()));
-	XCMD_set_Var(_T("SelFileCount"),CurStt->sel_f_cnt);
-	XCMD_set_Var(_T("SelDirCount"), CurStt->sel_d_cnt);
-	XCMD_set_Var(_T("Battery"), 	Trim(get_BatteryPercentStr()));
-	XCMD_set_Var(_T("SelText"), 	(ScrMode==SCMD_TVIEW && TxtViewer->isReady)? TxtViewer->get_SelText() : EmptyStr);
-	XCMD_set_Var(_T("WinWidth"), 	Application->MainForm->Width);
-	XCMD_set_Var(_T("WinHeight"), 	Application->MainForm->Height);
-	XCMD_set_Var(_T("LastWatchLog"),LastWatchLog);
-	XCMD_set_Var(_T("ModalResult"),	(int)XCMD_ModalResult);
+	XCMD_set_Var(L"ThisName",	XCMD_xlp? XCMD_xlp->FileName : EmptyStr);
+	XCMD_set_Var(L"Date",		format_Date(Now()));
+	XCMD_set_Var(L"Time",		FormatDateTime(L"hh:nn:ss", Now()));
+	XCMD_set_Var(L"TabNo",		CurTabIndex + 1);
+	XCMD_set_Var(L"FileCount",	CurStt->f_cnt);
+	XCMD_set_Var(L"DirCount",	CurStt->d_cnt);
+	XCMD_set_Var(L"SelCount",	GetSelCount(GetCurList()));
+	XCMD_set_Var(L"SelFileCount",CurStt->sel_f_cnt);
+	XCMD_set_Var(L"SelDirCount", CurStt->sel_d_cnt);
+	XCMD_set_Var(L"Battery", 	Trim(get_BatteryPercentStr()));
+	XCMD_set_Var(L"SelText", 	(ScrMode==SCMD_TVIEW && TxtViewer->isReady)? TxtViewer->get_SelText() : EmptyStr);
+	XCMD_set_Var(L"WinWidth", 	Application->MainForm->Width);
+	XCMD_set_Var(L"WinHeight", 	Application->MainForm->Height);
+	XCMD_set_Var(L"LastWatchLog",LastWatchLog);
+	XCMD_set_Var(L"ModalResult",	(int)XCMD_ModalResult);
 
 	if (XCMD_clip_changed) {
-		XCMD_set_Var(_T("Clipboard"),	GetClipboardText());
+		XCMD_set_Var(L"Clipboard",	GetClipboardText());
 		XCMD_clip_changed = false;
 	}
 
@@ -857,44 +902,44 @@ void XCMD_upd_Var()
 		lbuf = LogWndListBox->Items->Strings[i];
 		if (!lbuf.IsEmpty() && !EndsStr(LOG_ALL_TASK_RDY, lbuf)) break;
 	}
-	XCMD_set_Var(_T("LastLogText"),	lbuf);
+	XCMD_set_Var(L"LastLogText",	lbuf);
 
 	switch (ScrMode) {
 	case SCMD_TVIEW:
 		if (TxtViewer->isReady) {
-			XCMD_set_Var(_T("LineNo"),		TxtViewer->get_CurLineNo());
-			XCMD_set_Var(_T("LineText"),	TxtViewer->get_CurLine(true));
-			XCMD_set_Var(_T("CursorPosY"),	TxtViewer->CurPos.Y);
-			XCMD_set_Var(_T("CursorPosX"),	TxtViewer->CurPos.X);
-			XCMD_set_Var(_T("PageSize"),	TxtViewer->LineCount + 1);
+			XCMD_set_Var(L"LineNo",		TxtViewer->get_CurLineNo());
+			XCMD_set_Var(L"LineText",	TxtViewer->get_CurLine(true));
+			XCMD_set_Var(L"CursorPosY",	TxtViewer->CurPos.Y);
+			XCMD_set_Var(L"CursorPosX",	TxtViewer->CurPos.X);
+			XCMD_set_Var(L"PageSize",	TxtViewer->LineCount + 1);
 
 			if (!TxtViewer->isBinary && TxtViewer->TxtBufList->Encoding && !XCMD_chg_CodePage)
-				XCMD_set_Var(_T("CodePage"), TxtViewer->TxtBufList->Encoding->CodePage);
+				XCMD_set_Var(L"CodePage", TxtViewer->TxtBufList->Encoding->CodePage);
 		}
 		break;
 	default:
-		XCMD_set_Var(_T("LineNo"),	  	0);
-		XCMD_set_Var(_T("CursorPosY"),	0);
-		XCMD_set_Var(_T("CursorPosX"),	0);
+		XCMD_set_Var(L"LineNo",	  	0);
+		XCMD_set_Var(L"CursorPosY",	0);
+		XCMD_set_Var(L"CursorPosX",	0);
 	}
 
-	//‰æ–Êƒ‚[ƒh
+	//ç”»é¢ãƒ¢ãƒ¼ãƒ‰
 	switch (ScrMode) {
-	case SCMD_GREP:  XCMD_set_Var(_T("ScrMode"), "GR"); break;
-	case SCMD_TVIEW: XCMD_set_Var(_T("ScrMode"), "TV"); break;
-	case SCMD_IVIEW: XCMD_set_Var(_T("ScrMode"), "IV"); break;
-	default:		 XCMD_set_Var(_T("ScrMode"), "FL");
+	case SCMD_GREP:  XCMD_set_Var(L"ScrMode", L"GR"); break;
+	case SCMD_TVIEW: XCMD_set_Var(L"ScrMode", L"TV"); break;
+	case SCMD_IVIEW: XCMD_set_Var(L"ScrMode", L"IV"); break;
+	default:		 XCMD_set_Var(L"ScrMode", L"FL");
 	}
 
-	//ƒ\[ƒgƒ‚[ƒh
-	XCMD_set_Var(_T("SortMode"), get_word_i_idx("F|E|D|S|A|U|L", CurSortMode()));
+	//ã‚½ãƒ¼ãƒˆãƒ¢ãƒ¼ãƒ‰
+	XCMD_set_Var(L"SortMode", get_word_i_idx(L"F|E|D|S|A|U|L", CurSortMode()));
 
-	//ƒ^ƒXƒN”
-	XCMD_set_Var(_T("TaskCount"), get_BusyTaskCount());
+	//ã‚¿ã‚¹ã‚¯æ•°
+	XCMD_set_Var(L"TaskCount", get_BusyTaskCount());
 
-	//ƒtƒ@ƒCƒ‹‚ÌƒŠƒXƒg
-	std::unique_ptr<TStringList> flst(new TStringList());	//‚·‚×‚Ä
-	std::unique_ptr<TStringList> slst(new TStringList());	//‘I‘ğ’†
+	//ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒªã‚¹ãƒˆ
+	auto flst = std::make_unique<TStringList>();	//ã™ã¹ã¦
+	auto slst = std::make_unique<TStringList>();	//é¸æŠä¸­
 	TStringList *lst = GetCurList();
 	for (int i=0; i<lst->Count; i++) {
 		file_rec *fp = (file_rec*)lst->Objects[i];
@@ -904,85 +949,85 @@ void XCMD_upd_Var()
 		flst->Add(fnam);
 		if (fp->selected) slst->Add(fnam);
 	}
-	XCMD_set_Var(_T("CurFiles"), flst->Text);
-	XCMD_set_Var(_T("SelFiles"), slst->Text);
+	XCMD_set_Var(L"CurFiles", flst->Text);
+	XCMD_set_Var(L"SelFiles", slst->Text);
 
 	//Buffer
 	if (XCMD_BufChanged) {
-		std::unique_ptr<TStringList> b_buf(new TStringList());
+		auto b_buf = std::make_unique<TStringList>();
 		b_buf->Text = XCMD_GetBuffer();
-		XCMD_set_Var(_T("BufferCount"),  b_buf->Count);
-		XCMD_set_Var(_T("BufferLength"), b_buf->Text.Length());
-		int idx = get_ListIntVal(XCMD_VarList, "BufferIndex", -1);
-		XCMD_set_Var(_T("BufferLine"),   (idx>=0 && idx<b_buf->Count)? b_buf->Strings[idx] : EmptyStr);
+		XCMD_set_Var(L"BufferCount",  b_buf->Count);
+		XCMD_set_Var(L"BufferLength", b_buf->Text.Length());
+		int idx = get_ListIntVal(XCMD_VarList, L"BufferIndex", -1);
+		XCMD_set_Var(L"BufferLine",   (idx>=0 && idx<b_buf->Count)? b_buf->Strings[idx] : EmptyStr);
 		XCMD_BufChanged = false;
 	}
 
-	//•Ï”‚Ì‰ğŒˆ
+	//å¤‰æ•°ã®è§£æ±º
 	if (!XCMD_prm.IsEmpty()) XCMD_prm = XCMD_eval_Var(XCMD_prm);
 }
 
 //---------------------------------------------------------------------------
-//sƒGƒR[
+//è¡Œã‚¨ã‚³ãƒ¼
 //---------------------------------------------------------------------------
 void XCMD_EchoLn()
 {
 	if (XCMD_xlp && XCMD_echo_on) {
 		UnicodeString msg;
-		if (XCMD_echo_lno && XCMD_xlp->LineNo>0) msg.sprintf(_T("%3u: "), XCMD_xlp->LineNo);
+		if (XCMD_echo_lno && XCMD_xlp->LineNo>0) msg.sprintf(L"%3u: ", XCMD_xlp->LineNo);
 		msg += XCMD_xlp->CmdStr;
 		AddLog(msg);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒoƒbƒOî•ñ‚Ì•\¦
+//ãƒ‡ãƒãƒƒã‚°æƒ…å ±ã®è¡¨ç¤º
 //---------------------------------------------------------------------------
 void XCMD_ShowDebugInf(
-	UnicodeString err)	//ƒGƒ‰[	(default = EmptyStr)
+	UnicodeString err)	//ã‚¨ãƒ©ãƒ¼	(default = EmptyStr)
 {
 	if (!DebugForm || !DebugForm->Visible) return;
 
 	if (XCMD_xlp && !XCMD_xlp->FileName.IsEmpty()) {
 		cmdf_rec *cp = XCMD_xlp->CmdRec;
 		if (cp) {
-			//ƒvƒŒƒrƒ…[
+			//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 			DebugForm->FileName = XCMD_xlp->FileName;
 			DebugForm->SetPreview(cp->file_buf, XCMD_xlp->LineNo - 1);
 
-			//ƒfƒoƒbƒOó‘Ô
-			std::unique_ptr<TStringList> i_lst(new TStringList());
+			//ãƒ‡ãƒãƒƒã‚°çŠ¶æ…‹
+			auto i_lst = std::make_unique<TStringList>();
 			i_lst->AddObject(ExtractFileName(XCMD_xlp->FileName),	(TObject*)LBFLG_STD_FINF);
 			i_lst->AddObject(yen_to_delimiter(ExtractFilePath(XCMD_xlp->FileName)), (TObject*)LBFLG_STD_FINF);
 			i_lst->AddObject(get_FileInfStr(XCMD_xlp->FileName),	(TObject*)LBFLG_STD_FINF);
 
-			UnicodeString dbgstt = get_PropTitle(_T("ƒfƒoƒbƒOó‘Ô"));
+			UnicodeString dbgstt = get_PropTitle(L"ãƒ‡ãƒãƒƒã‚°çŠ¶æ…‹");
 			if (!err.IsEmpty()) {
-				dbgstt.cat_sprintf(_T("ƒGƒ‰[I—¹ [%s]"), err.c_str());
+				dbgstt.cat_sprintf(L"ã‚¨ãƒ©ãƒ¼çµ‚äº† [%s]", err.c_str());
 			}
 			else {
-				dbgstt.cat_sprintf(_T("%s"),
-						!XCMD_Debugging? _T("----") :
-					XCMD_xlp->EndOfCmds? _T("I—¹") :
-						  XCMD_Debug_Go? _T("Às’†") : _T("’â~’†"));
+				dbgstt.cat_sprintf(L"%s",
+						!XCMD_Debugging? L"----" :
+					XCMD_xlp->EndOfCmds? L"çµ‚äº†" :
+						  XCMD_Debug_Go? L"å®Ÿè¡Œä¸­" : L"åœæ­¢ä¸­");
 			}
 			i_lst->AddObject(dbgstt, (TObject*)LBFLG_DEBUG);
 
 			//Repeat
 			if (XCMD_xlp->RepLevel!=-1) {
 				for (int i=0; i<=XCMD_xlp->RepLevel; i++) {
-					dbgstt = get_PropTitle("Repeat" + IntToStr(i + 1));
+					dbgstt = get_PropTitle(L"Repeat" + IntToStr(i + 1));
 					int r_cnt = XCMD_xlp->RepCnt[i];
 					switch (r_cnt) {
-					case -2: dbgstt += "–³ŒÀ";	break;
-					case -1: dbgstt += "Y/N";	break;
-					default: dbgstt.cat_sprintf(_T("%3u"), r_cnt);
+					case -2: dbgstt += L"ç„¡é™";	break;
+					case -1: dbgstt += L"Y/N";	break;
+					default: dbgstt.cat_sprintf(L"%3u", r_cnt);
 					}
 					i_lst->Add(dbgstt);
 				}
 			}
 
-			//ŠÄ‹•Ï”
+			//ç›£è¦–å¤‰æ•°
 			if (XCMD_WatchList->Count>0) {
 				i_lst->Add(EmptyStr);
 				for (int i=0; i<XCMD_WatchList->Count; i++) {
@@ -991,7 +1036,7 @@ void XCMD_ShowDebugInf(
 				}
 			}
 
-			//ƒ†[ƒU’è‹`•Ï”
+			//ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°
 			if (XCMD_VarList->Count>0) {
 				i_lst->Add(EmptyStr);
 				XCMD_get_UsrVarList(i_lst.get());
@@ -1002,34 +1047,34 @@ void XCMD_ShowDebugInf(
 }
 
 //===========================================================================
-//IˆÈ‰º‚ÌŠÖ”‚Å‚ÍAƒGƒ‰[”­¶‚É EAbort —áŠO‚ª‘—o‚³‚ê‚Ü‚·B
+//ï¼ä»¥ä¸‹ã®é–¢æ•°ã§ã¯ã€ã‚¨ãƒ©ãƒ¼ç™ºç”Ÿæ™‚ã« EAbort ä¾‹å¤–ãŒé€å‡ºã•ã‚Œã¾ã™ã€‚
 //===========================================================================
 
 //---------------------------------------------------------------------------
-//˜_—®‚Ì•]‰¿
+//è«–ç†å¼ã®è©•ä¾¡
 //---------------------------------------------------------------------------
 bool XCMD_EvalCnd(TStringDynArray lst)
 {
-	std::unique_ptr<TStringList> res_lst(new TStringList());
+	auto res_lst = std::make_unique<TStringList>();
 	for (int i=0; i<lst.Length; i++) res_lst->Add(lst[i]);
 
 	//.and.
 	for (;;) {
-		int idx  = res_lst->IndexOf("and");	if (idx==-1) break;
+		int idx  = res_lst->IndexOf(L"and");	if (idx==-1) break;
 		int idx0 = idx - 1;
 		int idx1 = idx + 1;
-		if (idx<0 || idx1>=res_lst->Count) UserAbort(USTR_SyntaxError);
-		res_lst->Strings[idx0] = (equal_1(res_lst->Strings[idx0]) && equal_1(res_lst->Strings[idx1]))? "1" : "0";
+		if (idx0<0 || idx1>=res_lst->Count) UserAbort(USTR_SyntaxError);
+		res_lst->Strings[idx0] = (equal_1(res_lst->Strings[idx0]) && equal_1(res_lst->Strings[idx1]))? L"1" : L"0";
 		res_lst->Delete(idx); res_lst->Delete(idx);
 	}
 
 	//.or.
 	for (;;) {
-		int idx  = res_lst->IndexOf("or");	if (idx==-1) break;
+		int idx  = res_lst->IndexOf(L"or");	if (idx==-1) break;
 		int idx0 = idx - 1;
 		int idx1 = idx + 1;
-		if (idx<0 || idx1>=res_lst->Count) UserAbort(USTR_SyntaxError);
-		res_lst->Strings[idx0] = (equal_1(res_lst->Strings[idx0]) || equal_1(res_lst->Strings[idx1]))? "1" : "0";
+		if (idx0<0 || idx1>=res_lst->Count) UserAbort(USTR_SyntaxError);
+		res_lst->Strings[idx0] = (equal_1(res_lst->Strings[idx0]) || equal_1(res_lst->Strings[idx1]))? L"1" : L"0";
 		res_lst->Delete(idx);  res_lst->Delete(idx);
 	}
 
@@ -1037,31 +1082,31 @@ bool XCMD_EvalCnd(TStringDynArray lst)
 }
 
 //---------------------------------------------------------------------------
-//If•¶‚Ìˆ—
+//Ifæ–‡ã®å‡¦ç†
 //---------------------------------------------------------------------------
 bool XCMD_Control()
 {
-	//If•¶
-	if (remove_top_text(XCMD_cmd, "If")) {
-		TStringDynArray cnd_lst = SplitString(XCMD_cmd, ".");
+	//Ifæ–‡
+	if (remove_top_text(XCMD_cmd, L"If")) {
+		TStringDynArray cnd_lst = SplitString(XCMD_cmd, L".");
 		if (cnd_lst.Length%2==0) UserAbort(USTR_SyntaxError);
 
 		for (int i=0; i<cnd_lst.Length; i++) {
 			UnicodeString cnd = cnd_lst[i];
-			if (SameText(cnd, "and") || SameText(cnd, "or")) {
+			if (SameText(cnd, L"and") || SameText(cnd, L"or")) {
 				cnd_lst[i] = cnd.LowerCase();
 				continue;
 			}
 
-			bool if_not = remove_top_text(cnd, "Not") || remove_top_s(cnd, '!');
+			bool if_not = remove_top_text(cnd, L"Not") || remove_top_s(cnd, L'!');
 			bool cnd_res = false;
 
 			switch (idx_of_word_i(
-				"True|False|Selected|Dir|File|Arc|Sel|Top|End|Left|"					//0`9
-				"Right|Empty|Root|Remote|Removable|Virtual|Work|Found|Yes|No|"			//10`19
-				"Cancel|SelMask|PathMask|Task|Suspend|Binary|Log|HtmTxt|Marked|Image|"	//20`29
-				"Shift|Ctrl|Alt|Grep|Connected|Primary|Duplicated|FTP|ADS|Git|"			//30`39
-				"TimeOut",																//40`
+				L"True|False|Selected|Dir|File|Arc|Sel|Top|End|Left|"					//0ï½9
+				L"Right|Empty|Root|Remote|Removable|Virtual|Work|Found|Yes|No|"			//10ï½19
+				L"Cancel|SelMask|PathMask|Task|Suspend|Binary|Log|HtmTxt|Marked|Image|"	//20ï½29
+				L"Shift|Ctrl|Alt|Grep|Connected|Primary|Duplicated|FTP|ADS|Git|"			//30ï½39
+				L"TimeOut",																//40ï½
 				cnd))
 			{
 			case  0: cnd_res = XCMD_matched;							break;
@@ -1142,7 +1187,7 @@ bool XCMD_Control()
 
 			case 40:	//IfTimeOut
 				if (XCMD_tim_cnt>0)
-					cnd_res = ((int)(GetTickCount() - XCMD_start_cnt) > XCMD_tim_cnt);
+					cnd_res = (GetTickCount() - XCMD_start_cnt > (DWORD)XCMD_tim_cnt);
 				else if (XCMD_tim_t>TDateTime(0))
 					cnd_res = (CompareDateTime(Now(), XCMD_tim_t)==GreaterThanValue);
 				break;
@@ -1151,10 +1196,10 @@ bool XCMD_Control()
 				UserAbort(USTR_SyntaxError);
 			}
 
-			//”Û’è
+			//å¦å®š
 			if (if_not) cnd_res = !cnd_res;
 
-			cnd_lst[i].sprintf(_T("%s"), cnd_res? _T("1") : _T("0"));
+			cnd_lst[i].sprintf(L"%s", cnd_res? L"1" : L"0");
 		} //for
 
 		if (!XCMD_xlp->proc_IfCnd(XCMD_EvalCnd(cnd_lst), XCMD_prm)) throw EAbort(XCMD_xlp->ErrMsg);
@@ -1162,12 +1207,12 @@ bool XCMD_Control()
 	else if (XCMD_xlp->proc_IfElseEnd(XCMD_cmd)) {
 		;
 	}
-	//Repeat•¶
+	//Repeatæ–‡
 	else if (XCMD_xlp->proc_Repeat(XCMD_cmd, XCMD_prm)) {
 		if (!XCMD_xlp->ErrMsg.IsEmpty()) throw EAbort(XCMD_xlp->ErrMsg);
 	}
-	//Goto•¶
-	else if (SameText(XCMD_cmd, "Goto")) {
+	//Gotoæ–‡
+	else if (SameText(XCMD_cmd, L"Goto")) {
 		if (!XCMD_xlp->proc_Goto(XCMD_prm)) throw EAbort(XCMD_xlp->ErrMsg);
 	}
 	else {
@@ -1178,26 +1223,26 @@ bool XCMD_Control()
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñƒ}ƒbƒ`
+//æ–‡å­—åˆ—ãƒãƒƒãƒ
 //---------------------------------------------------------------------------
 void XCMD_match_Str(UnicodeString prm, UnicodeString s)
 {
-	XCMD_set_Var(_T("MatchedStr"), ptn_match_str(prm, s));
-	XCMD_matched = !ListVal_is_empty(XCMD_VarList, "MatchedStr");
+	XCMD_set_Var(L"MatchedStr", ptn_match_str(prm, s));
+	XCMD_matched = !ListVal_is_empty(XCMD_VarList, L"MatchedStr");
 }
 //---------------------------------------------------------------------------
 void XCMD_match_Buffer(UnicodeString prm)
 {
-	std::unique_ptr<TStringList> b_buf(new TStringList());
+	auto b_buf = std::make_unique<TStringList>();
 	b_buf->Text = XCMD_GetBuffer();
 
 	UnicodeString rstr;
 	for (int i=0; i<b_buf->Count && rstr.IsEmpty(); i++) {
 		rstr = ptn_match_str(prm, b_buf->Strings[i]);
 		if (!rstr.IsEmpty()) {
-			XCMD_set_Var(_T("MatchedStr"),	rstr);
-			XCMD_set_Var(_T("BufferIndex"),	i);
-			XCMD_set_Var(_T("BufferLine"),	b_buf->Strings[i]);
+			XCMD_set_Var(L"MatchedStr",	rstr);
+			XCMD_set_Var(L"BufferIndex",	i);
+			XCMD_set_Var(L"BufferLine",	b_buf->Strings[i]);
 		}
 	}
 	XCMD_matched = !rstr.IsEmpty();
@@ -1208,15 +1253,15 @@ void XCMD_MatchExt(UnicodeString prm, UnicodeString fext)
 	XCMD_matched = false;
 	TStringDynArray ext_lst = split_strings_semicolon(prm);
 	for (int i=0; i<ext_lst.Length && !XCMD_matched; i++) XCMD_matched = test_FileExt(fext, ext_lst[i]);
-	if (XCMD_matched) XCMD_set_Var(_T("MatchedStr"), fext);
+	if (XCMD_matched) XCMD_set_Var(L"MatchedStr", fext);
 }
 
 //---------------------------------------------------------------------------
-//Set : •Ï”‚Ìİ’è
+//Set : å¤‰æ•°ã®è¨­å®š
 //---------------------------------------------------------------------------
 void XCMD_Set(UnicodeString prm)
 {
-	TMatch mt = TRegEx::Match(prm, "[\\+\\-\\*/%]*=");
+	TMatch mt = TRegEx::Match(prm, L"[\\+\\-\\*/%]*=");
 	if (!mt.Success) UserAbort(USTR_SyntaxError);
 	UnicodeString opstr = mt.Value;
 	UnicodeString vnam	= get_tkn(prm, opstr);
@@ -1224,79 +1269,87 @@ void XCMD_Set(UnicodeString prm)
 	UnicodeString vstr	= XCMD_VarList->Values[vnam];
 	UnicodeString nstr	= exclude_quot(get_tkn_r(prm, opstr));
 	UnicodeString rstr;
-	//•¡‡‰‰Zq
-	if (!SameStr(opstr, "=")) {
-		//Œ³‚Ì•Ï”‚Ì‘®‚ğƒ`ƒFƒbƒN
-		int t_flag = TRegEx::IsMatch(vstr, "\\d{4}/\\d{2}/\\d{2}\\s\\d{2}:\\d{2}:\\d{2}")? 0 :
-											TRegEx::IsMatch(vstr, "\\d{4}/\\d{2}/\\d{2}")? 1 :
-											TRegEx::IsMatch(vstr, "\\d{2}:\\d{2}:\\d{2}")? 2 : -1;
-		//ŠÔ‰‰Z
+	//è¤‡åˆæ¼”ç®—å­
+	if (!SameStr(opstr, L"=")) {
+		//å…ƒã®å¤‰æ•°ã®æ›¸å¼ã‚’ãƒã‚§ãƒƒã‚¯
+		int t_flag = TRegEx::IsMatch(vstr, L"\\d{4}/\\d{2}/\\d{2}\\s\\d{2}:\\d{2}:\\d{2}")? 0 :
+										TRegEx::IsMatch(vstr, L"\\d{4}/\\d{2}/\\d{2}")? 1 :
+										TRegEx::IsMatch(vstr, L"\\d{2}:\\d{2}:\\d{2}")? 2 : -1;
+		//æ™‚é–“æ¼”ç®—
 		if (t_flag!=-1) {
 			try {
-				TDateTime vt = str_to_DateTime(vstr);			//Œ³‚Ì•Ï”
+				TDateTime vt = str_to_DateTime(vstr);			//å…ƒã®å¤‰æ•°
 				TDateTime nt = str_to_DateTime(nstr, true);
-				//‰‰Z
-				if		(SameStr(opstr, "+=")) vt += nt;
-				else if (SameStr(opstr, "-=")) vt -= nt;
+				//æ¼”ç®—
+				if		(SameStr(opstr, L"+=")) vt += nt;
+				else if (SameStr(opstr, L"-=")) vt -= nt;
 				else UserAbort(USTR_SyntaxError);
 
-				//Œ‹‰Ê‚Ìİ’è
+				//çµæœã®è¨­å®š
 				if		(t_flag==0) rstr = format_DateTime(vt);
 				else if (t_flag==1) rstr = format_Date(vt);
-				else if (t_flag==2) rstr = FormatDateTime("hh:nn:ss", vt);
+				else if (t_flag==2) rstr = FormatDateTime(L"hh:nn:ss", vt);
 			}
 			catch (EConvertError &e) {
 				t_flag = -1;
 			}
 		}
-		//ŠÔˆÈŠO‚Ì‰‰Z
+		//æ™‚é–“ä»¥å¤–ã®æ¼”ç®—
 		if (t_flag==-1) {
 			try {
-				//®”‰‰Z
+				//æ•´æ•°æ¼”ç®—
 				if (!vstr.IsEmpty() && !nstr.IsEmpty()) {
 					int v = vstr.ToInt();
 					int n = nstr.ToInt();
-					if (SameStr(opstr, "/=") && n==0) SysErrAbort(DISP_E_DIVBYZERO);
+					int op = idx_of_word_i(L"+=|-=|*=|/=|%=", opstr);
+					if ((op==3 || op==4) && n==0) SysErrAbort(DISP_E_DIVBYZERO);
+					if ((op==3 || op==4) && v==INT_MIN && n==-1)
+						UserAbort(USTR_IllegalParam);
 
-					switch (idx_of_word_i("+=|-=|*=|/=|%=", opstr)) {
-					case 0: v += n; break;
-					case 1: v -= n; break;
-					case 2: v *= n; break;
-					case 3: v /= n; break;
-					case 4: v %= n; break;
+					__int64 result = v;
+					switch (op) {
+					case 0: result = (__int64)v + n; break;
+					case 1: result = (__int64)v - n; break;
+					case 2: result = (__int64)v * n; break;
+					case 3: result = v / n; break;
+					case 4: result = v % n; break;
+					default: UserAbort(USTR_SyntaxError);
 					}
+					if (result<INT_MIN || result>INT_MAX)
+						UserAbort(USTR_IllegalParam);
+					v = (int)result;
 
-					rstr.sprintf(_T("%0*d"), vstr.Length(), v);
+					rstr.sprintf(L"%0*d", vstr.Length(), v);
 				}
-				else if (SameStr(opstr, "+=")) {
+				else if (SameStr(opstr, L"+=")) {
 					rstr = vstr + nstr;
 				}
 			}
 			catch (EConvertError &e) {
-				if (SameStr(opstr, "+="))
+				if (SameStr(opstr, L"+="))
 					rstr = vstr + nstr;
 				else
 					UserAbort(USTR_SyntaxError);
 			}
 		}
 	}
-	//‘ã“ü
+	//ä»£å…¥
 	else {
 		rstr = nstr;
 	}
 
-	//•Ï”XV
+	//å¤‰æ•°æ›´æ–°
 	XCMD_VarList->Values[vnam] = rstr;
-	if (SameText(vnam, "CodePage")) XCMD_chg_CodePage = true;
+	if (SameText(vnam, L"CodePage")) XCMD_chg_CodePage = true;
 
-	//BufferXV
-	if (contained_wd_i(_T("Buffer|BufferIndex"), vnam)) {
+	//Bufferæ›´æ–°
+	if (contained_wd_i(L"Buffer|BufferIndex", vnam)) {
 		XCMD_BufChanged = true;
 	}
-	else if (SameText(vnam, "BufferLine")) {
-		std::unique_ptr<TStringList> b_buf(new TStringList());
+	else if (SameText(vnam, L"BufferLine")) {
+		auto b_buf = std::make_unique<TStringList>();
 		b_buf->Text = XCMD_GetBuffer();
-		int idx = get_ListIntVal(XCMD_VarList, "BufferIndex", -1);
+		int idx = get_ListIntVal(XCMD_VarList, L"BufferIndex", -1);
 		if (idx>=0 && idx<b_buf->Count) {
 			b_buf->Strings[idx] = rstr;
 			XCMD_BufChanged = true;
@@ -1305,44 +1358,44 @@ void XCMD_Set(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//Add : •Ï”‚Ös’Ç‰Á
+//Add : å¤‰æ•°ã¸è¡Œè¿½åŠ 
 //---------------------------------------------------------------------------
 void XCMD_Add(UnicodeString prm)
 {
-	if (!ContainsStr(prm, "<<")) UserAbort(USTR_SyntaxError);
-	std::unique_ptr<TStringList> v_buf(new TStringList());
-	UnicodeString vnam = get_tkn(prm, "<<");
+	if (!ContainsStr(prm, L"<<")) UserAbort(USTR_SyntaxError);
+	auto v_buf = std::make_unique<TStringList>();
+	UnicodeString vnam = get_tkn(prm, L"<<");
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
 	v_buf->Text = XCMD_VarList->Values[vnam];
-	UnicodeString lbuf = exclude_quot(get_tkn_r(prm, "<<"));
-	while (ends_tchs("\r\n", lbuf)) delete_end(lbuf);
+	UnicodeString lbuf = exclude_quot(get_tkn_r(prm, L"<<"));
+	while (ends_tchs(L"\r\n", lbuf)) delete_end(lbuf);
 	v_buf->Add(lbuf);
 	XCMD_VarList->Values[vnam] = v_buf->Text;
-	if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+	if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 }
 //---------------------------------------------------------------------------
-//Ins : •Ï”‚Ìæ“ª‚És‘}“ü
+//Ins : å¤‰æ•°ã®å…ˆé ­ã«è¡ŒæŒ¿å…¥
 //---------------------------------------------------------------------------
 void XCMD_Ins(UnicodeString prm)
 {
-	if (!ContainsStr(prm, "<<")) UserAbort(USTR_SyntaxError);
-	std::unique_ptr<TStringList> v_buf(new TStringList());
-	UnicodeString vnam = get_tkn(prm, "<<");
+	if (!ContainsStr(prm, L"<<")) UserAbort(USTR_SyntaxError);
+	auto v_buf = std::make_unique<TStringList>();
+	UnicodeString vnam = get_tkn(prm, L"<<");
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
 	v_buf->Text = XCMD_VarList->Values[vnam];
-	UnicodeString lbuf = exclude_quot(get_tkn_r(prm, "<<"));
-	while (ends_tchs("\r\n", lbuf)) delete_end(lbuf);
+	UnicodeString lbuf = exclude_quot(get_tkn_r(prm, L"<<"));
+	while (ends_tchs(L"\r\n", lbuf)) delete_end(lbuf);
 	v_buf->Insert(0, lbuf);
 	XCMD_VarList->Values[vnam] = v_buf->Text;
-	if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+	if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 }
 
 //---------------------------------------------------------------------------
-//Mid : •”•ª•¶š—ñ‚Ìæ“¾
+//Mid : éƒ¨åˆ†æ–‡å­—åˆ—ã®å–å¾—
 //---------------------------------------------------------------------------
 void XCMD_Mid(UnicodeString prm)
 {
-	TStringDynArray prmlst = SplitString(prm, ";");
+	TStringDynArray prmlst = SplitString(prm, L";");
 	if (prmlst.Length<2) UserAbort(USTR_SyntaxError);
 	UnicodeString vnam = prmlst[0];
 	if (vnam.IsEmpty())  UserAbort(USTR_SyntaxError);
@@ -1361,13 +1414,13 @@ void XCMD_Mid(UnicodeString prm)
 		}
 		vstr = vstr.SubString(n1, n2);
 		XCMD_VarList->Values[vnam] = vstr;
-		if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+		if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 	}
 }
 //---------------------------------------------------------------------------
 void XCMD_Right(UnicodeString prm)
 {
-	TStringDynArray prmlst = SplitString(prm, ";");
+	TStringDynArray prmlst = SplitString(prm, L";");
 	if (prmlst.Length<2) UserAbort(USTR_SyntaxError);
 	UnicodeString vnam = prmlst[0];
 	if (vnam.IsEmpty())  UserAbort(USTR_SyntaxError);
@@ -1379,7 +1432,7 @@ void XCMD_Right(UnicodeString prm)
 	if (n1>1) {
 		vstr = vstr.SubString(n1, n2);
 		XCMD_VarList->Values[vnam] = vstr;
-		if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+		if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 	}
 }
 //---------------------------------------------------------------------------
@@ -1388,32 +1441,32 @@ void XCMD_Trim(UnicodeString prm)
 	UnicodeString vnam = prm;
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
 	XCMD_VarList->Values[vnam] = Trim(XCMD_VarList->Values[vnam]);
-	if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+	if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 }
 
 //---------------------------------------------------------------------------
-//Input : ƒ†[ƒU’è‹`•Ï”‚Ì“ü—Í
+//Input : ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°ã®å…¥åŠ›
 //---------------------------------------------------------------------------
 void XCMD_Input(UnicodeString prm)
 {
 	UnicodeString tit, msg, vnam;
-	if (remove_top_s(prm, ':')) {
-		prm = ReplaceStr(prm, ":\\", "\f");	//‹æØ‚è‚Æ‚Ì¬“¯‚ğ”ğ‚¯‚é‚½‚ßˆê’uŠ·
-		TStringDynArray prmlst = SplitString(prm, ":");
+	if (remove_top_s(prm, L':')) {
+		prm = ReplaceStr(prm, L":\\", L"\f");	//åŒºåˆ‡ã‚Šã¨ã®æ··åŒã‚’é¿ã‘ã‚‹ãŸã‚ä¸€æ™‚ç½®æ›
+		TStringDynArray prmlst = SplitString(prm, L":");
 		if (prmlst.Length>0) vnam = prmlst[prmlst.Length - 1];
-		if (prmlst.Length>1) tit  = ReplaceStr(prmlst[0], "\f", ":\\");
-		if (prmlst.Length>2) msg  = ReplaceStr(prmlst[1], "\f", ":\\");
+		if (prmlst.Length>1) tit  = ReplaceStr(prmlst[0], L"\f", L":\\");
+		if (prmlst.Length>2) msg  = ReplaceStr(prmlst[1], L"\f", L":\\");
 	}
 	else {
 		vnam = prm;
 	}
 
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
-	if (msg.IsEmpty())  msg = vnam + "=";
+	if (msg.IsEmpty())  msg = vnam + L"=";
 
 	UnicodeString vstr = XCMD_VarList->Values[vnam];
 
-	if (input_query_ex(def_if_empty(tit, "ƒ†[ƒU’è‹`•Ï”‚Ì“ü—Í").c_str(), msg.c_str(), &vstr)) {
+	if (input_query_ex(def_if_empty(tit, L"ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°ã®å…¥åŠ›").c_str(), msg.c_str(), &vstr)) {
 		XCMD_VarList->Values[vnam] = vstr;
 		XCMD_box_res = mrYes;
 	}
@@ -1421,19 +1474,19 @@ void XCMD_Input(UnicodeString prm)
 		XCMD_box_res = mrCancel;
 	}
 
-	if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+	if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 }
 //---------------------------------------------------------------------------
-//Edit : ƒ†[ƒU’è‹`•Ï”‚Ì•ÒW
+//Edit : ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void XCMD_Edit(UnicodeString prm)
 {
 	UnicodeString tit, msg, vnam;
-	if (remove_top_s(prm, ':')) {
-		prm = ReplaceStr(prm, ":\\", "\f");	//‹æØ‚è‚Æ‚Ì¬“¯‚ğ”ğ‚¯‚é‚½‚ßˆê’uŠ·
-		TStringDynArray prmlst = SplitString(prm, ":");
+	if (remove_top_s(prm, L':')) {
+		prm = ReplaceStr(prm, L":\\", L"\f");	//åŒºåˆ‡ã‚Šã¨ã®æ··åŒã‚’é¿ã‘ã‚‹ãŸã‚ä¸€æ™‚ç½®æ›
+		TStringDynArray prmlst = SplitString(prm, L":");
 		if (prmlst.Length>0) vnam = prmlst[prmlst.Length - 1];
-		if (prmlst.Length>1) tit  = ReplaceStr(prmlst[0], "\f", ":\\");
+		if (prmlst.Length>1) tit  = ReplaceStr(prmlst[0], L"\f", L":\\");
 	}
 	else {
 		vnam = prm;
@@ -1441,8 +1494,8 @@ void XCMD_Edit(UnicodeString prm)
 
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
 
-	if (!MemoForm) MemoForm = new TMemoForm(Application->MainForm);	//‰‰ñ‚É“®“Iì¬
-	MemoForm->Caption = def_if_empty(tit, "ƒ†[ƒU’è‹`•Ï”‚Ì•ÒW");
+	if (!MemoForm) MemoForm = new TMemoForm(Application->MainForm);	//åˆå›ã«å‹•çš„ä½œæˆ
+	MemoForm->Caption = def_if_empty(tit, L"ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°ã®ç·¨é›†");
 	MemoForm->LinesBuff->Text = XCMD_VarList->Values[vnam];
 	if (MemoForm->ShowModal()==mrOk) {
 		XCMD_VarList->Values[vnam] = MemoForm->LinesBuff->Text;
@@ -1452,17 +1505,17 @@ void XCMD_Edit(UnicodeString prm)
 		XCMD_box_res = mrCancel;
 	}
 
-	if (SameText(vnam, "Buffer")) XCMD_BufChanged = true;
+	if (SameText(vnam, L"Buffer")) XCMD_BufChanged = true;
 }
 
 //---------------------------------------------------------------------------
-//ƒ‰ƒ“ƒ_ƒ€’l‚ğİ’è
+//ãƒ©ãƒ³ãƒ€ãƒ å€¤ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void XCMD_Random(UnicodeString prm)
 {
-	if (!ContainsStr(prm, "=")) UserAbort(USTR_SyntaxError);
+	if (!ContainsStr(prm, L"=")) UserAbort(USTR_SyntaxError);
 
-	UnicodeString vnam = split_tkn(prm, '=');
+	UnicodeString vnam = split_tkn(prm, L'=');
 	if (vnam.IsEmpty()) UserAbort(USTR_SyntaxError);
 
 	UnicodeString fmt  = exclude_quot(prm);
@@ -1474,36 +1527,38 @@ void XCMD_Random(UnicodeString prm)
 			if (iswdigit(fmt[i])) {
 				nstr = fmt[i];  cnt = 1;
 			}
-			else s0.cat_sprintf(_T("%c"), fmt[i]);
+			else s0.cat_sprintf(L"%c", fmt[i]);
 			break;
 		case 1:
 			if (!iswdigit(fmt[i])) {
 				s1 = fmt[i];  cnt = 2;
 			}
-			else nstr.cat_sprintf(_T("%c"), fmt[i]);
+			else nstr.cat_sprintf(L"%c", fmt[i]);
 			break;
 		default:
-			s1.cat_sprintf(_T("%c"), fmt[i]);
+			s1.cat_sprintf(L"%c", fmt[i]);
 		}
 	}
 
-	bool z_sw = remove_top_s(nstr, '0');
-	int n = nstr.ToIntDef(0);
+	if (nstr.IsEmpty()) UserAbort(USTR_IllegalParam);
+	bool z_sw = remove_top_s(nstr, L'0');
+	int n = nstr.IsEmpty()? 0 : nstr.ToIntDef(-1);
+	if (n<0 || (!z_sw && n==0) || (z_sw && n==INT_MAX)) UserAbort(USTR_IllegalParam);
 	UnicodeString vstr;
 	if (z_sw)
-		vstr.sprintf(_T("%0*u"), nstr.Length(), Random(n + 1));
+		vstr.sprintf(L"%0*u", nstr.Length(), Random(n + 1));
 	else
-		vstr.sprintf(_T("%u"), Random(n));
+		vstr.sprintf(L"%u", Random(n));
 
 	XCMD_VarList->Values[vnam] = s0 + vstr + s1;
 }
 
 //---------------------------------------------------------------------------
-//Test : •Ï”‚Ì”äŠr
+//Test : å¤‰æ•°ã®æ¯”è¼ƒ
 //---------------------------------------------------------------------------
 bool XCMD_Test(UnicodeString prm)
 {
-	TMatch mt = TRegEx::Match(prm, "([=!<>]=)|[<>]");
+	TMatch mt = TRegEx::Match(prm, L"([=!<>]=)|[<>]");
 	if (!mt.Success) UserAbort(USTR_SyntaxError);
 	UnicodeString opstr = mt.Value;
 	UnicodeString vnam	= get_tkn(prm, opstr);
@@ -1513,7 +1568,7 @@ bool XCMD_Test(UnicodeString prm)
 	int res = StrCmpLogicalW(vstr.c_str(), nstr.c_str());
 
 	bool match = false;
-	switch (idx_of_word_i("==|!=|<=|>=|<|>", opstr)) {
+	switch (idx_of_word_i(L"==|!=|<=|>=|<|>", opstr)) {
 	case 0: match = (res==0);	break;
 	case 1: match = (res!=0);	break;
 	case 2: match = (res<=0);	break;
@@ -1527,25 +1582,25 @@ bool XCMD_Test(UnicodeString prm)
 //---------------------------------------------------------------------------
 int XCMD_GetCodePage()
 {
-	return get_ListIntVal(XCMD_VarList, "CodePage", 932);
+	return get_ListIntVal(XCMD_VarList, L"CodePage", 932);
 }
 //---------------------------------------------------------------------------
 UnicodeString XCMD_GetBuffer()
 {
-	return XCMD_VarList->Values["Buffer"];
+	return XCMD_VarList->Values[L"Buffer"];
 }
 //---------------------------------------------------------------------------
 void XCMD_SetBuffer(UnicodeString s)
 {
-	XCMD_set_Var(_T("Buffer"), s);
+	XCMD_set_Var(L"Buffer", s);
 }
 
 //---------------------------------------------------------------------------
-//FilterBuffer : ƒoƒbƒtƒ@‚ği‚è‚Ş
+//FilterBuffer : ãƒãƒƒãƒ•ã‚¡ã‚’çµã‚Šè¾¼ã‚€
 //---------------------------------------------------------------------------
 void XCMD_FilterBuffer(UnicodeString prm)
 {
-	std::unique_ptr<TStringList> b_buf(new TStringList());
+	auto b_buf = std::make_unique<TStringList>();
 	b_buf->Text = XCMD_GetBuffer();
 	int i = 0;
 	while (i<b_buf->Count) {
@@ -1555,44 +1610,44 @@ void XCMD_FilterBuffer(UnicodeString prm)
 	XCMD_BufChanged = true;
 }
 //---------------------------------------------------------------------------
-//ReplaceBuffer : ƒoƒbƒtƒ@‚Ì•¶š—ñ’uŠ·
+//ReplaceBuffer : ãƒãƒƒãƒ•ã‚¡ã®æ–‡å­—åˆ—ç½®æ›
 //---------------------------------------------------------------------------
 void XCMD_ReplaceBuffer(UnicodeString prm)
 {
-	//’uŠ·ƒpƒ^[ƒ“‰ğÍ
+	//ç½®æ›ãƒ‘ã‚¿ãƒ¼ãƒ³è§£æ
 	UnicodeString o_str, r_str;
 	int p = 1;
 	bool in_qut = false;
 	while (p<=prm.Length()) {
 		WideChar c = prm[p];
-		//ˆø—p•„ŠO
+		//å¼•ç”¨ç¬¦å¤–
 		if (!in_qut) {
-			if (c=='=') {
+			if (c==L'=') {
 				if (p<prm.Length()) r_str = exclude_quot(prm.SubString(p + 1, prm.Length() - p));
 				break;
 			}
-			if (c=='\"') in_qut = true; else o_str.cat_sprintf(_T("%c"), c);
+			if (c==L'\"') in_qut = true; else o_str.cat_sprintf(L"%c", c);
 		}
-		//ˆø—p•„“à
-		else if (c=='\"') in_qut = false; else o_str.cat_sprintf(_T("%c"), c);
+		//å¼•ç”¨ç¬¦å†…
+		else if (c==L'\"') in_qut = false; else o_str.cat_sprintf(L"%c", c);
 		p++;
 	}
 
-	//’uŠ·
+	//ç½®æ›
 	UnicodeString buf_str = XCMD_GetBuffer();
-	//³‹K•\Œ»
+	//æ­£è¦è¡¨ç¾
 	if (is_regex_slash(o_str)) {
 		try {
 			o_str = exclude_top_end(o_str);
-			r_str = ReplaceStr(ReplaceStr(r_str, "\\n", "\n"), "\\r", "\r");
+			r_str = ReplaceStr(ReplaceStr(r_str, L"\\n", L"\n"), L"\\r", L"\r");
 			TRegExOptions opt;
-			opt << roIgnoreCase << roMultiLine;	//‘å¬•¶š–³‹A•¡”sƒ‚[ƒh
-			if (contained_wd_i(_T("^|$|^$"), o_str)) {
-				//¦\rA\n ‚Ì—¼•û‚Éƒ}ƒbƒ`‚µ‚Ä‚µ‚Ü‚¤‚½‚ßAˆê“I‚É \r\n ¨ \n
-				buf_str = ReplaceStr(buf_str, "\r\n", "\n");
-				r_str	= ReplaceStr(r_str,   "\r\n", "\n");
+			opt << roIgnoreCase << roMultiLine;	//å¤§å°æ–‡å­—ç„¡è¦–ã€è¤‡æ•°è¡Œãƒ¢ãƒ¼ãƒ‰
+			if (contained_wd_i(L"^|$|^$", o_str)) {
+				//â€»\rã€\n ã®ä¸¡æ–¹ã«ãƒãƒƒãƒã—ã¦ã—ã¾ã†ãŸã‚ã€ä¸€æ™‚çš„ã« \r\n â†’ \n
+				buf_str = ReplaceStr(buf_str, L"\r\n", L"\n");
+				r_str	= ReplaceStr(r_str,   L"\r\n", L"\n");
 				buf_str = replace_regex_2(buf_str, o_str, r_str, opt);
-				buf_str = ReplaceStr(buf_str, "\n", "\r\n");
+				buf_str = ReplaceStr(buf_str, L"\n", L"\r\n");
 			}
 			else {
 				buf_str = replace_regex_2(buf_str, o_str, r_str, opt);
@@ -1602,7 +1657,7 @@ void XCMD_ReplaceBuffer(UnicodeString prm)
 			UserAbort(USTR_IllegalRegEx);
 		}
 	}
-	//’Êí
+	//é€šå¸¸
 	else {
 		buf_str = ReplaceText(buf_str, o_str, r_str);
 	}
@@ -1612,26 +1667,26 @@ void XCMD_ReplaceBuffer(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//LoadBuffer : ƒoƒbƒtƒ@‚ÉƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş
+//LoadBuffer : ãƒãƒƒãƒ•ã‚¡ã«ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 void XCMD_LoadBuffer(UnicodeString prm)
 {
-	std::unique_ptr<TStringList> f_buf(new TStringList());
-	XCMD_set_Var(_T("CodePage"), load_text_ex(prm, f_buf.get()));
+	auto f_buf = std::make_unique<TStringList>();
+	XCMD_set_Var(L"CodePage", load_text_ex(prm, f_buf.get()));
 	XCMD_SetBuffer(f_buf->Text);
-	XCMD_set_Var(_T("BufferIndex"), 0);
+	XCMD_set_Var(L"BufferIndex", 0);
 	XCMD_BufChanged = true;
 	if (!GlobalErrMsg.IsEmpty()) throw EAbort(GlobalErrMsg);
 }
 
 //---------------------------------------------------------------------------
-//SaveBuffer : ƒoƒbƒtƒ@‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//SaveBuffer : ãƒãƒƒãƒ•ã‚¡ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 void XCMD_SaveBuffer(UnicodeString prm, bool wtBOM)
 {
 	try {
 		std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(XCMD_GetCodePage()));
-		std::unique_ptr<TStringList> f_buf(new TStringList());
+		auto f_buf = std::make_unique<TStringList>();
 		f_buf->Text = XCMD_GetBuffer();
 		f_buf->WriteBOM = wtBOM;
 		f_buf->SaveToFile(prm, enc.get());
@@ -1641,7 +1696,7 @@ void XCMD_SaveBuffer(UnicodeString prm, bool wtBOM)
 	}
 }
 //---------------------------------------------------------------------------
-//AppendBuffer : ƒoƒbƒtƒ@‚ğƒtƒ@ƒCƒ‹‚É’Ç‹L•Û‘¶
+//AppendBuffer : ãƒãƒƒãƒ•ã‚¡ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«è¿½è¨˜ä¿å­˜
 //---------------------------------------------------------------------------
 void XCMD_AppendBuffer(UnicodeString prm)
 {
@@ -1655,7 +1710,7 @@ void XCMD_AppendBuffer(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//MsgBox : ƒƒbƒZ[ƒW•\¦
+//MsgBox : ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸è¡¨ç¤º
 //---------------------------------------------------------------------------
 int XCMD_MsgBox(UnicodeString cmd, UnicodeString prm)
 {
@@ -1663,56 +1718,56 @@ int XCMD_MsgBox(UnicodeString cmd, UnicodeString prm)
 	UnicodeString opt = cmd.SubString(7, 16);
 
 	UnicodeString tit;
-	prm = ReplaceStr(prm, ":\\",  "\f");	//‹æØ‚è‚Æ‚Ì¬“¯‚ğ”ğ‚¯‚é‚½‚ßˆê’uŠ·
-	if (remove_top_s(prm, ':')) tit = ReplaceStr(split_tkn(prm, ':'), "\f", ":\\");
-	prm = ReplaceStr(prm, "\f", ":\\");
+	prm = ReplaceStr(prm, L":\\",  L"\f");	//åŒºåˆ‡ã‚Šã¨ã®æ··åŒã‚’é¿ã‘ã‚‹ãŸã‚ä¸€æ™‚ç½®æ›
+	if (remove_top_s(prm, L':')) tit = ReplaceStr(split_tkn(prm, L':'), L"\f", L":\\");
+	prm = ReplaceStr(prm, L"\f", L":\\");
 
-	//ƒGƒXƒP[ƒvƒV[ƒPƒ“ƒXˆ— ('`' “à‚Í–³‹)
+	//ã‚¨ã‚¹ã‚±ãƒ¼ãƒ—ã‚·ãƒ¼ã‚±ãƒ³ã‚¹å‡¦ç† ('ï½' å†…ã¯ç„¡è¦–)
 	UnicodeString lbuf;
 	bool in_sq = false;
 	while (!prm.IsEmpty()) {
 		WideChar c = split_top_wch(prm);
 		if (in_sq) {
-			if (c=='\'')
+			if (c==L'\'')
 				in_sq = false;
 			else
-				lbuf.cat_sprintf(_T("%c"), c);
+				lbuf.cat_sprintf(L"%c", c);
 		}
 		else {
-			if (c=='\'') {
+			if (c==L'\'') {
 				in_sq = true;
 			}
-			else if (c=='\\') {
-				if		(remove_top_s(prm, 'n'))  lbuf += "\r\n";
-				else if (remove_top_s(prm, '\\')) lbuf += "\\";
+			else if (c==L'\\') {
+				if		(remove_top_s(prm, L'n'))  lbuf += L"\r\n";
+				else if (remove_top_s(prm, L'\\')) lbuf += L"\\";
 				else							  lbuf += split_top_ch(prm);
 			}
 			else {
-				lbuf.cat_sprintf(_T("%c"), c);
+				lbuf.cat_sprintf(L"%c", c);
 			}
 		}
 	}
 	prm = lbuf;
 
 	if		(opt.IsEmpty()) msgbox_OK(prm, tit);
-	else if (SameText(opt, "YN"))  XCMD_box_res = msgbox_Y_N(prm, tit)? mrYes : mrNo;
-	else if (SameText(opt, "YNC")) XCMD_box_res = msgbox_Y_N_C(prm, tit);
+	else if (SameText(opt, L"YN"))  XCMD_box_res = msgbox_Y_N(prm, tit)? mrYes : mrNo;
+	else if (SameText(opt, L"YNC")) XCMD_box_res = msgbox_Y_N_C(prm, tit);
 	else UserAbort(USTR_SyntaxError);
 
 	return XCMD_box_res;
 }
 
 //---------------------------------------------------------------------------
-//PlaySound : ƒTƒEƒ“ƒhÄ¶
+//PlaySound : ã‚µã‚¦ãƒ³ãƒ‰å†ç”Ÿ
 //---------------------------------------------------------------------------
 void XCMD_PlaySound(UnicodeString prm)
 {
-	//’â~
+	//åœæ­¢
 	if (prm.IsEmpty()) {
-		::mciSendString(_T("close TPLYSND"), NULL, 0, NULL);
+		::mciSendString(L"close TPLYSND", NULL, 0, NULL);
 		::PlaySound(NULL, NULL, SND_PURGE);
 	}
-	//Ä¶
+	//å†ç”Ÿ
 	else {
 		if (is_SoundID(prm)) {
 			play_sound_id(prm);
@@ -1726,12 +1781,12 @@ void XCMD_PlaySound(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//FlashWin : ƒrƒWƒ…ƒAƒ‹ƒxƒ‹
+//FlashWin : ãƒ“ã‚¸ãƒ¥ã‚¢ãƒ«ãƒ™ãƒ«
 //---------------------------------------------------------------------------
 void XCMD_FlashWin(UnicodeString prm)
 {
 	if (!prm.IsEmpty()) {
-		int cnt = split_tkn(prm, '_').ToIntDef(0);
+		int cnt = split_tkn(prm, L'_').ToIntDef(0);
 		int tm  = prm.ToIntDef(0);
 		flash_win(cnt, tm);
 	}
@@ -1741,10 +1796,12 @@ void XCMD_FlashWin(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ListVar : •Ï”ˆê——‚ğ•\¦
+//ListVar : å¤‰æ•°ä¸€è¦§ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void XCMD_get_UsrVarList(TStringList *lst)
 {
+	if (!lst || !XCMD_VarList) return;
+
 	for (int i=0; i<XCMD_VarList->Count; i++) {
 		if (!contained_wd_i(XCMD_VarNames, XCMD_VarList->Names[i]))
 			add_PropLine(XCMD_VarList->Names[i], XCMD_VarList->ValueFromIndex[i], lst);
@@ -1753,11 +1810,11 @@ void XCMD_get_UsrVarList(TStringList *lst)
 //---------------------------------------------------------------------------
 void XCMD_ListVar()
 {
-	std::unique_ptr<TStringList> v_buf(new TStringList());
-	std::unique_ptr<TStringList> u_buf(new TStringList());
+	auto v_buf = std::make_unique<TStringList>();
+	auto u_buf = std::make_unique<TStringList>();
 	v_buf->Assign(XCMD_VarList);
 
-	//ƒ†[ƒU’è‹`•Ï”‚ğ’Šo
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°ã‚’æŠ½å‡º
 	int i = 0;
 	while (i<v_buf->Count) {
 		if (!contained_wd_i(XCMD_VarNames, v_buf->Names[i])) {
@@ -1768,14 +1825,14 @@ void XCMD_ListVar()
 	}
 
 	v_buf->Sort();
-	v_buf->Insert(0, "’è‹`Ï‚İ•Ï”");
+	v_buf->Insert(0, L"å®šç¾©æ¸ˆã¿å¤‰æ•°");
 	if (u_buf->Count>0) {
 		u_buf->Sort();
-		u_buf->Insert(0, "ƒ†[ƒU’è‹`•Ï”");
+		u_buf->Insert(0, L"ãƒ¦ãƒ¼ã‚¶å®šç¾©å¤‰æ•°");
 		u_buf->Insert(0, EmptyStr);
 	}
 
-	set_FormTitle(GeneralInfoDlg, _T("•Ï”ˆê——"));
+	set_FormTitle(GeneralInfoDlg, L"å¤‰æ•°ä¸€è¦§");
 	GeneralInfoDlg->isVarList = true;
 	GeneralInfoDlg->GenInfoList->Assign(v_buf.get());
 	GeneralInfoDlg->GenInfoList->AddStrings(u_buf.get());
@@ -1783,7 +1840,7 @@ void XCMD_ListVar()
 }
 
 //---------------------------------------------------------------------------
-//Sleep : ŠÔ‘Ò‚¿
+//Sleep : æ™‚é–“å¾…ã¡
 //---------------------------------------------------------------------------
 void XCMD_Sleep(UnicodeString prm)
 {
@@ -1795,7 +1852,7 @@ void XCMD_Sleep(UnicodeString prm)
 	}
 }
 //---------------------------------------------------------------------------
-//Timer : ƒ^ƒCƒ}[
+//Timer : ã‚¿ã‚¤ãƒãƒ¼
 //---------------------------------------------------------------------------
 void XCMD_Timer(UnicodeString prm)
 {
@@ -1803,8 +1860,8 @@ void XCMD_Timer(UnicodeString prm)
 	XCMD_tim_t	 = 0;
 
 	if (!prm.IsEmpty()) {
-		//
-		if (ContainsStr(prm, ":")) {
+		//æ™‚åˆ»
+		if (ContainsStr(prm, L":")) {
 			try {
 				XCMD_tim_t = str_to_DateTime(prm);
 			}
@@ -1813,10 +1870,10 @@ void XCMD_Timer(UnicodeString prm)
 				UserAbort(USTR_IllegalParam);
 			}
 			XCMD_tim_t += Date();
-			//‚·‚Å‚É‰ß‚¬‚Ä‚¢‚½‚ç—‚“ú
+			//ã™ã§ã«éãã¦ã„ãŸã‚‰ç¿Œæ—¥
 			if (CompareDateTime(Now(), XCMD_tim_t)==GreaterThanValue) XCMD_tim_t = IncDay(XCMD_tim_t, 1);
 		}
-		//ŠÔ
+		//æ™‚é–“
 		else {
 			int ms = param_to_mSec(prm);
 			if (ms<=0) UserAbort(USTR_SyntaxError);
@@ -1832,9 +1889,11 @@ void XCMD_Timer(UnicodeString prm)
 void XCMD_SearchDown(UnicodeString prm, TListBox *lp, TStringList *lst, bool file_only, bool dir_only)
 {
 	int idx = -1;
-	if (ScrMode==SCMD_FLIST && lst) {
-		for (int i=lp->ItemIndex+1; i<lp->Count && idx==-1; i++) {
+	if (ScrMode==SCMD_FLIST && lp && lst) {
+		int count = (lp->Count<lst->Count)? lp->Count : lst->Count;
+		for (int i=lp->ItemIndex+1; i<count && idx==-1; i++) {
 			file_rec *fp = (file_rec*)lst->Objects[i];
+			if (!fp) continue;
 			if ((file_only && fp->is_dir) || (dir_only && !fp->is_dir)) continue;
 			if (!ptn_match_str(prm, ExtractFileName(lst->Strings[i])).IsEmpty()) idx = i;
 		}
@@ -1848,9 +1907,12 @@ void XCMD_SearchDown(UnicodeString prm, TListBox *lp, TStringList *lst, bool fil
 void XCMD_SearchUp(UnicodeString prm, TListBox *lp, TStringList *lst, bool file_only, bool dir_only)
 {
 	int idx = -1;
-	if (ScrMode==SCMD_FLIST) {
-		for (int i=lp->ItemIndex-1; i>=0 && idx==-1; i--) {
+	if (ScrMode==SCMD_FLIST && lp && lst) {
+		int start = lp->ItemIndex - 1;
+		if (start>=lst->Count) start = lst->Count - 1;
+		for (int i=start; i>=0 && idx==-1; i--) {
 			file_rec *fp = (file_rec*)lst->Objects[i];
+			if (!fp) continue;
 			if ((file_only && fp->is_dir) || (dir_only && !fp->is_dir)) continue;
 			if (!ptn_match_str(prm, ExtractFileName(lst->Strings[i])).IsEmpty()) idx = i;
 		}
@@ -1864,14 +1926,14 @@ void XCMD_SearchUp(UnicodeString prm, TListBox *lp, TStringList *lst, bool file_
 //---------------------------------------------------------------------------
 void XCMD_PushIndex(TListBox *lp)
 {
-	if (ScrMode==SCMD_FLIST) XCMD_IdxStack->Add(IntToStr(lp->ItemIndex));
+	if (ScrMode==SCMD_FLIST && lp && XCMD_IdxStack) XCMD_IdxStack->Add(IntToStr(lp->ItemIndex));
 }
 //---------------------------------------------------------------------------
 //PopIndex
 //---------------------------------------------------------------------------
 void XCMD_PopIndex(TListBox *lp)
 {
-	if (ScrMode==SCMD_FLIST && XCMD_IdxStack->Count>0) {
+	if (ScrMode==SCMD_FLIST && lp && XCMD_IdxStack && XCMD_IdxStack->Count>0) {
 		int idx = XCMD_IdxStack->Strings[XCMD_IdxStack->Count - 1].ToIntDef(0);
 		XCMD_IdxStack->Delete(XCMD_IdxStack->Count - 1);
 		lp->ItemIndex = (idx<lp->Count)? idx : lp->Count - 1;
@@ -1882,14 +1944,14 @@ void XCMD_PopIndex(TListBox *lp)
 //---------------------------------------------------------------------------
 void XCMD_PushTopIndex(TListBox *lp)
 {
-	if (ScrMode==SCMD_FLIST) XCMD_TopIdxStack->Add(IntToStr(lp->TopIndex));
+	if (ScrMode==SCMD_FLIST && lp && XCMD_TopIdxStack) XCMD_TopIdxStack->Add(IntToStr(lp->TopIndex));
 }
 //---------------------------------------------------------------------------
 //PopTopIndex
 //---------------------------------------------------------------------------
 void XCMD_PopTopIndex(TListBox *lp)
 {
-	if (ScrMode==SCMD_FLIST && XCMD_TopIdxStack->Count>0) {
+	if (ScrMode==SCMD_FLIST && lp && XCMD_TopIdxStack && XCMD_TopIdxStack->Count>0) {
 		lp->TopIndex = XCMD_TopIdxStack->Strings[XCMD_TopIdxStack->Count - 1].ToIntDef(0);
 		XCMD_TopIdxStack->Delete(XCMD_TopIdxStack->Count - 1);
 	}
@@ -1900,7 +1962,7 @@ void XCMD_PopTopIndex(TListBox *lp)
 //---------------------------------------------------------------------------
 void XCMD_PushVar(UnicodeString prm)
 {
-	if (prm.IsEmpty()) UserAbort(USTR_SyntaxError);
+	if (prm.IsEmpty() || !XCMD_VarStack || !XCMD_VarList) UserAbort(USTR_SyntaxError);
 	XCMD_VarStack->Add(XCMD_VarList->Values[prm]);
 }
 //---------------------------------------------------------------------------
@@ -1908,7 +1970,7 @@ void XCMD_PushVar(UnicodeString prm)
 //---------------------------------------------------------------------------
 void XCMD_PopVar(UnicodeString prm)
 {
-	if (prm.IsEmpty()) UserAbort(USTR_SyntaxError);
+	if (prm.IsEmpty() || !XCMD_VarStack || !XCMD_VarList) UserAbort(USTR_SyntaxError);
 	if (XCMD_VarStack->Count>0) {
 		XCMD_VarList->Values[prm] = XCMD_VarStack->Strings[XCMD_VarStack->Count - 1];
 		XCMD_VarStack->Delete(XCMD_VarStack->Count - 1);
@@ -1916,63 +1978,65 @@ void XCMD_PopVar(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚Ìİ’è
+//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã®è¨­å®š
 //---------------------------------------------------------------------------
 void XCMD_SetFileTime(UnicodeString prm)
 {
 	TDateTime dt;
 	try {
-		if (TRegEx::IsMatch(prm, "^\\d{4}/\\d{2}/\\d{2}\\s\\d{2}:\\d{2}:\\d{2}"))
+		if (TRegEx::IsMatch(prm, L"^\\d{4}/\\d{2}/\\d{2}\\s\\d{2}:\\d{2}:\\d{2}"))
 			dt = str_to_DateTime(prm);
-		else if (TRegEx::IsMatch(prm, "^\\d{4}/\\d{2}/\\d{2}"))
+		else if (TRegEx::IsMatch(prm, L"^\\d{4}/\\d{2}/\\d{2}"))
 			dt = str_to_DateTime(prm);
-		else if (TRegEx::IsMatch(prm, "^\\d{2}:\\d{2}:\\d{2}"))
-			dt = str_to_DateTime(prm.Insert(XCMD_VarList->Values["FileTime"].SubString(1, 11), 1));
+		else if (TRegEx::IsMatch(prm, L"^\\d{2}:\\d{2}:\\d{2}"))
+			dt = str_to_DateTime(prm.Insert(XCMD_VarList->Values[L"FileTime"].SubString(1, 11), 1));
 		else UserAbort(USTR_IllegalParam);
 	}
 	catch (EConvertError &e) {
 		UserAbort(USTR_IllegalParam);
 	}
-	if (!set_file_age(XCMD_cur_f_name, dt, ForceDel)) TextAbort(_T("ƒ^ƒCƒ€ƒXƒ^ƒ“ƒvİ’è‚É¸”s‚µ‚Ü‚µ‚½B"));
+	if (!set_file_age(XCMD_cur_f_name, dt, ForceDel)) TextAbort(L"ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—è¨­å®šã«å¤±æ•—ã—ã¾ã—ãŸã€‚");
 }
 
 //---------------------------------------------------------------------------
-//ReadINI : INIƒtƒ@ƒCƒ‹‚©‚ç“Ç
+//ReadINI : INIãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰èª­è¾¼
 //---------------------------------------------------------------------------
 void XCMD_ReadINI(UnicodeString prm)
 {
-	if (!ContainsStr(prm, "=")) UserAbort(USTR_SyntaxError);
+	if (!ContainsStr(prm, L"=")) UserAbort(USTR_SyntaxError);
 
-	XCMD_VarList->Values[get_tkn(prm, '=')] = IniFile->ReadString("ExeCommands", exclude_quot(get_tkn_r(prm, '=')));
+	XCMD_VarList->Values[get_tkn(prm, L'=')] = IniFile->ReadString(L"ExeCommands", exclude_quot(get_tkn_r(prm, L'=')));
 }
 //---------------------------------------------------------------------------
-//WriteINI : INIƒtƒ@ƒCƒ‹‚É‘
+//WriteINI : INIãƒ•ã‚¡ã‚¤ãƒ«ã«æ›¸è¾¼
 //---------------------------------------------------------------------------
 void XCMD_WriteINI(UnicodeString prm)
 {
-	if (!ContainsStr(prm, "=")) UserAbort(USTR_SyntaxError);
+	if (!ContainsStr(prm, L"=")) UserAbort(USTR_SyntaxError);
 
-	IniFile->WriteString("ExeCommands", get_tkn(prm, '='), exclude_quot(get_tkn_r(prm, '=')));
+	IniFile->WriteString(L"ExeCommands", get_tkn(prm, L'='), exclude_quot(get_tkn_r(prm, L'=')));
 }
 
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹‚ÌÀs
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 bool XCMD_ShellExe(UnicodeString cmd, UnicodeString prm, UnicodeString wdir,
-	UnicodeString opt)	//H=”ñ•\¦/ W=I—¹‘Ò‚¿
+	UnicodeString opt)	//H=éè¡¨ç¤º/ W=çµ‚äº†å¾…ã¡
 {
 	wdir = ExcludeTrailingPathDelimiter(wdir);
-	XCMD_set_Var(_T("ExitCode"), EmptyStr);
+	XCMD_set_Var(L"ExitCode", EmptyStr);
 
-	DWORD exit_code;
-	std::unique_ptr<TStringList> o_lst(new TStringList());
+	DWORD exit_code = 0;
+	auto o_lst = std::make_unique<TStringList>();
 	if (!Execute_ex(cmd, prm, wdir, opt, &exit_code, o_lst.get())) return false;
 
-	if (contains_wd_i(opt, "W|O|L")) {
-		XCMD_set_Var(_T("ExitCode"), (int)exit_code);
-		if (ContainsStr(opt, "O")) {
-			if (SameText(ExtractFileName(cmd), "git.exe")) {
-				o_lst->Insert(0, "$ git " + prm);
+	if (contains_wd_i(opt, L"W|O|L")) {
+		UnicodeString exit_code_str;
+		exit_code_str.sprintf(L"%u", (unsigned int)exit_code);
+		XCMD_set_Var(L"ExitCode", exit_code_str);
+		if (ContainsStr(opt, L"O")) {
+			if (SameText(ExtractFileName(cmd), L"git.exe")) {
+				o_lst->Insert(0, L"$ git " + prm);
 			}
 			if (o_lst->Count>0) {
 				XCMD_SetBuffer(o_lst->Text);
@@ -1985,17 +2049,17 @@ bool XCMD_ShellExe(UnicodeString cmd, UnicodeString prm, UnicodeString wdir,
 }
 
 //---------------------------------------------------------------------------
-//w’èƒNƒ‰ƒX/ƒeƒLƒXƒg‚Éƒ}ƒbƒ`‚·‚éƒEƒBƒ“ƒhƒE‚ğƒAƒNƒeƒBƒu‰»
+//æŒ‡å®šã‚¯ãƒ©ã‚¹/ãƒ†ã‚­ã‚¹ãƒˆã«ãƒãƒƒãƒã™ã‚‹ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚’ã‚¢ã‚¯ãƒ†ã‚£ãƒ–åŒ–
 //---------------------------------------------------------------------------
 bool XCMD_ActivateWnd(
-	UnicodeString prm)	//[ƒNƒ‰ƒX–¼][;ƒeƒLƒXƒg|/³‹K•\Œ»/]
+	UnicodeString prm)	//[ã‚¯ãƒ©ã‚¹å][;ãƒ†ã‚­ã‚¹ãƒˆ|/æ­£è¦è¡¨ç¾/]
 {
-	HWND hWnd = NULL;
-	std::unique_ptr<TStringList> w_lst(new TStringList());
+	HWND hWnd = nullptr;
+	auto w_lst = std::make_unique<TStringList>();
 	get_GenWndList(w_lst.get());
 
-	UnicodeString cls = get_tkn(prm, ';');
-	UnicodeString txt = get_tkn_r(prm, ';');
+	UnicodeString cls = get_tkn(prm, L';');
+	UnicodeString txt = get_tkn_r(prm, L';');
 	UnicodeString ptn = is_regex_slash(txt)? exclude_top_end(txt) : EmptyStr;
 	if (cls.IsEmpty() && txt.IsEmpty() && ptn.IsEmpty()) return false;
 
@@ -2018,23 +2082,23 @@ bool XCMD_ActivateWnd(
 	}
 	if (!hWnd) return false;
 
-	if (::IsIconic(hWnd)) ::SendMessage(hWnd, WM_SYSCOMMAND, SC_RESTORE, 0);
+	if (::IsIconic(hWnd)) ::ShowWindowAsync(hWnd, SW_RESTORE);
 	::SetForegroundWindow(hWnd);
 	return true;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒŠƒXƒg‚Ì•`‰æ‚ğ’â~/ÄŠJ
+//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆã®æç”»ã‚’åœæ­¢/å†é–‹
 //---------------------------------------------------------------------------
 void XCMD_Redraw(UnicodeString prm)
 {
 	if (ScrMode!=SCMD_FLIST) return;
 
 	int tag = -1;
-	if		(remove_top_text(prm, "L")) tag = 0;
-	else if (remove_top_text(prm, "R")) tag = 1;
+	if		(remove_top_text(prm, L"L")) tag = 0;
+	else if (remove_top_text(prm, L"R")) tag = 1;
 
-	switch (idx_of_word_i("ON|OFF", prm)) {
+	switch (idx_of_word_i(L"ON|OFF", prm)) {
 	case 0:
 		if (tag==-1 || tag==0) FileListPanel[0]->UnlockDrawing();
 		if (tag==-1 || tag==1) FileListPanel[1]->UnlockDrawing();

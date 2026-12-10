@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  “¯ŠúƒRƒs[‚Ìİ’è													//
+//  åŒæœŸã‚³ãƒ”ãƒ¼ã®è¨­å®š													//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,11 +10,12 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TRegSyncDlg *RegSyncDlg = NULL;
+TRegSyncDlg *RegSyncDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TRegSyncDlg::TRegSyncDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  RegNameWidth(0)
 {
 }
 //---------------------------------------------------------------------------
@@ -26,6 +27,7 @@ void __fastcall TRegSyncDlg::FormShow(TObject *Sender)
 	TCheckListBox *lp = RegListBox;
 	lp->Items->Assign(SyncDirList);
 	for (int i=0; i<lp->Count; i++) lp->Checked[i] = !equal_0(get_csv_item(lp->Items->Strings[i], 1));
+	UpdateRegNameWidth();
 	lp->ItemIndex = -1;
 	RegListBoxClick(lp);
 	UserModule->InitializeListBox(lp);
@@ -33,33 +35,46 @@ void __fastcall TRegSyncDlg::FormShow(TObject *Sender)
 	InitDir = CurPathName;
 }
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•\¦
+//ä¸€è¦§ã®è¡¨ç¤º
+//---------------------------------------------------------------------------
+void __fastcall TRegSyncDlg::UpdateRegNameWidth()
+{
+	TCheckListBox *lp = RegListBox;
+	TCanvas *cv = lp->Canvas;
+	cv->Font->Assign(lp->Font);
+
+	RegNameWidth = SCALED_THIS(50);
+	for (int i=0; i<lp->Count; i++)
+		RegNameWidth = std::max(cv->TextWidth(get_csv_item(lp->Items->Strings[i], 0)), RegNameWidth);
+}
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::RegListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
 {
 	TCheckListBox *lp = (TCheckListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	int xp = Rect.Left + SCALED_THIS(2);
 	int yp = Rect.Top  + get_TopMargin(cv);
 
-	int w_x = SCALED_THIS(50);
-	for (int i=0; i<lp->Count; i++) w_x = std::max(cv->TextWidth(get_csv_item(lp->Items->Strings[i], 0)), w_x);
 	TStringDynArray syn_lst = get_csv_array(lp->Items->Strings[Index], 50, true);
 
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
-	cv->TextOut(xp, yp, syn_lst[0]);
-	xp += w_x + SCALED_THIS(16);
+	UnicodeString name = (syn_lst.Length>0)? syn_lst[0] : EmptyStr;
+	UnicodeString opt = (syn_lst.Length>2)? syn_lst[2] : EmptyStr;
+	cv->TextOut(xp, yp, name);
+	xp += RegNameWidth + SCALED_THIS(16);
 
-	if (ContainsText(syn_lst[2], "O")) out_Text(cv, xp, yp, _T("O"));
+	if (ContainsText(opt, L"O")) out_Text(cv, xp, yp, L"O");
 	xp += SCALED_THIS(18);
-	if (ContainsText(syn_lst[2], "D")) out_Text(cv, xp, yp, _T("D"));
+	if (ContainsText(opt, L"D")) out_Text(cv, xp, yp, L"D");
 	xp += SCALED_THIS(24);
 
 	UnicodeString lbuf;
-	for (int i=3; i<syn_lst.Length && !syn_lst[i].IsEmpty(); i++) ins_sep_cat(lbuf, ", ", syn_lst[i]);
+	for (int i=3; i<syn_lst.Length && !syn_lst[i].IsEmpty(); i++) ins_sep_cat(lbuf, L", ", syn_lst[i]);
 	cv->TextOut(xp, yp, lbuf);
 }
 //---------------------------------------------------------------------------
@@ -83,12 +98,12 @@ void __fastcall TRegSyncDlg::RegListBoxClick(TObject *Sender)
 
 	TCheckListBox *lp = (TCheckListBox*)Sender;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		TStringDynArray syn_lst = get_csv_array(lp->Items->Strings[idx], 50);
 		if (syn_lst.Length>2) {
 			NameEdit->Text = syn_lst[0];
-			SyncOwrCheckBox->Checked = ContainsText(syn_lst[2], "O");
-			SyncDelCheckBox->Checked = ContainsText(syn_lst[2], "D");
+			SyncOwrCheckBox->Checked = ContainsText(syn_lst[2], L"O");
+			SyncDelCheckBox->Checked = ContainsText(syn_lst[2], L"D");
 			for (int i=3; i<syn_lst.Length; i++) DirListBox->Items->Add(syn_lst[i]);
 		}
 	}
@@ -105,21 +120,21 @@ void __fastcall TRegSyncDlg::SyncListBoxKeyDown(TObject *Sender, WORD &Key, TShi
 }
 
 //---------------------------------------------------------------------------
-//“o˜^€–Ú•¶š—ñ‚ğì¬
+//ç™»éŒ²é …ç›®æ–‡å­—åˆ—ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TRegSyncDlg::MakeRegItem(int idx)
 {
 	UnicodeString ret_str = NameEdit->Text;
-	if (ret_str.IsEmpty()) ret_str.sprintf(_T("“o˜^%u"), RegListBox->Count + 1);
+	if (ret_str.IsEmpty()) ret_str.sprintf(L"ç™»éŒ²%u", RegListBox->Count + 1);
 	ret_str = make_csv_str(ret_str);
-	ret_str.cat_sprintf(_T("%s"), (idx!=-1 && RegListBox->Checked[idx])? _T(",\"1\"") : _T(",\"0\""));
+	ret_str.cat_sprintf(L"%s", (idx!=-1 && RegListBox->Checked[idx])? L",\"1\"" : L",\"0\"");
 	UnicodeString opt;
-	if (SyncOwrCheckBox->Checked) opt += "O";
-	if (SyncDelCheckBox->Checked) opt += "D";
-	ret_str.cat_sprintf(_T(",\"%s\""), opt.c_str());
+	if (SyncOwrCheckBox->Checked) opt += L"O";
+	if (SyncDelCheckBox->Checked) opt += L"D";
+	ret_str.cat_sprintf(L",\"%s\"", opt.c_str());
 
 	for (int i=0; i<DirListBox->Count; i++)
-		ret_str.cat_sprintf(_T(",\"%s\""), DirListBox->Items->Strings[i].c_str());
+		ret_str.cat_sprintf(L",\"%s\"", DirListBox->Items->Strings[i].c_str());
 	return ret_str;
 }
 //---------------------------------------------------------------------------
@@ -130,19 +145,20 @@ void __fastcall TRegSyncDlg::RegListBoxClickCheck(TObject *Sender)
 	if (idx!=-1) {
 		TStringDynArray syn_lst = get_csv_array(lp->Items->Strings[idx], 50);
 		if (syn_lst.Length>=2) {
-			syn_lst[1].sprintf(_T("%s"), lp->Checked[idx]? _T("1") : _T("0"));
+			syn_lst[1].sprintf(L"%s", lp->Checked[idx]? L"1" : L"0");
 			lp->Items->Strings[idx] = make_csv_rec_str(syn_lst);
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//“o˜^‚Ì’Ç‰Á
+//ç™»éŒ²ã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::AddRegActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
 	lp->Items->Add(MakeRegItem());
+	UpdateRegNameWidth();
 	lp->ItemIndex = lp->Count - 1;
 	RegListBoxClick(RegListBox);
 }
@@ -153,13 +169,16 @@ void __fastcall TRegSyncDlg::AddRegActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“o˜^‚Ì•ÏX
+//ç™»éŒ²ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::ChgRegActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) lp->Items->Strings[idx] = MakeRegItem(idx);
+	if (idx>=0 && idx<lp->Count) {
+		lp->Items->Strings[idx] = MakeRegItem(idx);
+		UpdateRegNameWidth();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::ChgRegActionUpdate(TObject *Sender)
@@ -168,20 +187,21 @@ void __fastcall TRegSyncDlg::ChgRegActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“o˜^‚Ìíœ
+//ç™»éŒ²ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::DelRegActionExecute(TObject *Sender)
 {
 	delete_ListItem(RegListBox);
+	UpdateRegNameWidth();
 	RegListBoxClick(RegListBox);
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ì’Ç‰Á
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::AddDirActionExecute(TObject *Sender)
 {
-	if (UserModule->SelectDirEx(_T("“¯ŠúƒRƒs[æ‚Ì’Ç‰Á"), InitDir)) {
+	if (UserModule->SelectDirEx(L"åŒæœŸã‚³ãƒ”ãƒ¼å…ˆã®è¿½åŠ ", InitDir)) {
 		InitDir = to_path_name(InitDir);
 		if (DirListBox->Items->IndexOf(InitDir)==-1)
 			DirListBox->ItemIndex = DirListBox->Items->Add(InitDir);
@@ -190,7 +210,7 @@ void __fastcall TRegSyncDlg::AddDirActionExecute(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚Ìíœ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::DelDirActionExecute(TObject *Sender)
 {
@@ -202,7 +222,7 @@ void __fastcall TRegSyncDlg::DelDirActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (DirListBox->ItemIndex!=-1);
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ‚ÌƒNƒŠƒA
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::ClrDirActionExecute(TObject *Sender)
 {
@@ -212,7 +232,7 @@ void __fastcall TRegSyncDlg::ClrDirActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šm’è
+//ç¢ºå®š
 //---------------------------------------------------------------------------
 void __fastcall TRegSyncDlg::OkButtonClick(TObject *Sender)
 {
@@ -221,16 +241,16 @@ void __fastcall TRegSyncDlg::OkButtonClick(TObject *Sender)
 	int i = 0;
 	while (i<SyncDirList->Count) {
 		TStringDynArray syn_lst = get_csv_array(SyncDirList->Strings[i], 50);	//***
-		//•s³ƒf[ƒ^‚ğ‚Í‚Ë‚é
+		//ä¸æ­£ãƒ‡ãƒ¼ã‚¿ã‚’ã¯ã­ã‚‹
 		if (syn_lst.Length<5) {
 			SyncDirList->Delete(i);
 		}
-		//³‹K‰»
+		//æ­£è¦åŒ–
 		else {
-			//"ƒ^ƒCƒgƒ‹","—LŒø:1/–³Œø:0","ƒIƒvƒVƒ‡ƒ“","dir1","dir2",...
+			//"ã‚¿ã‚¤ãƒˆãƒ«","æœ‰åŠ¹:1/ç„¡åŠ¹:0","ã‚ªãƒ—ã‚·ãƒ§ãƒ³","dir1","dir2",...
 			UnicodeString lbuf;
 			for (int j=0; j<syn_lst.Length; j++) {
-				if (j>0)  lbuf += ",";
+				if (j>0)  lbuf += L",";
 				if (j>=3) syn_lst[j] = IncludeTrailingPathDelimiter(syn_lst[j]);
 				lbuf += make_csv_str(syn_lst[j]);
 			}

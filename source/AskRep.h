@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file AskRep.h
- * @brief ’uŠ·Šm”Fƒ_ƒCƒAƒƒO
+ * @brief ç½®æ›ç¢ºèªãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //----------------------------------------------------------------------------
 #ifndef AskRepH
 #define AskRepH
 
 //----------------------------------------------------------------------------
+#include <memory>
+
 #include <System.SysUtils.hpp>
 #include <System.Classes.hpp>
 #include <Vcl.Graphics.hpp>
@@ -20,7 +22,7 @@
 
 //----------------------------------------------------------------------------
 /**
- * @brief ’uŠ·Šm”Fƒ_ƒCƒAƒƒO
+ * @brief ç½®æ›ç¢ºèªãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TAskRepDlg : public TForm
 {
@@ -37,7 +39,6 @@ __published:
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel, const TRect &Rect);
@@ -45,7 +46,7 @@ __published:
 	void __fastcall RepListBoxEnter(TObject *Sender);
 
 private:
-	UsrScrollPanel *ListScrPanel;	//ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+	std::unique_ptr<UsrScrollPanel> ListScrPanel;	//ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 public:
 	UnicodeString FileName;

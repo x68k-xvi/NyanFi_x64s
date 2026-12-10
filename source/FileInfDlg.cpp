@@ -1,21 +1,69 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒtƒ@ƒCƒ‹î•ñ/€–Ú‚ÌWŒv												//
+//  ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±/é …ç›®ã®é›†è¨ˆ												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
 #include "MainFrm.h"
 #include "SubView.h"
 #include "FileInfDlg.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TFileInfoDlg *FileInfoDlg;
 
+namespace {
+struct FileRecDeleter
+{
+	void operator()(file_rec *fp) const
+	{
+		if (fp) del_file_rec(fp);
+	}
+};
+
+using FileRecPtr = std::unique_ptr<file_rec, FileRecDeleter>;
+
+class FileRecResetter
+{
+	file_rec *&FFileRec;
+
+public:
+	explicit FileRecResetter(file_rec *&file_rec_ref)
+		: FFileRec(file_rec_ref)
+	{
+	}
+
+	~FileRecResetter()
+	{
+		FFileRec = NULL;
+	}
+};
+}
+
 //---------------------------------------------------------------------------
 __fastcall TFileInfoDlg::TFileInfoDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  Max_freq(0),
+	  MaxColWd0(0),
+	  MaxColWd1(0),
+	  MaxColWd2(0),
+	  FreqIndex(0),
+	FileRec(nullptr),
+	  isAppInfo(false),
+	  isGitInfo(false),
+	  inhNxtPre(false),
+	  inhImgPrv(false),
+	  useImgPrv(false),
+	  isCalcItem(false),
+	  CsvCol(-1),
+	  TopIsHeader(false),
+	DataList(nullptr),
+	  ItemList(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
@@ -29,9 +77,8 @@ void __fastcall TFileInfoDlg::FormCreate(TObject *Sender)
 
 	CsvCol	 = -1;
 	DataList = NULL;
-	ItemList = new TStringList();
 
-	ListScrPanel = new UsrScrollPanel(ListPanel, InfListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, InfListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 	InfListBox->Tag = LBTAG_FIF_LIST | LBTAG_OPT_FIF2 | LBTAG_OPT_ZOOM;
 }
 //---------------------------------------------------------------------------
@@ -45,19 +92,19 @@ void __fastcall TFileInfoDlg::FormShow(TObject *Sender)
 	JumpFileName = EmptyStr;
 
 	if (isCalcItem)
-		IniFile->LoadPosInfo(this, DialogCenter, "CalcItem");
+		IniFile->LoadPosInfo(this, DialogCenter, L"CalcItem");
 	else
 		IniFile->LoadPosInfo(this, DialogCenter);
 
 	if (!isAppInfo && !isGitInfo) InfListBox->Clear();
 
 	set_ListBoxItemHi(InfListBox, FileInfFont);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 	InfListBox->Color = get_InfBgCol();
 
 	if (!UpdateInfo()) ::PostMessage(Handle, WM_CLOSE, 0, 0);
 
-	ImgPreviewAction->Checked = useImgPrv? IniFile->ReadBoolGen(_T("FileInfoImgPrv")) : false;
+	ImgPreviewAction->Checked = useImgPrv? IniFile->ReadBoolGen(L"FileInfoImgPrv") : false;
 	if (ImgPreviewAction->Checked) {
 		if (!SubViewer->Visible) {
 			SubViewer->formFileInf = true;
@@ -73,11 +120,11 @@ void __fastcall TFileInfoDlg::FormShow(TObject *Sender)
 void __fastcall TFileInfoDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	if (isCalcItem) {
-		IniFile->SavePosInfo(this, "CalcItem");
+		IniFile->SavePosInfo(this, L"CalcItem");
 	}
 	else {
 		IniFile->SavePosInfo(this);
-		if (useImgPrv) IniFile->WriteBoolGen(_T("FileInfoImgPrv"), ImgPreviewAction);
+		if (useImgPrv) IniFile->WriteBoolGen(L"FileInfoImgPrv", ImgPreviewAction);
 		if (SubViewer->Visible) SubViewer->Close();
 	}
 
@@ -88,13 +135,6 @@ void __fastcall TFileInfoDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	DataList   = NULL;
 }
 //---------------------------------------------------------------------------
-void __fastcall TFileInfoDlg::FormDestroy(TObject *Sender)
-{
-	delete ItemList;
-	delete ListScrPanel;
-}
-
-//---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::FormResize(TObject *Sender)
 {
 	if (isCalcItem) InfListBox->Invalidate();
@@ -104,87 +144,81 @@ void __fastcall TFileInfoDlg::FormResize(TObject *Sender)
 void __fastcall TFileInfoDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	if (isCalcItem)
-		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_TV) _T("#CsvCalc"));
+		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_TV) L"#CsvCalc");
 	else
-		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#ShowFileInfo"));
+		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#ShowFileInfo");
 }
 //---------------------------------------------------------------------------
-//w’èƒtƒ@ƒCƒ‹‚Ìî•ñ•\¦ (‘OŒãˆÚ“®‹Ö~)
+//æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±è¡¨ç¤º (å‰å¾Œç§»å‹•ç¦æ­¢)
 //---------------------------------------------------------------------------
 int __fastcall TFileInfoDlg::ShowModalEx(UnicodeString fnam)
 {
 	int res = mrNone;
 	if (file_exists(fnam)) {
-		file_rec *cfp = cre_new_file_rec(fnam);
-		FileRec   = cfp;
-		inhImgPrv = !test_FileExt(cfp->f_ext, FEXT_IMAGE + get_img_fext() + ".mp3.flac" + FEXT_INDIVICO);
+		FileRecPtr cfp(cre_new_file_rec(fnam));
+		if (!cfp) return res;
+
+		FileRec   = cfp.get();
+		FileRecResetter file_rec_resetter(FileRec);
+		inhImgPrv = !test_FileExt(cfp->f_ext, FEXT_IMAGE + get_img_fext() + L".mp3.flac" + FEXT_INDIVICO);
 		inhNxtPre = true;
 		res = ShowModal();
-		del_file_rec(cfp);
 	}
 
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ÌXV
-//---------------------------------------------------------------------------
-int __fastcall comp_ObjLD(TStringList *List, int Index1, int Index2)
-{
-	long double *v0 = (long double*)List->Objects[Index1];
-	long double *v1 = (long double*)List->Objects[Index2];
-	if (!v0 || !v1)	return 0;
-
-	if (*v0==*v1)	return 0;
-	return (*v0 > *v1)? 1 : -1;
-}
+//ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 bool __fastcall TFileInfoDlg::UpdateInfo()
 {
 	TListBox *lp = InfListBox;
 
 	if (isAppInfo) {
-		set_FormTitle(this, _T("ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ"));
-		assign_InfListBox(lp, ItemList, ListScrPanel);
+		set_FormTitle(this, L"ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±");
+		assign_InfListBox(lp, ItemList.get(), ListScrPanel.get());
 		return true;
 	}
 
 	if (isGitInfo) {
-		set_FormTitle(this, _T("ƒRƒ~ƒbƒgî•ñ"));
-		assign_InfListBox(lp, ItemList, ListScrPanel);
+		set_FormTitle(this, L"ã‚³ãƒŸãƒƒãƒˆæƒ…å ±");
+		assign_InfListBox(lp, ItemList.get(), ListScrPanel.get());
 		return true;
 	}
 
-	//€–Ú‚ÌWŒv
+	//é …ç›®ã®é›†è¨ˆ
 	if (isCalcItem) {
 		try {
-			if (!DataList) Abort();
+			if (!DataList || DataList->Count==0) Abort();
 			UnicodeString top_str = DataList->Strings[0];
 			bool IsCSV = !ContainsStr(top_str, "\t");
-			set_FormTitle(this, IsCSV? _T("CSV€–Ú‚ÌWŒv") : _T("TSV€–Ú‚ÌWŒv"));
+			set_FormTitle(this, IsCSV? L"CSVé …ç›®ã®é›†è¨ˆ" : L"TSVé …ç›®ã®é›†è¨ˆ");
 			TStringDynArray top_buf = IsCSV? get_csv_array(top_str, 99) : split_strings_tab(top_str);
-			if (CsvCol==-1) CsvCol = 0;
+			if (CsvCol<0) CsvCol = 0;
 			if (CsvCol>=top_buf.Length) Abort();
 
-			//€–Ú–¼
+			//é …ç›®å
 			UnicodeString i_nam;
 			if (TopIsHeader)
 				i_nam = IsCSV? get_csv_item(top_str, CsvCol) : get_tsv_item(top_str, CsvCol);
 			else
-				i_nam.sprintf(_T("€–Ú%u"), CsvCol + 1);
+				i_nam.sprintf(L"é …ç›®%u", CsvCol + 1);
 
 			long double total = 0.0;
 			long double i_max = 0, i_min = 0;
-			int f_w = 0;	//¬”•”‚Ì•\¦Œ…”
-			std::unique_ptr<TStringList> s_lst(new TStringList());	//—LŒø‚È”’l€–Ú‚ÌƒŠƒXƒg
+			int f_w = 0;	//å°æ•°éƒ¨ã®è¡¨ç¤ºæ¡æ•°
+			std::vector<long double> s_values;
+			s_values.reserve(DataList->Count - (TopIsHeader? 1 : 0));
 			for (int i=(TopIsHeader? 1 : 0); i<DataList->Count; i++) {
 				UnicodeString lbuf = DataList->Strings[i];
 				UnicodeString istr = extract_top_num_str(IsCSV? get_csv_item(lbuf, CsvCol) : get_tsv_item(lbuf, CsvCol));
 				if (istr.IsEmpty()) continue;
 				try {
 					long double r = istr.ToDouble();
+					if (!std::isfinite(r)) continue;
 					total += r;
-					if (s_lst->Count==0) {
+					if (s_values.empty()) {
 						i_min = i_max = r;
 					}
 					else {
@@ -192,9 +226,7 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 						i_max = std::max(i_max, r);
 					}
 
-					long double *dp = new long double;
-					*dp = r;
-					s_lst->AddObject(istr, (TObject*)dp);
+					s_values.push_back(r);
 
 					int p = istr.Pos('.');
 					if (p) f_w = std::max(f_w, istr.Length() - p);
@@ -204,36 +236,33 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 				}
 			}
 
-			int i_cnt = s_lst->Count;
+			int i_cnt = static_cast<int>(s_values.size());
 			if (i_cnt==0) Abort();
 
-			//•½‹Ï’l
+			//å¹³å‡å€¤
 			long double i_ave = total/i_cnt;
-			//’†‰›’l
-			s_lst->CustomSort(comp_ObjLD);
+			//ä¸­å¤®å€¤
+			std::sort(s_values.begin(), s_values.end());
 			long double i_med = (i_cnt%2==1)?
-		 		*(long double*)s_lst->Objects[(i_cnt - 1) / 2] :
-				(*(long double*)s_lst->Objects[i_cnt/2 - 1] + *(long double*)s_lst->Objects[i_cnt/2]) /2;
-			//•ªU
+		 		s_values[(i_cnt - 1) / 2] :
+				(s_values[i_cnt/2 - 1] + s_values[i_cnt/2]) /2;
+			//åˆ†æ•£
 			long double sum = 0;
-			for (int i=0; i<s_lst->Count; i++) {
-				long double v = *(long double*)s_lst->Objects[i];
+			for (long double v : s_values) {
 				sum += (v - i_ave) * (v - i_ave);
 			}
 			long double i_var = sum/i_cnt;
-			//•W€•Î·
+			//æ¨™æº–åå·®
 			long double i_std = sqrtl(i_var);
 
-			//ŠK‹‰”(ƒXƒ^[ƒWƒFƒX‚ÌŒö®)
+			//éšç´šæ•°(ã‚¹ã‚¿ãƒ¼ã‚¸ã‚§ã‚¹ã®å…¬å¼)
 			int k = 1 + (int)(log10l(i_cnt)/log10l(2) + 0.5);
-			//ŠK‹‰•
+			//éšç´šå¹…
 			long double d = (i_max - i_min)/k;
-			//“x”•ª•z
-			std::unique_ptr<int[]> freq(new int[k]);
-			std::unique_ptr<TStringList> f_lst(new TStringList());
-			for (int i = 0; i < k; i++) freq[i] = 0;
-			for (int i=0; i<i_cnt; i++) {
-				long double v = *(long double*)s_lst->Objects[i];
+			//åº¦æ•°åˆ†å¸ƒ
+			auto freq = std::make_unique<int[]>(k);
+			auto f_lst = std::make_unique<TStringList>();
+			for (long double v : s_values) {
 				for (int j=0; j<k; j++) {
 					long double lmt = i_min + d * (j + 1);
 					if (f_w==0) lmt = floorl(lmt + 0.5);
@@ -254,98 +283,95 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 				int f_sum = 0;
 				for (int i=0; i<k; i++) {
 					UnicodeString s0, s1, s2;
-					//ŠK‹‰‰ºŒÀ’l
+					//éšç´šä¸‹é™å€¤
 					long double lmt = i_min + d * i;
 					if (f_w==0) lmt = floorl(lmt + 0.5);
-					s0.sprintf(_T("%s`"), ldouble_to_str(lmt, f_w).c_str());
-					//“x”
+					s0.sprintf(L"%sï½", ldouble_to_str(lmt, f_w).c_str());
+					//åº¦æ•°
 					s1 = IntToStr(freq[i]);
 					f_sum += freq[i];
-					//—İÏ‘Š‘Î“x”
-					s2.sprintf(_T("%.3f"), 1.0*f_sum/i_cnt);
-					f_lst->Add(s0 + "\t" + s1 + "\t" + s2);
+					//ç´¯ç©ç›¸å¯¾åº¦æ•°
+					s2.sprintf(L"%.3f", 1.0*f_sum/i_cnt);
+					f_lst->Add(s0 + L"\t" + s1 + L"\t" + s2);
 					MaxColWd0 = std::max(MaxColWd0, cv->TextWidth(s0));
 					MaxColWd1 = std::max(MaxColWd1, cv->TextWidth(s1));
 					MaxColWd2 = std::max(MaxColWd2, cv->TextWidth(s2));
 				}
 			}
 
-			//’l‚Ì‰ğ•ú
-			for (int i=0; i<s_lst->Count; i++) delete (long double*)s_lst->Objects[i];
-
-			//Œ‹‰Ê•\¦
-			std::unique_ptr<TStringList> i_lst(new TStringList());
+			//çµæœè¡¨ç¤º
+			auto i_lst = std::make_unique<TStringList>();
 			UnicodeString tmp;
 			FreqIndex = 0;
-			add_PropLine(_T("€–Ú–¼"),		i_nam,	i_lst.get());
+			add_PropLine(L"é …ç›®å",		i_nam,	i_lst.get());
 			i_lst->Add(EmptyStr);
-			add_PropLine(_T("—LŒø€–Ú”"),	i_cnt,	i_lst.get());
-			add_PropLine(_T("‡Œv’l"),		ldouble_to_str(total, f_w),	i_lst.get());
-			add_PropLine(_T("Å¬’l"),		ldouble_to_str(i_min, f_w),	i_lst.get());
-			add_PropLine(_T("Å‘å’l"),		ldouble_to_str(i_max, f_w),	i_lst.get());
+			add_PropLine(L"æœ‰åŠ¹é …ç›®æ•°",	i_cnt,	i_lst.get());
+			add_PropLine(L"åˆè¨ˆå€¤",		ldouble_to_str(total, f_w),	i_lst.get());
+			add_PropLine(L"æœ€å°å€¤",		ldouble_to_str(i_min, f_w),	i_lst.get());
+			add_PropLine(L"æœ€å¤§å€¤",		ldouble_to_str(i_max, f_w),	i_lst.get());
 			i_lst->Add(EmptyStr);
-			add_PropLine(_T("•½‹Ï’l"),		ldouble_to_str(i_ave, f_w + 1),	i_lst.get());
-			add_PropLine(_T("’†‰›’l"),		ldouble_to_str(i_med, f_w),		i_lst.get());
-			add_PropLine(_T("•ªU"),		ldouble_to_str(i_var, f_w + 1),	i_lst.get());
-			add_PropLine(_T("•W€•Î·"),	ldouble_to_str(i_std, f_w + 1),	i_lst.get());
+			add_PropLine(L"å¹³å‡å€¤",		ldouble_to_str(i_ave, f_w + 1),	i_lst.get());
+			add_PropLine(L"ä¸­å¤®å€¤",		ldouble_to_str(i_med, f_w),		i_lst.get());
+			add_PropLine(L"åˆ†æ•£",		ldouble_to_str(i_var, f_w + 1),	i_lst.get());
+			add_PropLine(L"æ¨™æº–åå·®",	ldouble_to_str(i_std, f_w + 1),	i_lst.get());
 			if (f_lst->Count>0) {
 				i_lst->Add(EmptyStr);
-				FreqIndex = i_lst->Add(_T("“x”•ª•z"));
+				FreqIndex = i_lst->Add(L"åº¦æ•°åˆ†å¸ƒ");
 				i_lst->AddStrings(f_lst.get());
 			}
-			assign_InfListBox(lp, i_lst.get(), ListScrPanel);
+			assign_InfListBox(lp, i_lst.get(), ListScrPanel.get());
 			return true;
 		}
 		catch (...) {
-			msgbox_ERR("—LŒø‚È”’l€–Ú‚ª‚ ‚è‚Ü‚¹‚ñ");
+			msgbox_ERR(L"æœ‰åŠ¹ãªæ•°å€¤é …ç›®ãŒã‚ã‚Šã¾ã›ã‚“");
 			return false;
 		}
 	}
 
-	//ƒtƒ@ƒCƒ‹î•ñ
+	//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
 	if (!FileRec) FileRec = NyanFiForm->GetCurFrecPtr(false, true);
 	if (FileRec) {
 		cursor_HourGlass();
 
-		Caption = UnicodeString().sprintf(_T("%s ‚Ìî•ñ"), (FileRec->is_up? FileRec->p_name : FileRec->n_name).c_str());
+		Caption = UnicodeString().sprintf(L"%s ã®æƒ…å ±", (FileRec->is_up? FileRec->p_name : FileRec->n_name).c_str());
 
 		if (!FileRec->is_dir && FileRec->is_virtual && !FileRec->failed) FileRec->failed = !SetTmpFile(FileRec);
 		if (!FileRec->is_dummy && FileRec->inf_list->Count==0) GetFileInfList(FileRec, true);
 
-		std::unique_ptr<TStringList> i_lst(new TStringList());
+		auto i_lst = std::make_unique<TStringList>();
 		i_lst->Assign(FileRec->inf_list);
 
 		if (i_lst->Count>=3) {
 			int idx = 0;
 			if (!FileRec->is_up) {
-				i_lst->Strings[idx] = make_PropLine(FileRec->is_dir? _T("ƒfƒBƒŒƒNƒgƒŠ–¼") : _T("ƒtƒ@ƒCƒ‹–¼"), i_lst->Strings[idx]);
+				i_lst->Strings[idx] = make_PropLine(FileRec->is_dir? L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå" : L"ãƒ•ã‚¡ã‚¤ãƒ«å", i_lst->Strings[idx]);
 				i_lst->Objects[idx] = (TObject*)LBFLG_FILE_FIF;
 				idx++;
-				i_lst->Strings[idx] = make_PropLine(_T("êŠ"), i_lst->Strings[idx]);
+				i_lst->Strings[idx] = make_PropLine(L"å ´æ‰€", i_lst->Strings[idx]);
 				i_lst->Objects[idx] = (TObject*)LBFLG_PATH_FIF;
 			}
 			else {
 				i_lst->Delete(0);
-				i_lst->Strings[idx] = make_PropLine(_T("ƒfƒBƒŒƒNƒgƒŠ–¼"), i_lst->Strings[idx]);
+				i_lst->Strings[idx] = make_PropLine(L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå", i_lst->Strings[idx]);
 				i_lst->Objects[idx] = (TObject*)LBFLG_FILE_FIF;
 			}
 			idx++;
-			i_lst->Strings[idx] = make_PropLine(FileRec->is_ftp? "ƒp[ƒ~ƒbƒVƒ‡ƒ“" : "‘®«", FileRec->attr_str);
+			i_lst->Strings[idx] = make_PropLine(FileRec->is_ftp? L"ãƒ‘ãƒ¼ãƒŸãƒƒã‚·ãƒ§ãƒ³" : L"å±æ€§", FileRec->attr_str);
 			i_lst->Objects[idx] = (TObject*)LBFLG_ATTR_FIF;
 			idx++;
 
-			//ƒtƒ@ƒCƒ‹ƒTƒCƒY
+			//ãƒ•ã‚¡ã‚¤ãƒ«ã‚µã‚¤ã‚º
 			if (!FileRec->is_dir) {
-				//ƒTƒCƒY
+				//ã‚µã‚¤ã‚º
 				if (FileRec->f_size>=0) {
 					i_lst->Insert(idx++,
-						get_PropTitle(_T("ƒTƒCƒY")).cat_sprintf(_T("%s (%s)"),
+						get_PropTitle(L"ã‚µã‚¤ã‚º").cat_sprintf(L"%s (%s)",
 							get_size_str_G(FileRec->f_size, 10, SizeDecDigits, 1).c_str(),
 							get_size_str_B(FileRec->f_size, 5).c_str()));
 				}
-				//è—LƒTƒCƒY
+				//å æœ‰ã‚µã‚¤ã‚º
 				if (!FileRec->is_virtual && !FileRec->is_ftp) {
-					int clu_sz = get_ClusterSize(FileRec->p_name);	//ƒNƒ‰ƒXƒ^ƒTƒCƒY
+					int clu_sz = get_ClusterSize(FileRec->p_name);	//ã‚¯ãƒ©ã‚¹ã‚¿ã‚µã‚¤ã‚º
 					if (clu_sz>0) {
 						__int64 o_size;
 						if (FileRec->is_dir)
@@ -357,7 +383,7 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 						}
 						if (o_size>=0) {
 							i_lst->Insert(idx++,
-								get_PropTitle(_T("è—LƒTƒCƒY")).cat_sprintf(_T("%s (%s)"),
+								get_PropTitle(L"å æœ‰ã‚µã‚¤ã‚º").cat_sprintf(L"%s (%s)",
 									get_size_str_G(o_size, 10, SizeDecDigits, 1).c_str(),
 									get_size_str_B(o_size, 5).c_str()));
 						}
@@ -365,9 +391,9 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 				}
 			}
 
-			//“ú
+			//æ—¥æ™‚
 			i_lst->InsertObject(idx++,
-				make_PropLine(_T("XV“ú"), format_DateTime(FileRec->f_time)), (TObject*)LBFLG_TIME_FIF);
+				make_PropLine(L"æ›´æ–°æ—¥æ™‚", format_DateTime(FileRec->f_time)), (TObject*)LBFLG_TIME_FIF);
 
 			if (!FileRec->is_virtual && !FileRec->is_ftp) {
 				HANDLE hFile = ::CreateFile(cv_ex_filename(FileRec->f_name).c_str(),
@@ -376,10 +402,10 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 					FILETIME c_tm, a_tm, w_tm, f_tm;
 					if (::GetFileTime(hFile, &c_tm, &a_tm, &w_tm)) {
 						i_lst->InsertObject(idx++,
-							make_PropLine(_T("ì¬“ú"), format_DateTime(utc_to_DateTime(&c_tm))),
+							make_PropLine(L"ä½œæˆæ—¥æ™‚", format_DateTime(utc_to_DateTime(&c_tm))),
 							(TObject*)LBFLG_TIME_FIF);
 						i_lst->InsertObject(idx++,
-							make_PropLine(_T("ƒAƒNƒZƒX“ú"), format_DateTime(utc_to_DateTime(&a_tm))),
+							make_PropLine(L"ã‚¢ã‚¯ã‚»ã‚¹æ—¥æ™‚", format_DateTime(utc_to_DateTime(&a_tm))),
 							(TObject*)LBFLG_TIME_FIF);
 					}
 					::CloseHandle(hFile);
@@ -391,7 +417,7 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 		cursor_Default();
 	}
 	else {
-		set_FormTitle(this, _T("ƒtƒ@ƒCƒ‹î•ñ"));
+		set_FormTitle(this, L"ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±");
 	}
 
 	ListScrPanel->UpdateKnob();
@@ -399,14 +425,15 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•`‰æ
+//ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Items->Count) return;
 
-	//“x”•ª•z
+	//åº¦æ•°åˆ†å¸ƒ
 	if (isCalcItem && FreqIndex>0 && Index>=FreqIndex) {
 		TCanvas *cv = lp->Canvas;
 		cv->Font->Assign(lp->Font);
@@ -424,27 +451,27 @@ void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index
 			cv->TextOut(xp, yp, itm_buf[0]);
 		}
 		else if (itm_buf.Length==3) {
-			//ŠK‹‰
+			//éšç´š
 			cv->Font->Color = use_fgsel? col_fgSelItem : get_InfFgCol();
 			cv->TextOut(xp + MaxColWd0 - cv->TextWidth(itm_buf[0]), yp, itm_buf[0]);
 			xp += MaxColWd0 + SCALED_THIS(8);
-			//‹æØ‚èü
+			//åŒºåˆ‡ã‚Šç·š
 			cv->Pen->Style = psSolid;
 			cv->Pen->Width = 1;
 			cv->Pen->Color = col_HR;
 			cv->MoveTo(xp, Rect.Top);  cv->LineTo(xp, Rect.Bottom);
-			//“x”
+			//åº¦æ•°
 			xp += SCALED_THIS(8);
 			int n = itm_buf[1].ToIntDef(0);
 			cv->TextOut(xp + MaxColWd1 - cv->TextWidth(itm_buf[1]), yp, itm_buf[1]);
 			xp += MaxColWd1 + SCALED_THIS(4);
 			cv->MoveTo(xp, Rect.Top);  cv->LineTo(xp, Rect.Bottom);
-			//—İÏ‘Š‘Î“x”
+			//ç´¯ç©ç›¸å¯¾åº¦æ•°
 			xp += SCALED_THIS(8);
 			cv->TextOut(xp + MaxColWd2 - cv->TextWidth(itm_buf[2]), yp, itm_buf[2]);
 			xp += MaxColWd2 + SCALED_THIS(4);
 
-			//ƒOƒ‰ƒt
+			//ã‚°ãƒ©ãƒ•
 			TRect rc = Rect;
 			rc.Left  = xp;
 			if (ScrBarStyle>0) {
@@ -463,7 +490,7 @@ void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index
 			}
 		}
 	}
-	//ˆê”Ê
+	//ä¸€èˆ¬
 	else {
 		draw_InfListBox(lp, Rect, Index, State);
 	}
@@ -472,7 +499,7 @@ void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::InfListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -485,18 +512,18 @@ void __fastcall TFileInfoDlg::InfListBoxKeyDown(TObject *Sender, WORD &Key, TShi
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V)) {
 		;
 	}
-	//‘OŒã‚Ìƒtƒ@ƒCƒ‹‚ÖØ‚è‘Ö‚¦
-	else if (FileRec && !FileRec->is_ftp && !inhNxtPre && contained_wd_i("PrevFile|NextFile", cmd_V)) {
+	//å‰å¾Œã®ãƒ•ã‚¡ã‚¤ãƒ«ã¸åˆ‡ã‚Šæ›¿ãˆ
+	else if (FileRec && !FileRec->is_ftp && !inhNxtPre && contained_wd_i(L"PrevFile|NextFile", cmd_V)) {
 		CmdStr = cmd_V;
-		//‰æ–Ê‚ğÁ‚³‚¸‚Éc‚·
+		//ç”»é¢ã‚’æ¶ˆã•ãšã«æ®‹ã™
 		this->Perform(WM_SETREDRAW, 0, (NativeInt)0);
 		if (SubViewer->Visible) SubViewer->Perform(WM_SETREDRAW, 0, (NativeInt)0);
 		ModalResult = mrRetry;
 	}
-	else if (SameText(cmd_F, "PropertyDlg")) {
+	else if (SameText(cmd_F, L"PropertyDlg")) {
 		PropertyDlgAction->Execute();
 	}
-	else if (SameText(cmd_F, "ShowPreview") || SameText(cmd_V, "ImgPreview")) {
+	else if (SameText(cmd_F, L"ShowPreview") || SameText(cmd_V, L"ImgPreview")) {
 		ImgPreviewAction->Execute();
 	}
 	else if (SameText(KeyStr, KeyStr_Copy)) {
@@ -515,7 +542,7 @@ void __fastcall TFileInfoDlg::InfListBoxKeyDown(TObject *Sender, WORD &Key, TShi
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::InfListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (_istalnum(Key) || Key==VK_SPACE) Key = 0;
 }
 //---------------------------------------------------------------------------
@@ -525,30 +552,30 @@ void __fastcall TFileInfoDlg::InfListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹î•ñ‚ğƒRƒs[
+//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::CopyInfoActionExecute(TObject *Sender)
 {
 	copy_to_Clipboard(InfListBox->Items->Text);
 }
 //---------------------------------------------------------------------------
-//€–Ú‚Ì’l‚ğƒRƒs[
+//é …ç›®ã®å€¤ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::CopyValueActionExecute(TObject *Sender)
 {
-	copy_to_Clipboard(Trim(get_tkn_r(ListBoxGetStr(InfListBox), ": ")));
+	copy_to_Clipboard(Trim(get_tkn_r(ListBoxGetStr(InfListBox), L": ")));
 }
 
 //---------------------------------------------------------------------------
-//‚±‚Ì€–Ú“à—e‚ğ‹­’²•\¦
+//ã“ã®é …ç›®å†…å®¹ã‚’å¼·èª¿è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::EmpItemActionExecute(TObject *Sender)
 {
-	UnicodeString inam = Trim(get_tkn(ListBoxGetStr(InfListBox), ':'));
+	UnicodeString inam = Trim(get_tkn(ListBoxGetStr(InfListBox), L": "));
 	if (!inam.IsEmpty()) {
-		std::unique_ptr<TStringList> n_lst(new TStringList());
-		n_lst->Delimiter = '|';
-		n_lst->QuoteChar = '\0';
+		auto n_lst = std::make_unique<TStringList>();
+		n_lst->Delimiter = L'|';
+		n_lst->QuoteChar = L'\0';
 		n_lst->DelimitedText = EmpInfItems;
 		int idx = n_lst->IndexOf(inam);
 		if (idx!=-1) n_lst->Delete(idx); else n_lst->Add(inam);
@@ -561,17 +588,17 @@ void __fastcall TFileInfoDlg::EmpItemActionUpdate(TObject *Sender)
 {
 	TAction *ap  = (TAction *)Sender;
 	int flag = (int)ListBoxGetObj(InfListBox);
-	UnicodeString inam = ((flag & LBFLG_STD_FINF)==0)? Trim(get_tkn(ListBoxGetStr(InfListBox), ':')) : EmptyStr;
+	UnicodeString inam = ((flag & LBFLG_STD_FINF)==0)? Trim(get_tkn(ListBoxGetStr(InfListBox), L": ")) : EmptyStr;
 	ap->Enabled = !inam.IsEmpty();
 	ap->Checked = test_word_i(inam, EmpInfItems);
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::CopyActionExecute(TObject *Sender)
 {
-	ExeCmdListBox(InfListBox, "ClipCopy");
+	ExeCmdListBox(InfListBox, L"ClipCopy");
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::CopyActionUpdate(TObject *Sender)
@@ -579,23 +606,24 @@ void __fastcall TFileInfoDlg::CopyActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (Active && InfListBox->SelCount>0);
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‘I‘ğ
+//ã™ã¹ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::SelAllActionExecute(TObject *Sender)
 {
 	ListBoxSelectAll(InfListBox);
 }
 //---------------------------------------------------------------------------
-//URL/êŠ‚ğŠJ‚­
+//URL/å ´æ‰€ã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::OpenLocActionExecute(TObject *Sender)
 {
-	if (Active && !ListBoxGetURL(InfListBox).IsEmpty()) {
-		Execute_ex(ListBoxGetURL(InfListBox));
+	UnicodeString url = ListBoxGetURL(InfListBox);
+	if (Active && !url.IsEmpty()) {
+		Execute_ex(url);
 	}
 	else if (ScrMode==SCMD_FLIST && !isAppInfo && !isGitInfo && !isCalcItem) {
 		JumpFileName = InfListBoxGetDir(InfListBox);
-		ModalResult  = mrOk;
+		if (!JumpFileName.IsEmpty()) ModalResult = mrOk;
 	}
 }
 //---------------------------------------------------------------------------
@@ -603,11 +631,11 @@ void __fastcall TFileInfoDlg::OpenLocActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	if (Active && !ListBoxGetURL(InfListBox).IsEmpty()) {
-		ap->Caption = "URL‚ğŠJ‚­(&W)";
+		ap->Caption = L"URLã‚’é–‹ã(&W)";
 		ap->Visible = true;
 	}
 	else if (ScrMode==SCMD_FLIST && !isAppInfo && !isGitInfo && !isCalcItem && !InfListBoxGetDir(InfListBox).IsEmpty()) {
-		ap->Caption = "êŠ‚ğŠJ‚­(&L)";
+		ap->Caption = L"å ´æ‰€ã‚’é–‹ã(&L)";
 		ap->Visible = true;
 	}
 	else {
@@ -618,11 +646,11 @@ void __fastcall TFileInfoDlg::OpenLocActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::PropertyDlgActionExecute(TObject *Sender)
 {
-	ShowPropertyDialog(FileRec->f_name);
+	if (FileRec && !FileRec->is_virtual) ShowPropertyDialog(FileRec->f_name);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::PropertyDlgActionUpdate(TObject *Sender)
@@ -630,7 +658,7 @@ void __fastcall TFileInfoDlg::PropertyDlgActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (FileRec && !FileRec->is_virtual);
 }
 //---------------------------------------------------------------------------
-//ƒCƒ[ƒWƒvƒŒƒrƒ…[
+//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::ImgPreviewActionExecute(TObject *Sender)
 {

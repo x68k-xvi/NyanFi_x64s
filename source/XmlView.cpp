@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  XMLƒrƒ…[ƒA															//
+//  XMLãƒ“ãƒ¥ãƒ¼ã‚¢															//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,19 +10,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TXmlViewer *XmlViewer = NULL;
+TXmlViewer *XmlViewer = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TXmlViewer::TXmlViewer(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  FViewBusy(false),
+	  ViewMode(0),
+	  XmlnsList(std::make_unique<TStringList>()),
+	  DrawBitmap(std::make_unique<Graphics::TBitmap>()),
+	  KeyHandled(false)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FormCreate(TObject *Sender)
 {
-	XmlnsList = new TStringList();
-
 	ViewMode   = 0;
+	FViewBusy  = false;
 	KeyHandled = false;
 }
 //---------------------------------------------------------------------------
@@ -30,11 +34,12 @@ void __fastcall TXmlViewer::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this);
 
-	ViewMode			  = IniFile->ReadIntGen(_T("XmlViewViewMode"),	2);
-	AutoCheckBox->Checked = IniFile->ReadBoolGen(_T("XmlViewAutoExp"));
-	NamCheckBox->Checked  = IniFile->ReadBoolGen(_T("XmlViewFindName"),	true);
-	AtrCheckBox->Checked  = IniFile->ReadBoolGen(_T("XmlViewFindAttr"),	true);
-	ValCheckBox->Checked  = IniFile->ReadBoolGen(_T("XmlViewFindVal"),	true);
+	ViewMode			  = IniFile->ReadIntGen(L"XmlViewViewMode",	2);
+	if (ViewMode<0 || ViewMode>2) ViewMode = 2;
+	AutoCheckBox->Checked = IniFile->ReadBoolGen(L"XmlViewAutoExp");
+	NamCheckBox->Checked  = IniFile->ReadBoolGen(L"XmlViewFindName",	true);
+	AtrCheckBox->Checked  = IniFile->ReadBoolGen(L"XmlViewFindAttr",	true);
+	ValCheckBox->Checked  = IniFile->ReadBoolGen(L"XmlViewFindVal",		true);
 
 	XmlTreeView->Items->Clear();
 	XmlTreeView->Color = get_ListBgCol();
@@ -42,57 +47,71 @@ void __fastcall TXmlViewer::FormShow(TObject *Sender)
 	AssignScaledFont(XmlTreeView, ListFont);
 	AssignScaledFont(StatusBar1, SttBarFont);
 
-	Caption = yen_to_delimiter(FileName) + " - XMLƒrƒ…[ƒA";
+	Caption = yen_to_delimiter(FileName) + L" - XMLãƒ“ãƒ¥ãƒ¼ã‚¢";
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::WmFormShowed(TMessage &msg)
 {
+	if (FileName.IsEmpty() || !Visible) return;
+
 	Repaint();
 
 	ErrMsg	 = EmptyStr;
 	ViewBusy = true;
-	XmlTreeView->LockDrawing();
+	bool drawing_locked = false;
 	try {
-		XmlTreeView->SetFocus();
-		//XMLƒtƒ@ƒCƒ‹‚Ì“Ç‚İ‚İ
-		XMLDocument1->Options = XMLDocument1->Options >> doAutoPrefix;
-		XMLDocument1->LoadFromFile(FileName);
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		try {
+			XmlTreeView->SetFocus();
+			//XMLãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿è¾¼ã¿
+			XMLDocument1->Options = XMLDocument1->Options >> doAutoPrefix;
+			XMLDocument1->ParseOptions = XMLDocument1->ParseOptions >> poResolveExternals
+				>> poValidateOnParse >> poAsyncLoad;
+			XMLDocument1->LoadFromFile(FileName);
 
-		//Å‰‚ÉéŒ¾‚³‚ê‚½–¼‘O‹óŠÔ‚ÌƒŠƒXƒg‚ğæ“¾
-		XmlnsList->Clear();
-		_di_IXMLNode XMLNode = XMLDocument1->Node;
-		for (int i=0; i<XMLNode->ChildNodes->Count; i++) {
-			_di_IXMLNode node = XMLNode->ChildNodes->Nodes[i];
-			if (node->ChildNodes->Count==0) continue;
-			_di_IXMLNodeList atrs = node->AttributeNodes;
-			if (atrs && atrs->Count>0) {
-				for (int i=0; i<atrs->Count; i++) {
-					UnicodeString anam = atrs->Nodes[i]->NodeName;
-					if (TRegEx::Match(anam, "^xmlns:?").Success && !atrs->Nodes[i]->Text.IsEmpty()) {
-						XmlnsList->Add(UnicodeString().sprintf(_T(" %s=\"%s\""),
-										atrs->Nodes[i]->NodeName.c_str(), atrs->Nodes[i]->Text.c_str()));
+			//ãƒ«ãƒ¼ãƒˆè¦ç´ ã§å®£è¨€ã•ã‚ŒãŸåå‰ç©ºé–“ã®ãƒªã‚¹ãƒˆã‚’å–å¾—
+			XmlnsList->Clear();
+			_di_IXMLNode XMLNode = XMLDocument1->Node;
+			if (!XMLNode) throw Exception(L"XMLãƒ«ãƒ¼ãƒˆãƒãƒ¼ãƒ‰ã‚’å–å¾—ã§ãã¾ã›ã‚“");
+			_di_IXMLNodeList atrs = XMLNode->AttributeNodes;
+			if (atrs) {
+				const int attr_count = atrs->Count;
+				for (int i=0; i<attr_count; i++) {
+					_di_IXMLNode attr = atrs->Nodes[i];
+					if (!attr || attr->Text.IsEmpty()) continue;
+					const UnicodeString &name = attr->NodeName;
+					if (name==L"xmlns" || StartsStr(L"xmlns:", name)) {
+						XmlnsList->Add(UnicodeString().sprintf(L" %s=\"%s\"",
+							attr->NodeName.c_str(), attr->Text.c_str()));
 					}
 				}
 			}
-			break;
-		}
 
-		//ƒcƒŠ[ƒrƒ…[‚ÉŠ„‚è“–‚Ä
-		AssignView(NULL, XMLDocument1->Node);
-		TTreeNode *TopNode = XmlTreeView->Items->GetFirstNode();
-		TopNode->Selected  = true;
-		TopNode->Expanded  = true;
+			//ãƒ„ãƒªãƒ¼ãƒ“ãƒ¥ãƒ¼ã«å‰²ã‚Šå½“ã¦
+			AssignView(NULL, XMLNode);
+			TTreeNode *TopNode = XmlTreeView->Items->GetFirstNode();
+			if (!TopNode) throw Exception(L"è¡¨ç¤ºå¯èƒ½ãªXMLãƒãƒ¼ãƒ‰ãŒã‚ã‚Šã¾ã›ã‚“");
+			TopNode->Selected  = true;
+			TopNode->Expanded  = true;
+		}
+		catch (Exception &e) {
+			ErrMsg = e.Message;
+		}
+		catch (...) {
+			ErrMsg = LoadUsrMsg(USTR_FaildLoad);
+		}
 	}
-	catch (Exception &e) {
-		ErrMsg = e.Message;
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
 	}
-	XmlTreeView->UnlockDrawing();
-	ViewBusy = false;
 
 	if (!ErrMsg.IsEmpty()) {
-		XmlTreeView->Items->AddChildObject(NULL, "ERROR: " + LoadUsrMsg(USTR_FaildLoad), (void*)-1);
+		XmlTreeView->Items->Clear();
+		XmlTreeView->Items->AddChildObject(NULL, L"ERROR: " + LoadUsrMsg(USTR_FaildLoad), (void*)-1);
 		msgbox_ERR(ErrMsg);
 		StatusBar1->Panels->Items[0]->Text = ErrMsg;
 	}
@@ -101,30 +120,29 @@ void __fastcall TXmlViewer::WmFormShowed(TMessage &msg)
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	try {
+		XMLDocument1->Active = false;
+	}
+	catch (...) {
+	}
 	XmlTreeView->Items->Clear();
 	XmlnsList->Clear();
 	FileName = EmptyStr;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteIntGen(_T("XmlViewViewMode"),		ViewMode);
-	IniFile->WriteBoolGen(_T("XmlViewAutoExp"),		AutoCheckBox);
-	IniFile->WriteBoolGen(_T("XmlViewFindName"),	NamCheckBox);
-	IniFile->WriteBoolGen(_T("XmlViewFindAttr"),	AtrCheckBox);
-	IniFile->WriteBoolGen(_T("XmlViewFindVal"),		ValCheckBox);
+	IniFile->WriteIntGen(L"XmlViewViewMode",	ViewMode);
+	IniFile->WriteBoolGen(L"XmlViewAutoExp",	AutoCheckBox);
+	IniFile->WriteBoolGen(L"XmlViewFindName",	NamCheckBox);
+	IniFile->WriteBoolGen(L"XmlViewFindAttr",	AtrCheckBox);
+	IniFile->WriteBoolGen(L"XmlViewFindVal",	ValCheckBox);
 }
-//---------------------------------------------------------------------------
-void __fastcall TXmlViewer::FormDestroy(TObject *Sender)
-{
-	delete XmlnsList;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ViewBusy ƒvƒƒpƒeƒB
+//ViewBusy ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::SetViewBusy(bool Value)
 {
@@ -132,7 +150,7 @@ void __fastcall TXmlViewer::SetViewBusy(bool Value)
 
 	if (Value) {
 		cursor_HourGlass();
-		StatusBar1->Panels->Items[0]->Text = "ˆ—’†...";	StatusBar1->Repaint();
+		StatusBar1->Panels->Items[0]->Text = L"å‡¦ç†ä¸­...";	StatusBar1->Repaint();
 	}
 	else {
 		StatusBar1->Panels->Items[0]->Text = GetXPath();
@@ -141,42 +159,47 @@ void __fastcall TXmlViewer::SetViewBusy(bool Value)
 }
 
 //---------------------------------------------------------------------------
-//ƒcƒŠ[ƒrƒ…[‚ÉŠ„‚è“–‚Ä
+//ãƒ„ãƒªãƒ¼ãƒ“ãƒ¥ãƒ¼ã«å‰²ã‚Šå½“ã¦
 //---------------------------------------------------------------------------
-void __fastcall TXmlViewer::AssignView(TTreeNode *TreeNode, _di_IXMLNode XMLNode)
+void __fastcall TXmlViewer::AssignView(TTreeNode *TreeNode, _di_IXMLNode XMLNode, int Depth)
 {
+	if (!XMLNode) return;
+	if (Depth>512) throw Exception(L"XMLã®éšå±¤ãŒæ·±ã™ãã¾ã™");
+
 	TTreeNode *Node;
 
 	if (XMLNode->NodeType==ntText) {
-		//’l
-		Node = XmlTreeView->Items->AddChildObject(TreeNode, XMLNode->NodeValue, (void*)0);	//0=’l
+		//å€¤
+		Node = XmlTreeView->Items->AddChildObject(TreeNode, XMLNode->NodeValue, (void*)0);	//0=å€¤
 		Node->ImageIndex	= 0;
 		Node->SelectedIndex = 0;
 	}
 	else {
 		UnicodeString lbuf;
-		//ƒm[ƒh–¼/‘®«ƒ‚[ƒh
+		//ãƒãƒ¼ãƒ‰å/å±æ€§ãƒ¢ãƒ¼ãƒ‰
 		if (ViewMode<2) {
-			//–¼‘O
+			//åå‰
 			lbuf = XMLNode->NodeName;
-			//‘®«
+			//å±æ€§
 			if (ViewMode==1) {
 				_di_IXMLNodeList atrs = XMLNode->AttributeNodes;
 				if (atrs && atrs->Count>0) {
-					for (int i=0; i<atrs->Count; i++)
-						lbuf.cat_sprintf(_T(" [%s=%s]"), atrs->Nodes[i]->NodeName.c_str(), atrs->Nodes[i]->Text.c_str());
+					for (int i=0; i<atrs->Count; i++) {
+						_di_IXMLNode attr = atrs->Nodes[i];
+						if (attr) lbuf.cat_sprintf(L" [%s=%s]", attr->NodeName.c_str(), attr->Text.c_str());
+					}
 				}
 			}
 		}
-		//XMLƒ‚[ƒh
+		//XMLãƒ¢ãƒ¼ãƒ‰
 		else {
 			if (!TreeNode) {
 				lbuf = XMLNode->NodeName;
 			}
 			else {
-				lbuf = get_tkn(XMLNode->XML, "\r\n");
-				if (lbuf.Pos('>')) lbuf = get_tkn(lbuf, '>') + ">";
-				//•s—v‚È xmlns ‚ğíœ
+				lbuf = get_tkn(XMLNode->XML, L"\r\n");
+				if (lbuf.Pos(L'>')) lbuf = get_tkn(lbuf, L'>') + L">";
+				//ä¸è¦ãª xmlns ã‚’å‰Šé™¤
 				if (XmlnsList->Count>0 && TreeNode && TreeNode->Level>0) {
 					for (int i=0; i<XmlnsList->Count; i++)
 						lbuf = ReplaceStr(lbuf, XmlnsList->Strings[i], EmptyStr);
@@ -184,16 +207,20 @@ void __fastcall TXmlViewer::AssignView(TTreeNode *TreeNode, _di_IXMLNode XMLNode
 			}
 		}
 
-		Node = XmlTreeView->Items->AddChildObject(TreeNode, lbuf, (void*)1);	//1=ƒm[ƒh
+		Node = XmlTreeView->Items->AddChildObject(TreeNode, lbuf, (void*)1);	//1=ãƒãƒ¼ãƒ‰
 		Node->ImageIndex	= 1;
 		Node->SelectedIndex = 1;
 	}
 
-	for (int i=0; i<XMLNode->ChildNodes->Count; i++) AssignView(Node, XMLNode->ChildNodes->Nodes[i]);
+	_di_IXMLNodeList child_nodes = XMLNode->ChildNodes;
+	if (!child_nodes) return;
+	const int child_count = child_nodes->Count;
+	for (int i=0; i<child_count; i++)
+		AssignView(Node, child_nodes->Nodes[i], Depth + 1);
 }
 
 //---------------------------------------------------------------------------
-//ƒm[ƒh‚ÌƒpƒX‚ğæ“¾
+//ãƒãƒ¼ãƒ‰ã®ãƒ‘ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TXmlViewer::GetXPath(TTreeNode *Node)
 {
@@ -204,21 +231,21 @@ UnicodeString __fastcall TXmlViewer::GetXPath(TTreeNode *Node)
 		while (Node && Node->Level>0) {
 			UnicodeString nnam = Node->Text;
 			if (ViewMode==2) {
-				remove_top_s(nnam, '<');
-				remove_end_s(nnam, '>');
-				nnam = get_tkn(nnam, ' ');
+				remove_top_s(nnam, L'<');
+				remove_end_s(nnam, L'>');
+				nnam = get_tkn(nnam, L' ');
 			}
 			else {
-				nnam = get_tkn(nnam, " [");
+				nnam = get_tkn(nnam, L" [");
 			}
-			ret_str.Insert("/" + nnam, 1);
+			ret_str.Insert(L"/" + nnam, 1);
 			Node = Node->Parent;
 		}
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//w’èƒpƒX‚ÌXMLƒ\[ƒX‚ğæ“¾
+//æŒ‡å®šãƒ‘ã‚¹ã®XMLã‚½ãƒ¼ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TXmlViewer::GetXmlStr()
 {
@@ -226,14 +253,14 @@ UnicodeString __fastcall TXmlViewer::GetXmlStr()
 	TTreeNode *sp = XmlTreeView->Selected;
 	if (sp) {
 		UnicodeString xpath = GetXPath(sp);
-		remove_top_s(xpath, '/');
-		TStringDynArray p_buf = SplitString(xpath, "/");
+		remove_top_s(xpath, L'/');
+		TStringDynArray p_buf = SplitString(xpath, L"/");
 
 		_di_IXMLNode XMLNode = XMLDocument1->Node;
 		for (int i=0; i<p_buf.Length && XMLNode; i++) XMLNode = XMLNode->ChildNodes->FindNode(p_buf[i]);
 		if (XMLNode) {
 			ret_str = XMLNode->XML;
-			//•s—v‚È xmlns ‚ğíœ
+			//ä¸è¦ãª xmlns ã‚’å‰Šé™¤
 			if (XmlnsList->Count>0 && p_buf.Length>1) {
 				for (int i=0; i<XmlnsList->Count; i++) ret_str = ReplaceStr(ret_str, XmlnsList->Strings[i], EmptyStr);
 			}
@@ -243,7 +270,7 @@ UnicodeString __fastcall TXmlViewer::GetXmlStr()
 }
 
 //---------------------------------------------------------------------------
-//ƒm[ƒh‚ªŒŸõŒê‚Éƒ}ƒbƒ`‚·‚é‚©?
+//ãƒãƒ¼ãƒ‰ãŒæ¤œç´¢èªã«ãƒãƒƒãƒã™ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TXmlViewer::MatchNode(TTreeNode *Node)
 {
@@ -251,22 +278,22 @@ bool __fastcall TXmlViewer::MatchNode(TTreeNode *Node)
 
 	UnicodeString lbuf = Node->Text;
 	UnicodeString s;
-	//ƒm[ƒh
+	//ãƒãƒ¼ãƒ‰
 	if ((int)Node->Data==1) {
 		if (NamCheckBox->Checked) {
 			if (ViewMode==2)
-				s = get_tkn(lbuf, ' ');
+				s = get_tkn(lbuf, L' ');
 			else
-				s = get_tkn(lbuf, " [");
+				s = get_tkn(lbuf, L" [");
 		}
 		if (AtrCheckBox->Checked) {
 			if (ViewMode==2)
-				s += get_tkn_r(lbuf, ' ');
+				s += get_tkn_r(lbuf, L' ');
 			else
-				s.cat_sprintf(_T(" %s"), get_tkn_r(lbuf, " [").c_str());
+				s.cat_sprintf(L" %s", get_tkn_r(lbuf, L" [").c_str());
 		}
 	}
-	//’l
+	//å€¤
 	else {
 		if (ValCheckBox->Checked) s += lbuf;
 	}
@@ -275,63 +302,70 @@ bool __fastcall TXmlViewer::MatchNode(TTreeNode *Node)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒrƒ…[‚Ì•`‰æ
+//ãƒªã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, TTreeNode *Node,
 	TCustomDrawState State, bool &DefaultDraw)
 {
 	DefaultDraw = false;
 
-	if (ViewBusy) return;
+	if (ViewBusy || !Node) return;
 
 	TRect rc_t = Node->DisplayRect(true);
 	if (rc_t.Left==0 || rc_t.Width()<=0 || rc_t.Height()<=0) return;
 	TRect rc_s = Node->DisplayRect(false);
 	if (rc_s.Width()<=0 || rc_s.Height()<=0) return;
-	//¦ƒXƒP[ƒŠƒ“ƒO‚ÌˆÙ‚È‚éƒ‚ƒjƒ^ŠÔ‚Å‚ÌˆÚ“®‚ÉAˆÙí’l‚É‚È‚éê‡‚ª‚ ‚é‚±‚Æ‚Ö‚Ì‘Îô
+	//â€»ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã®ç•°ãªã‚‹ãƒ¢ãƒ‹ã‚¿é–“ã§ã®ç§»å‹•æ™‚ã«ã€ç•°å¸¸å€¤ã«ãªã‚‹å ´åˆãŒã‚ã‚‹ã“ã¨ã¸ã®å¯¾ç­–
 
 	TTreeView *vp = XmlTreeView;
 	TCanvas *cv   = vp->Canvas;
-	cv->Brush->Color = Node->Selected? col_selItem : get_ListBgCol();
+	const TColor background_color = Node->Selected? col_selItem : get_ListBgCol();
+	cv->Brush->Color = background_color;
 	cv->FillRect(rc_s);
 
-	//ƒeƒLƒXƒg
+	//ãƒ†ã‚­ã‚¹ãƒˆ
 	UnicodeString lbuf = Node->Text;
 
-	//¦Sender->Canvas ‚¾‚ÆƒtƒHƒ“ƒgF‚ğ“r’†‚Å•ÏX‚µ‚Ä‚àŒø‚©‚È‚¢‚æ‚¤‚È‚Ì‚Åˆê’Uƒoƒbƒtƒ@‚É•`‰æ
-	std::unique_ptr<Graphics::TBitmap> tmp_bmp(new Graphics::TBitmap());
-	tmp_bmp->SetSize(cv->TextWidth(lbuf) + SCALED_THIS(4), rc_t.Height());
+	//â€»Sender->Canvas ã ã¨ãƒ•ã‚©ãƒ³ãƒˆè‰²ã‚’é€”ä¸­ã§å¤‰æ›´ã—ã¦ã‚‚åŠ¹ã‹ãªã„ã‚ˆã†ãªã®ã§ä¸€æ—¦ãƒãƒƒãƒ•ã‚¡ã«æç”»
+	Graphics::TBitmap *tmp_bmp = DrawBitmap.get();
+	if (!tmp_bmp) return;
+	int padding = SCALED_THIS(4);
+	int text_width = cv->TextWidth(lbuf);
+	if (text_width<0 || padding<0) return;
+	int bmp_width = (text_width>32767-padding)? 32767 : text_width + padding;
+	if (bmp_width<=0) return;
+	tmp_bmp->SetSize(bmp_width, rc_t.Height());
 
 	TCanvas *tmp_cv = tmp_bmp->Canvas;
 	TRect    tmp_rc	= Rect(0, 0, tmp_bmp->Width, tmp_bmp->Height);
 	tmp_cv->Font->Assign(vp->Font);
-	tmp_cv->Brush->Color = Node->Selected? col_selItem : get_ListBgCol();
+	tmp_cv->Brush->Color = background_color;
 	tmp_cv->FillRect(tmp_rc);
 
 	bool is_selfg = (Node->Selected && col_fgSelItem!=col_None);
 
 	int ntyp = (int)Node->Data;
-	//ƒm[ƒh
+	//ãƒãƒ¼ãƒ‰
 	if (ntyp==1) {
 		int xp = 0;
-		//ƒm[ƒh–¼/‘®«ƒ‚[ƒh
+		//ãƒãƒ¼ãƒ‰å/å±æ€§ãƒ¢ãƒ¼ãƒ‰
 		if (ViewMode<2) {
-			//–¼‘O
+			//åå‰
 			tmp_cv->Font->Color = is_selfg? col_fgSelItem : col_Reserved;
-			UnicodeString nnam = split_tkn(lbuf, ' ');
+			UnicodeString nnam = split_tkn(lbuf, L' ');
 			tmp_cv->TextOut(xp, 0, nnam);
-			//‘®«
+			//å±æ€§
 			if (!lbuf.IsEmpty()) {
 				xp += tmp_cv->TextWidth(nnam);
-				lbuf.Insert(" ", 1);
+				lbuf.Insert(L" ", 1);
 				bool pre_eq = true;
 				TColor fg = col_Reserved;
 				UnicodeString s;
 				for (int i=1; i<=lbuf.Length(); i++) {
 					WideChar c = lbuf[i];
-					bool is_eq = (pre_eq && c=='=');
-					if (is_eq) pre_eq = false; else if (c=='[') pre_eq = true;
-					TColor col = (c=='[' || c==']' || is_eq)? col_Symbol: !pre_eq? col_Strings : col_Reserved;
+					bool is_eq = (pre_eq && c==L'=');
+					if (is_eq) pre_eq = false; else if (c==L'[') pre_eq = true;
+					TColor col = (c==L'[' || c==L']' || is_eq)? col_Symbol: !pre_eq? col_Strings : col_Reserved;
 					if (fg!=col) {
 						tmp_cv->Font->Color = is_selfg? col_fgSelItem : fg;
 						tmp_cv->TextOut(xp, 0, s);
@@ -339,7 +373,7 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 						s = EmptyStr;
 						fg = col;
 					}
-					s.cat_sprintf(_T("%c"), c);
+					s += c;
 				}
 				if (!s.IsEmpty()) {
 					tmp_cv->Font->Color = is_selfg? col_fgSelItem : fg;
@@ -347,29 +381,29 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 				}
 			}
 		}
-		//XMLƒ‚[ƒh
+		//XMLãƒ¢ãƒ¼ãƒ‰
 		else {
-			//ƒRƒƒ“ƒg
-			if (StartsStr("<!--", lbuf)) {
+			//ã‚³ãƒ¡ãƒ³ãƒˆ
+			if (StartsStr(L"<!--", lbuf)) {
 				tmp_cv->Font->Color = is_selfg? col_fgSelItem : col_Comment;
 				tmp_cv->TextOut(xp, 0, lbuf);
 			}
 			else {
-				//–¼‘O
+				//åå‰
 				bool in_qt	= false;
 				TColor fg = col_Reserved;
 				UnicodeString s;
 				for (int i=1; i<=lbuf.Length(); i++) {
 					WideChar c = lbuf[i];
 					TColor col;
-					if (c=='\"') {
+					if (c==L'\"') {
 						col = col_Strings;	in_qt = !in_qt;
 					}
 					else if (in_qt) {
 						col = col_Strings;
 					}
 					else {
-						col = (c=='<' || c=='>' ||c=='/' || c=='=')? col_Symbol: col_Reserved;
+						col = (c==L'<' || c==L'>' || c==L'/' || c==L'=')? col_Symbol: col_Reserved;
 					}
 
 					if (fg!=col) {
@@ -379,7 +413,7 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 						s = EmptyStr;
 						fg = col;
 					}
-					s.cat_sprintf(_T("%c"), c);
+					s += c;
 				}
 	
 				if (!s.IsEmpty()) {
@@ -389,28 +423,28 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 			}
 		}
 	}
-	//’l
+	//å€¤
 	else if (ntyp==0) {
 		tmp_cv->Font->Color = is_selfg? col_fgSelItem :
-					(StartsStr("http", lbuf) && TRegEx::Match(lbuf, URL_MATCH_PTN).Success)? col_URL : get_ListFgCol();
+					(StartsStr(L"http", lbuf) && TRegEx::Match(lbuf, URL_MATCH_PTN).Success)? col_URL : get_ListFgCol();
 		tmp_cv->TextOut(0, 0, lbuf);
 	}
-	//ƒGƒ‰[
+	//ã‚¨ãƒ©ãƒ¼
 	else {
 		tmp_cv->Font->Color = col_Error;
 		tmp_cv->TextOut(0, 0, lbuf);
 	}
 
 	if (State.Contains(cdsSelected)) tmp_cv->DrawFocusRect(tmp_rc);
-	//•`‰æ
-	cv->Draw(rc_t.Left, rc_t.Top, tmp_bmp.get());
+	//æç”»
+	cv->Draw(rc_t.Left, rc_t.Top, tmp_bmp);
 
-	//‰¡ƒXƒNƒ[ƒ‹ˆÊ’u‚ğæ“¾
+	//æ¨ªã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ä½ç½®ã‚’å–å¾—
 	int scr_p = 0;
 	SCROLLINFO si = {sizeof(SCROLLINFO), SIF_TRACKPOS};
 	if (::GetScrollInfo(vp->Handle, SB_HORZ, &si)) scr_p = si.nTrackPos;
 
-	//eƒ‰ƒCƒ“
+	//è¦ªãƒ©ã‚¤ãƒ³
 	cv->Pen->Style = psSolid;
 	cv->Pen->Width = SCALED_THIS(1);
 	cv->Pen->Color = col_HR;
@@ -429,28 +463,28 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 		pp = pp->Parent;
 	}
 
-	//ƒvƒ‰ƒX/ƒ}ƒCƒiƒXƒ{ƒ^ƒ“
+	//ãƒ—ãƒ©ã‚¹/ãƒã‚¤ãƒŠã‚¹ãƒœã‚¿ãƒ³
 	if (Node->HasChildren) {
 		cv->Pen->Color	 = col_HR;
 		cv->Brush->Color = col_HR;
-		int w_btn = SCALED_THIS(11);	//ƒ{ƒ^ƒ“ƒTƒCƒY
+		int w_btn = SCALED_THIS(11);	//ãƒœã‚¿ãƒ³ã‚µã‚¤ã‚º
 		int xp = rc_s.Right - SCALED_THIS(16);
 		int yp = rc_s.Top + (rc_s.Height() - w_btn)/2;
 		if ((xp + w_btn)>=0) {
 			int s_2 = SCALED_THIS(2);
-			//˜g
+			//æ 
 			cv->FrameRect(Rect (xp, yp, xp + w_btn, yp + w_btn));
-			//‰¡–_
+			//æ¨ªæ£’
 			cv->MoveTo(xp + s_2, yp + w_btn/2);
 			cv->LineTo(xp + w_btn - s_2, yp + w_btn/2);
-			//c–_
+			//ç¸¦æ£’
 			if (!Node->Expanded) {
 				cv->MoveTo(xp + w_btn/2, yp + s_2);
 				cv->LineTo(xp + w_btn/2, yp + w_btn - s_2);
 			}
 		}
 	}
-	//qƒ‰ƒCƒ“
+	//å­ãƒ©ã‚¤ãƒ³
 	else if (Node->Level>0) {
 		cv->Pen->Color = col_HR;
 		int xl = XmlTreeView->Indent * Node->Level + l_ofs - scr_p;
@@ -476,7 +510,7 @@ void __fastcall TXmlViewer::XmlTreeViewChange(TObject *Sender, TTreeNode *Node)
 	StatusBar1->Panels->Items[0]->Text = !ErrMsg.IsEmpty()? ErrMsg : GetXPath(Node);
 }
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::XmlTreeViewKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -485,15 +519,15 @@ void __fastcall TXmlViewer::XmlTreeViewKeyDown(TObject *Sender, WORD &Key, TShif
 	UnicodeString cmd_V  = Key_to_CmdV(KeyStr);
 
 	TTreeNode *sp = XmlTreeView->Selected;
-	//ˆÚ“®
-	if		(SameText(cmd_F, "CursorDown") || SameText(cmd_V, "CursorDown"))	perform_Key(XmlTreeView, VK_DOWN);
-	else if (SameText(cmd_F, "CursorUp")   || SameText(cmd_V, "CursorUp"))		perform_Key(XmlTreeView, VK_UP);
-	else if (SameText(cmd_F, "PageDown")   || SameText(cmd_V, "PageDown"))		perform_Key(XmlTreeView, VK_NEXT);
-	else if (SameText(cmd_F, "PageUp")	   || SameText(cmd_V, "PageUp"))		perform_Key(XmlTreeView, VK_PRIOR);
-	else if (SameText(cmd_F, "CursorTop")  || SameText(cmd_V, "TextTop"))		perform_Key(XmlTreeView, VK_HOME);
-	else if (SameText(cmd_F, "CursorEnd")  || SameText(cmd_V, "TextEnd"))		perform_Key(XmlTreeView, VK_END);
+	//ç§»å‹•
+	if		(SameText(cmd_F, L"CursorDown") || SameText(cmd_V, L"CursorDown"))	perform_Key(XmlTreeView, VK_DOWN);
+	else if (SameText(cmd_F, L"CursorUp")   || SameText(cmd_V, L"CursorUp"))	perform_Key(XmlTreeView, VK_UP);
+	else if (SameText(cmd_F, L"PageDown")   || SameText(cmd_V, L"PageDown"))	perform_Key(XmlTreeView, VK_NEXT);
+	else if (SameText(cmd_F, L"PageUp")	   || SameText(cmd_V, L"PageUp"))		perform_Key(XmlTreeView, VK_PRIOR);
+	else if (SameText(cmd_F, L"CursorTop")  || SameText(cmd_V, L"TextTop"))		perform_Key(XmlTreeView, VK_HOME);
+	else if (SameText(cmd_F, L"CursorEnd")  || SameText(cmd_V, L"TextEnd"))		perform_Key(XmlTreeView, VK_END);
 
-	//ŠJ•Â
+	//é–‹é–‰
 	else if (equal_ENTER(KeyStr)) {
 		if (sp) {
 			if (sp->HasChildren) {
@@ -504,13 +538,19 @@ void __fastcall TXmlViewer::XmlTreeViewKeyDown(TObject *Sender, WORD &Key, TShif
 					TTreeNode *pp = sp->Parent;
 					if (pp && XmlTreeView->AutoExpand) {
 						ViewBusy = true;
-						XmlTreeView->LockDrawing();
-						for (int i=0; i<pp->Count; i++) {
-							TTreeNode *ip = pp->Item[i];
-							ip->Expanded = (ip==sp);
+						bool drawing_locked = false;
+						try {
+							XmlTreeView->LockDrawing();
+							drawing_locked = true;
+							for (int i=0; i<pp->Count; i++) {
+								TTreeNode *ip = pp->Item[i];
+								if (ip) ip->Expanded = (ip==sp);
+							}
 						}
-						XmlTreeView->UnlockDrawing();
-						ViewBusy = false;
+						__finally {
+							if (drawing_locked) XmlTreeView->UnlockDrawing();
+							ViewBusy = false;
+						}
 					}
 					else {
 						sp->Expanded = true;
@@ -520,18 +560,18 @@ void __fastcall TXmlViewer::XmlTreeViewKeyDown(TObject *Sender, WORD &Key, TShif
 			else OpenUrlAction->Execute();
 		}
 	}
-	//ŒŸõ
-	else if (SameText(cmd_F, "FindDown") || SameText(KeyStr, "F3")) {
+	//æ¤œç´¢
+	else if (SameText(cmd_F, L"FindDown") || SameText(KeyStr, L"F3")) {
 		FindDownAction->Execute();
 	}
-	else if (SameText(cmd_F, "FindUp")) {
+	else if (SameText(cmd_F, L"FindUp")) {
 		FindUpAction->Execute();
 	}
-	else if (StartsText("IncSearch", cmd_F) || contained_wd_i(KeysStr_Filter, KeyStr)) {
+	else if (StartsText(L"IncSearch", cmd_F) || contained_wd_i(KeysStr_Filter, KeyStr)) {
 		FindEdit->SetFocus();
 	}
-	//•Â‚¶‚é
-	else if (SameText(cmd_F, "ReturnList")) {
+	//é–‰ã˜ã‚‹
+	else if (SameText(cmd_F, L"ReturnList")) {
 		ModalResult = mrCancel;
 	}
 	else return;
@@ -551,26 +591,42 @@ void __fastcall TXmlViewer::XmlTreeViewHint(TObject *Sender, TTreeNode * const N
 	Hint = EmptyStr;
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä“WŠJ
+//ã™ã¹ã¦å±•é–‹
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::ExpandItemClick(TObject *Sender)
 {
 	ViewBusy = true;
-	XmlTreeView->LockDrawing();
-	XmlTreeView->FullExpand();
-	XmlTreeView->TopItem = XmlTreeView->Items->GetFirstNode();
-	XmlTreeView->UnlockDrawing();
-	ViewBusy = false;
+	bool drawing_locked = false;
+	try {
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		XmlTreeView->FullExpand();
+		XmlTreeView->TopItem = XmlTreeView->Items->GetFirstNode();
+	}
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Äô‚Ş
+//ã™ã¹ã¦ç•³ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::CollapseItemClick(TObject *Sender)
 {
-	XmlTreeView->FullCollapse();
+	ViewBusy = true;
+	bool drawing_locked = false;
+	try {
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		XmlTreeView->FullCollapse();
+	}
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::CopyActionExecute(TObject *Sender)
 {
@@ -584,7 +640,7 @@ void __fastcall TXmlViewer::CopyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//XMLƒ\[ƒX‚ğƒRƒs[
+//XMLã‚½ãƒ¼ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::CopyXmlActionExecute(TObject *Sender)
 {
@@ -599,7 +655,7 @@ void __fastcall TXmlViewer::CopyXmlActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//XPath ‚ğƒRƒs[
+//XPath ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::CopyXPathActionExecute(TObject *Sender)
 {
@@ -613,21 +669,23 @@ void __fastcall TXmlViewer::CopyXPathActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//URL‚ğŠJ‚­
+//URLã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::OpenUrlActionExecute(TObject *Sender)
 {
-	if (XmlTreeView->Selected) Execute_ex(extract_URL(XmlTreeView->Selected->Text));
+	TTreeNode *sp = XmlTreeView->Selected;
+	if (sp && sp->Text.Pos(L"://") && TRegEx::Match(sp->Text, L"^" URL_MATCH_PTN).Success)
+		Execute_ex(extract_URL(sp->Text));
 }
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::OpenUrlActionUpdate(TObject *Sender)
 {
 	TTreeNode *sp = XmlTreeView->Selected;
-	((TAction*)Sender)->Enabled = (sp && sp->Text.Pos("://") && TRegEx::Match(sp->Text, "^" URL_MATCH_PTN).Success);
+	((TAction*)Sender)->Enabled = (sp && sp->Text.Pos(L"://") && TRegEx::Match(sp->Text, L"^" URL_MATCH_PTN).Success);
 }
 
 //---------------------------------------------------------------------------
-//•\¦ƒ‚[ƒh
+//è¡¨ç¤ºãƒ¢ãƒ¼ãƒ‰
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::PopupMenu1Popup(TObject *Sender)
 {
@@ -638,26 +696,36 @@ void __fastcall TXmlViewer::PopupMenu1Popup(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::ViewModeItemClick(TObject *Sender)
 {
-	ViewMode = ((TMenuItem*)Sender)->Tag;
-
-	XmlTreeView->Items->Clear();
+	TMenuItem *item = dynamic_cast<TMenuItem*>(Sender);
+	if (!item || item->Tag<0 || item->Tag>2 || !XMLDocument1->Node) return;
+	ViewMode = item->Tag;
 
 	ViewBusy = true;
-	XmlTreeView->LockDrawing();
-	AssignView(NULL, XMLDocument1->Node);
-	TTreeNode *TopNode = XmlTreeView->Items->GetFirstNode();
-	TopNode->Selected  = true;
-	TopNode->Expanded  = true;
-	XmlTreeView->UnlockDrawing();
-	ViewBusy = false;
+	bool drawing_locked = false;
+	try {
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		XmlTreeView->Items->Clear();
+		AssignView(NULL, XMLDocument1->Node);
+		TTreeNode *TopNode = XmlTreeView->Items->GetFirstNode();
+		if (TopNode) {
+			TopNode->Selected = true;
+			TopNode->Expanded = true;
+		}
+	}
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚ÉŒŸõ
+//ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FindDownActionExecute(TObject *Sender)
 {
 	if (!FindEdit->Text.IsEmpty()) {
+		if (XmlTreeView->Items->Count==0) return;
 		bool found = false;
 		TTreeNode *sp = XmlTreeView->Selected;
 		sp = sp? sp->GetNext() : XmlTreeView->Items->GetFirstNode();
@@ -669,11 +737,12 @@ void __fastcall TXmlViewer::FindDownActionExecute(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ã•ûŒü‚ÉŒŸõ
+//ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::FindUpActionExecute(TObject *Sender)
 {
 	if (!FindEdit->Text.IsEmpty()) {
+		if (XmlTreeView->Items->Count==0) return;
 		bool found = false;
 		TTreeNode *sp = XmlTreeView->Selected;
 		sp = sp? sp->GetPrev() : XmlTreeView->Items->Item[XmlTreeView->Items->Count - 1];
@@ -694,40 +763,54 @@ void __fastcall TXmlViewer::FindActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“WŠJ
+//å±•é–‹
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::ExpandActionExecute(TObject *Sender)
 {
 	ViewBusy = true;
-	XmlTreeView->LockDrawing();
-	TTreeNode *sp = XmlTreeView->Selected;
-	TTreeNode *sp0 = sp;
-	while (sp) {
-		sp->Expanded = true;
-		sp = sp->GetNext();
-		if (!sp || sp->Level<=sp0->Level) break;
+	bool drawing_locked = false;
+	try {
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		TTreeNode *sp = XmlTreeView->Selected;
+		TTreeNode *sp0 = sp;
+		while (sp) {
+			sp->Expanded = true;
+			sp = sp->GetNext();
+			if (!sp || sp->Level<=sp0->Level) break;
+		}
 	}
-	XmlTreeView->UnlockDrawing();
-	ViewBusy = false;
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//ô‚Ş
+//ç•³ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::CollapseActionExecute(TObject *Sender)
 {
 	ViewBusy = true;
-	TTreeNode *sp = XmlTreeView->Selected;
-	TTreeNode *sp0 = sp;
-	while (sp) {
-		sp->Expanded = false;
-		sp = sp->GetNext();
-		if (!sp || sp->Level<=sp0->Level) break;
+	bool drawing_locked = false;
+	try {
+		XmlTreeView->LockDrawing();
+		drawing_locked = true;
+		TTreeNode *sp = XmlTreeView->Selected;
+		TTreeNode *sp0 = sp;
+		while (sp) {
+			sp->Expanded = false;
+			sp = sp->GetNext();
+			if (!sp || sp->Level<=sp0->Level) break;
+		}
 	}
-	ViewBusy = false;
+	__finally {
+		if (drawing_locked) XmlTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 
 //---------------------------------------------------------------------------
-//©“®ŠJ•Â
+//è‡ªå‹•é–‹é–‰
 //---------------------------------------------------------------------------
 void __fastcall TXmlViewer::AutoActionExecute(TObject *Sender)
 {
@@ -735,9 +818,13 @@ void __fastcall TXmlViewer::AutoActionExecute(TObject *Sender)
 	ap->Checked = !ap->Checked;
 
 	ViewBusy = true;
-	XmlTreeView->AutoExpand = AutoCheckBox->Checked;
-	XmlTreeView->SetFocus();
-	ViewBusy = false;
+	try {
+		XmlTreeView->AutoExpand = AutoCheckBox->Checked;
+		XmlTreeView->SetFocus();
+	}
+	__finally {
+		ViewBusy = false;
+	}
 }
 
 //---------------------------------------------------------------------------

@@ -1,8 +1,10 @@
-//----------------------------------------------------------------------//
-// ƒJƒ‰[ŠÖ˜AŠÖ”														//
+ï»¿//----------------------------------------------------------------------//
+// ã‚«ãƒ©ãƒ¼é–¢é€£é–¢æ•°														//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_color.h"
+#include <algorithm>
+#include <cmath>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -12,7 +14,7 @@ const TColor col_None = Graphics::clNone;
 const TColor col_Teal = clTeal;
 
 //---------------------------------------------------------------------------
-//‹P“x‚ğæ“¾(0`1.0)
+//è¼åº¦ã‚’å–å¾—(0ï½1.0)
 //---------------------------------------------------------------------------
 double GetLuminance(TColor col)
 {
@@ -21,10 +23,11 @@ double GetLuminance(TColor col)
 }
 
 //---------------------------------------------------------------------------
-//ƒJƒ‰[‚É”{—¦‚ğ‚©‚¯‚é
+//ã‚«ãƒ©ãƒ¼ã«å€ç‡ã‚’ã‹ã‘ã‚‹
 //---------------------------------------------------------------------------
 TColor RatioCol(TColor col, float rt)
 {
+	if (!std::isfinite(rt)) rt = 0.0;
 	if (rt>1.0) rt = 1.0; else if (rt<0.0) rt = 0.0;
 	int c = ColorToRGB(col);
 	int r = GetRValue(c) * rt;
@@ -33,7 +36,7 @@ TColor RatioCol(TColor col, float rt)
 	return TColor(RGB(r, g, b));
 }
 //---------------------------------------------------------------------------
-//‹P“x‚ÉŠî‚Ã‚¢‚ÄƒOƒŒ[ƒXƒP[ƒ‹‰»
+//è¼åº¦ã«åŸºã¥ã„ã¦ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«åŒ–
 //---------------------------------------------------------------------------
 TColor GrayCol(TColor col)
 {
@@ -43,7 +46,7 @@ TColor GrayCol(TColor col)
 }
 
 //---------------------------------------------------------------------------
-//•âF‚ğæ“¾
+//è£œè‰²ã‚’å–å¾—
 //---------------------------------------------------------------------------
 TColor ComplementaryCol(TColor col)
 {
@@ -56,7 +59,7 @@ TColor ComplementaryCol(TColor col)
 }
 
 //---------------------------------------------------------------------------
-//RGB¨HSL •ÏŠ·
+//RGBâ†’HSL å¤‰æ›
 //---------------------------------------------------------------------------
 void RgbToHsl(TColor col, int *h, int *s, int *l)
 {
@@ -86,12 +89,14 @@ void RgbToHsl(TColor col, int *h, int *s, int *l)
 
 	l_f *= 100.0;
 
-	*h = (int)(h_f + 0.5);
-	*s = (int)(s_f + 0.5);
-	*l = (int)(l_f + 0.5);
+	int h_i = (int)(h_f + 0.5);
+	if (h_i>=360) h_i = 0;
+	if (h) *h = h_i;
+	if (s) *s = std::clamp((int)(s_f + 0.5), 0, 100);
+	if (l) *l = std::clamp((int)(l_f + 0.5), 0, 100);
 }
 //---------------------------------------------------------------------------
-//RGB¨HSV •ÏŠ·
+//RGBâ†’HSV å¤‰æ›
 //---------------------------------------------------------------------------
 void RgbToHsv(BYTE r, BYTE g, BYTE b, int *h, int *s, int *v)
 {
@@ -118,9 +123,11 @@ void RgbToHsv(BYTE r, BYTE g, BYTE b, int *h, int *s, int *v)
 		s_f = d/maxv * 100.0;
 	}
 
-	*h = (int)(h_f + 0.5);
-	*s = (int)(s_f + 0.5);
-	*v = (int)(v_f + 0.5);
+	int h_i = (int)(h_f + 0.5);
+	if (h_i>=360) h_i = 0;
+	if (h) *h = h_i;
+	if (s) *s = std::clamp((int)(s_f + 0.5), 0, 100);
+	if (v) *v = std::clamp((int)(v_f + 0.5), 0, 100);
 }
 //---------------------------------------------------------------------------
 void RgbToHsv(TColor col, int *h, int *s, int *v)
@@ -130,10 +137,15 @@ void RgbToHsv(TColor col, int *h, int *s, int *v)
 }
 
 //---------------------------------------------------------------------------
-//HSL¨RGB •ÏŠ·
+//HSLâ†’RGB å¤‰æ›
 //---------------------------------------------------------------------------
 TColor HslToCol(int h, int s, int l)
 {
+	h %= 360;
+	if (h<0) h += 360;
+	s = std::clamp(s, 0, 100);
+	l = std::clamp(l, 0, 100);
+
 	float maxv, minv;
 	if (l<50) {
 		maxv = 2.55 * (l + l * (s/100.0));
@@ -144,7 +156,7 @@ TColor HslToCol(int h, int s, int l)
 		minv = 2.55 * (l - (100 - l) * (s/100.0));
 	}
 	
-	float fR, fG, fB;
+	float fR = minv, fG = minv, fB = minv;
 	switch (h/60) {
 	case 0: 
 		fR = maxv;
@@ -178,19 +190,21 @@ TColor HslToCol(int h, int s, int l)
 		break;
 	}
 
-	int r = (int)(fR + 0.5);
-	int g = (int)(fG + 0.5);
-	int b = (int)(fB + 0.5);
+	int r = std::clamp(static_cast<int>(fR + 0.5), 0, 255);
+	int g = std::clamp(static_cast<int>(fG + 0.5), 0, 255);
+	int b = std::clamp(static_cast<int>(fB + 0.5), 0, 255);
 	return TColor(RGB(r, g, b));
 }
 
 //---------------------------------------------------------------------------
-//”wŒi‚Ì‹P“x‚©‚ç”’‚Ü‚½‚Í•‚ğ‘I‘ğE‰ÁŒ¸
+//èƒŒæ™¯ã®è¼åº¦ã‹ã‚‰ç™½ã¾ãŸã¯é»’ã‚’é¸æŠãƒ»åŠ æ¸›
 //---------------------------------------------------------------------------
 TColor SelectWorB(
-	TColor col,		//”wŒiF
-	float  rt)		//‰ÁŒ¸w’è  (default = 1.0)
+	TColor col,		//èƒŒæ™¯è‰²
+	float  rt)		//åŠ æ¸›æŒ‡å®š  (default = 1.0)
 {
+	if (!std::isfinite(rt)) rt = 1.0f;
+	rt = std::clamp(rt, 0.0f, 1.0f);
 	double v = GetLuminance(col);
 	if (rt<1.0)
 		return (v>0.5)? RatioCol(clWhite, 1.0 - rt) : RatioCol(clWhite, rt);
@@ -198,24 +212,25 @@ TColor SelectWorB(
 		return (v>0.5)? clBlack : clWhite;
 }
 //---------------------------------------------------------------------------
-//‹P“x‚ÉŠî‚Ã‚¢‚Ä–¾ˆÃ‚ğ‰ÁŒ¸
+//è¼åº¦ã«åŸºã¥ã„ã¦æ˜æš—ã‚’åŠ æ¸›
 //---------------------------------------------------------------------------
 TColor AdjustColor(
-	TColor col,		//Œ³‚ÌF
-	int adj)		//‰ÁŒ¸’l	0`255
+	TColor col,		//å…ƒã®è‰²
+	int adj)		//åŠ æ¸›å€¤	0ï½255
 {
+	adj = std::clamp(adj, 0, 255);
 	int cref = ColorToRGB(col);
 	int r = GetRValue(cref);
 	int g = GetGValue(cref);
 	int b = GetBValue(cref);
 
-	//–¾¨ˆÃ
+	//æ˜â†’æš—
 	if (GetLuminance(col)>0.5) {
 		r -= (adj * r / 255);
 		g -= (adj * g / 255);
 		b -= (adj * b / 255);
 	}
-	//ˆÃ¨–¾
+	//æš—â†’æ˜
 	else {
 		r += (adj * (255 - r) / 255);
 		g += (adj * (255 - g) / 255);
@@ -230,7 +245,7 @@ TColor AdjustColor(
 }
 
 //---------------------------------------------------------------------------
-//‚QF¬‡
+//ï¼’è‰²æ··åˆ
 //---------------------------------------------------------------------------
 TColor Mix2Colors(TColor col1, TColor col2)
 {
@@ -243,7 +258,7 @@ TColor Mix2Colors(TColor col1, TColor col2)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñ‚©‚çƒJƒ‰[‚ğİ’è
+//æ–‡å­—åˆ—ã‹ã‚‰ã‚«ãƒ©ãƒ¼ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void str_to_Color(TColor &col, UnicodeString s)
 {
@@ -252,10 +267,10 @@ void str_to_Color(TColor &col, UnicodeString s)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒ^ƒCƒ‹‚ğl—¶‚µ‚½F‚Ìæ“¾
+//ã‚¹ã‚¿ã‚¤ãƒ«ã‚’è€ƒæ…®ã—ãŸè‰²ã®å–å¾—
 //---------------------------------------------------------------------------
 TColor get_WinColor(
-	bool is_inv)	//–³Œø‚È€–Ú	(default = false)
+	bool is_inv)	//ç„¡åŠ¹ãªé …ç›®	(default = false)
 {
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (is_inv) col = AdjustColor(col, ADJCOL_BGINV);
@@ -263,13 +278,13 @@ TColor get_WinColor(
 }
 //---------------------------------------------------------------------------
 TColor get_TextColor(
-	bool is_hl)		//ƒnƒCƒ‰ƒCƒg	(default = false)
+	bool is_hl)		//ãƒã‚¤ãƒ©ã‚¤ãƒˆ	(default = false)
 {
 	return TStyleManager::ActiveStyle->GetSystemColor(is_hl? clHighlightText : clWindowText);
 }
 //---------------------------------------------------------------------------
 TColor get_PanelColor(
-	bool is_inv)	//–³Œø‚È€–Ú	(default = false)
+	bool is_inv)	//ç„¡åŠ¹ãªé …ç›®	(default = false)
 {
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clBtnFace);
 	if (is_inv) col = AdjustColor(col, ADJCOL_BGINV);
@@ -277,7 +292,7 @@ TColor get_PanelColor(
 }
 //---------------------------------------------------------------------------
 TColor get_LabelColor(
-	bool is_inv)	//–³Œø‚È€–Ú	(default = false)
+	bool is_inv)	//ç„¡åŠ¹ãªé …ç›®	(default = false)
 {
 	return TStyleManager::ActiveStyle->GetSystemColor(is_inv? clGrayText : clBtnText);
 }
@@ -285,8 +300,9 @@ TColor get_LabelColor(
 //---------------------------------------------------------------------------
 void set_EditColor(
 	TEdit *ep,
-	bool is_inv)	//–³Œø‚È€–Ú	(default = false)
+	bool is_inv)	//ç„¡åŠ¹ãªé …ç›®	(default = false)
 {
+	if (!ep) return;
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (is_inv) col = AdjustColor(col, ADJCOL_BGINV);
 	ep->Color = col;
@@ -295,6 +311,7 @@ void set_EditColor(
 //---------------------------------------------------------------------------
 void set_EditColor(TLabeledEdit *ep, bool is_inv)
 {
+	if (!ep) return;
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (is_inv) col = AdjustColor(col, ADJCOL_BGINV);
 	ep->Color = col;
@@ -303,6 +320,7 @@ void set_EditColor(TLabeledEdit *ep, bool is_inv)
 //---------------------------------------------------------------------------
 void set_EditColor(TMaskEdit *ep, bool is_inv)
 {
+	if (!ep) return;
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (is_inv) col = AdjustColor(col, ADJCOL_BGINV);
 	ep->Color = col;
@@ -310,10 +328,11 @@ void set_EditColor(TMaskEdit *ep, bool is_inv)
 }
 
 //---------------------------------------------------------------------------
-//‹ó—“‚È‚ç–³ŒøF‚É
+//ç©ºæ¬„ãªã‚‰ç„¡åŠ¹è‰²ã«
 //---------------------------------------------------------------------------
 void InvColIfEmpty(TLabeledEdit *ep)
 {
+	if (!ep) return;
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (ep->NumbersOnly? (ep->Text.ToIntDef(0)==0) : ep->Text.IsEmpty()) col = AdjustColor(col, ADJCOL_BGINV);
 	ep->Color = col;
@@ -322,6 +341,7 @@ void InvColIfEmpty(TLabeledEdit *ep)
 //---------------------------------------------------------------------------
 void InvColIfEmpty(TEdit *ep)
 {
+	if (!ep) return;
 	TColor col = TStyleManager::ActiveStyle->GetSystemColor(clWindow);
 	if (ep->NumbersOnly? (ep->Text.ToIntDef(0)==0) : ep->Text.IsEmpty()) col = AdjustColor(col, ADJCOL_BGINV);
 	ep->Color = col;
@@ -329,10 +349,11 @@ void InvColIfEmpty(TEdit *ep)
 }
 
 //---------------------------------------------------------------------------
-//ƒnƒCƒ‰ƒCƒgF‚Ìİ’è
+//ãƒã‚¤ãƒ©ã‚¤ãƒˆè‰²ã®è¨­å®š
 //---------------------------------------------------------------------------
 void SetHighlight(TCanvas *cv, bool hl)
 {
+	if (!cv) return;
 	cv->Brush->Color = TStyleManager::ActiveStyle->GetSystemColor(hl? clHighlight : clWindow);
 	cv->Font->Color  = TStyleManager::ActiveStyle->GetSystemColor(hl? clHighlightText : clWindowText);
 }

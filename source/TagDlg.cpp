@@ -1,7 +1,7 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  É^ÉOê›íË/åüçı														//
-//  ÉtÉHÉãÉ_ÉAÉCÉRÉìåüçı												//
+//  „Çø„Ç∞Ë®≠ÂÆö/Ê§úÁ¥¢														//
+//  „Éï„Ç©„É´„ÉÄ„Ç¢„Ç§„Ç≥„É≥Ê§úÁ¥¢												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -12,20 +12,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TTagManDlg *TagManDlg = NULL;
+TTagManDlg *TagManDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TTagManDlg::TTagManDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  MaxTagWidth(0),
+	  InhEdit(false),
+	  IsFolderIcon(false),
+	  KeyHandled(false),
+	  SwatchPanel(nullptr)
 {
-	MaxTagWidth  = 0;
-	InhEdit 	 = false;
-	IsFolderIcon = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::FormCreate(TObject *Sender)
 {
-	ListScrPanel = new UsrScrollPanel(ListPanel, TagCheckListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, TagCheckListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	SwatchPanel = new UsrSwatchPanel(this);
 	SwatchPanel->Parent = this;
@@ -34,12 +37,13 @@ void __fastcall TTagManDlg::FormCreate(TObject *Sender)
 void __fastcall TTagManDlg::FormShow(TObject *Sender)
 {
 	DlgInitialized = false;
-	IsFolderIcon   = SameText(CmdStr, "FindFolderIcon");
+	KeyHandled     = false;
+	IsFolderIcon   = SameText(CmdStr, L"FindFolderIcon");
 
 	Constraints->MinWidth = 0;
 
 	if (IsFolderIcon)
-		IniFile->LoadPosInfo(this, DialogCenter, "FolderIconDlg");
+		IniFile->LoadPosInfo(this, DialogCenter, L"FolderIconDlg");
 	else
 		IniFile->LoadPosInfo(this, DialogCenter);
 
@@ -54,7 +58,7 @@ void __fastcall TTagManDlg::FormShow(TObject *Sender)
 	if (!IsFolderIcon && RevTagColor) lp->ItemHeight = lp->ItemHeight + SCALED_THIS(2);
 
 	if (IsFolderIcon) {
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		get_FolderIconList(lst.get());
 		lp->Items->Assign(lst.get());
 		MaxTagWidth = 0;
@@ -64,10 +68,10 @@ void __fastcall TTagManDlg::FormShow(TObject *Sender)
 		MaxTagWidth += SCALED_THIS(32);
 	}
 	else {
-		MaxTagWidth = usr_TAG->IniCheckList(TagCheckListBox) + SCALED_THIS(32);
+		MaxTagWidth = usr_TAG->IniCheckList(TagCheckListBox, EmptyStr, false) + SCALED_THIS(32);
 	}
 
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 	ListScrPanel->UpdateKnob();
 
 	set_BtnMarkStyle(HideOptBtn, UBMK_BDOWN);
@@ -85,29 +89,29 @@ void __fastcall TTagManDlg::FormShow(TObject *Sender)
 	OptPanel->Height	  = FindOptPanel->Height + InpOptPanel->Height;
 
 	if (IsFolderIcon) {
-		set_FormTitle(this, _T("ÉtÉHÉãÉ_ÉAÉCÉRÉìåüçı"));
+		set_FormTitle(this, L"„Éï„Ç©„É´„ÉÄ„Ç¢„Ç§„Ç≥„É≥Ê§úÁ¥¢");
 		FindOptPanel->Visible	 = true;
-		ResLinkCheckBox->Checked = IniFile->ReadBoolGen(_T("FindIcoResLink"));
+		ResLinkCheckBox->Checked = IniFile->ReadBoolGen(L"FindIcoResLink");
 		ResLinkPanel->Visible	 = true;
-		OptPanel->Visible		 = IniFile->ReadBoolGen(_T("FindIcoShowOpt"),	true);
+		OptPanel->Visible		 = IniFile->ReadBoolGen(L"FindIcoShowOpt",	true);
 		SetColPanel->Visible	 = false;
 	}
-	else if (SameText(CmdStr, "FindTag")) {
+	else if (SameText(CmdStr, L"FindTag")) {
 		FindOptPanel->Visible	 = true;
-		AndCheckBox->Checked	 = IniFile->ReadBoolGen(_T("FindTagDlgAnd"),	true);
+		AndCheckBox->Checked	 = IniFile->ReadBoolGen(L"FindTagDlgAnd",	true);
 		AndPanel->Visible		 = true;
-		ResLinkCheckBox->Checked = IniFile->ReadBoolGen(_T("FindTagResLink"));
+		ResLinkCheckBox->Checked = IniFile->ReadBoolGen(L"FindTagResLink");
 		ResLinkPanel->Visible	 = true;
-		OptPanel->Visible		 = IniFile->ReadBoolGen(_T("FindTagShowOpt"),	true);
-		HideCheckBox->Checked	 = IniFile->ReadBoolGen(_T("FindTagDlgHide"));
+		OptPanel->Visible		 = IniFile->ReadBoolGen(L"FindTagShowOpt",	true);
+		HideCheckBox->Checked	 = IniFile->ReadBoolGen(L"FindTagDlgHide");
 		HidePanel->Visible		 = true;
-		Caption = UnicodeString().cat_sprintf(_T("É^ÉOåüçı (%s)"), AndCheckBox->Checked? _T("AND") : _T("OR"));
+		Caption = UnicodeString().cat_sprintf(L"„Çø„Ç∞Ê§úÁ¥¢ (%s)", AndCheckBox->Checked? L"AND" : L"OR");
 	}
-	else if (SameText(CmdStr, "SetTag")) {
-		set_FormTitle(this, _T("É^ÉOÇÃê›íË"));
+	else if (SameText(CmdStr, L"SetTag")) {
+		set_FormTitle(this, L"„Çø„Ç∞„ÅÆË®≠ÂÆö");
 		OptPanel->Height	  = InpOptPanel->Height;
-		OptPanel->Visible	  = IniFile->ReadBoolGen(_T("SetTagShowOpt"),	true);
-		HideCheckBox->Checked = IniFile->ReadBoolGen(_T("SetTagDlgHide"));
+		OptPanel->Visible	  = IniFile->ReadBoolGen(L"SetTagShowOpt",	true);
+		HideCheckBox->Checked = IniFile->ReadBoolGen(L"SetTagDlgHide");
 		HidePanel->Visible	  = true;
 
 		TStringDynArray org_lst = split_strings_semicolon(TagEdit->Text);
@@ -116,30 +120,30 @@ void __fastcall TTagManDlg::FormShow(TObject *Sender)
 			if (idx!=-1) TagCheckListBox->Checked[idx] = true;
 		}
 	}
-	else if (SameText(CmdStr, "AddTag")) {
-		set_FormTitle(this, _T("É^ÉOÇÃí«â¡"));
+	else if (SameText(CmdStr, L"AddTag")) {
+		set_FormTitle(this, L"„Çø„Ç∞„ÅÆËøΩÂä†");
 		OptPanel->Height	  = InpOptPanel->Height;
-		OptPanel->Visible	  = IniFile->ReadBoolGen(_T("AddTagShowOpt"),	true);
-		HideCheckBox->Checked = IniFile->ReadBoolGen(_T("AddTagDlgHide"));
+		OptPanel->Visible	  = IniFile->ReadBoolGen(L"AddTagShowOpt",	true);
+		HideCheckBox->Checked = IniFile->ReadBoolGen(L"AddTagDlgHide");
 		HidePanel->Visible	  = true;
 	}
-	else if (SameText(CmdStr, "TagSelect")) {
-		set_FormTitle(this, _T("É^ÉOëIë"));
+	else if (SameText(CmdStr, L"TagSelect")) {
+		set_FormTitle(this, L"„Çø„Ç∞ÈÅ∏Êäû");
 		FindOptPanel->Visible	 = true;
-		AndCheckBox->Checked	 = IniFile->ReadBoolGen(_T("TagSelDlgAnd"),	true);
+		AndCheckBox->Checked	 = IniFile->ReadBoolGen(L"TagSelDlgAnd",	true);
 		AndPanel->Visible		 = true;
 		SelMaskPanel->Visible	 = (ScrMode==SCMD_FLIST);
-		SelMaskCheckBox->Checked = IniFile->ReadBoolGen(_T("TagSelSelMask"));
-		OptPanel->Visible		 = IniFile->ReadBoolGen(_T("TagSelShowOpt"),	true);
-		HideCheckBox->Checked	 = IniFile->ReadBoolGen(_T("TagSelDlgHide"));
+		SelMaskCheckBox->Checked = IniFile->ReadBoolGen(L"TagSelSelMask");
+		OptPanel->Visible		 = IniFile->ReadBoolGen(L"TagSelShowOpt",	true);
+		HideCheckBox->Checked	 = IniFile->ReadBoolGen(L"TagSelDlgHide");
 		HidePanel->Visible		 = true;
 	}
 
 	SetColPanel->Visible = !IsFolderIcon && OptPanel->Visible;
 	BlankPanel->Visible  = !OptPanel->Visible;
 
-	TagCheckListBox->PopupMenu	= IsFolderIcon? NULL : TagPopupMenu;
-	ShowTagCountAction->Checked = IniFile->ReadBoolGen(_T("TagDlgShowCount"));
+	TagCheckListBox->PopupMenu	= IsFolderIcon? nullptr : TagPopupMenu;
+	ShowTagCountAction->Checked = IniFile->ReadBoolGen(L"TagDlgShowCount");
 
 	SetOptBtn();
 
@@ -165,15 +169,19 @@ void __fastcall TTagManDlg::WmFormShowed(TMessage &msg)
 void __fastcall TTagManDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	CloseIME(Handle);
+	if (UserModule->SpuitEnabled()) {
+		SwatchPanel->Visible = false;
+		UserModule->EndSpuit();
+	}
 
 	if (IsFolderIcon)
-		IniFile->SavePosInfo(this, "FolderIconDlg");
+		IniFile->SavePosInfo(this, L"FolderIconDlg");
 	else
 		IniFile->SavePosInfo(this);
 
 	if (IsFolderIcon) {
-		IniFile->WriteBoolGen(_T("FindIcoResLink"),		ResLinkCheckBox);
-		IniFile->WriteBoolGen(_T("FindIcoShowOpt"),		OptPanel->Visible);
+		IniFile->WriteBoolGen(L"FindIcoResLink",		ResLinkCheckBox);
+		IniFile->WriteBoolGen(L"FindIcoShowOpt",		OptPanel->Visible);
 
 		if (ModalResult==mrOk) {
 			TCheckListBox *lp = TagCheckListBox;
@@ -181,38 +189,32 @@ void __fastcall TTagManDlg::FormClose(TObject *Sender, TCloseAction &Action)
 				lp->Checked[lp->ItemIndex] = true;
 		}
 	}
-	else if (SameText(CmdStr, "FindTag")) {
-		IniFile->WriteBoolGen(_T("FindTagDlgHide"),		HideCheckBox);
-		IniFile->WriteBoolGen(_T("FindTagDlgAnd"),		AndCheckBox);
-		IniFile->WriteBoolGen(_T("FindTagResLink"),		ResLinkCheckBox);
-		IniFile->WriteBoolGen(_T("FindTagShowOpt"),		OptPanel->Visible);
+	else if (SameText(CmdStr, L"FindTag")) {
+		IniFile->WriteBoolGen(L"FindTagDlgHide",		HideCheckBox);
+		IniFile->WriteBoolGen(L"FindTagDlgAnd",		AndCheckBox);
+		IniFile->WriteBoolGen(L"FindTagResLink",		ResLinkCheckBox);
+		IniFile->WriteBoolGen(L"FindTagShowOpt",		OptPanel->Visible);
 	}
-	else if (SameText(CmdStr, "SetTag")) {
-		IniFile->WriteBoolGen(_T("SetTagDlgHide"),		HideCheckBox);
-		IniFile->WriteBoolGen(_T("SetTagShowOpt"),		OptPanel->Visible);
+	else if (SameText(CmdStr, L"SetTag")) {
+		IniFile->WriteBoolGen(L"SetTagDlgHide",		HideCheckBox);
+		IniFile->WriteBoolGen(L"SetTagShowOpt",		OptPanel->Visible);
 	}
-	else if (SameText(CmdStr, "AddTag")) {
-		IniFile->WriteBoolGen(_T("AddTagDlgHide"),		HideCheckBox);
-		IniFile->WriteBoolGen(_T("AddTagShowOpt"),		OptPanel->Visible);
+	else if (SameText(CmdStr, L"AddTag")) {
+		IniFile->WriteBoolGen(L"AddTagDlgHide",		HideCheckBox);
+		IniFile->WriteBoolGen(L"AddTagShowOpt",		OptPanel->Visible);
 	}
-	else if (SameText(CmdStr, "TagSelect")) {
-		IniFile->WriteBoolGen(_T("TagSelDlgHide"),		HideCheckBox);
-		IniFile->WriteBoolGen(_T("TagSelDlgAnd"),		AndCheckBox);
-		IniFile->WriteBoolGen(_T("TagSelSelMask"),		SelMaskCheckBox);
-		IniFile->WriteBoolGen(_T("TagSelShowOpt"),		OptPanel->Visible);
+	else if (SameText(CmdStr, L"TagSelect")) {
+		IniFile->WriteBoolGen(L"TagSelDlgHide",		HideCheckBox);
+		IniFile->WriteBoolGen(L"TagSelDlgAnd",		AndCheckBox);
+		IniFile->WriteBoolGen(L"TagSelSelMask",		SelMaskCheckBox);
+		IniFile->WriteBoolGen(L"TagSelShowOpt",		OptPanel->Visible);
 	}
 
-	IniFile->WriteBoolGen(_T("TagDlgShowCount"),	ShowTagCountAction);
+	IniFile->WriteBoolGen(L"TagDlgShowCount",	ShowTagCountAction);
 
 	DlgInitialized = false;
 	CmdStr = EmptyStr;
 }
-//---------------------------------------------------------------------------
-void __fastcall TTagManDlg::FormDestroy(TObject *Sender)
-{
-	delete ListScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -231,15 +233,15 @@ void __fastcall TTagManDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState 
 			ModalResult = mrCancel;
 		}
 	}
-	else if (SameText(KeyStr, "Alt+M")) {
+	else if (SameText(KeyStr, L"Alt+M")) {
 		SelMaskAction->Execute();
 	}
-	else if (SameText(KeyStr, "Alt+O")) {
+	else if (SameText(KeyStr, L"Alt+O")) {
 		ChgOptBtnClick(NULL);
 	}
 	else {
 		UnicodeString topic = HELPTOPIC_FL;
-		topic.cat_sprintf(_T("#%s"), CmdStr.c_str());
+		topic.cat_sprintf(L"#%s", CmdStr.c_str());
 		SpecialKeyProc(this, Key, Shift, topic.c_str());
 	}
 }
@@ -283,8 +285,8 @@ void __fastcall TTagManDlg::AndActionExecute(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 	ap->Checked = !ap->Checked;
 
-	if (SameText(CmdStr, "FindTag")) {
-		Caption = UnicodeString().cat_sprintf(_T("É^ÉOåüçı (%s)"), AndCheckBox->Checked? _T("AND") : _T("OR"));
+	if (SameText(CmdStr, L"FindTag")) {
+		Caption = UnicodeString().cat_sprintf(L"„Çø„Ç∞Ê§úÁ¥¢ (%s)", AndCheckBox->Checked? L"AND" : L"OR");
 	}
 	SetCtrlFocus();
 }
@@ -306,7 +308,7 @@ void __fastcall TTagManDlg::SelMaskActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ê›íËÉpÉlÉãÇÃäJï¬
+//Ë®≠ÂÆö„Éë„Éç„É´„ÅÆÈñãÈñâ
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::SetOptBtn()
 {
@@ -330,14 +332,15 @@ void __fastcall TTagManDlg::ChgOptBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ì¸óÕóìÇ≈ÇÃëÄçÏ
+//ÂÖ•ÂäõÊ¨Ñ„Åß„ÅÆÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::TagEditChange(TObject *Sender)
 {
 	if (!DlgInitialized || InhEdit) return;
 
 	TStringDynArray org_lst = split_strings_semicolon(TagEdit->Text);
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
+	lst->Sorted = true;
 	for (int i=0; i<org_lst.Length; i++)
 		if (!org_lst[i].IsEmpty()) lst->Add(org_lst[i]);
 
@@ -383,12 +386,14 @@ void __fastcall TTagManDlg::TagEditKeyPress(TObject *Sender, System::WideChar &K
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇÃï`âÊ
+//‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::TagCheckListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TCheckListBox *lp = (TCheckListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	cv->Brush->Color = lp->Checked[Index]? col_selItem : get_ListBgCol();
@@ -397,7 +402,7 @@ void __fastcall TTagManDlg::TagCheckListBoxDrawItem(TWinControl *Control, int In
 	int xp = Rect.Left + SCALED_THIS(4);
 	int yp = Rect.Top  + get_TopMargin(cv);
 
-	//ÉtÉHÉãÉ_ÉAÉCÉRÉì
+	//„Éï„Ç©„É´„ÉÄ„Ç¢„Ç§„Ç≥„É≥
 	if (IsFolderIcon) {
 		UnicodeString inam = lp->Items->Strings[Index];
 		draw_SmallIcon2(inam, cv, xp, yp, this);
@@ -405,23 +410,23 @@ void __fastcall TTagManDlg::TagCheckListBoxDrawItem(TWinControl *Control, int In
 		cv->Font->Color = get_ExtColor(get_extension(inam));
 		cv->TextOut(xp, yp, get_base_name(inam));
 	}
-	//É^ÉO
+	//„Çø„Ç∞
 	else {
 		if (RevTagColor) yp += SCALED_THIS(2);
 		usr_TAG->DrawTags(lp->Items->Strings[Index], cv, xp, yp,
 			(RevTagColor? get_ListBgCol() : col_None), UserModule->SpuitEnabled());
 	}
 
-	//égópêî
+	//‰ΩøÁî®Êï∞
 	int n = (int)lp->Items->Objects[Index];
 	if (n>0) {
 		cv->Font->Color = get_ListFgCol();
 		UnicodeString lbuf = n;
-		xp += (MaxTagWidth + cv->TextWidth("99999999") - cv->TextWidth(lbuf));
+		xp += (MaxTagWidth + cv->TextWidth(L"99999999") - cv->TextWidth(lbuf));
 		cv->TextOut(xp, yp, lbuf);
 	}
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	if (Index==lp->ItemIndex) {
 		int lw = lp->Focused()? std::max(CursorWidth, 1) : 1;
 		int yp = Rect.Bottom - lw;
@@ -431,7 +436,7 @@ void __fastcall TTagManDlg::TagCheckListBoxDrawItem(TWinControl *Control, int In
 	if (State.Contains(odFocused)) lp->Canvas->DrawFocusRect(Rect);
 }
 //---------------------------------------------------------------------------
-//É^ÉOàÍóóÇ≈ÇÃëÄçÏ
+//„Çø„Ç∞‰∏ÄË¶ß„Åß„ÅÆÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::TagCheckListBoxClickCheck(TObject *Sender)
 {
@@ -468,21 +473,21 @@ void __fastcall TTagManDlg::TagCheckListBoxKeyDown(TObject *Sender, WORD &Key, T
 	else if (contained_wd_i(KeysStr_CsrUp, KeyStr)) {
 		Key = VK_UP;
 	}
-	//É^ÉOÇÃâ¸ñº
-	else if (SameText(cmd_F, "RenameDlg")) {
+	//„Çø„Ç∞„ÅÆÊîπÂêç
+	else if (SameText(cmd_F, L"RenameDlg")) {
 		RenTagAction->Execute();
 	}
-	//É^ÉOÇÃçÌèú
-	else if (SameText(cmd_F, "Delete")) {
+	//„Çø„Ç∞„ÅÆÂâäÈô§
+	else if (SameText(cmd_F, L"Delete")) {
 		DelTagAction->Execute();
 	}
-	//ëSÉ`ÉFÉbÉN/âèú
-	else if (lp->Count>0 && StartsText("SelAll", cmd_F)) {
+	//ÂÖ®„ÉÅ„Çß„ÉÉ„ÇØ/Ëß£Èô§
+	else if (lp->Count>0 && StartsText(L"SelAll", cmd_F)) {
 		lp->CheckAll((get_CheckListCount(lp)>0)? cbUnchecked : cbChecked);
 		lp->Invalidate();
 		TagCheckListBoxClickCheck(NULL);
 	}
-	//ì™ï∂éöÉTÅ[É`
+	//È†≠ÊñáÂ≠ó„Çµ„Éº„ÉÅ
 	else if (is_IniSeaKey(KeyStr)) {
 		int idx = lp->ItemIndex;
 		int idx0=-1, idx1=-1;
@@ -499,8 +504,8 @@ void __fastcall TTagManDlg::TagCheckListBoxKeyDown(TObject *Sender, WORD &Key, T
 			lp->Invalidate();
 		}
 	}
-	//âEÉNÉäÉbÉNÉÅÉjÉÖÅ[
-	else if (StartsText("ContextMenu", cmd_F)) {
+	//Âè≥„ÇØ„É™„ÉÉ„ÇØ„É°„Éã„É•„Éº
+	else if (StartsText(L"ContextMenu", cmd_F)) {
 		show_PopupMenu(lp);
 	}
 
@@ -513,7 +518,7 @@ void __fastcall TTagManDlg::TagCheckListBoxKeyPress(TObject *Sender, System::Wid
 }
 
 //---------------------------------------------------------------------------
-//É^ÉOñºÇÃïœçX
+//„Çø„Ç∞Âêç„ÅÆÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::RenTagActionExecute(TObject *Sender)
 {
@@ -521,38 +526,38 @@ void __fastcall TTagManDlg::RenTagActionExecute(TObject *Sender)
 
 	UnicodeString old_tag = TagCheckListBox->Items->Strings[TagCheckListBox->ItemIndex];
 	UnicodeString new_tag = old_tag;
-	if (input_query_ex(_T("É^ÉOñºÇÃïœçX"), _T("É^ÉOñº"), &new_tag)
+	if (input_query_ex(L"„Çø„Ç∞Âêç„ÅÆÂ§âÊõ¥", L"„Çø„Ç∞Âêç", &new_tag)
 		&& !new_tag.IsEmpty() && !SameStr(old_tag, new_tag))
 	{
 		int new_idx = TagCheckListBox->Items->IndexOf(new_tag);
 		int old_idx = TagCheckListBox->Items->IndexOf(old_tag);
-		if (new_idx!=-1 && new_idx!=old_idx && !msgbox_Sure(_T("ä˘ë∂ÇÃìØñºÉ^ÉOÇ…ìùçáÇµÇ‹Ç∑Ç©ÅH"))) return;
+		if (new_idx!=-1 && new_idx!=old_idx && !msgbox_Sure(L"Êó¢Â≠ò„ÅÆÂêåÂêç„Çø„Ç∞„Å´Áµ±Âêà„Åó„Åæ„Åô„ÅãÔºü")) return;
 
 		int cnt = usr_TAG->RenTag(old_tag, new_tag);
 		MaxTagWidth = usr_TAG->IniCheckList(TagCheckListBox, new_tag, ShowTagCountAction->Checked);
 		ListScrPanel->UpdateKnob();
-		if (cnt>0) msgbox_OK(UnicodeString().sprintf(_T("%uçÄñ⁄ÇÃÉ^ÉOê›íËÇçXêVÇµÇ‹ÇµÇΩÅB"), cnt));
+		if (cnt>0) msgbox_OK(UnicodeString().sprintf(L"%uÈ†ÖÁõÆ„ÅÆ„Çø„Ç∞Ë®≠ÂÆö„ÇíÊõ¥Êñ∞„Åó„Åæ„Åó„Åü„ÄÇ", cnt));
 	}
 }
 //---------------------------------------------------------------------------
-//É^ÉOñºÇÃçÌèú
+//„Çø„Ç∞Âêç„ÅÆÂâäÈô§
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::DelTagActionExecute(TObject *Sender)
 {
 	if (TagCheckListBox->ItemIndex==-1) return;
 
 	UnicodeString tag = TagCheckListBox->Items->Strings[TagCheckListBox->ItemIndex];
-	UnicodeString msg; msg.sprintf(_T("[%s] ÇÉ^ÉOÉfÅ[É^Ç©ÇÁçÌèúÇµÇ‹Ç∑Ç©?"), tag.c_str());
+	UnicodeString msg; msg.sprintf(L"[%s] „Çí„Çø„Ç∞„Éá„Éº„Çø„Åã„ÇâÂâäÈô§„Åó„Åæ„Åô„Åã?", tag.c_str());
 	if (msgbox_Sure(msg)) {
 		int cnt = usr_TAG->DelTagData(tag);
 		MaxTagWidth = usr_TAG->IniCheckList(TagCheckListBox, EmptyStr, ShowTagCountAction->Checked);
 		ListScrPanel->UpdateKnob();
 		TagEdit->Text = EmptyStr;
-		if (cnt>0) msgbox_OK(UnicodeString().sprintf(_T("%uçÄñ⁄ÇÃÉ^ÉOÇçÌèúÇµÇ‹ÇµÇΩÅB"), cnt));
+		if (cnt>0) msgbox_OK(UnicodeString().sprintf(L"%uÈ†ÖÁõÆ„ÅÆ„Çø„Ç∞„ÇíÂâäÈô§„Åó„Åæ„Åó„Åü„ÄÇ", cnt));
 	}
 }
 //---------------------------------------------------------------------------
-//É^ÉOêFÇÃê›íË
+//„Çø„Ç∞Ëâ≤„ÅÆË®≠ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::SetColorActionExecute(TObject *Sender)
 {
@@ -587,7 +592,7 @@ void __fastcall TTagManDlg::RefTagColBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//É^ÉOÇÃégópêîÇÉJÉEÉìÉg
+//„Çø„Ç∞„ÅÆ‰ΩøÁî®Êï∞„Çí„Ç´„Ç¶„É≥„Éà
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::CountTagActionExecute(TObject *Sender)
 {
@@ -600,7 +605,7 @@ void __fastcall TTagManDlg::CountTagActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//É^ÉOÇÃégópêîÇï\é¶
+//„Çø„Ç∞„ÅÆ‰ΩøÁî®Êï∞„ÇíË°®Á§∫
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::ShowTagCountActionExecute(TObject *Sender)
 {
@@ -615,46 +620,51 @@ void __fastcall TTagManDlg::ShowTagCountActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ë∂ç›ÇµÇ»Ç¢çÄñ⁄ÇÃÉfÅ[É^çÌèú
+//Â≠òÂú®„Åó„Å™„ÅÑÈ†ÖÁõÆ„ÅÆ„Éá„Éº„ÇøÂâäÈô§
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::TrimDataActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, _T("ë∂ç›ÇµÇ»Ç¢çÄñ⁄ÇÃÉfÅ[É^")), SureDelete)) {
+	if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, L"Â≠òÂú®„Åó„Å™„ÅÑÈ†ÖÁõÆ„ÅÆ„Éá„Éº„Çø"), SureDelete)) {
+		int cnt = 0;
 		cursor_HourGlass();
-		int cnt = usr_TAG->TrimData();
-		cursor_Default();
+		try {
+			cnt = usr_TAG->TrimData();
+		}
+		__finally {
+			cursor_Default();
+		}
 
 		UnicodeString msg;
 		if (cnt>0)
-			msg.sprintf(_T("%u å¬ÇÃÉfÅ[É^ÇçÌèúÇµÇ‹ÇµÇΩÅB"), cnt);
+			msg.sprintf(L"%u ÂÄã„ÅÆ„Éá„Éº„Çø„ÇíÂâäÈô§„Åó„Åæ„Åó„Åü„ÄÇ", cnt);
 		else
-			msg = "ë∂ç›ÇµÇ»Ç¢çÄñ⁄ÇÃÉfÅ[É^ÇÕÇ†ÇËÇ‹ÇπÇÒÇ≈ÇµÇΩÅB";
+			msg = L"Â≠òÂú®„Åó„Å™„ÅÑÈ†ÖÁõÆ„ÅÆ„Éá„Éº„Çø„ÅØ„ÅÇ„Çä„Åæ„Åõ„Çì„Åß„Åó„Åü„ÄÇ";
 		msgbox_OK(msg);
 	}
 }
 
 //---------------------------------------------------------------------------
-//åüçıìÆçÏÇÉRÉ}ÉìÉhÉtÉ@ÉCÉãÇ∆ÇµÇƒï€ë∂
+//Ê§úÁ¥¢Âãï‰Ωú„Çí„Ç≥„Éû„É≥„Éâ„Éï„Ç°„Ç§„É´„Å®„Åó„Å¶‰øùÂ≠ò
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::TagPopupMenuPopup(TObject *Sender)
 {
-	MakeNbtItem->Visible = SameText(CmdStr, "FindTag");
+	MakeNbtItem->Visible = SameText(CmdStr, L"FindTag");
 }
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::MakeNbtActionExecute(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
-	UserModule->PrepareSaveDlg(_T("ÉRÉ}ÉìÉhÉtÉ@ÉCÉãÇ∆ÇµÇƒï€ë∂"), F_FILTER_NBT, NULL, CmdFilePath);
+	UserModule->PrepareSaveDlg(L"„Ç≥„Éû„É≥„Éâ„Éï„Ç°„Ç§„É´„Å®„Åó„Å¶‰øùÂ≠ò", F_FILTER_NBT, NULL, CmdFilePath);
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
 		CmdFilePath = ExtractFilePath(fnam);
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		UnicodeString kwd = TagEdit->Text;
-		if (!AndCheckBox->Checked) kwd = ReplaceStr(kwd, ";", "|");
+		if (!AndCheckBox->Checked) kwd = ReplaceStr(kwd, L";", L"|");
 		UnicodeString tmp;
-		fbuf->Add(tmp.sprintf(_T(";É^ÉOåüçı [%s]"), kwd.c_str()));
-		if (ap->Tag==1) fbuf->Add("ToOpposite");
-		fbuf->Add(tmp.sprintf(_T("FindTag_%s"), kwd.c_str()));
+		fbuf->Add(tmp.sprintf(L";„Çø„Ç∞Ê§úÁ¥¢ [%s]", kwd.c_str()));
+		if (ap->Tag==1) fbuf->Add(L"ToOpposite");
+		fbuf->Add(tmp.sprintf(L"FindTag_%s", kwd.c_str()));
 		if (!saveto_TextUTF8(fnam, fbuf.get())) msgbox_ERR(USTR_FaildSave);
 	}
 }
@@ -662,12 +672,12 @@ void __fastcall TTagManDlg::MakeNbtActionExecute(TObject *Sender)
 void __fastcall TTagManDlg::MakeNbtActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
-	ap->Visible = SameText(CmdStr, "FindTag");
+	ap->Visible = SameText(CmdStr, L"FindTag");
 	ap->Enabled = ap->Visible && !TagEdit->Text.IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//ÉXÉ|ÉCÉg
+//„Çπ„Éù„Ç§„Éà
 //---------------------------------------------------------------------------
 void __fastcall TTagManDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Button,
 	TShiftState Shift, int X, int Y)
@@ -675,7 +685,7 @@ void __fastcall TTagManDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Bu
 	TCheckListBox *lp = TagCheckListBox;
 	if (Button!=mbLeft || lp->ItemIndex==-1) return;
 
-	//ÉXÉEÉHÉbÉ`ÉuÉbÉN
+	//„Çπ„Ç¶„Ç©„ÉÉ„ÉÅ„Éñ„ÉÉ„ÇØ
 	SetCustomColToSwatch(UserModule->ColorDlg->CustomColors);
 	SwatchPanel->Visible = true;
 	SwatchPanel->BringToFront();

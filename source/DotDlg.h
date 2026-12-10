@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DotDlg.h
- * @brief .nyanfi ƒtƒ@ƒCƒ‹‚Ìİ’èƒ_ƒCƒAƒƒO
+ * @brief .nyanfi ãƒ•ã‚¡ã‚¤ãƒ«ã®è¨­å®šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //---------------------------------------------------------------------------
 #ifndef DotDlgH
@@ -18,15 +18,16 @@
 #include <Vcl.Mask.hpp>
 #include "usr_swatch.h"
 #include <Vcl.Imaging.pngimage.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief .nyanfi ƒtƒ@ƒCƒ‹‚Ìİ’èƒ_ƒCƒAƒƒO
+ * @brief .nyanfi ãƒ•ã‚¡ã‚¤ãƒ«ã®è¨­å®šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  * 
  */
 class TDotNyanDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CreNyanAction;
 	TAction *DelNyanAction;
 	TAction *DisableColAction;
@@ -79,7 +80,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall NoOderCheckBoxClick(TObject *Sender);
 	void __fastcall RefSndBtnClick(TObject *Sender);
 	void __fastcall TestSndBtnClick(TObject *Sender);
@@ -102,19 +102,24 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall DelNyanActionExecute(TObject *Sender);
 	void __fastcall DelNyanActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	bool NyanExists;
-	TStringList *ColBufList;
-	TStringList *InheritList;
+	std::unique_ptr<TStringList> ColBufList;
+	std::unique_ptr<TStringList> InheritList;
 	UsrSwatchPanel *SwatchPanel;
 
 	void __fastcall SetOderOption(TStringList *lst);
 	void __fastcall SetColorOption(TStringList *lst);
+	void __fastcall WmFormShowed(TMessage &msg);
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString DotNyanName;
 
 	__fastcall TDotNyanDlg(TComponent* Owner);
+
+	BEGIN_MESSAGE_MAP
+		VCL_MESSAGE_HANDLER(WM_FORM_SHOWED,	TMessage,	WmFormShowed)
+	END_MESSAGE_MAP(TForm)
 };
 //---------------------------------------------------------------------------
 extern PACKAGE TDotNyanDlg *DotNyanDlg;

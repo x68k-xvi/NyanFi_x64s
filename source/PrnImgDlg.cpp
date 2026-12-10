@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ˆóüİ’è															//
+//  å°åˆ·è¨­å®š															//
 //----------------------------------------------------------------------//
 #include "usr_wic.h"
 #include "usr_exif.h"
@@ -13,17 +13,18 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TPrintImgDlg *PrintImgDlg = NULL;
+TPrintImgDlg *PrintImgDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TPrintImgDlg::TPrintImgDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  FileRec(nullptr)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::FormCreate(TObject *Sender)
 {
-	FileRec = NULL;
 	PrvImage->Center = true;
 }
 //---------------------------------------------------------------------------
@@ -33,26 +34,32 @@ void __fastcall TPrintImgDlg::FormShow(TObject *Sender)
 
 	DlgInitialized = false;
 
-	StrFont = IniFile->ReadFontInf(_T("PrintImg"),	Font);
+	StrFont.reset(IniFile->ReadFontInf(L"PrintImg", Font));
 
 	init_UpDown(CpsUpDown,		Printer()->Copies);
-	init_UpDown(ScaleUpDown,	IniFile->ReadIntGen(_T("PrintImgScale"),	100));
-	init_UpDown(OfsXUpDown,		IniFile->ReadIntGen(_T("PrintImgOfsX")));
-	init_UpDown(OfsYUpDown,		IniFile->ReadIntGen(_T("PrintImgOfsY")));
-	init_UpDown(StrMgnUpDown,	IniFile->ReadIntGen(_T("PrintImgStrMgn"),	5));
+	init_UpDown(ScaleUpDown,	IniFile->ReadIntGen(L"PrintImgScale",	100));
+	init_UpDown(OfsXUpDown,		IniFile->ReadIntGen(L"PrintImgOfsX"));
+	init_UpDown(OfsYUpDown,		IniFile->ReadIntGen(L"PrintImgOfsY"));
+	init_UpDown(StrMgnUpDown,	IniFile->ReadIntGen(L"PrintImgStrMgn",	5));
 
 	if (Printer()->Orientation==poLandscape)
 		OriHBtn->Checked = true;
 	else
 		OriVBtn->Checked = true;
 
-	OptRadioGroup->ItemIndex	= IniFile->ReadIntGen(_T("PrintImgSzOpt"));
-	GrayCheckBox->Checked		= IniFile->ReadBoolGen(_T("PrintImgGray"));
-	StrCheckBox->Checked		= IniFile->ReadBoolGen(_T("PrintImgStr"));
-	StrFont->Color				= IniFile->ReadColGen(_T("PrintImgStrCol"),	clBlack);
-	StrFmtEdit->Text			= IniFile->ReadStrGen(_T("PrintImgStrFmt"),	"$XT(yy/mm/dd)");
-	StrPosRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("PrintImgStrPos"),	1);
-	StrAlRadioGroup->ItemIndex	= IniFile->ReadIntGen(_T("PrintImgStrAl"),	2);
+	OptRadioGroup->ItemIndex	= IniFile->ReadIntGen(L"PrintImgSzOpt");
+	if (OptRadioGroup->ItemIndex<0 || OptRadioGroup->ItemIndex>=OptRadioGroup->Items->Count)
+		OptRadioGroup->ItemIndex = 0;
+	GrayCheckBox->Checked		= IniFile->ReadBoolGen(L"PrintImgGray");
+	StrCheckBox->Checked		= IniFile->ReadBoolGen(L"PrintImgStr");
+	StrFont->Color				= IniFile->ReadColGen(L"PrintImgStrCol",	clBlack);
+	StrFmtEdit->Text			= IniFile->ReadStrGen(L"PrintImgStrFmt",	L"$XT(yy/mm/dd)");
+	StrPosRadioGroup->ItemIndex = IniFile->ReadIntGen(L"PrintImgStrPos",	1);
+	if (StrPosRadioGroup->ItemIndex<0 || StrPosRadioGroup->ItemIndex>=StrPosRadioGroup->Items->Count)
+		StrPosRadioGroup->ItemIndex = 1;
+	StrAlRadioGroup->ItemIndex	= IniFile->ReadIntGen(L"PrintImgStrAl",	2);
+	if (StrAlRadioGroup->ItemIndex<0 || StrAlRadioGroup->ItemIndex>=StrAlRadioGroup->Items->Count)
+		StrAlRadioGroup->ItemIndex = 2;
 
 	PrviewPanel->Color		 = TStyleManager::ActiveStyle->GetSystemColor(clAppWorkSpace);
 	SizeLabel->Color		 = TStyleManager::ActiveStyle->GetSystemColor(clAppWorkSpace);
@@ -66,26 +73,29 @@ void __fastcall TPrintImgDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	DlgInitialized = false;
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteIntGen(_T("PrintImgSzOpt"),	OptRadioGroup);
-	IniFile->WriteIntGen(_T("PrintImgScale"),	ScaleUpDown->Position);
-	IniFile->WriteIntGen(_T("PrintImgOfsX"),	OfsXUpDown->Position);
-	IniFile->WriteIntGen(_T("PrintImgOfsY"),	OfsYUpDown->Position);
-	IniFile->WriteBoolGen(_T("PrintImgGray"),	GrayCheckBox);
-	IniFile->WriteBoolGen(_T("PrintImgStr"),	StrCheckBox);
-	IniFile->WriteStrGen(_T("PrintImgStrFmt"),	StrFmtEdit);
-	IniFile->WriteIntGen(_T("PrintImgStrPos"),	StrPosRadioGroup);
-	IniFile->WriteIntGen(_T("PrintImgStrAl"),	StrAlRadioGroup);
-	IniFile->WriteIntGen(_T("PrintImgStrMgn"),	StrMgnUpDown->Position);
-	IniFile->WriteIntGen(_T("PrintImgStrCol"),	(int)StrFont->Color);
-	IniFile->WriteFontInf("PrintImg", StrFont);
-	delete StrFont;
+	IniFile->WriteIntGen(L"PrintImgSzOpt",	OptRadioGroup);
+	IniFile->WriteIntGen(L"PrintImgScale",	ScaleUpDown->Position);
+	IniFile->WriteIntGen(L"PrintImgOfsX",	OfsXUpDown->Position);
+	IniFile->WriteIntGen(L"PrintImgOfsY",	OfsYUpDown->Position);
+	IniFile->WriteBoolGen(L"PrintImgGray",	GrayCheckBox);
+	IniFile->WriteBoolGen(L"PrintImgStr",	StrCheckBox);
+	IniFile->WriteStrGen(L"PrintImgStrFmt",	StrFmtEdit);
+	IniFile->WriteIntGen(L"PrintImgStrPos",	StrPosRadioGroup);
+	IniFile->WriteIntGen(L"PrintImgStrAl",	StrAlRadioGroup);
+	IniFile->WriteIntGen(L"PrintImgStrMgn",	StrMgnUpDown->Position);
+	if (StrFont) {
+		IniFile->WriteIntGen(L"PrintImgStrCol",	(int)StrFont->Color);
+		IniFile->WriteFontInf(L"PrintImg", StrFont.get());
+		StrFont.reset();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_IV) _T("#Print"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_IV) L"#Print");
 }
 
 //---------------------------------------------------------------------------
@@ -108,7 +118,7 @@ void __fastcall TPrintImgDlg::OptionUpDownClick(TObject *Sender, TUDBtnType Butt
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŠƒ“ƒ^[‚Ìİ’è
+//ãƒ—ãƒªãƒ³ã‚¿ãƒ¼ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::PrnPropBtnClick(TObject *Sender)
 {
@@ -117,28 +127,35 @@ void __fastcall TPrintImgDlg::PrnPropBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg‚ÌQÆ
+//ãƒ•ã‚©ãƒ³ãƒˆã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::RefFontBtnClick(TObject *Sender)
 {
-	UserModule->FontDlgToFont(StrFont);
+	UserModule->FontDlgToFont(StrFont.get());
 	UpdatePreview();
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ
+//æç”»
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 {
 	if (!ImgViewThread) return;
+	if (ImgViewThread->ImgIsWmf) {
+		if (!ImgViewThread->MetaBuff) return;
+	}
+	else if (!ImgViewThread->ImgBuff) {
+		return;
+	}
 
 	if (!cv) cv = PrvImage->Picture->Bitmap->Canvas;
 
-	int p_wd = Printer()->PageWidth;
-	int p_hi = Printer()->PageHeight;
-	if (p_wd==0 || p_hi==0) return;
+	auto *printer = Printer();
+	const int p_wd = printer->PageWidth;
+	const int p_hi = printer->PageHeight;
+	if (p_wd<=0 || p_hi<=0) return;
 
-	int i_wd, i_hi;		//•`‰æƒTƒCƒY
+	int i_wd, i_hi;		//æç”»ã‚µã‚¤ã‚º
 	if (ImgViewThread->ImgIsWmf) {
 		i_wd = ImgViewThread->MetaBuff->Width;
 		i_hi = ImgViewThread->MetaBuff->Height;
@@ -147,19 +164,19 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 		i_wd = ImgViewThread->ImgBuff->Width;
 		i_hi = ImgViewThread->ImgBuff->Height;
 	}
-	if (i_wd==0 || i_hi==0) return;
+	if (i_wd<=0 || i_hi<=0) return;
 
-	int d_wd, d_hi;		//•`‰æ—Ìˆæ
+	int d_wd, d_hi;		//æç”»é ˜åŸŸ
 	float r;
 
-	bool is_prn = (cv==Printer()->Canvas);
+	const bool is_prn = (cv==printer->Canvas);
 	if (is_prn) {
 		d_wd = p_wd;
 		d_hi = p_hi;
 	}
 	else {
-		//ƒvƒŒƒrƒ…[—Ìˆæ‚ğİ’è
-		if (Printer()->Orientation==poLandscape) {
+		//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼é ˜åŸŸã‚’è¨­å®š
+		if (printer->Orientation==poLandscape) {
 			r = 1.0 * p_hi / p_wd;
 			d_wd = PrvImage->Width;
 			d_hi = d_wd * r;
@@ -169,6 +186,7 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 			d_hi = PrvImage->Height;
 			d_wd = d_hi* r;
 		}
+		if (d_wd<=0 || d_hi<=0) return;
 		PrvImage->Picture->Bitmap->SetSize(d_wd, d_hi);
 		TRect rc = Rect(0, 0, d_wd, d_hi);
 		cv->Brush->Color = clWhite;
@@ -179,7 +197,7 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 	float d_r = 1.0 * d_wd / d_hi;
 
 	switch (OptRadioGroup->ItemIndex) {
-	case 0:	//ƒy[ƒW‚É‰ï‚í‚¹‚é
+	case 0:	//ãƒšãƒ¼ã‚¸ã«ä¼šã‚ã›ã‚‹
 		if (i_r>d_r) {
 			r = 1.0 * i_hi / i_wd;
 			i_wd = d_wd;
@@ -191,7 +209,7 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 			i_wd = i_hi * r;
 		}
 		break;
-	case 1:	//ƒy[ƒW‚ÌƒTƒCƒY‚ÅƒgƒŠƒ~ƒ“ƒO
+	case 1:	//ãƒšãƒ¼ã‚¸ã®ã‚µã‚¤ã‚ºã§ãƒˆãƒªãƒŸãƒ³ã‚°
 		if (i_r>d_r) {
 			r = 1.0 * i_wd / i_hi;
 			i_hi = d_hi;
@@ -203,7 +221,7 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 			i_hi = i_wd * r;
 		}
 		break;
-	case 2:	case 3:	//ƒy[ƒW’†‰›/¶ã
+	case 2:	case 3:	//ãƒšãƒ¼ã‚¸ä¸­å¤®/å·¦ä¸Š
 		if (i_r>d_r) {
 			r = 1.0 * i_hi / i_wd;
 			i_wd = d_wd;
@@ -220,8 +238,8 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 		break;
 	}
 
-	std::unique_ptr<Graphics::TBitmap> r_bp(new Graphics::TBitmap());
-	//ƒƒ^ƒtƒ@ƒCƒ‹
+	auto r_bp = std::make_unique<Graphics::TBitmap>();
+	//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 	if (ImgViewThread->ImgIsWmf) {
 		r_bp->SetSize(i_wd, i_hi);
 		TRect rc = Rect(0, 0, i_wd, i_hi);
@@ -231,15 +249,15 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 		}
 		r_bp->Canvas->StretchDraw(rc, ImgViewThread->MetaBuff);
 	}
-	//ƒrƒbƒgƒ}ƒbƒv
+	//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
 	else {
-		WIC_resize_image(ImgViewThread->ImgBuff, r_bp.get(), 0.0, i_wd, i_hi, WicScaleOpt);
+		if (!WIC_resize_image(ImgViewThread->ImgBuff, r_bp.get(), 0.0, i_wd, i_hi, WicScaleOpt)) return;
 	}
 
-	//ƒOƒŒ[ƒXƒP[ƒ‹
+	//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«
 	if (GrayCheckBox->Checked) WIC_grayscale_image(r_bp.get());
 
-	//ƒIƒtƒZƒbƒg
+	//ã‚ªãƒ•ã‚»ãƒƒãƒˆ
 	int x, y;
 	if (OptRadioGroup->ItemIndex==3) {
 		x = MulDiv(d_wd, EditToInt(OfsXEdit), 100);
@@ -251,8 +269,8 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 	}
 	cv->Draw(x, y, r_bp.get());
 
-	//•¶š“ü‚ê
-	if (StrCheckBox->Checked) {
+	//æ–‡å­—å…¥ã‚Œ
+	if (StrCheckBox->Checked && StrFont) {
 		TDateTime xt;
 		UnicodeString fnam = FileRec? (FileRec->is_virtual? FileRec->tmp_name : FileRec->f_name) : EmptyStr;
 		if (FileExists(fnam)) {
@@ -262,34 +280,32 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 			xt = Now();
 		}
 
-		//‘®•¶š—ñ‚Ì“WŠJ
+		//æ›¸å¼æ–‡å­—åˆ—ã®å±•é–‹
 		UnicodeString s = StrFmtEdit->Text;
 		UnicodeString lbuf;
-		UnicodeString bnam = get_base_name(fnam);
-		UnicodeString fext = get_extension(fnam);	remove_top_s(fext, '.');
-		s = ReplaceStr(s, "$F", fnam);
-		s = ReplaceStr(s, "$B", ExtractFileName(fnam));
+		s = ReplaceStr(s, L"$F", fnam);
+		s = ReplaceStr(s, L"$B", ExtractFileName(fnam));
 		int i = 1;
 		while (i<=s.Length()) {
-			WideChar c = s[i];
-			if (c=='$') {
-				UnicodeString fmt = get_tkn(s.SubString(i, 512), ')') + ")";
-				if (StartsStr("$XT(", fmt)) {
-					lbuf += FormatDateTime(get_in_paren(fmt), !fnam.IsEmpty()? xt : Now());
-				}
+			UnicodeString fmt = s.SubString(i, 512);
+			if (fmt.Pos(L')')) fmt = get_tkn(fmt, L')') + L")";
+			if (StartsStr(L"$XT(", fmt)) {
+				lbuf += FormatDateTime(get_in_paren(fmt), xt);
 				i += fmt.Length();
 			}
 			else {
-				lbuf += c;
-				i++;
+				lbuf += s[i++];
 			}
 		}
 
-		//•`‰æ
-		int f_hi = StrFont->Size * 0.3527 * p_hi / ::GetDeviceCaps(Printer()->Handle, VERTSIZE);
+		//æç”»
+		const int vert_size = ::GetDeviceCaps(printer->Handle, VERTSIZE);
+		int f_hi = (vert_size>0)?
+			std::max(static_cast<int>(StrFont->Size * 0.3527 * p_hi / vert_size), 1) :
+			std::max(StrFont->Size, 1);
 		if (!is_prn) f_hi = std::max((int)(1.0 * f_hi * d_hi/p_hi + 0.5), 2);
 		int mgn  = std::min(d_wd, d_hi) * EditToInt(StrMgnEdit) / 100.0;
-		cv->Font->Assign(StrFont);
+		cv->Font->Assign(StrFont.get());
 		cv->Font->Height = -f_hi;
 		cv->Brush->Style = bsClear;
 		int l_wd = cv->TextWidth(lbuf);
@@ -305,19 +321,23 @@ void __fastcall TPrintImgDlg::DrawImage(TCanvas *cv)
 
 	UnicodeString tmp = minimize_str(FormatStr, Canvas, SizeLabel->Width - SCALED_THIS(4));
 	SizeLabel->Hint = FormatStr;
-	SizeLabel->Caption = tmp.cat_sprintf(_T("\r\nˆóü—Ìˆæ: %u ~ %umm (%u ~ %upx)"),
-		::GetDeviceCaps(Printer()->Handle, HORZSIZE), ::GetDeviceCaps(Printer()->Handle, VERTSIZE),
-		::GetDeviceCaps(Printer()->Handle, HORZRES), ::GetDeviceCaps(Printer()->Handle, VERTRES));
+	const HDC printer_dc = printer->Handle;
+	SizeLabel->Caption = tmp.cat_sprintf(L"\r\nå°åˆ·é ˜åŸŸ: %u Ã— %umm (%u Ã— %upx)",
+		::GetDeviceCaps(printer_dc, HORZSIZE), ::GetDeviceCaps(printer_dc, VERTSIZE),
+		::GetDeviceCaps(printer_dc, HORZRES), ::GetDeviceCaps(printer_dc, VERTRES));
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[‚ÌXV
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::UpdatePreview()
 {
 	if (!DlgInitialized) return;
 
-	PrnNameLabel->Caption = Printer()->Printers->Strings[Printer()->PrinterIndex];
+	auto *printer = Printer();
+	const int printer_index = printer->PrinterIndex;
+	PrnNameLabel->Caption = (printer_index>=0 && printer_index<printer->Printers->Count)?
+		printer->Printers->Strings[printer_index] : EmptyStr;
 
 	ScaleEdit->Enabled = OptRadioGroup->ItemIndex==2 || OptRadioGroup->ItemIndex==3;
 	OfsXEdit->Enabled  = OptRadioGroup->ItemIndex==3;
@@ -329,7 +349,7 @@ void __fastcall TPrintImgDlg::UpdatePreview()
 	StrFontEdit->Font->Color = StrFont->Color;
 	StrFontEdit->Font->Style = StrFont->Style;
 	UnicodeString tmp;
-	StrFontEdit->Text = tmp.sprintf(_T("%s  %upt"), StrFont->Name.c_str(), StrFont->Size);
+	StrFontEdit->Text = tmp.sprintf(L"%s  %upt", StrFont->Name.c_str(), StrFont->Size);
 }
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::ClearPreview()
@@ -342,25 +362,41 @@ void __fastcall TPrintImgDlg::ClearPreview()
 }
 
 //---------------------------------------------------------------------------
-//ˆóü‚ğÀs
+//å°åˆ·ã‚’å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::PrintActionExecute(TObject *Sender)
 {
 	cursor_HourGlass();
-	Printer()->Copies = EditToInt(PrnCpsEdit, 1);
-	Printer()->BeginDoc();
-	DrawImage(Printer()->Canvas);
-	Printer()->EndDoc();
-	cursor_Default();
+	try {
+		auto *printer = Printer();
+		bool print_started = false;
+		try {
+			printer->Copies = EditToInt(PrnCpsEdit, 1);
+			printer->BeginDoc();
+			print_started = true;
+			DrawImage(printer->Canvas);
+			printer->EndDoc();
+		}
+		catch (...) {
+			if (print_started && printer->Printing) printer->Abort();
+			throw;
+		}
+	}
+	__finally {
+		cursor_Default();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::PrintActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !Printer()->Printing && !isViewIcon &&  !isViewAGif;
+	const bool has_image = ImgViewThread && (ImgViewThread->ImgIsWmf?
+		ImgViewThread->MetaBuff!=nullptr : ImgViewThread->ImgBuff!=nullptr);
+	static_cast<TAction*>(Sender)->Enabled = !Printer()->Printing
+		&& Printer()->Printers->Count>0 && has_image && !isViewIcon && !isViewAGif;
 }
 
 //---------------------------------------------------------------------------
-//‘O‚Ì‰æ‘œ
+//å‰ã®ç”»åƒ
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::PrevBtn_Click(TObject *Sender)
 {
@@ -368,7 +404,7 @@ void __fastcall TPrintImgDlg::PrevBtn_Click(TObject *Sender)
 	if (isViewIcon || isViewAGif) ClearPreview();
 }
 //---------------------------------------------------------------------------
-//Ÿ‚Ì‰æ‘œ
+//æ¬¡ã®ç”»åƒ
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::NextBtnClick(TObject *Sender)
 {
@@ -376,7 +412,7 @@ void __fastcall TPrintImgDlg::NextBtnClick(TObject *Sender)
 	if (isViewIcon || isViewAGif) ClearPreview();
 }
 //---------------------------------------------------------------------------
-//æ“ª‚Ì‰æ‘œ
+//å…ˆé ­ã®ç”»åƒ
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::TopBtnClick(TObject *Sender)
 {
@@ -384,7 +420,7 @@ void __fastcall TPrintImgDlg::TopBtnClick(TObject *Sender)
 	if (isViewIcon || isViewAGif) ClearPreview();
 }
 //---------------------------------------------------------------------------
-//ÅŒã‚Ì‰æ‘œ
+//æœ€å¾Œã®ç”»åƒ
 //---------------------------------------------------------------------------
 void __fastcall TPrintImgDlg::EndBtnClick(TObject *Sender)
 {

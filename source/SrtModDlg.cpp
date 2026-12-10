@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒ\[ƒgƒ_ƒCƒAƒƒO													//
+//  ã‚½ãƒ¼ãƒˆãƒ€ã‚¤ã‚¢ãƒ­ã‚°													//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,11 +10,26 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TSortModeDlg *SortModeDlg = NULL;
+TSortModeDlg *SortModeDlg = nullptr;
+
+namespace
+{
+bool IsValidIndex(int index, int count)
+{
+	return index>=0 && index<count;
+}
+
+bool IsValidSortModeIndex(int index, const TRadioGroup *radio_group)
+{
+	return radio_group!=nullptr
+		&& IsValidIndex(index, radio_group->Items->Count);
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TSortModeDlg::TSortModeDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), Changed(false), SelByKey(false),
+	  DlgInitialized(false), InhOk(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -23,7 +38,7 @@ void __fastcall TSortModeDlg::FormCreate(TObject *Sender)
 	UserModule->SetUsrPopupMenu(this);
 
 	set_ComboBoxText(DirSortModeComboBox,
-		_T("ƒtƒ@ƒCƒ‹‚Æ“¯‚¶\n–¼‘O\nXV“úŽž\nƒTƒCƒY\n‘®«\nƒfƒBƒŒƒNƒgƒŠ‚ð‹æ•Ê‚µ‚È‚¢\nƒAƒCƒRƒ“(ƒtƒ@ƒCƒ‹:–¼‘O/Šg’£Žq)\n"));
+		L"ãƒ•ã‚¡ã‚¤ãƒ«ã¨åŒã˜\nåå‰\næ›´æ–°æ—¥æ™‚\nã‚µã‚¤ã‚º\nå±žæ€§\nãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’åŒºåˆ¥ã—ãªã„\nã‚¢ã‚¤ã‚³ãƒ³(ãƒ•ã‚¡ã‚¤ãƒ«:åå‰/æ‹¡å¼µå­)\n");
 
 	ExtListEdit->Hint = LoadUsrMsg(USTR_HintMltFExt);
 }
@@ -34,9 +49,9 @@ void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 	InhOk = false;
 
 	IniFile->LoadPosInfo(this, DialogCenter);
-	AccDtoTCheckBox->Checked   = IniFile->ReadBoolGen(_T("SortModeAccDtoT"));
-	SameCloseCheckBox->Checked = IniFile->ReadBoolGen(_T("SortModeSameClose"));
-	ExOptCheckBox->Checked	   = IniFile->ReadBoolGen(_T("SortModeExOpt"));
+	AccDtoTCheckBox->Checked   = IniFile->ReadBoolGen(L"SortModeAccDtoT");
+	SameCloseCheckBox->Checked = IniFile->ReadBoolGen(L"SortModeSameClose");
+	ExOptCheckBox->Checked	   = IniFile->ReadBoolGen(L"SortModeExOpt");
 
 	DirOptPanel->Visible = (ScrMode==SCMD_FLIST);
 	int hi = ModePanel->Height + BtnPanel->Height;
@@ -46,8 +61,21 @@ void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 
 	Changed  = false;
 	SelByKey = false;
-	Caption = "ƒ\[ƒg - " + get_LRUD_str(CurListTag, SortBoth);
-	SortModeRadioGroup->ItemIndex  = SortMode[CurListTag];
+	Caption = L"ã‚½ãƒ¼ãƒˆ - " + get_LRUD_str(CurListTag, SortBoth);
+	const int sub_mode_count = sizeof(SubModeBuff)/sizeof(SubModeBuff[0]);
+	for (int i=0; i<sub_mode_count; i++) {
+		int sub_mode = SubSortMode[i];
+		if (!IsValidIndex(sub_mode, SubModeRadioGroup->Items->Count)
+			|| sub_mode==i || (i==0 && sub_mode!=5))
+		{
+			sub_mode = (i==0)? 5 : 0;
+		}
+		SubModeBuff[i] = sub_mode;
+	}
+
+	int sort_mode = SortMode[CurListTag];
+	if (!IsValidSortModeIndex(sort_mode, SortModeRadioGroup)) sort_mode = 1;
+	SortModeRadioGroup->ItemIndex = sort_mode;
 	if (SortModeRadioGroup->ItemIndex!=5) {
 		PrimeComboBox->ItemIndex = SortModeRadioGroup->ItemIndex;
 		PrimeComboBoxClick(NULL);
@@ -59,7 +87,9 @@ void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 		SubModeRadioGroup->ItemIndex = -1;
 	}
 
-	DirSortModeComboBox->ItemIndex = DirSortMode[CurListTag];
+	int dir_sort_mode = DirSortMode[CurListTag];
+	if (!IsValidIndex(dir_sort_mode, DirSortModeComboBox->Items->Count)) dir_sort_mode = 0;
+	DirSortModeComboBox->ItemIndex = dir_sort_mode;
 	NaturalCheckBox->Checked       = FlOdrNatural[CurListTag];
 	DscNameCheckBox->Checked       = FlOdrDscName[CurListTag];
 	OldCheckBox->Checked           = FlOdrOld[CurListTag];
@@ -69,7 +99,7 @@ void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 	SortLogicalCheckBox->Checked   = SortLogical;
 	ExtListEdit->Text              = SortExtList;
 
-	SortModeRadioGroup->SetFocus();
+	if (SortModeRadioGroup->CanFocus()) SortModeRadioGroup->SetFocus();
 	this->Perform(WM_NEXTDLGCTL, 0, (NativeInt)0);
 	DlgInitialized = true;
 
@@ -79,13 +109,17 @@ void __fastcall TSortModeDlg::FormShow(TObject *Sender)
 void __fastcall TSortModeDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("SortModeAccDtoT"),	AccDtoTCheckBox);
-	IniFile->WriteBoolGen(_T("SortModeSameClose"),	SameCloseCheckBox);
-	IniFile->WriteBoolGen(_T("SortModeExOpt"),		ExOptCheckBox);
+	IniFile->WriteBoolGen(L"SortModeAccDtoT",	AccDtoTCheckBox);
+	IniFile->WriteBoolGen(L"SortModeSameClose",	SameCloseCheckBox);
+	IniFile->WriteBoolGen(L"SortModeExOpt",		ExOptCheckBox);
 
 	if (ModalResult==mrOk) {
-		SortMode[CurListTag]	 = SortModeRadioGroup->ItemIndex;
-		DirSortMode[CurListTag]  = DirSortModeComboBox->ItemIndex;
+		int sort_mode = SortModeRadioGroup->ItemIndex;
+		int dir_sort_mode = DirSortModeComboBox->ItemIndex;
+		if (!IsValidSortModeIndex(sort_mode, SortModeRadioGroup)) sort_mode = 1;
+		if (!IsValidIndex(dir_sort_mode, DirSortModeComboBox->Items->Count)) dir_sort_mode = 0;
+		SortMode[CurListTag]	 = sort_mode;
+		DirSortMode[CurListTag]  = dir_sort_mode;
 		FlOdrNatural[CurListTag] = NaturalCheckBox->Checked;
 		FlOdrDscName[CurListTag] = DscNameCheckBox->Checked;
 		FlOdrOld[CurListTag]	 = OldCheckBox->Checked;
@@ -105,57 +139,62 @@ void __fastcall TSortModeDlg::FormClose(TObject *Sender, TCloseAction &Action)
 
 		SortLogical = SortLogicalCheckBox->Checked;
 		SortExtList = ExtListEdit->Text;
+		for (int i=0; i<(int)(sizeof(SubModeBuff)/sizeof(SubModeBuff[0])); i++)
+			SubSortMode[i] = SubModeBuff[i];
 	}
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::ApplicationEvents1Message(TMsg &Msg, bool &Handled)
 {
-	if (Active && Msg.message==WM_KEYDOWN) {
+	TControl *active_control = ActiveControl;
+	if (Active && Msg.message==WM_KEYDOWN && active_control
+		&& (active_control==SortModeRadioGroup || SortModeRadioGroup->ContainsControl(active_control)))
+	{
 		WORD Key = Msg.wParam;
 		UnicodeString KeyStr = get_KeyStr(Key, get_Shift());
-		//ƒJ[ƒ\ƒ‹ƒL[‚ÅŠm’è‚³‚¹‚È‚¢
-		InhOk = contained_wd_i("DOWN|UP|LEFT|RIGHT", KeyStr);
+		//ã‚«ãƒ¼ã‚½ãƒ«ã‚­ãƒ¼ã§ç¢ºå®šã•ã›ãªã„
+		InhOk = contained_wd_i(L"DOWN|UP|LEFT|RIGHT", KeyStr);
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#SortDlg"))) return;
+	if (SpecialKeyProc(this, Key, Shift, L"hid00005.htm#SortDlg")) return;
 
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	int idx = -1;
-	if		(contained_wd_i("F|Alt+F", KeyStr)) idx = 0;
-	else if (contained_wd_i("E|Alt+E", KeyStr)) idx = 1;
-	else if (AccDtoTCheckBox->Checked? contained_wd_i("T|Alt+T", KeyStr) : contained_wd_i("D|Alt+D", KeyStr)) idx = 2;
-	else if (contained_wd_i("S|Alt+S", KeyStr)) idx = 3;
-	else if (contained_wd_i("A|Alt+A", KeyStr)) idx = 4;
-	else if (contained_wd_i("U|Alt+U", KeyStr)) idx = 5;
+	if		(contained_wd_i(L"F|Alt+F", KeyStr)) idx = 0;
+	else if (contained_wd_i(L"E|Alt+E", KeyStr)) idx = 1;
+	else if (AccDtoTCheckBox->Checked? contained_wd_i(L"T|Alt+T", KeyStr) : contained_wd_i(L"D|Alt+D", KeyStr)) idx = 2;
+	else if (contained_wd_i(L"S|Alt+S", KeyStr)) idx = 3;
+	else if (contained_wd_i(L"A|Alt+A", KeyStr)) idx = 4;
+	else if (contained_wd_i(L"U|Alt+U", KeyStr)) idx = 5;
 
-	if (idx!=-1) {
+	if (IsValidSortModeIndex(idx, SortModeRadioGroup)) {
 		if (idx==SortModeRadioGroup->ItemIndex) {
-			SelByKey = true;	//Œ»Ý‚Ìƒ‚[ƒh‚ÌƒL[‚ª‰Ÿ‚³‚ê‚½
+			SelByKey = true;	//ç¾åœ¨ã®ãƒ¢ãƒ¼ãƒ‰ã®ã‚­ãƒ¼ãŒæŠ¼ã•ã‚ŒãŸ
 			Key = 0;
 			if (SameCloseCheckBox->Checked) {
-				Application->ProcessMessages();		//I‚±‚ê‚ª‚È‚¢‚ÆƒtƒH[ƒJƒXƒGƒ‰[‚É‚È‚é
+				Application->ProcessMessages();		//ï¼ã“ã‚ŒãŒãªã„ã¨ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ã‚¨ãƒ©ãƒ¼ã«ãªã‚‹
 				ModalResult = mrOk;
 			}
 		}
 		else {
 			SortModeRadioGroup->ItemIndex = idx;
-			Application->ProcessMessages();		//I‚±‚ê‚ª‚È‚¢‚ÆƒtƒH[ƒJƒXƒGƒ‰[‚É‚È‚é
+			Application->ProcessMessages();		//ï¼ã“ã‚ŒãŒãªã„ã¨ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ã‚¨ãƒ©ãƒ¼ã«ãªã‚‹
 		}
 	}
 }
 //---------------------------------------------------------------------------
-//XV“úŽž‚ÌƒAƒNƒZƒ‰ƒŒ[ƒ^‚ðÝ’è
+//æ›´æ–°æ—¥æ™‚ã®ã‚¢ã‚¯ã‚»ãƒ©ãƒ¬ãƒ¼ã‚¿ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::SetAccDT()
 {
 	bool ok = false;
-	UnicodeString dt_s;  dt_s.sprintf(_T("XV“úŽž(%c)"), AccDtoTCheckBox->Checked? 'T' : 'D');
+	UnicodeString dt_s;  dt_s.sprintf(L"æ›´æ–°æ—¥æ™‚(%c)", AccDtoTCheckBox->Checked? L'T' : L'D');
 	for (int i=0; i<SortModeRadioGroup->Items->Count; i++) {
-		if (StartsStr("XV“úŽž", SortModeRadioGroup->Items->Strings[i])) {
+		if (StartsStr(L"æ›´æ–°æ—¥æ™‚", SortModeRadioGroup->Items->Strings[i])) {
 			SortModeRadioGroup->Items->Strings[i] = dt_s;
 			ok = true;
 			break;
@@ -166,7 +205,7 @@ void __fastcall TSortModeDlg::SetAccDT()
 			TControl *cp = SortModeRadioGroup->Controls[i];
 			if (cp->ClassNameIs("TLabel")) {
 				TLabel *lp = (TLabel *)cp;
-				if (StartsStr("XV“úŽž", lp->Caption)) {
+				if (StartsStr(L"æ›´æ–°æ—¥æ™‚", lp->Caption)) {
 					lp->Caption = dt_s;
 					break;
 				}
@@ -178,7 +217,7 @@ void __fastcall TSortModeDlg::SetAccDT()
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::SortBothCheckBoxClick(TObject *Sender)
 {
-	Caption = "ƒ\[ƒg - " + get_LRUD_str(CurListTag, SortBothCheckBox->Checked);
+	Caption = L"ã‚½ãƒ¼ãƒˆ - " + get_LRUD_str(CurListTag, SortBothCheckBox->Checked);
 }
 
 //---------------------------------------------------------------------------
@@ -191,7 +230,7 @@ void __fastcall TSortModeDlg::SortModeRadioGroupClick(TObject *Sender)
 {
 	if (!DlgInitialized) return;
 
-	if (!InhOk) {	//ApplicationEvents1Message ‚ÅƒJ[ƒ\ƒ‹ƒL[‚ð—}Ž~
+	if (!InhOk) {	//ApplicationEvents1Message ã§ã‚«ãƒ¼ã‚½ãƒ«ã‚­ãƒ¼ã‚’æŠ‘æ­¢
 		Changed = true;
 		ModalResult = mrOk;
 	}
@@ -211,7 +250,7 @@ void __fastcall TSortModeDlg::SortModeRadioGroupExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šg’£Ý’è
+//æ‹¡å¼µè¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::ExOptActionExecute(TObject *Sender)
 {
@@ -234,17 +273,38 @@ void __fastcall TSortModeDlg::OkActionUpdate(TObject *Sender)
 void __fastcall TSortModeDlg::PrimeComboBoxClick(TObject *Sender)
 {
 	int idx = PrimeComboBox->ItemIndex;
+	int mode_count = sizeof(SubModeBuff)/sizeof(SubModeBuff[0]);
+	if (!IsValidIndex(idx, mode_count)) {
+		for (int i=0; i<SubModeRadioGroup->Items->Count; i++)
+			SubModeRadioGroup->Buttons[i]->Enabled = false;
+		SubModeRadioGroup->ItemIndex = -1;
+		return;
+	}
+
 	for (int i=0; i<SubModeRadioGroup->Items->Count; i++) {
 		TRadioButton *bp = SubModeRadioGroup->Buttons[i];
 		bp->Enabled = (idx==0)? (i==5) : (i!=idx);
 	}
-	SubModeRadioGroup->ItemIndex = SubSortMode[idx];
+	int sub_mode = SubModeBuff[idx];
+	if (!IsValidIndex(sub_mode, SubModeRadioGroup->Items->Count)
+		|| sub_mode==idx || (idx==0 && sub_mode!=5))
+	{
+		sub_mode = (idx==0)? 5 : 0;
+	}
+	SubModeRadioGroup->ItemIndex = sub_mode;
 }
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::SubModeRadioGroupClick(TObject *Sender)
 {
-	if (PrimeComboBox->ItemIndex!=-1)
-		SubSortMode[PrimeComboBox->ItemIndex] = SubModeRadioGroup->ItemIndex;
+	int prime_mode = PrimeComboBox->ItemIndex;
+	int sub_mode = SubModeRadioGroup->ItemIndex;
+	int mode_count = sizeof(SubModeBuff)/sizeof(SubModeBuff[0]);
+	if (IsValidIndex(prime_mode, mode_count)
+		&& IsValidIndex(sub_mode, SubModeRadioGroup->Items->Count)
+		&& sub_mode!=prime_mode && (prime_mode!=0 || sub_mode==5))
+	{
+		SubModeBuff[prime_mode] = sub_mode;
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TSortModeDlg::AccDtoTCheckBoxClick(TObject *Sender)

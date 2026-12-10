@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒ^ƒu‚Ìİ’è															//
+//  ã‚¿ãƒ–ã®è¨­å®š															//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,29 +10,35 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TTabSetDlg *TabSetDlg = NULL;
+TTabSetDlg *TabSetDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TTabSetDlg::TTabSetDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), TabIndex(0)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::FormCreate(TObject *Sender)
 {
 	UserModule->SetUsrPopupMenu(this);
-
-	TabIndex = 0;
-	CurPath1 = CurPath2 = EmptyStr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::FormShow(TObject *Sender)
 {
-	UnicodeString tit = "ƒ^ƒu‚Ìİ’è";
-	if (!TabGroupName.IsEmpty()) tit.cat_sprintf(_T(" - %s"), ExtractFileName(TabGroupName).c_str());
+	UnicodeString tit = L"ã‚¿ãƒ–ã®è¨­å®š";
+	if (!TabGroupName.IsEmpty()) tit += L" - " + ExtractFileName(TabGroupName);
 	Caption = tit;
 
-	if (TabIndex<TabList->Count) {
+	CaptionEdit->Clear();
+	IconEdit->Clear();
+	HomeDir1Edit->Clear();
+	HomeDir2Edit->Clear();
+	WorkListEdit->Clear();
+	Work0RadioBtn->Checked = true;
+
+	const bool valid_tab = TabList && TabIndex>=0 && TabIndex<TabList->Count;
+	OkButton->Enabled = valid_tab;
+	if (valid_tab) {
 		TStringDynArray itm_buf = get_csv_array(TabList->Strings[TabIndex], TABLIST_CSVITMCNT, true);
 		CaptionEdit->Text  = itm_buf[2];
 		IconEdit->Text	   = itm_buf[3];
@@ -53,50 +59,59 @@ void __fastcall TTabSetDlg::FormShow(TObject *Sender)
 			WorkListEdit->Text = EmptyStr;
 		}
 	}
+	set_EditColor(WorkListEdit, !Work2RadioBtn->Checked);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	if (equal_F1(get_KeyStr(Key, Shift))) {
-		HtmlHelpTopic(_T(HELPTOPIC_FL) _T("#TabDlg"));
+		HtmlHelpTopic(_T(HELPTOPIC_FL) L"#TabDlg");
 		Key = 0;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“‚ğQÆ
+//ã‚¢ã‚¤ã‚³ãƒ³ã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::RefIconBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒ^ƒu‚ÌƒAƒCƒRƒ“"), F_FILTER_ICO);
+	UserModule->PrepareOpenDlg(L"ã‚¿ãƒ–ã®ã‚¢ã‚¤ã‚³ãƒ³", F_FILTER_ICO);
 	UserModule->OpenDlgToEdit(IconEdit, true);
 }
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::IconEditChange(TObject *Sender)
 {
-	usr_SH->draw_SmallIcon(to_absolute_name(IconEdit->Text), IcoImage, get_ActTabBgCol(), this);
+	UnicodeString icon_name = to_absolute_name(IconEdit->Text);
+	if (!file_exists_ico(icon_name)) icon_name = EmptyStr;
+	usr_SH->draw_SmallIcon(icon_name, IcoImage, get_ActTabBgCol(), this);
 }
 //---------------------------------------------------------------------------
-//ƒz[ƒ€‚ğQÆ
+//ãƒ›ãƒ¼ãƒ ã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::RefHomeBtnClick(TObject *Sender)
 {
-	TEdit *ep = (TEdit*)((((TComponent*)Sender)->Tag==1)? HomeDir2Edit : HomeDir1Edit);
+	TComponent *component = dynamic_cast<TComponent *>(Sender);
+	if (!component) return;
+
+	TEdit *ep = (component->Tag==1)? HomeDir2Edit : HomeDir1Edit;
 	UnicodeString dnam = ep->Text;
-	if (UserModule->SelectDirEx(_T("ƒ^ƒu‚Ìƒz[ƒ€"), dnam)) ep->Text = to_path_name(dnam);
+	if (UserModule->SelectDirEx(L"ã‚¿ãƒ–ã®ãƒ›ãƒ¼ãƒ ", dnam)) ep->Text = to_path_name(dnam);
 }
 //---------------------------------------------------------------------------
-//ƒ[ƒNƒŠƒXƒg‚ğQÆ
+//ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::RefWorkBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒ[ƒNƒŠƒXƒg‚Ìw’è"), F_FILTER_NWL, _T("*.nwl"), WorkListPath);
-	UserModule->OpenDlgToEdit(WorkListEdit, true);
+	UserModule->PrepareOpenDlg(L"ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã®æŒ‡å®š", F_FILTER_NWL, L"*.nwl", WorkListPath);
+	if (UserModule->OpenDlgToEdit(WorkListEdit, true)) {
+		Work2RadioBtn->Checked = true;
+		WorkRadioBtnClick(Work2RadioBtn);
+	}
 }
 
 //---------------------------------------------------------------------------
-//Œ»İ‚ÌƒfƒBƒŒƒNƒgƒŠ‚ğİ’è
+//ç¾åœ¨ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::SetCurDirBtnClick(TObject *Sender)
 {
@@ -111,20 +126,23 @@ void __fastcall TTabSetDlg::WorkRadioBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šm’è
+//ç¢ºå®š
 //---------------------------------------------------------------------------
 void __fastcall TTabSetDlg::OkButtonClick(TObject *Sender)
 {
-	if (TabIndex<TabList->Count) {
-		TStringDynArray itm_buf = get_csv_array(TabList->Strings[TabIndex], TABLIST_CSVITMCNT, true);
-		itm_buf[2] = CaptionEdit->Text;
-		itm_buf[3] = IconEdit->Text;
-		itm_buf[4] = HomeDir1Edit->Text;
-		itm_buf[5] = HomeDir2Edit->Text;
-		itm_buf[6] = Work1RadioBtn->Checked? "1" : Work2RadioBtn->Checked? "2" : "0";
-		itm_buf[7] = Work2RadioBtn->Checked? WorkListEdit->Text : EmptyStr;
-		TabList->Strings[TabIndex] = make_csv_rec_str(itm_buf);
+	if (!TabList || TabIndex<0 || TabIndex>=TabList->Count) {
+		ModalResult = mrNone;
+		return;
 	}
+
+	TStringDynArray itm_buf = get_csv_array(TabList->Strings[TabIndex], TABLIST_CSVITMCNT, true);
+	itm_buf[2] = CaptionEdit->Text;
+	itm_buf[3] = IconEdit->Text;
+	itm_buf[4] = HomeDir1Edit->Text;
+	itm_buf[5] = HomeDir2Edit->Text;
+	itm_buf[6] = Work1RadioBtn->Checked? L"1" : Work2RadioBtn->Checked? L"2" : L"0";
+	itm_buf[7] = Work2RadioBtn->Checked? WorkListEdit->Text : EmptyStr;
+	TabList->Strings[TabIndex] = make_csv_rec_str(itm_buf);
 }
 //---------------------------------------------------------------------------
 

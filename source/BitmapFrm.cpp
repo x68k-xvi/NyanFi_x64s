@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒrƒbƒgƒ}ƒbƒvƒrƒ…[													//
+//  ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼													//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -12,6 +12,38 @@
 #pragma resource "*.dfm"
 TBitmapForm *BitmapForm;
 
+namespace
+{
+bool ViewerAvailable()
+{
+	return !UnInitializing && TxtViewer && TxtViewer->MMF.get();
+}
+
+void FocusMainForm()
+{
+	if (Application && Application->MainForm && Application->MainForm->CanFocus())
+		Application->MainForm->SetFocus();
+}
+
+__int64 GetBitmapOffset(int x, int y, int map_width)
+{
+	if (!ViewerAvailable() || map_width<=0 || x<0 || x>=map_width || y<0) return -1;
+
+	unsigned __int64 offset = static_cast<unsigned __int64>(y) * map_width + x;
+	return (offset<TxtViewer->BinarySize)? static_cast<__int64>(offset) : -1;
+}
+
+TRGBTriple ToRGBTriple(TColor color)
+{
+	int rgb = ColorToRGB(color);
+	TRGBTriple result;
+	result.rgbtRed   = GetRValue(rgb);
+	result.rgbtGreen = GetGValue(rgb);
+	result.rgbtBlue  = GetBValue(rgb);
+	return result;
+}
+}
+
 //---------------------------------------------------------------------------
 __fastcall TBitmapForm::TBitmapForm(TComponent* Owner)
 	: TForm(Owner)
@@ -20,11 +52,12 @@ __fastcall TBitmapForm::TBitmapForm(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FormCreate(TObject *Sender)
 {
-	//ƒrƒbƒgƒ}ƒbƒvƒrƒ…[—pƒpƒŒƒbƒg‚Ì‰Šú‰»
+	//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼ç”¨ãƒ‘ãƒ¬ãƒƒãƒˆã®åˆæœŸåŒ–
 	for (int i=0; i<256; i++) {
-		BitPallet[i] = (i==0)				? clBlack   :
+		TColor color = (i==0)					? clBlack   :
 					   (i>0 && i<=0x1f) 	? clFuchsia :
 					   (i>=0x20 && i<=0x7f) ? clYellow  : clBlue;
+		BitPalette[i] = ToRGBTriple(color);
 	}
 
 	MapWidth = 128;
@@ -35,7 +68,7 @@ void __fastcall TBitmapForm::FormShow(TObject *Sender)
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	SetToolWinBorder(this);
-	SetMapWidth(IniFile->ReadIntGen(_T("BitmapFormMapWidth"),	128));
+	SetMapWidth(IniFile->ReadIntGen(L"BitmapFormMapWidth",	128));
 
 	set_BtnMarkStyle(TopButton, UBMK_VTOP);
 	set_BtnMarkStyle(PreButton, UBMK_VUP);
@@ -58,30 +91,29 @@ void __fastcall TBitmapForm::FormHide(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	Application->MainForm->SetFocus();
+	FocusMainForm();
 }
 
 //---------------------------------------------------------------------------
-//ƒrƒbƒgƒ}ƒbƒv‚Ì•`‰æ
+//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::BitmapBoxPaint(TObject *Sender)
 {
+	if (!ViewerAvailable() || MapWidth<=0 || MapScrBox->ClientHeight<=0) return;
+
 	try {
-		std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+		auto bmp = std::make_unique<Graphics::TBitmap>();
 		bmp->PixelFormat = pf24bit;
 		bmp->SetSize(MapWidth, MapScrBox->ClientHeight);
 
 		int top_y = MapScrBox->VertScrollBar->Position;
-		unsigned int adr = top_y * MapWidth;
+		unsigned __int64 adr = static_cast<unsigned __int64>(top_y) * MapWidth;
+		const unsigned int binary_size = TxtViewer->BinarySize;
+		const TRGBTriple background = ToRGBTriple(MapScrBox->Color);
 		for (int y = 0; y<bmp->Height; y++) {
 			TRGBTriple *pYX = reinterpret_cast<TRGBTriple *>(bmp->ScanLine[y]);
 			for (int i=0; i<MapWidth; i++,adr++,pYX++) {
-				TColor col = (adr<TxtViewer->BinarySize) ? BitPallet[TxtViewer->MMF->Bytes[adr]]
-														 : MapScrBox->Color;
-				int c = ColorToRGB(col);
-				pYX->rgbtRed   = GetRValue(c);
-				pYX->rgbtGreen = GetGValue(c);
-				pYX->rgbtBlue  = GetBValue(c);
+				*pYX = (adr<binary_size)? BitPalette[TxtViewer->MMF->Bytes[static_cast<unsigned int>(adr)]] : background;
 			}
 		}
 		BitmapBox->Canvas->Draw(0, top_y, bmp.get());
@@ -92,53 +124,64 @@ void __fastcall TBitmapForm::BitmapBoxPaint(TObject *Sender)
 		;
 	}
 
-	Application->MainForm->SetFocus();
+	FocusMainForm();
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::BitmapBoxMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
 {
-	__int64 adr = TxtViewer->TopAddress + Y*MapWidth + X;
-	if (adr>=TxtViewer->BinFileSize) adr = -1;
-	SttPanel->Caption = (adr!=-1)? " " + get_AddrStr(adr) : EmptyStr;
+	__int64 offset = GetBitmapOffset(X, Y, MapWidth);
+	__int64 adr = (offset>=0 && TxtViewer->TopAddress>=0)? TxtViewer->TopAddress + offset : -1;
+	if (adr<0 || static_cast<unsigned __int64>(adr)>=TxtViewer->BinFileSize) adr = -1;
+	SttPanel->Caption = (adr!=-1)? L" " + get_AddrStr(adr) : EmptyStr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::BitmapBoxMouseDown(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
 {
-	if (Shift.Contains(ssLeft)) {
-		TxtViewer->ToAddrR(Y*MapWidth + X);
-		Application->MainForm->SetFocus();
+	if (Button==mbLeft) {
+		__int64 offset = GetBitmapOffset(X, Y, MapWidth);
+		if (offset>=0) TxtViewer->ToAddrR(static_cast<unsigned int>(offset));
+		FocusMainForm();
 	}
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ƒ}ƒbƒv‚Ì•`‰æ
+//ãƒ•ã‚¡ã‚¤ãƒ«ãƒãƒƒãƒ—ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FileMapBoxPaint(TObject *Sender)
 {
-	if (UnInitializing) return;
+	if (!ViewerAvailable()) return;
 
-	TPaintBox *pp = (TPaintBox*)Sender;
-	std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+	TPaintBox *pp = dynamic_cast<TPaintBox *>(Sender);
+	if (!pp || pp->ClientWidth<=0 || pp->ClientHeight<=0) return;
+
+	auto bmp = std::make_unique<Graphics::TBitmap>();
 	bmp->SetSize(pp->ClientWidth, pp->ClientHeight);
 	TCanvas *cv = bmp->Canvas;
 	TRect rc = pp->ClientRect;
 	cv->Brush->Color = col_bgPrgBar;
 	cv->FillRect(rc);
 
-	__int64 f_size = TxtViewer->BinFileSize;
+	unsigned __int64 f_size = TxtViewer->BinFileSize;
 	if (f_size>0) {
-		int hi	  = pp->ClientHeight;
-		rc.Top	  = hi * (1.0*TxtViewer->TopAddress/f_size);
+		long hi = pp->ClientHeight;
+		unsigned __int64 top_address = (TxtViewer->TopAddress>=0)?
+			static_cast<unsigned __int64>(TxtViewer->TopAddress) : 0;
+		rc.Top	  = hi * (1.0*top_address/f_size);
 		rc.Bottom = rc.Top + hi * (1.0*TxtViewer->BinarySize/f_size);
+		rc.Top	  = std::max(std::min(rc.Top, hi), 0L);
+		rc.Bottom = std::max(std::min(rc.Bottom, hi), 0L);
 		cv->Brush->Color = clLime;
 		cv->FillRect(rc);
 
 		unsigned int p = MapScrBox->VertScrollBar->Position;
-		__int64 adr0 = TxtViewer->TopAddress + p * MapWidth;
-		__int64 adr1 = TxtViewer->TopAddress + (p + MapScrBox->ClientHeight) * MapWidth;
+		unsigned __int64 adr0 = top_address + static_cast<unsigned __int64>(p) * MapWidth;
+		unsigned __int64 adr1 = top_address +
+			(static_cast<unsigned __int64>(p) + MapScrBox->ClientHeight) * MapWidth;
 		rc.Top	  = hi * (1.0*adr0/f_size);
 		rc.Bottom = hi * (1.0*adr1/f_size);
+		rc.Top	  = std::max(std::min(rc.Top, hi), 0L);
+		rc.Bottom = std::max(std::min(rc.Bottom, hi), 0L);
 		cv->Brush->Color = clRed;
 		cv->FrameRect(rc);
 	}
@@ -148,20 +191,21 @@ void __fastcall TBitmapForm::FileMapBoxPaint(TObject *Sender)
 //---------------------------------------------------------------------------
 __int64 __fastcall TBitmapForm::GetMapAddr(int X, int Y)
 {
-	__int64 adr = -1;
-	__int64 f_size = TxtViewer->BinFileSize;
-	if (f_size>0) {
-		adr = f_size * (1.0*Y/FileMapBox->ClientHeight);
-		adr -= adr%16;
-		if (adr>=f_size) adr = -1;
-	}
-	return adr;
+	if (!ViewerAvailable() || FileMapBox->ClientHeight<=0 ||
+		Y<0 || Y>=FileMapBox->ClientHeight || TxtViewer->BinFileSize==0)
+			return -1;
+
+	unsigned __int64 adr = static_cast<unsigned __int64>(
+		TxtViewer->BinFileSize * (static_cast<long double>(Y)/FileMapBox->ClientHeight));
+	adr -= adr%16;
+	return (adr<TxtViewer->BinFileSize && adr<=0x7FFFFFFFFFFFFFFFULL)?
+			static_cast<__int64>(adr) : -1;
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FileMapBoxMouseDown(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
 {
-	if (Shift.Contains(ssLeft)) {
+	if (Button==mbLeft) {
 		__int64 adr = GetMapAddr(X, Y);
 		if (adr!=-1) {
 			TxtViewer->AssignBin(adr, true);
@@ -176,20 +220,21 @@ void __fastcall TBitmapForm::FileMapBoxMouseMove(TObject *Sender, TShiftState Sh
 	SttPanel->Caption = (adr!=-1)? " " + get_AddrStr(adr) : EmptyStr;
 }
 //---------------------------------------------------------------------------
-//ƒrƒbƒgƒ}ƒbƒv•‚Ì•ÏX
+//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—å¹…ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::MapWidthActionExecute(TObject *Sender)
 {
-	SetMapWidth(((TAction*)Sender)->Tag);
+	TAction *action = dynamic_cast<TAction *>(Sender);
+	if (action) SetMapWidth(action->Tag);
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::MapWidthActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction*)Sender;
-	ap->Checked = (ap->Tag == MapWidth);
+	TAction *ap = dynamic_cast<TAction *>(Sender);
+	if (ap) ap->Checked = (ap->Tag == MapWidth);
 }
 //---------------------------------------------------------------------------
-//ƒrƒbƒgƒ}ƒbƒv•‚ğİ’è
+//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—å¹…ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetMapWidth(int w)
 {
@@ -203,26 +248,29 @@ void __fastcall TBitmapForm::SetMapWidth(int w)
 	Constraints->MaxWidth = Constraints->MinWidth;
 
 	BitmapBox->ClientWidth  = MapWidth;
-	BitmapBox->ClientHeight = TxtViewer->BinarySize/MapWidth + 1;
+	BitmapBox->ClientHeight = ViewerAvailable()? TxtViewer->BinarySize/MapWidth + 1 : 1;
 	MapScrBox->VertScrollBar->Position = 0;
 }
 //---------------------------------------------------------------------------
-//æ“ªƒAƒhƒŒƒX‚ğƒtƒ@ƒCƒ‹‚Ìæ“ª‚É
+//å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã®å…ˆé ­ã«
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetTopAdrActionExecute(TObject *Sender)
 {
-	TxtViewer->TextTop();
+	if (ViewerAvailable()) TxtViewer->TextTop();
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetTopAdrActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (TxtViewer->TopAddress!=0);
+	TAction *action = dynamic_cast<TAction *>(Sender);
+	if (action) action->Enabled = ViewerAvailable() && (TxtViewer->TopAddress!=0);
 }
 //---------------------------------------------------------------------------
-//æ“ªƒAƒhƒŒƒX‚ğƒtƒ@ƒCƒ‹‚Ìæs•”‚É
+//å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã®å…ˆè¡Œéƒ¨ã«
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetPreAdrActionExecute(TObject *Sender)
 {
+	if (!ViewerAvailable()) return;
+
 	__int64 adr = TxtViewer->TopAddress - ViewBinLimitSize;
 	if (adr<0) adr = 0;
 	TxtViewer->AssignBin(adr, true);
@@ -230,30 +278,34 @@ void __fastcall TBitmapForm::SetPreAdrActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetPreAdrActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (TxtViewer->TopAddress!=0);
+	TAction *action = dynamic_cast<TAction *>(Sender);
+	if (action) action->Enabled = ViewerAvailable() && (TxtViewer->TopAddress!=0);
 }
 //---------------------------------------------------------------------------
-//æ“ªƒAƒhƒŒƒX‚ğƒtƒ@ƒCƒ‹‚ÌŒã‘±•”‚É
+//å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã®å¾Œç¶šéƒ¨ã«
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetNextAdrActionExecute(TObject *Sender)
 {
-	TxtViewer->AssignBin(TxtViewer->TopAddress + TxtViewer->BinarySize, true);
+	if (ViewerAvailable())
+		TxtViewer->AssignBin(TxtViewer->TopAddress + TxtViewer->BinarySize, true);
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetNextAdrActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = TxtViewer->isContinue;
+	TAction *action = dynamic_cast<TAction *>(Sender);
+	if (action) action->Enabled = ViewerAvailable() && TxtViewer->isContinue;
 }
 //---------------------------------------------------------------------------
-//I’[ƒAƒhƒŒƒX‚ğƒtƒ@ƒCƒ‹‚ÌÅŒã‚É
+//çµ‚ç«¯ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã®æœ€å¾Œã«
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetEndAdrActionExecute(TObject *Sender)
 {
-	TxtViewer->TextEnd();
+	if (ViewerAvailable()) TxtViewer->TextEnd();
 }
 //---------------------------------------------------------------------------
 void __fastcall TBitmapForm::SetEndAdrActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = TxtViewer->isContinue;
+	TAction *action = dynamic_cast<TAction *>(Sender);
+	if (action) action->Enabled = ViewerAvailable() && TxtViewer->isContinue;
 }
 //---------------------------------------------------------------------------

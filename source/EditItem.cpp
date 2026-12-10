@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  Ý’è€–Ú‚Ì•ÒWƒ_ƒCƒAƒƒO											//
+//  è¨­å®šé …ç›®ã®ç·¨é›†ãƒ€ã‚¤ã‚¢ãƒ­ã‚°											//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -12,12 +12,17 @@
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 
-TEditItemDlg *EditItemDlg = NULL;
+TEditItemDlg *EditItemDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TEditItemDlg::TEditItemDlg(TComponent* Owner)
 	: TForm(Owner)
 {
+}
+//---------------------------------------------------------------------------
+__fastcall TEditItemDlg::~TEditItemDlg()
+{
+	if (EditItemDlg==this) EditItemDlg = nullptr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::FormCreate(TObject *Sender)
@@ -40,16 +45,16 @@ void __fastcall TEditItemDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	RetStr = EmptyStr;
 	if (ModalResult==mrOk) {
 		UnicodeString tit = ItemEdit->EditLabel->Caption;
-		if (remove_top_s(tit, "ƒpƒXƒ}ƒXƒN")) {
-			UnicodeString dsc = get_tkn(get_tkn_r(tit, ':'), ':');
-			if (!dsc.IsEmpty()) RetStr.cat_sprintf(_T(":%s:"), dsc.c_str());
+		if (remove_top_s(tit, L"ãƒ‘ã‚¹ãƒžã‚¹ã‚¯")) {
+			UnicodeString dsc = get_tkn(get_tkn_r(tit, L':'), L':');
+			if (!dsc.IsEmpty()) RetStr.cat_sprintf(L":%s:", dsc.c_str());
 		}
 
 		for (int i=0; i<ItemListBox->Count; i++) {
 			if (i>0) RetStr += ItemDelimiter;
 			RetStr += ItemListBox->Items->Strings[i];
 		}
-		if (SameStr(ItemDelimiter, ".")) RetStr.Insert(".", 1);
+		if (SameStr(ItemDelimiter, L".")) RetStr.Insert(L".", 1);
 	}
 
 	if (OptionDlg && OptionDlg->Visible) ::PostMessage(OptionDlg->Handle, WM_NYANFI_CLSEDITM, 0, 0);
@@ -59,7 +64,8 @@ void __fastcall TEditItemDlg::FormClose(TObject *Sender, TCloseAction &Action)
 void __fastcall TEditItemDlg::ItemListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	TCheckListBox *lp = (TCheckListBox*)Control;
+	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Items->Count) return;
 	TCanvas *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	SetHighlight(cv, State.Contains(odSelected));
@@ -70,33 +76,46 @@ void __fastcall TEditItemDlg::ItemListBoxDrawItem(TWinControl *Control, int Inde
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::MakeList(UnicodeString s, UnicodeString delimiter, TStringList *lst)
 {
-	TStringDynArray i_lst = SplitString(s, ItemDelimiter);
+	if (!lst || s.IsEmpty()) return;
+	if (delimiter.IsEmpty()) {
+		lst->Add(s);
+		return;
+	}
+
+	TStringDynArray i_lst = SplitString(s, delimiter);
 	for (int i=0; i<i_lst.Length; i++) if (!i_lst[i].IsEmpty()) lst->Add(i_lst[i]);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::AssignItems(TControl *cp)
 {
+	if (!cp) {
+		ItemEdit->EditLabel->Caption = EmptyStr;
+		ItemDelimiter = L";";
+		ItemListBox->Clear();
+		return;
+	}
+
 	UnicodeString tit, lbuf;
 	if (class_is_CustomEdit(cp)) {
 		if (class_is_LabeledEdit(cp)) tit = ((TLabeledEdit *)cp)->EditLabel->Caption;
 		lbuf = ((TCustomEdit *)cp)->Text;
 	}
 	else if (class_is_ComboBox(cp)) {
-		//ˆê”Ô‹ß‚¢ƒ‰ƒxƒ‹‚ðŒ©‚Â‚¯‚é
+		//ä¸€ç•ªè¿‘ã„ãƒ©ãƒ™ãƒ«ã‚’è¦‹ã¤ã‘ã‚‹
 		TWinControl *wp = cp->Parent;
 		if (wp) {
-			double min_s = 9999;
+			double min_distance_sq = 9999.0 * 9999.0;
 			for (int i=0; i<wp->ControlCount; i++) {
 				if (!wp->Controls[i]->ClassNameIs("TLabel")) continue;
 				TLabel *lp = (TLabel *)wp->Controls[i];
 				if (!lp->Visible) continue;
 				double dx = lp->Top - cp->Top;
 				double dy = lp->Left - cp->Left;
-				double ss = sqrt(dx*dx + dy*dy);
-				if (ss<min_s) {
+				double distance_sq = dx*dx + dy*dy;
+				if (distance_sq<min_distance_sq) {
 					tit = lp->Caption;
-					min_s = ss;
+					min_distance_sq = distance_sq;
 				}
 			}
 		}
@@ -107,43 +126,50 @@ void __fastcall TEditItemDlg::AssignItems(TControl *cp)
 		tit = (Screen->ActiveForm!=Application->MainForm)? Screen->ActiveForm->Caption : EmptyStr;
 
 	UnicodeString dsc = split_dsc(lbuf);
-	if (StartsStr("ƒpƒXƒ}ƒXƒN", tit) && !dsc.IsEmpty()) tit.cat_sprintf(_T(" :%s:"), dsc.c_str());
+	if (StartsStr(L"ãƒ‘ã‚¹ãƒžã‚¹ã‚¯", tit) && !dsc.IsEmpty()) tit.cat_sprintf(L" :%s:", dsc.c_str());
 	ItemEdit->EditLabel->Caption = tit;
 
-	ItemDelimiter = StartsStr('.', cp->Hint)? "." : ";";
-	std::unique_ptr<TStringList> lst(new TStringList());
+	ItemDelimiter = StartsStr(L'.', cp->Hint)? L"." : L";";
+	auto lst = std::make_unique<TStringList>();
 	MakeList(lbuf, ItemDelimiter, lst.get());
 	ItemListBox->Items->Assign(lst.get());
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::AssignText(
-	UnicodeString tit,				//ƒvƒƒ“ƒvƒg
-	UnicodeString s,				//Ý’è•¶Žš—ñ
-	UnicodeString delimiter)		//‹æØ‚è	(default = ";")
+	UnicodeString tit,				//ãƒ—ãƒ­ãƒ³ãƒ—ãƒˆ
+	UnicodeString s,				//è¨­å®šæ–‡å­—åˆ—
+	UnicodeString delimiter)		//åŒºåˆ‡ã‚Š	(default = ";")
 {
 	ItemEdit->EditLabel->Caption = tit;
 	ItemDelimiter = delimiter;
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	MakeList(s, ItemDelimiter, lst.get());
 	ItemListBox->Items->Assign(lst.get());
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::AddItemActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	MakeList(ItemEdit->Text, ItemDelimiter, lst.get());
 
-	for (int i=0; i<lst->Count; i++) {
-		UnicodeString lbuf = lst->Strings[i];
-		if (ItemListBox->Items->IndexOf(lbuf)!=-1) {
-			msgbox_WARN(LoadUsrMsg(USTR_Registered));
-			continue;
+	TStrings *items = ItemListBox->Items;
+	items->BeginUpdate();
+	try {
+		for (int i=0; i<lst->Count; i++) {
+			UnicodeString lbuf = lst->Strings[i];
+			if (items->IndexOf(lbuf)!=-1) {
+				msgbox_WARN(LoadUsrMsg(USTR_Registered));
+				continue;
+			}
+			items->Add(lbuf);
 		}
-		ItemListBox->Items->Add(lbuf);
+	}
+	__finally {
+		items->EndUpdate();
 	}
 }
 //---------------------------------------------------------------------------
@@ -152,16 +178,23 @@ void __fastcall TEditItemDlg::AddItemActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = !ItemEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::ChgItemActionExecute(TObject *Sender)
 {
 	int idx = ItemListBox->ItemIndex;
 	if (idx==-1) return;
 
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	MakeList(ItemEdit->Text, ItemDelimiter, lst.get());
-	if (lst->Count>0) ItemListBox->Items->Strings[idx] = lst->Strings[0];
+	if (lst->Count>0) {
+		int dup_idx = ItemListBox->Items->IndexOf(lst->Strings[0]);
+		if (dup_idx!=-1 && dup_idx!=idx) {
+			msgbox_WARN(LoadUsrMsg(USTR_Registered));
+			return;
+		}
+		ItemListBox->Items->Strings[idx] = lst->Strings[0];
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::ChgItemActionUpdate(TObject *Sender)
@@ -169,12 +202,11 @@ void __fastcall TEditItemDlg::ChgItemActionUpdate(TObject *Sender)
 	((TAction *)Sender)->Enabled = (ItemListBox->ItemIndex!=-1) && !ItemEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//ƒ\[ƒg
+//ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TEditItemDlg::SortItemActionExecute(TObject *Sender)
 {
 	ItemListBox->Sorted = true;
-	Application->ProcessMessages();
 	ItemListBox->Sorted = false;
 }
 //---------------------------------------------------------------------------

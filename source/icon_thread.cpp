@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒAƒCƒRƒ“æ“¾ƒXƒŒƒbƒh												//
+//  ã‚¢ã‚¤ã‚³ãƒ³å–å¾—ã‚¹ãƒ¬ãƒƒãƒ‰												//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "AppDlg.h"
@@ -9,30 +9,76 @@
 #include "OptDlg.h"
 #include "BtnDlg.h"
 #include "icon_thread.h"
+#include <memory>
 
 #pragma package(smart_init)
 
+namespace
+{
+class IconReadLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit IconReadLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginRead();
+	}
+
+	~IconReadLockGuard()
+	{
+		Lock->EndRead();
+	}
+
+	IconReadLockGuard(const IconReadLockGuard&) = delete;
+	IconReadLockGuard& operator=(const IconReadLockGuard&) = delete;
+};
+
+class IconWriteLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit IconWriteLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginWrite();
+	}
+
+	~IconWriteLockGuard()
+	{
+		Lock->EndWrite();
+	}
+
+	IconWriteLockGuard(const IconWriteLockGuard&) = delete;
+	IconWriteLockGuard& operator=(const IconWriteLockGuard&) = delete;
+};
+}
+
 //---------------------------------------------------------------------------
-//ƒXƒŒƒbƒh‚Ì‰Šú‰»
+//ã‚¹ãƒ¬ãƒƒãƒ‰ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 __fastcall TGetIconThread::TGetIconThread(bool CreateSuspended) : TThread(CreateSuspended)
 {
 	Priority		= tpLowest;
-	FreeOnTerminate = true;
+	FreeOnTerminate = false;
 	CallbackWnd 	= NULL;
 }
 
 //---------------------------------------------------------------------------
-//æ“¾‚Ì’Ê’m
+//å–å¾—ã®é€šçŸ¥
 //---------------------------------------------------------------------------
 void __fastcall TGetIconThread::IconNotify()
 {
-	if (CallbackWnd) ::SendMessage(CallbackWnd, WM_NYANFI_FLICON, 0, 0);
+	if (!CallbackWnd) return;
+
+	::PostMessage(CallbackWnd, WM_NYANFI_FLICON, 0, 0);
 
 	TForm *forms[] = {AppListDlg, EditHistoryDlg, RegDirDlg, OptionDlg, ToolBtnDlg};
 	int cnt = sizeof(forms)/sizeof(forms[0]);
 	for (int i=0; i<cnt; i++) {
-		if (forms[i] && forms[i]->Visible) ::SendMessage(forms[i]->Handle, WM_NYANFI_FLICON, 0, 0);
+		if (forms[i] && forms[i]->Visible) ::PostMessage(forms[i]->Handle, WM_NYANFI_FLICON, 0, 0);
 	}
 }
 
@@ -40,56 +86,66 @@ void __fastcall TGetIconThread::IconNotify()
 void __fastcall TGetIconThread::Execute()
 {
 	while (!Terminated) {
-		//ƒLƒƒƒVƒ…”§ŒÀ
-		IconRWLock->BeginWrite();
+		//ã‚­ãƒ£ã‚·ãƒ¥æ•°åˆ¶é™
+		{
+			IconWriteLockGuard lock(IconRWLock);
 			while (CachedIcoList->Count > IconCache) {
-				delete (TIcon*)CachedIcoList->Objects[0];
+				TIcon *icon = (TIcon*)CachedIcoList->Objects[0];
 				CachedIcoList->Delete(0);
+				delete icon;
 			}
-		IconRWLock->EndWrite();
+		}
 
-		//æ“¾
-		int last_cnt = GetTickCount();
+		//å–å¾—
+		DWORD last_notify = ::GetTickCount();
 		int i = 0, cnt = 0;
 		bool quit = false;
 
-		while (!quit) {
+		while (!quit && !Terminated) {
 			UnicodeString fnam;
-			IconRWLock->BeginRead();
+			int source_index = -1;
+			{
+				IconReadLockGuard lock(IconRWLock);
 				if (i<CachedIcoList->Count) {
-					if (!CachedIcoList->Objects[i]) fnam = CachedIcoList->Strings[i];
+					if (!CachedIcoList->Objects[i]) {
+						source_index = i;
+						fnam = CachedIcoList->Strings[i];
+					}
 					i++;
 				}
 				else {
 					quit = true;
 				}
-			IconRWLock->EndRead();
+			}
 			if (fnam.IsEmpty()) continue;
 
-			//ƒAƒCƒRƒ“‚ğæ“¾
-			HICON hIcon = get_file_SmallIcon(fnam);
+			//ã‚¢ã‚¤ã‚³ãƒ³ã‚’å–å¾—
+			auto icon = std::make_unique<TIcon>();
+			icon->Handle = get_file_SmallIcon(fnam);
 
-			//ƒLƒƒƒbƒVƒ…‚Éİ’è
-			IconRWLock->BeginWrite();
-				int idx = CachedIcoList->IndexOf(fnam);
-				if (idx!=-1) {
-					TIcon *icon  = new TIcon();
-					icon->Handle = hIcon;
-					CachedIcoList->Objects[idx] = (TObject*)icon;
+			//ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã«è¨­å®š
+			{
+				IconWriteLockGuard lock(IconRWLock);
+				int idx = (source_index>=0 && source_index<CachedIcoList->Count
+						&& SameText(CachedIcoList->Strings[source_index], fnam))? source_index : CachedIcoList->IndexOf(fnam);
+				if (idx!=-1 && !CachedIcoList->Objects[idx]) {
+					CachedIcoList->Objects[idx] = (TObject*)icon.get();
+					icon.release();
 					cnt++;
 				}
-			IconRWLock->EndWrite();
+			}
 
-			//200ms–ˆ‚É’Ê’m
-			if (((int)GetTickCount() - last_cnt)>200 && cnt>0) {	//***
+			//200msæ¯ã«é€šçŸ¥
+			DWORD now = ::GetTickCount();
+			if ((now - last_notify)>200 && cnt>0) {	//***
 				IconNotify();
-				last_cnt = GetTickCount();
+				last_notify = now;
 				cnt = 0;
 			}
 		}
 
-		//c‚è‚ª‚ ‚ê‚Î’Ê’m
-		if (cnt>0) IconNotify();
+		//æ®‹ã‚ŠãŒã‚ã‚Œã°é€šçŸ¥
+		if (cnt>0 && !Terminated) IconNotify();
 
 		Sleep(50);
 	}

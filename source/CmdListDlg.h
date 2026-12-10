@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file CmdListDlg.h
- * @brief ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹ˆê——
+ * @brief ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§
  */
 //---------------------------------------------------------------------------
 #ifndef CmdListDlgH
@@ -18,15 +18,19 @@
 #include <Vcl.Menus.hpp>
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.ToolWin.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
+struct file_rec;
+
+//---------------------------------------------------------------------------
 /**
- * @brief ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹ˆê——
+ * @brief ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§
  */
 class TCmdFileListDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CnfExeAction;
 	TAction *EditCopyAction;
 	TAction *EditSelectAllAction;
@@ -66,7 +70,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall CmdFileHeaderResize(TObject *Sender);
 	void __fastcall CmdFileHeaderSectionResize(THeaderControl *HeaderControl, THeaderSection *Section);
@@ -97,28 +100,33 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall ReqEditActionExecute(TObject *Sender);
 	void __fastcall ReqEditActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *GridItemList;
-	TStringList *cmdfile_List;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> GridItemList;
+	std::unique_ptr<TStringList> cmdfile_List;
+	std::unique_ptr<TStringList> CmdExeCountList;
+	std::unique_ptr<TStringList> CmdFileAliasReadList;
 
 	bool ToSelect;
 	bool KeyHandled;
 
 	void __fastcall WmFormShowed(TMessage &msg);
+	void __fastcall ClearFileLists();
+	void __fastcall LoadCmdFileAlias(file_rec *fp);
 
 	void __fastcall UpdateList();
 	void __fastcall UpdateGrid();
 	int  __fastcall GetGridIndex();
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *GridScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *PrevScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *ReferScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> PrevScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> ReferScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	UnicodeString CmdFileName;
 	bool ToFilter;
 
 	__fastcall TCmdFileListDlg(TComponent* Owner);
+	__fastcall ~TCmdFileListDlg();
 
 	int __fastcall ShowToSelect(UnicodeString fnam = EmptyStr);
 

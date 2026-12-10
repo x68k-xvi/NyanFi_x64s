@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  V‹Kƒtƒ@ƒCƒ‹‚Ìì¬ƒ_ƒCƒAƒƒO										//
+//  æ–°è¦ãƒ•ã‚¡ã‚¤ãƒ«ã®ä½œæˆãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,7 +10,7 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TNewFileDlg *NewFileDlg = NULL;
+TNewFileDlg *NewFileDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TNewFileDlg::TNewFileDlg(TComponent* Owner)
@@ -32,20 +32,29 @@ void __fastcall TNewFileDlg::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	//ƒtƒ@ƒCƒ‹ƒŠƒXƒg‚Ì’†‰›‚É•\Ž¦
-	TControl *cp = (TControl*)FileListBox[CurListTag];
-	TPoint p = cp->ClientToScreen(cp->ClientRect.CenteredRect(BoundsRect).Location);
+	//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆã®ä¸­å¤®ã«è¡¨ç¤º
+	TPoint p((Application->MainForm->Left + Application->MainForm->Width - Width) / 2,
+			 (Application->MainForm->Top  + Application->MainForm->Height - Height) / 2);
+	if (CurListTag>=0 && CurListTag<MAX_FILELIST && FileListBox[CurListTag]) {
+		TControl *cp = static_cast<TControl*>(FileListBox[CurListTag]);
+		p = cp->ClientToScreen(cp->ClientRect.CenteredRect(BoundsRect).Location);
+	}
 	TRect main_rc = Application->MainForm->BoundsRect;
-	if (p.x<main_rc.Left)			 p.x = main_rc.Left + SCALED_THIS(8);
-	if ((p.x + Width)>main_rc.Right) p.x = main_rc.Right - Width - SCALED_THIS(8);
+	const long margin = SCALED_THIS(8);
+	const long min_x = main_rc.Left + margin;
+	const long max_x = main_rc.Right - Width - margin;
+	const long min_y = main_rc.Top + margin;
+	const long max_y = main_rc.Bottom - Height - margin;
+	p.x = (max_x>=min_x)? std::clamp(p.x, min_x, max_x) : main_rc.Left;
+	p.y = (max_y>=min_y)? std::clamp(p.y, min_y, max_y) : main_rc.Top;
 	Left = p.x;
 	Top  = p.y;
 
-	IniFile->LoadComboBoxItems(TplComboBox,	_T("NewTplHistory"));
+	IniFile->LoadComboBoxItems(TplComboBox,	L"NewTplHistory");
 
-	TplRefDir = IniFile->ReadStrGen(_T("NewFileTplDir"), ExePath);
-	NewExeCmdEdit->Text = IniFile->ReadStrGen(_T("NewFileExeCmd"),
-							!IniFile->KeyExists("General", "NewFileExeCmd")? "OpenByWin" : "");
+	TplRefDir = IniFile->ReadStrGen(L"NewFileTplDir", ExePath);
+	NewExeCmdEdit->Text = IniFile->ReadStrGen(L"NewFileExeCmd",
+							!IniFile->KeyExists(L"General", L"NewFileExeCmd")? L"OpenByWin" : L"");
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
@@ -54,70 +63,80 @@ void __fastcall TNewFileDlg::WmFormShowed(TMessage &msg)
 {
 	if (TplComboBox->Items->Count>0) {
 		TplComboBox->ItemIndex = 0;
-		TplComboBoxClick(NULL);
+		TplComboBoxClick(nullptr);
+	}
+	else {
+		NewNameEdit->Clear();
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
-	IniFile->SaveComboBoxItems(TplComboBox,	_T("NewTplHistory"));
-	IniFile->WriteStrGen(_T("NewFileTplDir"), TplRefDir);
-	IniFile->WriteStrGen(_T("NewFileExeCmd"), NewExeCmdEdit);
+	IniFile->SavePosInfo(this);
+	IniFile->SaveComboBoxItems(TplComboBox,	L"NewTplHistory");
+	IniFile->WriteStrGen(L"NewFileTplDir", TplRefDir);
+	IniFile->WriteStrGen(L"NewFileExeCmd", NewExeCmdEdit);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#NewFile"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#NewFile");
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::TplComboBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	TCanvas *cv = TplComboBox->Canvas;
+	TComboBox *combo_box = dynamic_cast<TComboBox*>(Control);
+	if (!combo_box) return;
+
+	TCanvas *cv = combo_box->Canvas;
 	cv->FillRect(Rect);
 
 	int xp = Rect.Left + SCALED_THIS(2);
 	int yp = Rect.Top  + get_TopMargin(cv);
-	UnicodeString tnam = TplComboBox->Items->Strings[Index];
+	UnicodeString tnam = (Index>=0 && Index<combo_box->Items->Count)?
+		combo_box->Items->Strings[Index] : combo_box->Text;
+	if (tnam.IsEmpty()) return;
 
-	//ƒAƒCƒRƒ“
-	draw_SmallIcon2(tnam, cv, xp, std::max(yp + (cv->TextHeight("Q") - SCALED_THIS(16))/2, 0), this);
+	//ã‚¢ã‚¤ã‚³ãƒ³
+	draw_SmallIcon2(tnam, cv, xp, std::max(yp + (cv->TextHeight(L"Q") - SCALED_THIS(16))/2, 0), this);
 	xp += SCALED_THIS(20);
-	//ƒtƒ@ƒCƒ‹–¼
+	//ãƒ•ã‚¡ã‚¤ãƒ«å
 	cv->TextOut(xp, yp, ExtractFileName(tnam));
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒ“ƒvƒŒ[ƒg‚Ì‘I‘ð
+//ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆã®é¸æŠž
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::RefTplBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒeƒ“ƒvƒŒ[ƒg‚Ì‘I‘ð"), F_FILTER_ALL, NULL, TplRefDir);
+	UserModule->PrepareOpenDlg(L"ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆã®é¸æŠž", F_FILTER_ALL, nullptr, TplRefDir);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam, true)) {
 		add_ComboBox_history(TplComboBox, fnam);
 		TplRefDir = ExtractFilePath(to_absolute_name(fnam));
 		TplComboBox->ItemIndex = 0;
-		TplComboBoxClick(NULL);
+		TplComboBoxClick(nullptr);
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::TplComboBoxClick(TObject *Sender)
 {
-	UnicodeString fnam = TplComboBox->Text;
-	NewNameEdit->Text  = ExtractFileName(fnam);
-	NewNameEdit->SetFocus();
-	int p = pos_r(".", NewNameEdit->Text) - 1;
-	if (p<0) p = NewNameEdit->Text.Length();
+	const UnicodeString new_name = ExtractFileName(TplComboBox->Text);
+	NewNameEdit->Text = new_name;
+	if (NewNameEdit->CanFocus()) NewNameEdit->SetFocus();
+
+	int p = pos_r(L".", new_name) - 1;
+	if (p<0) p = new_name.Length();
 	NewNameEdit->SelStart  = 0;
 	NewNameEdit->SelLength = p;
 }
 //---------------------------------------------------------------------------
 void __fastcall TNewFileDlg::OkActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction *)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Enabled = !TplComboBox->Text.IsEmpty();
 	NewNameEdit->Enabled = ap->Enabled;
 }

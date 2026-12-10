@@ -1,10 +1,22 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉCÉìÉXÉyÉNÉ^														//
+//  „Ç§„É≥„Çπ„Éö„ÇØ„Çø														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
 #include "InspectFrm.h"
+#include <cstring>
+
+namespace
+{
+template <typename T>
+T ReadValue(const BYTE *data)
+{
+	T value;
+	std::memcpy(&value, data, sizeof(value));
+	return value;
+}
+}
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -13,16 +25,18 @@ TInspectForm *InspectForm;
 
 //---------------------------------------------------------------------------
 __fastcall TInspectForm::TInspectForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ColorRef(clBlack),
+	  Address(-1)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormCreate(TObject *Sender)
 {
-	InspectScrPanel = new UsrScrollPanel(InspectPanel, InspectGrid,  USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
-	CodeScrPanel	= new UsrScrollPanel(CodePanel,    CodePageGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
-
-	Address  = -1;
+	InspectScrPanel = std::make_unique<UsrScrollPanel>(
+		InspectPanel, InspectGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	CodeScrPanel = std::make_unique<UsrScrollPanel>(
+		CodePanel, CodePageGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormShow(TObject *Sender)
@@ -32,33 +46,33 @@ void __fastcall TInspectForm::FormShow(TObject *Sender)
 	SetToolWinBorder(this);
 	setup_ToolBar(OptToolBar);
 
-	GridPanel->Height		 = IniFile->ReadScaledIntGen(_T("InspectGridHeight"), 200, this);
-	UnsignedAction->Checked  = IniFile->ReadBoolGen(_T("InspectUnsigned"));
-	BigEndianAction->Checked = IniFile->ReadBoolGen(_T("InspectBigEndian"));
+	GridPanel->Height		 = IniFile->ReadScaledIntGen(L"InspectGridHeight", 200, this);
+	UnsignedAction->Checked  = IniFile->ReadBoolGen(L"InspectUnsigned");
+	BigEndianAction->Checked = IniFile->ReadBoolGen(L"InspectBigEndian");
 
 	AssignScaledFont(InsStatusBar, ViewerFont);
 
 	TStringGrid *gp = InspectGrid;
 	InitializeListGrid(gp, ViewerFont);
-	InitializeListHeader(InspectHeader, _T("å^|íl"));
+	InitializeListHeader(InspectHeader, L"Âûã|ÂÄ§");
 	IniFile->LoadGridColWidth(gp, 2, 180,200);
 	set_HeaderFromGrid(gp, InspectHeader);
-	set_UsrScrPanel(InspectScrPanel);
+	set_UsrScrPanel(InspectScrPanel.get());
 	gp->RowCount = 8;
 	InspectScrPanel->UpdateKnob();
 
 	gp = CodePageGrid;
 	InitializeListGrid(gp, ViewerFont);
-	InitializeListHeader(CodePageHeader, _T("ï∂éöÉRÅ[Éh|ï∂éöóÒ"));
+	InitializeListHeader(CodePageHeader, L"ÊñáÂ≠ó„Ç≥„Éº„Éâ|ÊñáÂ≠óÂàó");
 	IniFile->LoadGridColWidth(gp, 2, 120,280);
 	set_HeaderFromGrid(gp, CodePageHeader);
-	set_UsrScrPanel(CodeScrPanel);
+	set_UsrScrPanel(CodeScrPanel.get());
 	gp->RowCount = get_line_count(CodePageList);
 	CodeScrPanel->UpdateKnob();
 
 	GridSplitter->Color = get_SplitterCol();
 
-	OptCheckBoxClick(NULL);
+	OptCheckBoxClick(nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormHide(TObject *Sender)
@@ -67,17 +81,10 @@ void __fastcall TInspectForm::FormHide(TObject *Sender)
 	IniFile->SaveGridColWidth(InspectGrid);
 	IniFile->SaveGridColWidth(CodePageGrid);
 
-	IniFile->WriteScaledIntGen(_T("InspectGridHeight"), GridPanel->Height, this);
-	IniFile->WriteBoolGen(_T("InspectUnsigned"),	UnsignedAction);
-	IniFile->WriteBoolGen(_T("InspectBigEndian"),	BigEndianAction);
+	IniFile->WriteScaledIntGen(L"InspectGridHeight", GridPanel->Height, this);
+	IniFile->WriteBoolGen(L"InspectUnsigned",	UnsignedAction);
+	IniFile->WriteBoolGen(L"InspectBigEndian",	BigEndianAction);
 }
-//---------------------------------------------------------------------------
-void __fastcall TInspectForm::FormDestroy(TObject *Sender)
-{
-	delete InspectScrPanel;
-	delete CodeScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -85,7 +92,7 @@ void __fastcall TInspectForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 }
 
 //---------------------------------------------------------------------------
-//ÉwÉbÉ_ÇÃï`âÊ
+//„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::InsStatusBarDrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel,
 	const TRect &Rect)
@@ -116,7 +123,7 @@ void __fastcall TInspectForm::InspectHeaderSectionResize(THeaderControl *HeaderC
 }
 
 //---------------------------------------------------------------------------
-//ÉRÅ[ÉhÉyÅ[ÉWÅEÉwÉbÉ_ÇÃï`âÊ
+//„Ç≥„Éº„Éâ„Éö„Éº„Ç∏„Éª„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::CodePageHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -139,15 +146,15 @@ void __fastcall TInspectForm::CodePageHeaderSectionResize(THeaderControl *Header
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::OptCheckBoxClick(TObject *Sender)
 {
-	const char *tit[8] = {
-		UnsignedAction->Checked? "unsigned char"  : "char",
-		UnsignedAction->Checked? "unsigned short" : "short",
-		UnsignedAction->Checked? "unsigned int"   : "int",
-		UnsignedAction->Checked? "unsigned int64" : "int64",
-		"float",
-		"double",
-		"synchsafe int BE",
-		"COLORREF"
+	const wchar_t * const tit[8] = {
+		UnsignedAction->Checked? L"unsigned char"  : L"char",
+		UnsignedAction->Checked? L"unsigned short" : L"short",
+		UnsignedAction->Checked? L"unsigned int"   : L"int",
+		UnsignedAction->Checked? L"unsigned int64" : L"int64",
+		L"float",
+		L"double",
+		L"synchsafe int BE",
+		L"COLORREF"
 	};
 
 	for (int i=0; i<8; i++) InspectGrid->Cells[0][i] = tit[i];
@@ -156,13 +163,13 @@ void __fastcall TInspectForm::OptCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ï\é¶ílÇÃçXêV
+//Ë°®Á§∫ÂÄ§„ÅÆÊõ¥Êñ∞
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::UpdateValue()
 {
 	if (UnInitializing) return;
 
-	//ÉwÉbÉ_
+	//„Éò„ÉÉ„ÉÄ
 	UnicodeString hstr;
 	if (Address!=-1) {
 		hstr = get_AddrStr(Address);
@@ -170,98 +177,100 @@ void __fastcall TInspectForm::UpdateValue()
 		for (int i=0; i<8; i++) {
 			if (i<Bytes.Length) {
 				unsigned char c = Bytes[i];
-				hstr.cat_sprintf(_T(" %02X"), c);
+				hstr.cat_sprintf(L" %02X", c);
 				if (isprint(c))
-					astr.cat_sprintf(_T("%c"), c);
+					astr.cat_sprintf(L"%c", c);
 				else
-					astr += ".";
+					astr += L".";
 			}
 			else {
-				hstr += "   ";
+				hstr += L"   ";
 			}
 		}
-		hstr.cat_sprintf(_T("  %s"), alt_yen_to(astr).c_str());
+		hstr.cat_sprintf(L"  %s", alt_yen_to(astr).c_str());
 	}
 	InsStatusBar->Panels->Items[0]->Text = hstr;
 
-	//íl
+	//ÂÄ§
 	TStringGrid *gp = InspectGrid;
 	for (int i=0; i<gp->RowCount; i++) gp->Cells[1][i] = EmptyStr;
 
 	UnicodeString vstr;
 	ColorRef = clBlack;
 
-	//1ÉoÉCÉg
-	BYTE buf[8];
+	//1„Éê„Ç§„Éà
+	BYTE buf[8] = {};
 	if (Bytes.Length>=1) {
 		BYTE n = Bytes[0];
 		if (UnsignedAction->Checked)
-			vstr.sprintf(_T("%u"), (unsigned char)n);
+			vstr.sprintf(L"%u", (unsigned char)n);
 		else
-			vstr.sprintf(_T("%d"), (char)n);
-		//ÉrÉbÉgï\é¶
-		vstr += "\t(";
+			vstr.sprintf(L"%d", static_cast<signed char>(n));
+		//„Éì„ÉÉ„ÉàË°®Á§∫
+		vstr += L"\t(";
 		unsigned int b = 0x0080;
-		for (int i=0; i<8; i++,b>>=1) vstr.cat_sprintf(_T("%u"), (n & b)? 1 : 0);
-		vstr += ")";
-		//ASCIIï\é¶
-		if (isprint((char)n)) vstr.cat_sprintf(_T(" '%c'"), (char)n);
+		for (int i=0; i<8; i++,b>>=1) vstr.cat_sprintf(L"%u", (n & b)? 1 : 0);
+		vstr += L")";
+		//ASCIIË°®Á§∫
+		if (isprint(n)) vstr.cat_sprintf(L" '%c'", n);
 		gp->Cells[1][0] = vstr;
 	}
-	//2ÉoÉCÉg
+	//2„Éê„Ç§„Éà
 	if (Bytes.Length>=2) {
 		for (int i=0; i<2; i++) buf[BigEndianAction->Checked? 1 - i : i] = Bytes[i];
-		gp->Cells[1][1] = UnsignedAction->Checked ? FormatFloat(",0", *(unsigned short*)&buf[0])
-												  : FormatFloat(",0", *(short*)&buf[0]);
+		gp->Cells[1][1] = UnsignedAction->Checked
+			? FormatFloat(L",0", ReadValue<unsigned short>(buf))
+			: FormatFloat(L",0", ReadValue<short>(buf));
 	}
-	//4ÉoÉCÉg
+	//4„Éê„Ç§„Éà
 	if (Bytes.Length>=4) {
 		for (int i=0; i<4; i++) buf[BigEndianAction->Checked? 3 - i : i] = Bytes[i];
-		gp->Cells[1][2] = UnsignedAction->Checked ? FormatFloat(",0", *(unsigned int*)&buf[0])
-												  : FormatFloat(",0", *(int*)&buf[0]);
+		gp->Cells[1][2] = UnsignedAction->Checked
+			? FormatFloat(L",0", ReadValue<unsigned int>(buf))
+			: FormatFloat(L",0", ReadValue<int>(buf));
 		//float
-		float v = *(float*)&buf[0];
-		if (IsNan(v)) vstr = "NAN"; else vstr.sprintf(_T("%g"), v);
+		float v = ReadValue<float>(buf);
+		if (IsNan(v)) vstr = L"NAN"; else vstr.sprintf(L"%g", v);
 		gp->Cells[1][4] = vstr;
 		//COLORREF
-		gp->Cells[1][7] = UnicodeString().sprintf(_T("R:%u, G:%u, B:%u"),buf[0], buf[1], buf[2]);
+		gp->Cells[1][7] = UnicodeString().sprintf(L"R:%u, G:%u, B:%u",buf[0], buf[1], buf[2]);
 		ColorRef = TColor(RGB(buf[0], buf[1], buf[2]));
 		//Synchsafe int
 		for (int i=0; i<4; i++) buf[i] = Bytes[i];
 		unsigned int sn =(unsigned int)
 			(((buf[0]&0x7f) << 21) + ((buf[1]&0x7f) << 14) + ((buf[2]&0x7f) << 7) + (buf[3] & 0x7f));
-		gp->Cells[1][6] = FormatFloat(",0", sn);
+		gp->Cells[1][6] = FormatFloat(L",0", sn);
 	}
-	//8ÉoÉCÉg
+	//8„Éê„Ç§„Éà
 	if (Bytes.Length>=8) {
 		for (int i=0; i<8; i++) buf[BigEndianAction->Checked? 7-i : i] = Bytes[i];
 		if (UnsignedAction->Checked)
-			vstr.sprintf(_T("%Lu"), *(unsigned __int64*)&buf[0]);
+			vstr.sprintf(L"%Lu", ReadValue<unsigned __int64>(buf));
 		else
-			vstr.sprintf(_T("%Ld"), *(__int64*)&buf[0]);
-		//int64 Ç…ÉJÉìÉ}ë}ì¸
+			vstr.sprintf(L"%Ld", ReadValue<__int64>(buf));
+		//int64 „Å´„Ç´„É≥„ÉûÊåøÂÖ•
 		int n = vstr.Length();
-		if (StartsStr('-', vstr)) n--;
-		for (int j=4,p=2; j<20 && j<=n; j+=3,p+=4) vstr.Insert(",", vstr.Length() - p);
+		if (StartsStr(L'-', vstr)) n--;
+		for (int j=4,p=2; j<20 && j<=n; j+=3,p+=4) vstr.Insert(L",", vstr.Length() - p);
 		gp->Cells[1][3] = vstr;
 
 		//double
-		double v = *(double*)&buf[0];
-		if (IsNan(v)) vstr = "NAN"; else vstr.sprintf(_T("%g"), v);
+		double v = ReadValue<double>(buf);
+		if (IsNan(v)) vstr = L"NAN"; else vstr.sprintf(L"%g", v);
 		gp->Cells[1][5] = vstr;
 	}
 
-	//ï∂éöÉRÅ[ÉhâêÕ
+	//ÊñáÂ≠ó„Ç≥„Éº„ÉâËß£Êûê
 	gp = CodePageGrid;
 	for (int i=0; i<gp->RowCount; i++) gp->Cells[1][i] = EmptyStr;
 	if (Bytes.Length>=4) {
-		//äeéÌÉRÅ[ÉhÉyÅ[ÉWÇ≈ã≠êßìIÇ…ÉfÉRÅ[Éh
-		std::unique_ptr<TStringList> lst(new TStringList());
+		//ÂêÑÁ®Æ„Ç≥„Éº„Éâ„Éö„Éº„Ç∏„ÅßÂº∑Âà∂ÁöÑ„Å´„Éá„Ç≥„Éº„Éâ
+		auto lst = std::make_unique<TStringList>();
 		lst->Text = CodePageList;
 		for (int i=0; i<lst->Count; i++) {
+			gp->Cells[0][i] = lst->Names[i];
 			try {
 				std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(lst->ValueFromIndex[i].ToIntDef(0)));
-				gp->Cells[0][i] = lst->Names[i];
 				UnicodeString s = enc->GetString(Bytes, 0, Bytes.Length);
 				int n = wcslen(s.c_str());
 				if (n>0) s.SetLength(n); else s = EmptyStr;
@@ -277,19 +286,19 @@ void __fastcall TInspectForm::UpdateValue()
 }
 
 //---------------------------------------------------------------------------
-//ÉZÉãÇÃï`âÊ
+//„Çª„É´„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::InspectGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
 {
-	TStringGrid *gp = (TStringGrid*)Sender;
+	TStringGrid *gp = static_cast<TStringGrid*>(Sender);
 	TCanvas *cv = gp->Canvas;
 	cv->Font->Assign(gp->Font);
 	int xp = Rect.Left + SCALED_THIS(4);
 	int yp = Rect.Top  + get_TopMargin2(cv);
 	UnicodeString cellstr = gp->Cells[ACol][ARow];
 
-	//ílâêÕ
+	//ÂÄ§Ëß£Êûê
 	if (gp->Tag==0) {
 		cv->Brush->Color = get_ListBgCol();
 		cv->FillRect(Rect);
@@ -311,35 +320,35 @@ void __fastcall TInspectForm::InspectGridDrawCell(TObject *Sender, System::LongI
 			}
 		}
 	}
-	//ï∂éöâêÕ
+	//ÊñáÂ≠óËß£Êûê
 	else {
 		cv->Brush->Color = State.Contains(gdSelected)? col_selItem : get_ListBgCol();
 		cv->FillRect(Rect);
 		TabCrTextOut(cellstr, cv, xp, yp, is_SelFgCol(State)? col_fgSelItem : get_ListFgCol());
 	}
 
-	//ãÊêÿÇËê¸
+	//Âå∫Âàá„ÇäÁ∑ö
 	cv->Pen->Width = SCALED_THIS(1);
 	cv->Pen->Color = SelectWorB(cv->Brush->Color, 0.3);
 	cv->MoveTo(Rect.Right, Rect.Top);  cv->LineTo(Rect.Right, Rect.Bottom);
 }
 //---------------------------------------------------------------------------
-//ÉRÉsÅ[
+//„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::CopyItemClick(TObject *Sender)
 {
-	UnicodeString cpystr = InsStatusBar->Panels->Items[0]->Text + "\r\n";
+	UnicodeString cpystr = InsStatusBar->Panels->Items[0]->Text + L"\r\n";
 	TStringGrid *gp;
-	//íl
+	//ÂÄ§
 	if (InspectGrid->Focused()) {
 		gp = InspectGrid;
 		for (int i=0; i<gp->RowCount; i++)
-			cpystr.cat_sprintf(_T("%s\t%s\r\n"), gp->Cells[0][i].c_str(), gp->Cells[1][i].c_str());
+			cpystr.cat_sprintf(L"%s\t%s\r\n", gp->Cells[0][i].c_str(), gp->Cells[1][i].c_str());
 	}
-	//ï∂éö
+	//ÊñáÂ≠ó
 	else if (CodePageGrid->Focused()) {
 		gp = CodePageGrid;
-		cpystr.cat_sprintf(_T("%s\t%s"), gp->Cells[0][gp->Row].c_str(), gp->Cells[1][gp->Row].c_str());
+		cpystr.cat_sprintf(L"%s\t%s", gp->Cells[0][gp->Row].c_str(), gp->Cells[1][gp->Row].c_str());
 	}
 	copy_to_Clipboard(cpystr);
 	Application->MainForm->SetFocus();
@@ -349,13 +358,13 @@ void __fastcall TInspectForm::CopyItemClick(TObject *Sender)
 void __fastcall TInspectForm::UnsignedActionExecute(TObject *Sender)
 {
 	UnsignedAction->Checked = !UnsignedAction->Checked;
-	OptCheckBoxClick(NULL);
+	OptCheckBoxClick(nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::BigEndianActionExecute(TObject *Sender)
 {
 	BigEndianAction->Checked = !BigEndianAction->Checked;
-	OptCheckBoxClick(NULL);
+	OptCheckBoxClick(nullptr);
 }
 //---------------------------------------------------------------------------
 

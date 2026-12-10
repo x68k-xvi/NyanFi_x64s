@@ -1,8 +1,9 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi x64 VCL Style													//
 //----------------------------------------------------------------------//
 #include <Vcl.Styles.hpp>
 #include <Vcl.Themes.hpp>
+#include "UserFunc.h"
 
 USEFORM("ShareDlg.cpp", NetShareDlg);
 USEFORM("Splash.cpp", SplashForm);
@@ -96,37 +97,40 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR lpCmdLine, int)
 
 	StartedCount = GetTickCount();
 
-	ExePath = ReplaceStr(ExtractFilePath(Application->ExeName), "\\.\\", "\\");	//IDEÀs‚Ì‘Îô
+	ExePath = ReplaceStr(ExtractFilePath(Application->ExeName), L"\\.\\", L"\\");	//IDEå®Ÿè¡Œæ™‚ã®å¯¾ç­–
 
-	//‹N“®ƒIƒvƒVƒ‡ƒ“‚ğæ“¾
-	std::unique_ptr<TStringList> opt_lst(new TStringList());
+	//èµ·å‹•æ™‚ã‚ªãƒ—ã‚·ãƒ§ãƒ³ã‚’å–å¾—
+	auto opt_lst = std::make_unique<TStringList>();
 	split_cmd_line(lpCmdLine, opt_lst.get());
 
-	//INIƒtƒ@ƒCƒ‹–¼‚Ìİ’è
+	//INIãƒ•ã‚¡ã‚¤ãƒ«åã®è¨­å®š
 	UnicodeString inam;
 	for (int i=0; i<opt_lst->Count; i++) {
 		UnicodeString lbuf = opt_lst->Strings[i];
-		if (remove_top_s(lbuf, "-I"))
+		if (remove_top_s(lbuf, L"-I"))
 			inam = to_absolute_name(exclude_quot(lbuf));
-		if (StartsText("-XCalculator_CB", lbuf))
+		if (StartsText(L"-XCalculator_CB", lbuf))
 			not_act = true;
 	}
-	if (inam.IsEmpty()) inam = ChangeFileExt(Application->ExeName, ".INI");
+	if (inam.IsEmpty()) inam = ChangeFileExt(Application->ExeName, L".INI");
 
-	//“ñd‹N“®‚ª‹–‰Â‚³‚ê‚Ä‚¢‚é‚©‚ğƒ`ƒFƒbƒN
+	//äºŒé‡èµ·å‹•ãŒè¨±å¯ã•ã‚Œã¦ã„ã‚‹ã‹ã‚’ãƒã‚§ãƒƒã‚¯
 	try {
-		std::unique_ptr<TStringList> ibuf(new TStringList());
+		auto ibuf = std::make_unique<TStringList>();
 		ibuf->LoadFromFile(inam, TEncoding::UTF8);
-		duplicate = equal_1(ibuf->Values["MultiInstance"]);
+		duplicate = equal_1(ibuf->Values[L"MultiInstance"]);
 	}
 	catch (...) {
 		;
 	}
 
-	//ƒ~ƒ…[ƒeƒbƒNƒX‚É‚æ‚è“ñd‹N“®‚ğƒ`ƒFƒbƒN
-	HANDLE hMutex = ::CreateMutex(NULL, FALSE, _T("NyanFi_is_running"));
-	if (GetLastError()==ERROR_ALREADY_EXISTS) {
-		//Šù‘¶—L‚è
+	//ãƒŸãƒ¥ãƒ¼ãƒ†ãƒƒã‚¯ã‚¹ã«ã‚ˆã‚ŠäºŒé‡èµ·å‹•ã‚’ãƒã‚§ãƒƒã‚¯
+	HANDLE hMutex = ::CreateMutex(NULL, TRUE, L"NyanFi_is_running");
+	if (!hMutex) return 1;
+	DWORD mutex_error = GetLastError();
+	bool mutex_owned = (mutex_error!=ERROR_ALREADY_EXISTS);
+	if (mutex_error==ERROR_ALREADY_EXISTS) {
+		//æ—¢å­˜æœ‰ã‚Š
 		HWND hPrimeWnd = get_PrimNyanWnd();
 		if (hPrimeWnd) {
 			IsPrimary = false;
@@ -137,7 +141,7 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR lpCmdLine, int)
 				if (::IsIconic(hPrimeWnd)) ::SendMessage(hPrimeWnd, WM_SYSCOMMAND, SC_RESTORE, 0);
 				::SetForegroundWindow(hPrimeWnd);
 			}
-			//ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“‚Ì“à—e‚ğ‘—‚é
+			//ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³ã®å†…å®¹ã‚’é€ã‚‹
 			if (cmdlen>0) {
 				COPYDATASTRUCT cd;
 				cd.dwData = 1;
@@ -146,58 +150,64 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR lpCmdLine, int)
 				::SendMessage(hPrimeWnd, WM_COPYDATA, 0, (LPARAM)&cd);
 				duplicate = false;
 				for (int i=0; i<opt_lst->Count && !restart; i++)
-					restart = SameText(opt_lst->Strings[i], "-Q");	//-Q or -q
+					restart = SameText(opt_lst->Strings[i], L"-Q");	//-Q or -q
 			}
 		}
 
-		if (!restart && !duplicate) {	//Ä‹N“®‚Å–³‚¢ê‡“ñd‹N“®‚¹‚¸‚ÉI—¹
+		if (!restart && !duplicate) {	//å†èµ·å‹•ã§ç„¡ã„å ´åˆäºŒé‡èµ·å‹•ã›ãšã«çµ‚äº†
 			::CloseHandle(hMutex);
 			return 0;
 		}
 	}
 
-	//Ä‹N“®‚Ì‚½‚ß‚ÉŠù‘¶‚ÌI—¹‚ğ‘Ò‚Â(Å‘å20•b)
+	//å†èµ·å‹•ã®ãŸã‚ã«æ—¢å­˜ã®çµ‚äº†ã‚’å¾…ã¤(æœ€å¤§20ç§’)
 	if (restart) {
 		bool ok = false;
-		for (int i=0; i<200 && !ok; i++) if (::WaitForSingleObject(hMutex, 100)==WAIT_OBJECT_0) ok = true;
-		if (!ok) {	//Šù‘¶‚ªI—¹‚³‚ê‚È‚¢‚Ì‚ÅI—¹
+		for (int i=0; i<200 && !ok; i++) {
+			DWORD wait_result = ::WaitForSingleObject(hMutex, 100);
+			ok = (wait_result==WAIT_OBJECT_0 || wait_result==WAIT_ABANDONED);
+		}
+		if (!ok) {	//æ—¢å­˜ãŒçµ‚äº†ã•ã‚Œãªã„ã®ã§çµ‚äº†
 			::CloseHandle(hMutex);
 			return 0;
 		}
+		mutex_owned = true;
 		IsPrimary = true;
 	}
 
-	::CoInitialize(NULL);
+	HRESULT co_result = ::CoInitialize(NULL);
+	bool com_initialized = SUCCEEDED(co_result);
 
 	try {
+		TScreenCursorGuard cursor_guard;
 		Screen->Cursor = crHourGlass;
 		Application->Initialize();
 		Application->MainFormOnTaskBar = true;
 
-		//ƒ‰ƒ“ƒhƒXƒP[ƒvƒ‚[ƒh‚ÉŒÅ’è
+		//ãƒ©ãƒ³ãƒ‰ã‚¹ã‚±ãƒ¼ãƒ—ãƒ¢ãƒ¼ãƒ‰ã«å›ºå®š
 		FUNC_SetDisplayAutoRotationPreferences lpfSetDisplayAutoRotationPreferences
 			= (FUNC_SetDisplayAutoRotationPreferences)::GetProcAddress(
-				::GetModuleHandle(_T("user32.dll")), "SetDisplayAutoRotationPreferences");
+				::GetModuleHandle(L"user32.dll"), "SetDisplayAutoRotationPreferences");
 		if (lpfSetDisplayAutoRotationPreferences) {
 			lpfSetDisplayAutoRotationPreferences(
 				ORIENTATION_PREFERENCE_LANDSCAPE | ORIENTATION_PREFERENCE_LANDSCAPE_FLIPPED);
 		}
 
-		//INIƒtƒ@ƒCƒ‹‚Ì‰Šú‰»
+		//INIãƒ•ã‚¡ã‚¤ãƒ«ã®åˆæœŸåŒ–
 		IniFile = new UsrIniFile(inam);
-		TStyleManager::TrySetStyle(IniFile->ReadStrGen(_T("VclSytle"), "Windows"));
+		TStyleManager::TrySetStyle(IniFile->ReadStrGen(L"VclSytle", L"Windows"));
 		VclStyle = TStyleManager::ActiveStyle->Name;
 
-		//ƒXƒvƒ‰ƒbƒVƒ…•\¦
-		if (IniFile->ReadBoolGen(_T("ShowSplash"))) {
+		//ã‚¹ãƒ—ãƒ©ãƒƒã‚·ãƒ¥è¡¨ç¤º
+		if (IniFile->ReadBoolGen(L"ShowSplash")) {
 			SplashForm = new TSplashForm(Application);
-			//ƒo[ƒWƒ‡ƒ“
+			//ãƒãƒ¼ã‚¸ãƒ§ãƒ³
 			unsigned mj, mi, bl;
 			if (GetProductVersion(Application->ExeName, mj, mi, bl)) {
 				SplashForm->VerLabel->Caption =
-					UnicodeString().sprintf(_T("V%.2f (%s)"), (mj*100 + mi*10 + bl)/100.0, _T("x64 VCL Style"));
+					UnicodeString().sprintf(L"V%.2f (%s)", (mj*100 + mi*10 + bl)/100.0, L"x64 VCL Style è©¦é¨“ç‰ˆ");
 				SplashForm->Show();
-				SplashForm->SetMsgLabel(_T("‰Šú‰»’†..."));
+				SplashForm->SetMsgLabel(L"åˆæœŸåŒ–ä¸­...");
 			}
 		}
 
@@ -226,34 +236,32 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR lpCmdLine, int)
 		Application->CreateForm(__classid(TInpDirDlg), &InpDirDlg);
 		Application->CreateForm(__classid(TGraphForm), &GraphForm);
 		Application->CreateForm(__classid(TNetShareDlg), &NetShareDlg);
-		cursor_Default();
+		cursor_guard.Restore();
 		Application->Run();
-		OutDebugStr("<== Run");
 	}
 	catch (Exception &exception) {
 		Application->ShowException(&exception);
 	}
 	catch (...) {
 		try {
-			throw Exception("");
+			throw Exception(L"");
 		}
 		catch (Exception &exception) {
 			Application->ShowException(&exception);
 		}
 	}
 
-	::CoUninitialize();
+	if (com_initialized) ::CoUninitialize();
+	if (mutex_owned) ::ReleaseMutex(hMutex);
 	::CloseHandle(hMutex);
-	OutDebugStr("  <= CloseHandle(hMutex)");
 
-	//Ä‹N“®—pƒoƒbƒ`ƒtƒ@ƒCƒ‹‚ğ‹N“®
+	//å†èµ·å‹•ç”¨ãƒãƒƒãƒãƒ•ã‚¡ã‚¤ãƒ«ã‚’èµ·å‹•
 	if (!RstBatName.IsEmpty()) {
-		if (!Execute_ex(RstBatName, EmptyStr, ExtractFilePath(Application->ExeName), "H")) {
-			msgbox_ERR("ƒoƒbƒ`ƒtƒ@ƒCƒ‹‚Ì‹N“®‚É¸”s‚µ‚Ü‚µ‚½B");
+		if (!Execute_ex(RstBatName, EmptyStr, ExtractFilePath(Application->ExeName), L"H")) {
+			msgbox_ERR(L"ãƒãƒƒãƒãƒ•ã‚¡ã‚¤ãƒ«ã®èµ·å‹•ã«å¤±æ•—ã—ã¾ã—ãŸã€‚");
 		}
 	}
 
-	OutDebugStr("<== _tWinMain");
 	return 0;
 }
 //---------------------------------------------------------------------------

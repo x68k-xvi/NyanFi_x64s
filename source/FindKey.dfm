@@ -14,7 +14,6 @@ object FindKeyDlg: TFindKeyDlg
   KeyPreview = True
   Position = poOwnerFormCenter
   OnClose = FormClose
-  OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
   OnShow = FormShow

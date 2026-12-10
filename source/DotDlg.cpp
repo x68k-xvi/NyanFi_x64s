@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  .nyanfi ÉtÉ@ÉCÉãÇÃê›íË												//
+//  .nyanfi „Éï„Ç°„Ç§„É´„ÅÆË®≠ÂÆö												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,11 +11,13 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TDotNyanDlg *DotNyanDlg = NULL;
+TDotNyanDlg *DotNyanDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TDotNyanDlg::TDotNyanDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  ColBufList(std::make_unique<TStringList>()),
+	  InheritList(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
@@ -30,16 +32,13 @@ void __fastcall TDotNyanDlg::FormCreate(TObject *Sender)
 	GrepMaskComboBox->Hint = LoadUsrMsg(USTR_HintMltSepSC);
 	SoundEdit->Hint 	   = LoadUsrMsg(USTR_HintSndID);
 
-	ColBufList	= new TStringList();
-	InheritList = new TStringList();
-
 	set_ComboBoxText(ColorComboBox,
-		_T("Color_bgDirInf=ÉfÉBÉåÉNÉgÉäèÓïÒÇÃîwåiêF\n")
-		_T("Color_fgDirInf=ÉfÉBÉåÉNÉgÉäèÓïÒÇÃï∂éöêF\n")
-		_T("Color_bgDrvInf=ÉhÉâÉCÉuèÓïÒÇÃîwåiêF\n")
-		_T("Color_fgDrvInf=ÉhÉâÉCÉuèÓïÒÇÃï∂éöêF\n")
-		_T("Color_Cursor=ÉâÉCÉìÉJÅ[É\ÉãÇÃêF\n")
-		_T("Color_selItem=ëIëçÄñ⁄ÇÃîwåiêF\n"));
+		L"Color_bgDirInf=„Éá„Ç£„É¨„ÇØ„Éà„É™ÊÉÖÂ†±„ÅÆËÉåÊôØËâ≤\n"
+		L"Color_fgDirInf=„Éá„Ç£„É¨„ÇØ„Éà„É™ÊÉÖÂ†±„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Color_bgDrvInf=„Éâ„É©„Ç§„ÉñÊÉÖÂ†±„ÅÆËÉåÊôØËâ≤\n"
+		L"Color_fgDrvInf=„Éâ„É©„Ç§„ÉñÊÉÖÂ†±„ÅÆÊñáÂ≠óËâ≤\n"
+		L"Color_Cursor=„É©„Ç§„É≥„Ç´„Éº„ÇΩ„É´„ÅÆËâ≤\n"
+		L"Color_selItem=ÈÅ∏ÊäûÈ†ÖÁõÆ„ÅÆËÉåÊôØËâ≤\n");
 
 	SwatchPanel = new UsrSwatchPanel(this);
 	SwatchPanel->Parent = this;
@@ -51,36 +50,38 @@ void __fastcall TDotNyanDlg::FormShow(TObject *Sender)
 	SwatchPanel->Left = ColGroupBox->Left + ColGroupBox->Width - SwatchPanel->Width;
 	SwatchPanel->Top  = ColGroupBox->Top + ColGroupBox->Height;
 
-	set_ComboBox_AutoComp(this);
+	Caption = get_MiniPathName(DotNyanName + L" „ÅÆË®≠ÂÆö", ClientWidth - SCALED_THIS(48), Font);
 
-	Caption = get_MiniPathName(DotNyanName + " ÇÃê›íË", ClientWidth - SCALED_THIS(48), Font);
-
-	IniFile->LoadComboBoxItems(PathMaskComboBox, _T("DotMaskHistory"));
-	IniFile->LoadComboBoxItems(GrepMaskComboBox, _T("GrepMaskHistory"));
+	IniFile->LoadComboBoxItems(PathMaskComboBox, L"DotMaskHistory");
+	IniFile->LoadComboBoxItems(GrepMaskComboBox, L"GrepMaskHistory");
 
 	ColBufList->Text =
-		"Color_bgDirInf=\n"
-		"Color_fgDirInf=\n"
-		"Color_bgDrvInf=\n"
-		"Color_fgDrvInf=\n"
-		"Color_Cursor=\n"
-		"Color_selItem=\n";
+		L"Color_bgDirInf=\n"
+		L"Color_fgDirInf=\n"
+		L"Color_bgDrvInf=\n"
+		L"Color_fgDrvInf=\n"
+		L"Color_Cursor=\n"
+		L"Color_selItem=\n";
 
 	NyanExists = file_exists(DotNyanName);
 	if (NyanExists) {
-		std::unique_ptr<TStringList> cfg_lst(new TStringList());
-		load_text_ex(DotNyanName, cfg_lst.get());
-		UnicodeString vstr = cfg_lst->Values["SortMode"];
+		auto cfg_lst = std::make_unique<TStringList>();
+		if (load_text_ex(DotNyanName, cfg_lst.get())==0) {
+			msgbox_ERR(LoadUsrMsg(USTR_FaildLoad));
+			ModalResult = mrCancel;
+			return;
+		}
+		UnicodeString vstr = cfg_lst->Values[L"SortMode"];
 		SortRadioGroup->ItemIndex = vstr.IsEmpty()? 0 : SortIdStr.Pos(vstr[1]);
 
 		SetOderOption(cfg_lst.get());
 
-		SoundEdit->Text			 = cfg_lst->Values["PlaySound"];
-		BgImgEdit->Text			 = cfg_lst->Values["BgImage"];
-		UnicodeString tmp		 = cfg_lst->Values["ExeCommands"];
+		SoundEdit->Text			 = cfg_lst->Values[L"PlaySound"];
+		BgImgEdit->Text			 = cfg_lst->Values[L"BgImage"];
+		UnicodeString tmp		 = cfg_lst->Values[L"ExeCommands"];
 		remove_top_AT(tmp);
 		ExeCmdsEdit->Text		 = tmp;
-		HandledCheckBox->Checked = ListVal_equal_1(cfg_lst.get(), "Handled");
+		HandledCheckBox->Checked = ListVal_equal_1(cfg_lst.get(), L"Handled");
 		HideCheckBox->Checked    = (file_GetAttr(DotNyanName) & faHidden);
 	}
 	else {
@@ -102,55 +103,81 @@ void __fastcall TDotNyanDlg::FormShow(TObject *Sender)
 		DescEdit->Text			  = EmptyStr;
 		ExeCmdsEdit->Text		  = EmptyStr;
 		HandledCheckBox->Checked  = false;
+		HideCheckBox->Checked	  = false;
 	}
 
-	//è„à Ç©ÇÁã≠êßìIÇ…åpè≥ì‡óeÇéÊìæ
+	const UnicodeString path_mask = PathMaskComboBox->Text;
+	const UnicodeString grep_mask = GrepMaskComboBox->Text;
+	PathMaskComboBox->ItemIndex = -1;
+	GrepMaskComboBox->ItemIndex = -1;
+	PathMaskComboBox->Text = path_mask;
+	GrepMaskComboBox->Text = grep_mask;
+	PathMaskComboBox->SelStart = path_mask.Length();
+	PathMaskComboBox->SelLength = 0;
+	GrepMaskComboBox->SelStart = grep_mask.Length();
+	GrepMaskComboBox->SelLength = 0;
+
+	set_ComboBox_AutoComp(this);
+	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
+
+	//‰∏ä‰Ωç„Åã„ÇâÂº∑Âà∂ÁöÑ„Å´Á∂ôÊâøÂÜÖÂÆπ„ÇíÂèñÂæó
 	InheritList->Clear();
+	InheritLabel->Caption = EmptyStr;
 	UnicodeString inam = get_dotNaynfi(ExtractFilePath(DotNyanName), true, true);
 	if (file_exists(inam)) {
-		load_text_ex(inam, InheritList);
-		InheritLabel->Caption = UnicodeString().sprintf(_T("[%s] Ç©ÇÁåpè≥â¬î\"),
+		load_text_ex(inam, InheritList.get());
+		InheritLabel->Caption = UnicodeString().sprintf(L"[%s] „Åã„ÇâÁ∂ôÊâøÂèØËÉΩ",
 									get_MiniPathName(ExtractFileDir(inam), 400, Font).c_str());
 	}
 }
 //---------------------------------------------------------------------------
-void __fastcall TDotNyanDlg::FormDestroy(TObject *Sender)
+void __fastcall TDotNyanDlg::WmFormShowed(TMessage &msg)
 {
-	delete ColBufList;
-	delete InheritList;
-}
+	if (!Visible) return;
 
+	const UnicodeString path_mask = PathMaskComboBox->Text;
+	const UnicodeString grep_mask = GrepMaskComboBox->Text;
+	PathMaskComboBox->ItemIndex = -1;
+	GrepMaskComboBox->ItemIndex = -1;
+	PathMaskComboBox->Text = path_mask;
+	GrepMaskComboBox->Text = grep_mask;
+	PathMaskComboBox->SelStart = path_mask.Length();
+	PathMaskComboBox->SelLength = 0;
+	GrepMaskComboBox->SelStart = grep_mask.Length();
+	GrepMaskComboBox->SelLength = 0;
+
+	if (CreNyanBtn->CanFocus()) CreNyanBtn->SetFocus();
+}
 //---------------------------------------------------------------------------
-//ê›íËÇÉRÉìÉgÉçÅ[ÉãÇ…îΩâf
+//Ë®≠ÂÆö„Çí„Ç≥„É≥„Éà„É≠„Éº„É´„Å´ÂèçÊò†
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::SetOderOption(TStringList *lst)
 {
-	NoOderCheckBox->Checked = ListVal_is_empty(lst, "NaturalOrder") &&
-							  ListVal_is_empty(lst, "DscNameOrder") &&
-							  ListVal_is_empty(lst, "SmallOrder") &&
-							  ListVal_is_empty(lst, "OldOrder") &&
-							  ListVal_is_empty(lst, "DscAttrOrder");
+	NoOderCheckBox->Checked = ListVal_is_empty(lst, L"NaturalOrder") &&
+							  ListVal_is_empty(lst, L"DscNameOrder") &&
+							  ListVal_is_empty(lst, L"SmallOrder") &&
+							  ListVal_is_empty(lst, L"OldOrder") &&
+							  ListVal_is_empty(lst, L"DscAttrOrder");
 	NoOderCheckBoxClick(NULL);
 	if (!NoOderCheckBox->Checked) {
-		NaturalCheckBox->Checked = ListVal_equal_1(lst, "NaturalOrder");
-		DscNameCheckBox->Checked = ListVal_equal_1(lst, "DscNameOrder");
-		SmallCheckBox->Checked	 = ListVal_equal_1(lst, "SmallOrder");
-		OldCheckBox->Checked	 = ListVal_equal_1(lst, "OldOrder");
-		DscAttrCheckBox->Checked = ListVal_equal_1(lst, "DscAttrOrder");
+		NaturalCheckBox->Checked = ListVal_equal_1(lst, L"NaturalOrder");
+		DscNameCheckBox->Checked = ListVal_equal_1(lst, L"DscNameOrder");
+		SmallCheckBox->Checked	 = ListVal_equal_1(lst, L"SmallOrder");
+		OldCheckBox->Checked	 = ListVal_equal_1(lst, L"OldOrder");
+		DscAttrCheckBox->Checked = ListVal_equal_1(lst, L"DscAttrOrder");
 	}
 
 	int n;
-	n = get_ListIntVal(lst, "ShowHideAtr",   -1);	HideRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
-	n = get_ListIntVal(lst, "ShowHideAtr",   -1);	HideRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
-	n = get_ListIntVal(lst, "ShowSystemAtr", -1);	SysRadioGroup->ItemIndex  = (n==1)? 1 : (n==0)? 2 : 0;
-	n = get_ListIntVal(lst, "ShowByteSize",  -1);	SizeRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
-	n = get_ListIntVal(lst, "ShowIcon",		 -1);	IconRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : (n==2)? 3 : 0;
-	n = get_ListIntVal(lst, "SyncLR",		 -1);	SyncRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
+	n = get_ListIntVal(lst, L"ShowHideAtr",   -1);	HideRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
+	n = get_ListIntVal(lst, L"ShowSystemAtr", -1);	SysRadioGroup->ItemIndex  = (n==1)? 1 : (n==0)? 2 : 0;
+	n = get_ListIntVal(lst, L"ShowByteSize",  -1);	SizeRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
+	n = get_ListIntVal(lst, L"ShowIcon",      -1);	IconRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : (n==2)? 3 : 0;
+	n = get_ListIntVal(lst, L"SyncLR",        -1);	SyncRadioGroup->ItemIndex = (n==1)? 1 : (n==0)? 2 : 0;
 
-	PathMaskComboBox->Text = lst->Values["PathMask"];
-	GrepMaskComboBox->Text = lst->Values["GrepMask"];
-	ListWdEdit->Text	   = lst->Values["ListWidth"];
-	DescEdit->Text		   = lst->Values["Description"];
+	PathMaskComboBox->Text = lst->Values[L"PathMask"];
+	GrepMaskComboBox->Text = lst->Values[L"GrepMask"];
+	ListWdEdit->Text	   = lst->Values[L"ListWidth"];
+	DescEdit->Text		   = lst->Values[L"Description"];
 
 	SetColorOption(lst);
 }
@@ -158,7 +185,7 @@ void __fastcall TDotNyanDlg::SetOderOption(TStringList *lst)
 void __fastcall TDotNyanDlg::SetColorOption(TStringList *lst)
 {
 	TStringDynArray n_lst =
-		SplitString("Color_bgDirInf|Color_fgDirInf|Color_bgDrvInf|Color_fgDrvInf|Color_Cursor|Color_selItem", "|");
+		SplitString(L"Color_bgDirInf|Color_fgDirInf|Color_bgDrvInf|Color_fgDrvInf|Color_Cursor|Color_selItem", L"|");
 	int idx = -1;
 	for (int i=0; i<n_lst.Length; i++) {
 		UnicodeString lbuf = lst->Values[n_lst[i]];
@@ -183,12 +210,12 @@ void __fastcall TDotNyanDlg::NoOderCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉTÉEÉìÉhÇÃéQè∆
+//„Çµ„Ç¶„É≥„Éâ„ÅÆÂèÇÁÖß
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::RefSndBtnClick(TObject *Sender)
 {
 	UnicodeString inidir = def_if_empty(ExtractFileDir(to_absolute_name(SoundEdit->Text)), ExePath);
-	UserModule->PrepareOpenDlg(_T("ÉTÉEÉìÉhÉtÉ@ÉCÉãÇÃéwíË"), F_FILTER_WAV, NULL, inidir);
+	UserModule->PrepareOpenDlg(L"„Çµ„Ç¶„É≥„Éâ„Éï„Ç°„Ç§„É´„ÅÆÊåáÂÆö", F_FILTER_WAV, NULL, inidir);
 	if (UserModule->OpenDlgToEdit(SoundEdit, true)) play_sound(SoundEdit->Text);
 }
 //---------------------------------------------------------------------------
@@ -198,11 +225,11 @@ void __fastcall TDotNyanDlg::TestSndBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//îwåiâÊëúÇÃéQè∆
+//ËÉåÊôØÁîªÂÉè„ÅÆÂèÇÁÖß
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::RefImgBtnClick(TObject *Sender)
 {
-	UserModule->OpenImgDlg->Title = "îwåiâÊëúÇÃéwíË";
+	UserModule->OpenImgDlg->Title = L"ËÉåÊôØÁîªÂÉè„ÅÆÊåáÂÆö";
 	UserModule->SetOpenImgFilter(BgImgEdit->Text);
 	UserModule->OpenImgDlg->InitialDir = to_absolute_name(ExtractFilePath(BgImgEdit->Text), ExePath);
 	UserModule->OpenImgDlg->FileName   = EmptyStr;
@@ -210,7 +237,7 @@ void __fastcall TDotNyanDlg::RefImgBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//îzêF
+//ÈÖçËâ≤
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::ColorComboBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -219,14 +246,17 @@ void __fastcall TDotNyanDlg::ColorComboBoxDrawItem(TWinControl *Control, int Ind
 	TCanvas   *cv = cp->Canvas;
 	int yp = Rect.Top + get_TopMargin(cv);
 
+	cv->Brush->Style = bsSolid;
+	SetHighlight(cv, State.Contains(odSelected));
+	cv->FillRect(Rect);
+	if (Index<0 || Index>=cp->Items->Count) return;
+
 	UnicodeString col_nam = cp->Items->Names[Index];
 	UnicodeString vbuf	  = cp->Items->ValueFromIndex[Index];
 
-	SetHighlight(cv, State.Contains(odSelected));
-	cv->FillRect(Rect);
 	cv->TextOut(Rect.Left + SCALED_THIS(34), yp, vbuf);
 
-	//ÉJÉâÅ[
+	//„Ç´„É©„Éº
 	TRect rc = Rect;  rc.Right = rc.Left + SCALED_THIS(30);
 	cv->Brush->Color = (TColor)ColBufList->Values[col_nam].ToIntDef(col_None);
 	if (cv->Brush->Color!=col_None) {
@@ -236,7 +266,8 @@ void __fastcall TDotNyanDlg::ColorComboBoxDrawItem(TWinControl *Control, int Ind
 		cv->Brush->Color = get_PanelColor();
 		cv->FillRect(rc);
 		cv->Brush->Style = bsClear;
-		out_Text(cv, rc.Left + SCALED_THIS(2), yp, _T("ñ≥å¯"), get_LabelColor());
+		out_Text(cv, rc.Left + SCALED_THIS(2), yp, L"ÁÑ°Âäπ", get_LabelColor());
+		cv->Brush->Style = bsSolid;
 	}
 }
 //---------------------------------------------------------------------------
@@ -253,7 +284,7 @@ void __fastcall TDotNyanDlg::RefColBtnClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ÉXÉ|ÉCÉg
+//„Çπ„Éù„Ç§„Éà
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
@@ -261,7 +292,7 @@ void __fastcall TDotNyanDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton B
 	TComboBox *cp = ColorComboBox;
 	if (Button!=mbLeft || cp->ItemIndex==-1) return;
 
-	//ÉXÉEÉHÉbÉ`ÉuÉbÉN
+	//„Çπ„Ç¶„Ç©„ÉÉ„ÉÅ„Éñ„ÉÉ„ÇØ
 	SetCustomColToSwatch(UserModule->ColorDlg->CustomColors);
 	SwatchPanel->Visible = true;
 	SwatchPanel->BringToFront();
@@ -285,7 +316,7 @@ void __fastcall TDotNyanDlg::SpuitImageMouseUp(TObject *Sender, TMouseButton But
 	}
 }
 //---------------------------------------------------------------------------
-//îzêFÇÃñ≥å¯âª
+//ÈÖçËâ≤„ÅÆÁÑ°ÂäπÂåñ
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::DisableColActionExecute(TObject *Sender)
 {
@@ -302,7 +333,7 @@ void __fastcall TDotNyanDlg::DisableColActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉRÉ}ÉìÉhÉtÉ@ÉCÉãÇÃéQè∆
+//„Ç≥„Éû„É≥„Éâ„Éï„Ç°„Ç§„É´„ÅÆÂèÇÁÖß
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::RefCmdsBtnClick(TObject *Sender)
 {
@@ -311,69 +342,73 @@ void __fastcall TDotNyanDlg::RefCmdsBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉLÉÉÉìÉZÉã
+//„Ç≠„É£„É≥„Çª„É´
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::CancelBtnClick(TObject *Sender)
 {
-	//ÉXÉ|ÉCÉgÇÃÉLÉÉÉìÉZÉã
+	//„Çπ„Éù„Ç§„Éà„ÅÆ„Ç≠„É£„É≥„Çª„É´
 	if (UserModule->SpuitEnabled()) {
 		SwatchPanel->Visible = false;
 		UserModule->EndSpuit();
 		SpuitImage->Visible = true;
 	}
-	//ï¬Ç∂ÇÈ
+	//Èñâ„Åò„Çã
 	else {
 		ModalResult = mrCancel;
 	}
 }
 
 //---------------------------------------------------------------------------
-//çÏê¨/ïœçX
+//‰ΩúÊàê/Â§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::CreNyanActionExecute(TObject *Sender)
 {
 	UnicodeString lbuf;
 
 	if (SortRadioGroup->ItemIndex>0)
-		lbuf.cat_sprintf(_T("SortMode=%s\r\n"), SortIdStr.SubString(SortRadioGroup->ItemIndex, 1).c_str());
+		lbuf.cat_sprintf(L"SortMode=%s\r\n", SortIdStr.SubString(SortRadioGroup->ItemIndex, 1).c_str());
 
 	if (!NoOderCheckBox->Checked) {
-		lbuf.cat_sprintf(_T("NaturalOrder=%u\r\n"),	NaturalCheckBox->Checked? 1 : 0);
-		lbuf.cat_sprintf(_T("DscNameOrder=%u\r\n"),	DscNameCheckBox->Checked? 1 : 0);
-		lbuf.cat_sprintf(_T("SmallOrder=%u\r\n"),	SmallCheckBox->Checked  ? 1 : 0);
-		lbuf.cat_sprintf(_T("OldOrder=%u\r\n"),		OldCheckBox->Checked    ? 1 : 0);
-		lbuf.cat_sprintf(_T("DscAttrOrder=%u\r\n"),	DscAttrCheckBox->Checked? 1 : 0);
+		lbuf.cat_sprintf(L"NaturalOrder=%u\r\n", NaturalCheckBox->Checked? 1 : 0);
+		lbuf.cat_sprintf(L"DscNameOrder=%u\r\n", DscNameCheckBox->Checked? 1 : 0);
+		lbuf.cat_sprintf(L"SmallOrder=%u\r\n", SmallCheckBox->Checked  ? 1 : 0);
+		lbuf.cat_sprintf(L"OldOrder=%u\r\n", OldCheckBox->Checked    ? 1 : 0);
+		lbuf.cat_sprintf(L"DscAttrOrder=%u\r\n", DscAttrCheckBox->Checked? 1 : 0);
 	}
 
-	if (HideRadioGroup->ItemIndex>0) lbuf.cat_sprintf(_T("ShowHideAtr=%u\r\n"),   (HideRadioGroup->ItemIndex==1)? 1 : 0);
-	if (SysRadioGroup->ItemIndex>0)  lbuf.cat_sprintf(_T("ShowSystemAtr=%u\r\n"), (SysRadioGroup->ItemIndex==1) ? 1 : 0);
-	if (SizeRadioGroup->ItemIndex>0) lbuf.cat_sprintf(_T("ShowByteSize=%u\r\n"),  (SizeRadioGroup->ItemIndex==1)? 1 : 0);
-	if (IconRadioGroup->ItemIndex>0) lbuf.cat_sprintf(_T("ShowIcon=%u\r\n"),	  (IconRadioGroup->ItemIndex==1)? 1 :
+	if (HideRadioGroup->ItemIndex>0) lbuf.cat_sprintf(L"ShowHideAtr=%u\r\n",   (HideRadioGroup->ItemIndex==1)? 1 : 0);
+	if (SysRadioGroup->ItemIndex>0)  lbuf.cat_sprintf(L"ShowSystemAtr=%u\r\n", (SysRadioGroup->ItemIndex==1) ? 1 : 0);
+	if (SizeRadioGroup->ItemIndex>0) lbuf.cat_sprintf(L"ShowByteSize=%u\r\n",  (SizeRadioGroup->ItemIndex==1)? 1 : 0);
+	if (IconRadioGroup->ItemIndex>0) lbuf.cat_sprintf(L"ShowIcon=%u\r\n",      (IconRadioGroup->ItemIndex==1)? 1 :
 																				  (IconRadioGroup->ItemIndex==2)? 0 : 2);
-	if (SyncRadioGroup->ItemIndex>0) lbuf.cat_sprintf(_T("SyncLR=%u\r\n"),		  (SyncRadioGroup->ItemIndex==1)? 1 : 0);
+	if (SyncRadioGroup->ItemIndex>0) lbuf.cat_sprintf(L"SyncLR=%u\r\n",        (SyncRadioGroup->ItemIndex==1)? 1 : 0);
 
 	if (!PathMaskComboBox->Text.IsEmpty())	{
-		lbuf.cat_sprintf(_T("PathMask=%s\r\n"), PathMaskComboBox->Text.c_str());
+		lbuf.cat_sprintf(L"PathMask=%s\r\n", PathMaskComboBox->Text.c_str());
 		add_ComboBox_history(PathMaskComboBox);
 	}
-	IniFile->SaveComboBoxItems(PathMaskComboBox, _T("DotMaskHistory"));
+	IniFile->SaveComboBoxItems(PathMaskComboBox, L"DotMaskHistory");
 
-	if (!GrepMaskComboBox->Text.IsEmpty())	lbuf.cat_sprintf(_T("GrepMask=%s\r\n"), 	GrepMaskComboBox->Text.c_str());
-	if (!ListWdEdit->Text.IsEmpty())		lbuf.cat_sprintf(_T("ListWidth=%s\r\n"),	ListWdEdit->Text.c_str());
-	if (!SoundEdit->Text.IsEmpty())			lbuf.cat_sprintf(_T("PlaySound=%s\r\n"),	SoundEdit->Text.c_str());
-	if (!BgImgEdit->Text.IsEmpty())			lbuf.cat_sprintf(_T("BgImage=%s\r\n"),		BgImgEdit->Text.c_str());
-	if (!DescEdit->Text.IsEmpty())			lbuf.cat_sprintf(_T("Description=%s\r\n"),	DescEdit->Text.c_str());
-	if (!ExeCmdsEdit->Text.IsEmpty())		lbuf.cat_sprintf(_T("ExeCommands=@%s\r\n"),	ExeCmdsEdit->Text.c_str());
-	if (HandledCheckBox->Checked)			lbuf += "Handled=1\r\n";
+	if (!GrepMaskComboBox->Text.IsEmpty()) {
+		lbuf.cat_sprintf(L"GrepMask=%s\r\n", GrepMaskComboBox->Text.c_str());
+		add_ComboBox_history(GrepMaskComboBox);
+	}
+	IniFile->SaveComboBoxItems(GrepMaskComboBox, L"GrepMaskHistory");
+	if (!ListWdEdit->Text.IsEmpty())		lbuf.cat_sprintf(L"ListWidth=%s\r\n",     ListWdEdit->Text.c_str());
+	if (!SoundEdit->Text.IsEmpty())			lbuf.cat_sprintf(L"PlaySound=%s\r\n",     SoundEdit->Text.c_str());
+	if (!BgImgEdit->Text.IsEmpty())			lbuf.cat_sprintf(L"BgImage=%s\r\n",       BgImgEdit->Text.c_str());
+	if (!DescEdit->Text.IsEmpty())			lbuf.cat_sprintf(L"Description=%s\r\n",   DescEdit->Text.c_str());
+	if (!ExeCmdsEdit->Text.IsEmpty())		lbuf.cat_sprintf(L"ExeCommands=@%s\r\n",  ExeCmdsEdit->Text.c_str());
+	if (HandledCheckBox->Checked)			lbuf += L"Handled=1\r\n";
 
 	for (int i=0; i<ColBufList->Count; i++)
 		if ((TColor)ColBufList->ValueFromIndex[i].ToIntDef(col_None)!=col_None)
-			lbuf.cat_sprintf(_T("%s\r\n"), ColBufList->Strings[i].c_str());
+			lbuf.cat_sprintf(L"%s\r\n", ColBufList->Strings[i].c_str());
 
-	std::unique_ptr<TStringList> cfg_lst(new TStringList());
+	auto cfg_lst = std::make_unique<TStringList>();
 	cfg_lst->Text = lbuf;
 
-	//âBÇµ/ÉVÉXÉeÉÄëÆê´ÇæÇ¡ÇΩÇÁàÍíUâèúÇµÇƒÇ©ÇÁï€ë∂ÅEçƒê›íË
+	//Èö†„Åó/„Ç∑„Çπ„ÉÜ„É†Â±ûÊÄß„Å†„Å£„Åü„Çâ‰∏ÄÊó¶Ëß£Èô§„Åó„Å¶„Åã„Çâ‰øùÂ≠ò„ÉªÂÜçË®≠ÂÆö
 	int attr = NyanExists? file_GetAttr(DotNyanName) : faArchive;
 	bool chg_atr = (attr & (faHidden | faSysFile));
 	if (chg_atr) file_SetAttr(DotNyanName, faArchive);
@@ -384,12 +419,15 @@ void __fastcall TDotNyanDlg::CreNyanActionExecute(TObject *Sender)
 		cursor_HourGlass(); Sleep(250); cursor_Default();
 		ModalResult = mrOk;
 	}
-	else msgbox_ERR(LoadUsrMsg(USTR_FaildSave, get_dotNaynfi()));
+	else {
+		if (chg_atr) file_SetAttr(DotNyanName, attr);
+		msgbox_ERR(LoadUsrMsg(USTR_FaildSave, get_dotNaynfi()));
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::CreNyanActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Caption = NyanExists? "ïœçX" : "çÏê¨";
+	((TAction*)Sender)->Caption = NyanExists? L"Â§âÊõ¥" : L"‰ΩúÊàê";
 
 	NaturalCheckBox->Enabled = !NoOderCheckBox->Checked;
 	DscNameCheckBox->Enabled = !NoOderCheckBox->Checked;
@@ -412,26 +450,26 @@ void __fastcall TDotNyanDlg::CreNyanActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//åpè≥
+//Á∂ôÊâø
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::InhSndBtnClick(TObject *Sender)
 {
-	SoundEdit->Text = InheritList->Values["PlaySound"];
+	SoundEdit->Text = InheritList->Values[L"PlaySound"];
 }
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::InhImgBtnClick(TObject *Sender)
 {
-	BgImgEdit->Text = InheritList->Values["BgImage"];
+	BgImgEdit->Text = InheritList->Values[L"BgImage"];
 }
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::InhColBtnClick(TObject *Sender)
 {
-	SetColorOption(InheritList);
+	SetColorOption(InheritList.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::InhCmdBtnClick(TObject *Sender)
 {
-	UnicodeString tmp = InheritList->Values["ExeCommands"];
+	UnicodeString tmp = InheritList->Values[L"ExeCommands"];
 	remove_top_AT(tmp);
 	ExeCmdsEdit->Text = tmp;
 }
@@ -439,25 +477,26 @@ void __fastcall TDotNyanDlg::InhCmdBtnClick(TObject *Sender)
 void __fastcall TDotNyanDlg::InheritBtnClick(TObject *Sender)
 {
 	UnicodeString vstr;
-	vstr = InheritList->Values["SortMode"];
+	vstr = InheritList->Values[L"SortMode"];
 	SortRadioGroup->ItemIndex = vstr.IsEmpty()? 0 : SortIdStr.Pos(vstr[1]);
 
-	SetOderOption(InheritList);
+	SetOderOption(InheritList.get());
 
-	HandledCheckBox->Checked = equal_1(InheritList->Values["Handled"]);
+	HandledCheckBox->Checked = equal_1(InheritList->Values[L"Handled"]);
 	HideCheckBox->Checked    = (file_GetAttr(DotNyanName) & faHidden);
 
 	InhSndBtn->Click();
 	InhImgBtn->Click();
+	InhColBtn->Click();
 	InhCmdBtn->Click();
 }
 
 //---------------------------------------------------------------------------
-//çÌèú
+//ÂâäÈô§
 //---------------------------------------------------------------------------
 void __fastcall TDotNyanDlg::DelNyanActionExecute(TObject *Sender)
 {
-	UnicodeString msg = make_LogHdr(_T("DELETE"), DotNyanName);
+	UnicodeString msg = make_LogHdr(L"DELETE", DotNyanName);
 	try {
 		if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, get_dotNaynfi()), SureDelete)) {
 			if (ForceDel && !set_FileWritable(DotNyanName))	Abort();

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ‹¤—LƒtƒHƒ‹ƒ_/ƒ‰ƒCƒuƒ‰ƒŠ/ŒŸõİ’è/ƒfƒBƒŒƒNƒgƒŠ‘I‘ğ					//
+//  å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€/ãƒ©ã‚¤ãƒ–ãƒ©ãƒª/æ¤œç´¢è¨­å®š/ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé¸æŠ					//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -12,7 +12,7 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TNetShareDlg *NetShareDlg;
+TNetShareDlg *NetShareDlg = nullptr;
 
 //---------------------------------------------------------------------------
 int __fastcall sort_comp_DirIcon(TStringList *List, int Index1, int Index2)
@@ -32,16 +32,22 @@ int __fastcall sort_comp_DirIcon(TStringList *List, int Index1, int Index2)
 
 //---------------------------------------------------------------------------
 __fastcall TNetShareDlg::TNetShareDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  isPC(false),
+	  LibIdxBase(-1),
+	  isShare(false),
+	  isOnlySub(false),
+	  isLibrary(false),
+	  isFindSet(false),
+	  isUNC(false),
+	  rqRetPath(false)
 {
-	rqRetPath = false;
-	isShare = isOnlySub = isLibrary = isFindSet = false;
-	isPC = isUNC = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::FormCreate(TObject *Sender)
 {
-	ListScrPanel = new UsrScrollPanel(ListPanel, ShareListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, ShareListBox,
+		USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 }
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::FormShow(TObject *Sender)
@@ -51,19 +57,19 @@ void __fastcall TNetShareDlg::FormShow(TObject *Sender)
 	if (isShare)
 		IniFile->LoadPosInfo(this, DialogCenter);
 	else if (isLibrary)
-		IniFile->LoadPosInfo(this, DialogCenter, "Library");
+		IniFile->LoadPosInfo(this, DialogCenter, L"Library");
 	else if (isFindSet)
-		IniFile->LoadPosInfo(this, DialogCenter, "FindSet");
+		IniFile->LoadPosInfo(this, DialogCenter, L"FindSet");
 	else
-		IniFile->LoadPosInfo(this, DialogCenter, isOnlySub? "SelSub" : "SelDir");
+		IniFile->LoadPosInfo(this, DialogCenter, isOnlySub? L"SelSub" : L"SelDir");
 
-	//’†‰›‘µ‚¦
+	//ä¸­å¤®æƒãˆ
 	TControl *cp = (TControl *)((CurListTag==0)? NyanFiForm->L_Panel : NyanFiForm->R_Panel);
 	TPoint p = cp->ClientToScreen(cp->ClientRect.CenteredRect(BoundsRect).Location);
 	Left = p.x;
 	Top  = p.y;
 
-	//‚Í‚İo‚µC³
+	//ã¯ã¿å‡ºã—ä¿®æ­£
 	cp = (TControl *)NyanFiForm->ListPanel;
 	TPoint p0 = cp->ClientToScreen(Point(0, 0));
 	TPoint p1 = cp->ClientToScreen(Point(0, cp->Height));
@@ -72,7 +78,7 @@ void __fastcall TNetShareDlg::FormShow(TObject *Sender)
 	if (Left < p0.x)			Left = p0.x;
 
 	set_StdListBox(ShareListBox);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 	ShareListBox->Clear();
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
@@ -82,34 +88,34 @@ void __fastcall TNetShareDlg::WmFormShowed(TMessage &msg)
 {
 	PathTabControl->Repaint();
 
-	//‹¤—LƒtƒHƒ‹ƒ_
+	//å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€
 	if (isShare) {
-		if (!ComputerName.IsEmpty() && !StartsStr("\\\\", ComputerName)) ComputerName.Insert("\\\\", 1);
+		if (!ComputerName.IsEmpty() && !StartsStr(L"\\\\", ComputerName)) ComputerName.Insert(L"\\\\", 1);
 		ComputerName = ExcludeTrailingPathDelimiter(ComputerName);
 		PathName     = ComputerName;
 		UpdateShareList(ComputerName);
 	}
-	//ƒ‰ƒCƒuƒ‰ƒŠ
+	//ãƒ©ã‚¤ãƒ–ãƒ©ãƒª
 	else if (isLibrary) {
-		Caption = "ƒ‰ƒCƒuƒ‰ƒŠ";
-		std::unique_ptr<TStringList> l_lst(new TStringList());
-		get_files(LibraryPath, "*.library-ms", l_lst.get());
+		Caption = L"ãƒ©ã‚¤ãƒ–ãƒ©ãƒª";
+		auto l_lst = std::make_unique<TStringList>();
+		get_files(LibraryPath, L"*.library-ms", l_lst.get());
 		ShareListBox->Items->Assign(l_lst.get());
 		ListBoxSetIndex(ShareListBox, 0);
 	}
-	//ŒŸõİ’è
+	//æ¤œç´¢è¨­å®š
 	else if (isFindSet) {
-		Caption = "ŒŸõİ’è";
-		std::unique_ptr<TStringList> l_lst(new TStringList());
-		std::unique_ptr<TStringList> s_lst(new TStringList());
-		get_files(ExePath, "*.ini", l_lst.get(), true);
+		Caption = L"æ¤œç´¢è¨­å®š";
+		auto l_lst = std::make_unique<TStringList>();
+		auto s_lst = std::make_unique<TStringList>();
+		get_files(ExePath, L"*.ini", l_lst.get(), true);
 		for (int i=0,n=0; i<l_lst->Count; i++) {
 			UnicodeString fnam = l_lst->Strings[i];
-			std::unique_ptr<UsrIniFile> set_file(new UsrIniFile(fnam));
-			UnicodeString sct = "FindSettings";
+			auto set_file = std::make_unique<UsrIniFile>(fnam);
+			UnicodeString sct = L"FindSettings";
 			if (set_file->SectionExists(sct)) {
-				//ƒtƒ@ƒCƒ‹–¼ [TAB] •\¦F [TAB] ƒŠƒXƒgƒtƒ@ƒCƒ‹–¼
-				s_lst->Add(fnam + "\t" + set_file->ReadString(sct, "Color") + "\t" + set_file->ReadString(sct, "DirList"));
+				//ãƒ•ã‚¡ã‚¤ãƒ«å [TAB] è¡¨ç¤ºè‰² [TAB] ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«å
+				s_lst->Add(fnam + L"\t" + set_file->ReadString(sct, L"Color") + L"\t" + set_file->ReadString(sct, L"DirList"));
 			}
 		}
 		s_lst->Sort();
@@ -117,7 +123,7 @@ void __fastcall TNetShareDlg::WmFormShowed(TMessage &msg)
 		ListBoxSetIndex(ShareListBox, 0);
 		FileName = EmptyStr;
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ‚Ì‘I‘ğ
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®é¸æŠ
 	else {
 		PathName = IncludeTrailingPathDelimiter(PathName);
 		UpdatePathList(PathName);
@@ -133,11 +139,11 @@ void __fastcall TNetShareDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	if (isShare)
 		IniFile->SavePosInfo(this);
 	else if (isLibrary)
-		IniFile->SavePosInfo(this, "Library");
+		IniFile->SavePosInfo(this, L"Library");
 	else if (isFindSet)
-		IniFile->SavePosInfo(this, "FindSet");
+		IniFile->SavePosInfo(this, L"FindSet");
 	else
-		IniFile->SavePosInfo(this, isOnlySub? "SelSub" : "SelDir");
+		IniFile->SavePosInfo(this, isOnlySub? L"SelSub" : L"SelDir");
 
 	rqRetPath = false;
 	isShare = isOnlySub = isLibrary = isFindSet = false;
@@ -147,18 +153,18 @@ void __fastcall TNetShareDlg::FormClose(TObject *Sender, TCloseAction &Action)
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::FormDestroy(TObject *Sender)
 {
-	delete ListScrPanel;
+	if (NetShareDlg==this) NetShareDlg = nullptr;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString topic = HELPTOPIC_FL;
-	if		(isShare)	topic += "#ShareList";
-	else if (isLibrary)	topic += "#Library";
-	else if (isFindSet)	topic += "#LoadFindSet";
+	if		(isShare)	topic += L"#ShareList";
+	else if (isLibrary)	topic += L"#Library";
+	else if (isFindSet)	topic += L"#LoadFindSet";
 	else if (rqRetPath)	topic  = EmptyStr;
-	else				topic += "#SubDirList";
+	else				topic += L"#SubDirList";
 
 	if (!topic.IsEmpty())
 		SpecialKeyProc(this, Key, Shift, topic.c_str());
@@ -167,42 +173,48 @@ void __fastcall TNetShareDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 }
 
 //---------------------------------------------------------------------------
-//‹¤—LƒtƒHƒ‹ƒ_ˆê——‚Ìæ“¾
+//å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã®å–å¾—
 //---------------------------------------------------------------------------
 NET_API_STATUS __fastcall TNetShareDlg::GetShareList(
-	UnicodeString cnam,		//\\ƒRƒ“ƒsƒ…[ƒ^–¼
+	UnicodeString cnam,		//\\ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿å
 	TListBox *lp)
 {
 	lp->Clear();
-	static PSHARE_INFO_1 p_si = NULL;
-	DWORD entry_cnt, total_cnt;
+	PSHARE_INFO_1 p_si = nullptr;
+	DWORD entry_cnt = 0;
+	DWORD total_cnt = 0;
 	cursor_HourGlass();
-	NET_API_STATUS res = ::NetShareEnum(cnam.c_str(), 1, (LPBYTE *)&p_si, MAX_PREFERRED_LENGTH, &entry_cnt, &total_cnt, NULL);
-	if (res==NERR_Success) {
-		for (DWORD i=0; i<entry_cnt; i++) {
-			if (p_si[i].shi1_type==STYPE_DISKTREE) {
-				UnicodeString nnam = p_si[i].shi1_netname;
-				if (!EndsStr("$", nnam)) lp->Items->Add(IncludeTrailingPathDelimiter(cnam) + nnam);
+	NET_API_STATUS res = NERR_Success;
+	try {
+		res = ::NetShareEnum(cnam.c_str(), 1, (LPBYTE *)&p_si, MAX_PREFERRED_LENGTH, &entry_cnt, &total_cnt, NULL);
+		if (res==NERR_Success) {
+			for (DWORD i=0; i<entry_cnt; i++) {
+				if (p_si[i].shi1_type==STYPE_DISKTREE) {
+					UnicodeString nnam = p_si[i].shi1_netname;
+					if (!EndsStr(L"$", nnam)) lp->Items->Add(IncludeTrailingPathDelimiter(cnam) + nnam);
+				}
 			}
 		}
 	}
-	if (p_si) ::NetApiBufferFree(p_si);
-	cursor_Default();
+	__finally {
+		if (p_si) ::NetApiBufferFree(p_si);
+		cursor_Default();
+	}
 	return res;
 }
 //---------------------------------------------------------------------------
-//‹¤—LƒtƒHƒ‹ƒ_ˆê——‚ÌXV
+//å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::UpdateShareList(
-	UnicodeString cnam)	//\\ƒRƒ“ƒsƒ…[ƒ^–¼
+	UnicodeString cnam)	//\\ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿å
 {
 	cnam = ExcludeTrailingPathDelimiter(cnam);
-	Caption = yen_to_delimiter(cnam) + " - ‹¤—LƒtƒHƒ‹ƒ_ˆê——";
+	Caption = yen_to_delimiter(cnam) + L" - å…±æœ‰ãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§";
 
 	TListBox *lp = ShareListBox;
 	NET_API_STATUS res = GetShareList(cnam, lp);
 	if (res!=NERR_Success) {
-		//ƒRƒ“ƒsƒ…[ƒ^‚ÉÚ‘±
+		//ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿ã«æ¥ç¶š
 		NETRESOURCEW nr = {};
 		nr.dwType		= RESOURCETYPE_ANY;
 		nr.lpRemoteName = (LPWSTR)cnam.c_str();
@@ -217,7 +229,7 @@ void __fastcall TNetShareDlg::UpdateShareList(
 	}
 	if (res!=NERR_Success) {
 		beep_Warn();
-		Caption = Caption + " - " + SysErrorMessage(res);
+		Caption = Caption + L" - " + SysErrorMessage(res);
 	}
 	ListScrPanel->UpdateKnob();
 
@@ -225,30 +237,30 @@ void __fastcall TNetShareDlg::UpdateShareList(
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠˆê——‚ÌXV
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::UpdatePathList(
-	UnicodeString pnam)	//Šî€ƒfƒBƒŒƒNƒgƒŠ (EmptyStr ‚È‚çƒhƒ‰ƒCƒu‘I‘ğ)
+	UnicodeString pnam)	//åŸºæº–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª (EmptyStr ãªã‚‰ãƒ‰ãƒ©ã‚¤ãƒ–é¸æŠ)
 {
-	Caption = (!Title.IsEmpty()? (Title + " - ") : EmptyStr) +
-				(pnam.IsEmpty()? UnicodeString("PC") : yen_to_delimiter(ExcludeTrailingPathDelimiter(pnam))) ;
+	Caption = (!Title.IsEmpty()? (Title + L" - ") : EmptyStr) +
+				(pnam.IsEmpty()? UnicodeString(L"PC") : yen_to_delimiter(ExcludeTrailingPathDelimiter(pnam))) ;
 
 	cursor_HourGlass();
 	LibIdxBase = -1;
-	std::unique_ptr<TStringList> d_lst(new TStringList());
-	//ƒhƒ‰ƒCƒu
+	auto d_lst = std::make_unique<TStringList>();
+	//ãƒ‰ãƒ©ã‚¤ãƒ–
 	if (pnam.IsEmpty()) {
 		isPC = true;
 		for (int i=0; i<DriveInfoList->Count; i++) {
 			drive_info *dp = (drive_info *)DriveInfoList->Objects[i];
 			if (!dp->accessible) continue;
-			d_lst->Add(UnicodeString().sprintf(_T("%s %s"), get_tkn(dp->drive_str, '\\').c_str(), dp->volume.c_str()));
+			d_lst->Add(UnicodeString().sprintf(L"%s %s", get_tkn(dp->drive_str, L'\\').c_str(), dp->volume.c_str()));
 		}
-		//ƒ‰ƒCƒuƒ‰ƒŠ
-		std::unique_ptr<TStringList> l_lst(new TStringList());
-		get_files(LibraryPath, "*.library-ms", l_lst.get());
+		//ãƒ©ã‚¤ãƒ–ãƒ©ãƒª
+		auto l_lst = std::make_unique<TStringList>();
+		get_files(LibraryPath, L"*.library-ms", l_lst.get());
 		if (l_lst->Count>0) {
-			d_lst->Add("-");
+			d_lst->Add(L"-");
 			LibIdxBase = d_lst->Count;
 			d_lst->AddStrings(l_lst.get());
 		}
@@ -256,23 +268,23 @@ void __fastcall TNetShareDlg::UpdatePathList(
 			LibIdxBase = d_lst->Count;
 		}
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	else {
 		isPC = false;
 		pnam = IncludeTrailingPathDelimiter(pnam);
 		TSearchRec sr;
-		if (FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr)==0) {
+		if (FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr)==0) {
 			do {
 				if ((sr.Attr & faDirectory)==0) continue;
 				if (!ShowHideAtr   && (sr.Attr & faHidden))  continue;
 				if (!ShowSystemAtr && (sr.Attr & faSysFile)) continue;
-				if (ContainsStr("..", sr.Name)) continue;
+				if (ContainsStr(L"..", sr.Name)) continue;
 				d_lst->AddObject(pnam + sr.Name, (TObject*)(NativeInt)sr.Attr);
 			} while(FindNext(sr)==0);
 			FindClose(sr);
 		}
 		d_lst->CustomSort((DirSortMode[CurListTag]==6)? sort_comp_DirIcon : comp_NaturalOrder);
-		if (!is_root_dir(pnam) && isOnlySub) d_lst->Insert(0, pnam + "..");
+		if (!is_root_dir(pnam) && isOnlySub) d_lst->Insert(0, pnam + L"..");
 	}
 	TListBox *lp = ShareListBox;
 	lp->Items->Assign(d_lst.get());
@@ -281,33 +293,32 @@ void __fastcall TNetShareDlg::UpdatePathList(
 	int idx = -1;
 	for (int i=0; i<lp->Count && idx==-1; i++) {
 		UnicodeString lbuf = lp->Items->Strings[i];
-		if (pnam.IsEmpty()) lbuf = get_tkn(lbuf, ' ');
+		if (pnam.IsEmpty()) lbuf = get_tkn(lbuf, L' ');
 		if (StartsStr(IncludeTrailingPathDelimiter(lbuf), IncludeTrailingPathDelimiter(CurPathName))) idx = i;
 	}
 	ListBoxSetIndex(lp, idx);
 	cursor_Default();
 }
 //---------------------------------------------------------------------------
-//ƒpƒ“‚­‚¸ƒŠƒXƒg‚ÌXV
+//ãƒ‘ãƒ³ããšãƒªã‚¹ãƒˆã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::UpdateBreadcrumb(UnicodeString pnam)
 {
-	OutDebugStr(pnam);
 	PathTabControl->Visible = false;
 	PathTabControl->Height = get_FontHeightMgnS(PathTabControl->Font, 6, 6) + SCALED_THIS(2);
 	PathTabControl->Tabs->Clear();
 	isUNC = false;
 	if (!isOnlySub && !isFindSet && !isLibrary) {
-		isUNC = StartsStr("\\\\", pnam);
-		if (!isUNC) PathTabControl->Tabs->Add("PC");
+		isUNC = StartsStr(L"\\\\", pnam);
+		if (!isUNC) PathTabControl->Tabs->Add(L"PC");
 		TStringDynArray plst = split_path(pnam);
-		for (int i=0; i<plst.Length; i++) PathTabControl->Tabs->Add(plst[i] + " >");
+		for (int i=0; i<plst.Length; i++) PathTabControl->Tabs->Add(plst[i] + L" >");
 		PathTabControl->Visible  = true;
 		PathTabControl->TabIndex = PathTabControl->Tabs->Count - 1;
 	}
 }
 //---------------------------------------------------------------------------
-//ƒpƒ“‚­‚¸ƒŠƒXƒg‚Ìˆ—
+//ãƒ‘ãƒ³ããšãƒªã‚¹ãƒˆã®å‡¦ç†
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::PathTabControlDrawTab(TCustomTabControl *Control, int TabIndex,
 	const TRect &Rect, bool Active)
@@ -318,17 +329,17 @@ void __fastcall TNetShareDlg::PathTabControlDrawTab(TCustomTabControl *Control, 
 	cv->Font->Color  = Active? col_fgOptTab : get_LabelColor();
 	cv->FillRect(Rect);
 
-	int yp = (Rect.Height() - cv->TextHeight("Q")) /2;
+	int yp = (Rect.Height() - cv->TextHeight(L"Q")) /2;
 	int xp = Rect.Left + SCALED_THIS(4);
-	UnicodeString s = get_tkn(PathTabControl->Tabs->Strings[TabIndex], " >");
-	bool is_dir = (TabIndex>0 || StartsStr("\\\\", s));
-	s = ReplaceStr(s, "\\", " ");
+	UnicodeString s = get_tkn(PathTabControl->Tabs->Strings[TabIndex], L" >");
+	bool is_dir = (TabIndex>0 || StartsStr(L"\\\\", s));
+	s = ReplaceStr(s, L"\\", L" ");
 	cv->TextOut(xp, yp, s);
 	if (is_dir) {
 		xp += cv->TextWidth(s);
 		cv->Brush->Style = bsClear;
 		cv->Font->Color  = AdjustColor(get_LabelColor(), ADJCOL_LIGHT);
-		cv->TextOut(xp, yp, " >");
+		cv->TextOut(xp, yp, L" >");
 	}
 }
 //---------------------------------------------------------------------------
@@ -354,26 +365,27 @@ void __fastcall TNetShareDlg::ListPanelResize(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚Ì•`‰æ
+//ãƒªã‚¹ãƒˆé …ç›®ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	TListBox *lp = (TListBox*)Control;
+	TListBox *lp = static_cast<TListBox*>(Control);
+	if (!lp || Index<0 || Index>=lp->Items->Count) return;
 	TCanvas *cv = lp->Canvas;
 	cv->Font->Assign(ListFont);
 	cv->Brush->Color = get_ListBgCol();
 	cv->FillRect(Rect);
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	if (SameStr(lbuf, "-")) {
+	if (SameStr(lbuf, L"-")) {
 		draw_Separator(cv, Rect, get_ListBgCol());
 	}
 	else {
 		int xp = Rect.Left + SCALED_THIS(2);
 		int yp = Rect.Top  + get_TopMargin2(cv);
 
-		//ƒAƒNƒZƒXƒL[
+		//ã‚¢ã‚¯ã‚»ã‚¹ã‚­ãƒ¼
 		cv->Font->Color = get_ListFgCol();
 		cv->Font->Style = cv->Font->Style << fsUnderline;
 		if (isPC) {
@@ -382,30 +394,30 @@ void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Ind
 			}
 			else {
 				int idx = Index - LibIdxBase;
-				if (idx<10) cv->TextOut(xp, yp, UnicodeString().sprintf(_T("%u"), (idx + 1)%10));
+				if (idx<10) cv->TextOut(xp, yp, UnicodeString().sprintf(L"%u", (idx + 1)%10));
 			}
 		}
 		else if (Index<10) {
-			cv->TextOut(xp, yp, UnicodeString().sprintf(_T("%u"), (Index + 1)%10));
+			cv->TextOut(xp, yp, UnicodeString().sprintf(L"%u", (Index + 1)%10));
 		}
 
 		cv->Font->Style = cv->Font->Style >> fsUnderline;
 		xp += get_CharWidth(cv, 2);
 
-		//ƒ‰ƒCƒuƒ‰ƒŠ
+		//ãƒ©ã‚¤ãƒ–ãƒ©ãƒª
 		if (isLibrary || (isPC && Index>=LibIdxBase)) {
-			draw_SmallIcon2(lbuf, cv, xp, std::max(yp + (cv->TextHeight("Q") - SCALED_THIS(16))/2, 0), this);
+			draw_SmallIcon2(lbuf, cv, xp, std::max(yp + (cv->TextHeight(L"Q") - SCALED_THIS(16))/2, 0), this);
 			xp += SCALED_THIS(20);
 			cv->Font->Color = col_Folder;
 			cv->TextOut(xp, yp, get_base_name(lbuf));
 		}
-		//ŒŸõİ’è
+		//æ¤œç´¢è¨­å®š
 		else if (isFindSet) {
 			TStringDynArray itm_buf = split_strings_tab(lbuf);
 			cv->Font->Color = TColor(get_array_item(itm_buf, 1).ToIntDef((int)col_Folder));
 			cv->TextOut(xp, yp, get_base_name(get_array_item(itm_buf, 0)));
 		}
-		//ƒhƒ‰ƒCƒu
+		//ãƒ‰ãƒ©ã‚¤ãƒ–
 		else if (isPC) {
 			drive_info *dp = get_DriveInfo(lbuf);
 			if (dp) {
@@ -417,9 +429,9 @@ void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Ind
 			}
 			xp += SCALED_THIS(20);
 			cv->Font->Color = get_ListFgCol();
-			cv->TextOut(xp, yp, get_tkn_r(lbuf, ' '));
+			cv->TextOut(xp, yp, get_tkn_r(lbuf, L' '));
 		}
-		//ƒfƒBƒŒƒNƒgƒŠA‚»‚Ì‘¼
+		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã€ãã®ä»–
 		else {
 			if (IconMode==1 || IconMode==2) {
 				HICON hIcon = get_folder_icon(lbuf);
@@ -429,7 +441,7 @@ void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Ind
 				}
 				xp += SCALED_THIS(20);
 			}
-			int attr = (int)lp->Items->Objects[Index];
+			int attr = static_cast<int>(reinterpret_cast<NativeInt>(lp->Items->Objects[Index]));
 			cv->Font->Color =
 				(attr & faSysFile) ? col_System :
 				(attr & faHidden)  ? col_Hidden :
@@ -439,12 +451,12 @@ void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Ind
 			xp += cv->TextWidth(ExtractFileName(lbuf));
 		}
 
-		//ƒfƒBƒŒƒNƒgƒŠ‚Ìƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
+		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
 		if (!isPC && !isLibrary && !isFindSet) {
 			TDateTime dt = get_file_age(lbuf);
 			if (dt!=(TDateTime)0) {
 				UnicodeString s = get_TimeStampStr(dt);
-				int x_t = ListPanel->ClientWidth - cv->TextWidth(s + "X");
+				int x_t = ListPanel->ClientWidth - cv->TextWidth(s + L"X");
 				x_t -= ((ScrBarStyle>0)? ListScrPanel->KnobWidth : get_SysMetricsForPPI(SM_CXVSCROLL, CurrentPPI));
 				if (x_t > xp) {
 					cv->Font->Color = get_TimeColor(dt, get_ListFgCol());
@@ -454,7 +466,7 @@ void __fastcall TNetShareDlg::ShareListBoxDrawItem(TWinControl *Control, int Ind
 		}
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_ListCursor(lp, Rect, Index, State);
 }
 
@@ -465,17 +477,18 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	UnicodeString cmd_F  = Key_to_CmdF(KeyStr);
 
-	//ƒhƒ‰ƒCƒuŠm’è
+	//ãƒ‰ãƒ©ã‚¤ãƒ–ç¢ºå®š
 	UnicodeString dstr;
 	if (isPC && (equal_ENTER(KeyStr) || (!KeyStr.IsEmpty() && isalpha(KeyStr[1])))) {
 		if (equal_ENTER(KeyStr)) {
 			int idx = lp->ItemIndex;
-			if (idx!=-1 && idx<LibIdxBase-1) dstr = IncludeTrailingPathDelimiter(get_tkn(lp->Items->Strings[idx], ' '));
+			const int drive_count = (LibIdxBase<lp->Count)? LibIdxBase - 1 : LibIdxBase;
+			if (idx>=0 && idx<drive_count) dstr = IncludeTrailingPathDelimiter(get_tkn(lp->Items->Strings[idx], L' '));
 		}
 		else {
 			for (int i=0; i<LibIdxBase; i++) {
 				if (StartsText(KeyStr, lp->Items->Strings[i])) {
-					dstr.sprintf(_T("%c:\\"), KeyStr[1]);
+					dstr.sprintf(L"%c:\\", KeyStr[1]);
 					break;
 				}
 			}
@@ -494,7 +507,7 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 		return;
 	}
 
-	//Šm’è
+	//ç¢ºå®š
 	bool handled = true;
 	if (is_Num0to9(KeyStr) || equal_ENTER(KeyStr)) {
 		int idx;
@@ -506,18 +519,18 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			idx = lp->ItemIndex;
 		}
 
-		if (idx!=-1) {
+		if (idx>=0 && idx<lp->Count) {
 			UnicodeString lbuf = lp->Items->Strings[idx];
-			if (!SameStr(lbuf, "-")) {
-				//ƒ‰ƒCƒuƒ‰ƒŠ
+			if (!SameStr(lbuf, L"-")) {
+				//ãƒ©ã‚¤ãƒ–ãƒ©ãƒª
 				if (isLibrary || (isPC && idx>=LibIdxBase)) {
 					NyanFiForm->PopSelLibrary(lbuf, CurListTag, lp);
 				}
-				//ŒŸõİ’è
+				//æ¤œç´¢è¨­å®š
 				else if (isFindSet) {
 					FileName = get_pre_tab(lp->Items->Strings[idx]);
 				}
-				//ƒfƒBƒŒƒNƒgƒŠA‹¤—L
+				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã€å…±æœ‰
 				else {
 					UnicodeString pnam = GetListPathName(idx);
 					if (rqRetPath) {
@@ -533,12 +546,12 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			}
 		}
 	}
-	//ƒpƒ“‚­‚¸ƒŠƒXƒg‚ği‚Ş
+	//ãƒ‘ãƒ³ããšãƒªã‚¹ãƒˆã‚’é€²ã‚€
 	else if (PathTabControl->Visible && is_ToRightOpe(KeyStr, cmd_F)) {
 		int p_idx = PathTabControl->TabIndex;
 		int idx = lp->ItemIndex;
 		UnicodeString s = (idx!=-1)? lp->Items->Strings[idx] : EmptyStr;
-		if (EndsText(".library-ms", s) || s=="-") s = EmptyStr;
+		if (EndsText(L".library-ms", s) || s==L"-") s = EmptyStr;
 		if (!s.IsEmpty()) {
 			if (p_idx==PathTabControl->Tabs->Count-1) {
 				UpdateBreadcrumb(GetListPathName(idx));
@@ -554,8 +567,8 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			}
 		}
 	}
-	//ƒpƒ“‚­‚¸ƒŠƒXƒg‚ğ–ß‚é
-	else if (PathTabControl->Visible && (is_ToLeftOpe(KeyStr, cmd_F) || SameText(get_CmdStr(cmd_F), "ToParent"))) {
+	//ãƒ‘ãƒ³ããšãƒªã‚¹ãƒˆã‚’æˆ»ã‚‹
+	else if (PathTabControl->Visible && (is_ToLeftOpe(KeyStr, cmd_F) || SameText(get_CmdStr(cmd_F), L"ToParent"))) {
 		int p_idx = PathTabControl->TabIndex;
 		if (p_idx>0) {
 			UnicodeString pnam = GetBreadcrumbStr(p_idx);
@@ -564,7 +577,7 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			pnam = ExcludeTrailingPathDelimiter(pnam);
 			if (PathTabControl->TabIndex==0) {
 				for (int i=0; i<lp->Count; i++) {
-					if (SameText(get_tkn(lp->Items->Strings[i], ' '), pnam)) {
+					if (SameText(get_tkn(lp->Items->Strings[i], L' '), pnam)) {
 						lp->ItemIndex = i;
 						break;
 					}
@@ -575,35 +588,35 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 			}
 		}
 	}
-	//ƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[
+	//ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(lp);
 	}
-	//ƒJ[ƒ\ƒ‹ˆÚ“®
+	//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
 	else if	(ExeCmdListBox(lp, cmd_F)) {
 		if (PathTabControl->TabIndex<PathTabControl->Tabs->Count-1) {
 			int n = PathTabControl->Tabs->Count - PathTabControl->TabIndex - 1;
 			for (int i=0; i<n; i++) PathTabControl->Tabs->Delete(PathTabControl->Tabs->Count - 1);
 		}
 	}
-	//“ª•¶šƒT[ƒ`
+	//é ­æ–‡å­—ã‚µãƒ¼ãƒ
 	else if ((isOnlySub || PathTabControl->Visible) && is_IniSeaKey(KeyStr)) {
 		ListBoxInitialSearch(lp, KeyStr, true);
 	}
-	//ƒRƒs[
-	else if (SameText(KeyStr, KeyStr_Copy) || SameText(cmd_F, "CopyFileName")) {
+	//ã‚³ãƒ”ãƒ¼
+	else if (SameText(KeyStr, KeyStr_Copy) || SameText(cmd_F, L"CopyFileName")) {
 		UnicodeString lbuf = ListBoxGetStr(lp);
 		if (!lbuf.IsEmpty()) {
-			if (isPC) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, ' '));
+			if (isPC) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, L' '));
 			copy_to_Clipboard(lbuf);
 		}
 	}
-	//ƒvƒƒpƒeƒB
-	else if (SameText(cmd_F, "PropertyDlg")) {
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+	else if (SameText(cmd_F, L"PropertyDlg")) {
 		PropertyAction->Execute();
 	}
-	//•Â‚¶‚é
-	else if (SameText(cmd_F, "ReturnList")) {
+	//é–‰ã˜ã‚‹
+	else if (SameText(cmd_F, L"ReturnList")) {
 		ModalResult = mrCancel;
 	}
 	else {
@@ -615,7 +628,7 @@ void __fastcall TNetShareDlg::ShareListBoxKeyDown(TObject *Sender, WORD &Key, TS
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::ShareListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (_istalnum(Key)) Key = 0;
 }
 //---------------------------------------------------------------------------
@@ -633,7 +646,7 @@ void __fastcall TNetShareDlg::ShareListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//UNCƒpƒX‚ğƒRƒs[
+//UNCãƒ‘ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::CopyUncActionExecute(TObject *Sender)
 {
@@ -647,12 +660,12 @@ void __fastcall TNetShareDlg::CopyUncActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible && (ShareListBox->ItemIndex!=-1);
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‚ÌUNCƒpƒX‚ğƒRƒs[
+//ã™ã¹ã¦ã®UNCãƒ‘ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::CopyUncAllActionExecute(TObject *Sender)
 {
 	TListBox *lp = ShareListBox;
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	for (int i=0; i<lp->Count; i++) {
 		lst->Add(IncludeTrailingPathDelimiter(ComputerName) + lp->Items->Strings[i]);
 	}
@@ -666,13 +679,13 @@ void __fastcall TNetShareDlg::CopyUncAllActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible && (ShareListBox->Count>0);
 }
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠEƒpƒX‚ğƒRƒs[
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãƒ»ãƒ‘ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::CopyPathActionExecute(TObject *Sender)
 {
 	UnicodeString lbuf = ListBoxGetStr(ShareListBox);
 	if (!lbuf.IsEmpty()) {
-		if (isPC) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, ' '));
+		if (isPC) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, L' '));
 		copy_to_Clipboard(lbuf);
 	}
 }
@@ -684,17 +697,17 @@ void __fastcall TNetShareDlg::CopyPathActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible && (ShareListBox->ItemIndex!=-1);
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‚ÌƒfƒBƒŒƒNƒgƒŠEƒpƒX‚ğƒRƒs[
+//ã™ã¹ã¦ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãƒ»ãƒ‘ã‚¹ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::CopyPathAllActionExecute(TObject *Sender)
 {
 	TListBox *lp = ShareListBox;
-	std::unique_ptr<TStringList> lst(new TStringList());
+	auto lst = std::make_unique<TStringList>();
 	bool is_drv = isPC;
 	for (int i=0; i<lp->Count; i++) {
 		UnicodeString lbuf = lp->Items->Strings[i];
 		if (is_drv && is_separator(lbuf)) is_drv = false;
-		if (is_drv) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, ' '));
+		if (is_drv) lbuf = IncludeTrailingPathDelimiter(get_tkn(lbuf, L' '));
 		lst->Add(lbuf);
 	}
 	copy_to_Clipboard(lst->Text);
@@ -707,7 +720,7 @@ void __fastcall TNetShareDlg::CopyPathAllActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible && (ShareListBox->Count>0);
 }
 //---------------------------------------------------------------------------
-//•\¦F‚Ìİ’è
+//è¡¨ç¤ºè‰²ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::SetColorActionExecute(TObject *Sender)
 {
@@ -720,11 +733,11 @@ void __fastcall TNetShareDlg::SetColorActionExecute(TObject *Sender)
 		UserModule->ColorDlg->Color = !col.IsEmpty()? TColor(col.ToIntDef((int)col_Folder)) : col_Folder;
 		if (UserModule->ColorDlg->Execute()) {
 			col = IntToStr((int)UserModule->ColorDlg->Color);
-			std::unique_ptr<UsrIniFile> set_file(new UsrIniFile(fnam));
-			UnicodeString sct = "FindSettings";
-			set_file->WriteString(sct, "Color", col);
+			auto set_file = std::make_unique<UsrIniFile>(fnam);
+			UnicodeString sct = L"FindSettings";
+			set_file->WriteString(sct, L"Color", col);
 			set_file->UpdateFile(true);
-			lp->Items->Strings[idx] = fnam + "\t" + col + "\t" + set_file->ReadString(sct, "DirList");
+			lp->Items->Strings[idx] = fnam + L"\t" + col + L"\t" + set_file->ReadString(sct, L"DirList");
 			lp->Repaint();
 		}
 	}
@@ -737,7 +750,7 @@ void __fastcall TNetShareDlg::SetColorActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible && (ShareListBox->ItemIndex!=-1);
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚Ì•ÒW
+//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::EditListActionExecute(TObject *Sender)
 {
@@ -754,19 +767,19 @@ void __fastcall TNetShareDlg::EditListActionUpdate(TObject *Sender)
 	ap->Enabled = (ap->Visible && !get_tsv_item(ListBoxGetStr(ShareListBox), 2).IsEmpty());
 }
 //---------------------------------------------------------------------------
-//œŠOƒfƒBƒŒƒNƒgƒŠ‚Ìİ’è
+//é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::SetSkipDirActionExecute(TObject *Sender)
 {
 	TListBox *lp = ShareListBox;
 	int idx = lp->ItemIndex;
 	if (idx!=-1) {
-		std::unique_ptr<UsrIniFile> set_file(new UsrIniFile(get_tsv_item(lp->Items->Strings[idx], 0)));
-		UnicodeString sct = "FindSettings";
-		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//‰‰ñ‚É“®“Iì¬
-		EditItemDlg->AssignText("œŠOƒfƒBƒŒƒNƒgƒŠ", set_file->ReadString(sct, "SkipDir"));
+		auto set_file = std::make_unique<UsrIniFile>(get_tsv_item(lp->Items->Strings[idx], 0));
+		UnicodeString sct = L"FindSettings";
+		if (!EditItemDlg) EditItemDlg = new TEditItemDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
+		EditItemDlg->AssignText(L"é™¤å¤–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", set_file->ReadString(sct, L"SkipDir"));
 		if (show_ModalDlg(EditItemDlg)==mrOk) {
-			set_file->WriteString(sct, "SkipDir", EditItemDlg->RetStr);
+			set_file->WriteString(sct, L"SkipDir", EditItemDlg->RetStr);
 			set_file->UpdateFile(true);
 		}
 	}
@@ -780,7 +793,7 @@ void __fastcall TNetShareDlg::SetSkipDirActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TNetShareDlg::PropertyActionExecute(TObject *Sender)
 {

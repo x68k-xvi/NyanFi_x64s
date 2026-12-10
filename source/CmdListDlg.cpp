@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹ˆê——												//
+//  ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§												//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -13,20 +13,46 @@
 #pragma resource "*.dfm"
 TCmdFileListDlg *CmdFileListDlg;
 
+namespace {
+struct FileRecDeleter
+{
+	void operator()(file_rec *fp) const
+	{
+		if (fp) del_file_rec(fp);
+	}
+};
+
+using FileRecPtr = std::unique_ptr<file_rec, FileRecDeleter>;
+
+struct CursorRestorer
+{
+	~CursorRestorer()
+	{
+		cursor_Default();
+	}
+};
+}
+
 //---------------------------------------------------------------------------
 __fastcall TCmdFileListDlg::TCmdFileListDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  GridItemList(std::make_unique<TStringList>()),
+	  cmdfile_List(std::make_unique<TStringList>()),
+	  CmdExeCountList(std::make_unique<TStringList>(System::Classes::dupIgnore, true, false)),
+	  CmdFileAliasReadList(std::make_unique<TStringList>(System::Classes::dupIgnore, true, false))
 {
+}
+//---------------------------------------------------------------------------
+__fastcall TCmdFileListDlg::~TCmdFileListDlg()
+{
+	ClearFileLists();
 }
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FormCreate(TObject *Sender)
 {
-	GridScrPanel  = new UsrScrollPanel(GridPanel,  CmdFileGrid,	   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
-	PrevScrPanel  = new UsrScrollPanel(PrevPanel,  PreviewListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	ReferScrPanel = new UsrScrollPanel(ReferPanel, ReferListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-
-	GridItemList = new TStringList();
-	cmdfile_List = new TStringList();
+	GridScrPanel  = std::make_unique<UsrScrollPanel>(GridPanel,  CmdFileGrid,	   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	PrevScrPanel  = std::make_unique<UsrScrollPanel>(PrevPanel,  PreviewListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ReferScrPanel = std::make_unique<UsrScrollPanel>(ReferPanel, ReferListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	ToFilter   = false;
 	ToSelect   = false;
@@ -37,47 +63,48 @@ void __fastcall TCmdFileListDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FormShow(TObject *Sender)
 {
+	KeyHandled = false;
 	IniFile->LoadPosInfo(this, DialogCenter);
 
 	setup_ToolBar(OpeToolBar);
 	OpePanel->ClientHeight = std::max(OpeToolBar->Height, SCALED_THIS(22));
-	FilterEdit->Width = IniFile->ReadScaledIntGen(_T("CmdFileListFilterWidth"), 200, this);
+	FilterEdit->Width = IniFile->ReadScaledIntGen(L"CmdFileListFilterWidth", 200, this);
 
-	set_MigemoAction(MigemoAction, _T("CmdFileListMigemo"));
+	set_MigemoAction(MigemoAction, L"CmdFileListMigemo");
 
-	CnfExeAction->Checked = IniFile->ReadBoolGen(_T("CmdFileListCnfExe"));
+	CnfExeAction->Checked = IniFile->ReadBoolGen(L"CmdFileListCnfExe");
 	CnfExeAction->Visible = !ToSelect;
 	OkBtn->Visible		  = ToSelect;
 
 	TStringGrid *gp = CmdFileGrid;
 	InitializeListGrid(gp);
-	InitializeListHeader(CmdFileHeader, _T("ƒtƒ@ƒCƒ‹–¼|à–¾|ƒTƒCƒY|ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv|ƒfƒBƒŒƒNƒgƒŠ|QÆŒ³|Às‰ñ”"));
+	InitializeListHeader(CmdFileHeader, L"ãƒ•ã‚¡ã‚¤ãƒ«å|èª¬æ˜|ã‚µã‚¤ã‚º|ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—|ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª|å‚ç…§å…ƒ|å®Ÿè¡Œå›æ•°");
 	IniFile->LoadGridColWidth(gp, 7, 200,200,70,120,100,70,70);
 	set_HeaderFromGrid(gp, CmdFileHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
-	set_FormTitle(this, ToSelect? _T("ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Ì‘I‘ğ") : _T("ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹ˆê——"));
+	set_FormTitle(this, ToSelect? L"ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®é¸æŠ" : L"ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§");
 
-	//ƒvƒŒƒrƒ…[‚Ì‰Šú‰»
+	//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®åˆæœŸåŒ–
 	PreviewPanel->Visible	 = false;
 	PreviewSplitter->Visible = false;
 	PreviewSplitter->Color	 = get_SplitterCol();
 	ReferSplitter->Color	 = get_SplitterCol();
 
 	set_ListBoxItemHi(PreviewListBox, TxtPrvFont);
-	set_UsrScrPanel(PrevScrPanel);
+	set_UsrScrPanel(PrevScrPanel.get());
 	PreviewListBox->Color		= get_ViewBgCol();
 	PreviewListBox->Font->Color = get_ViewFgCol();
 
 	set_ListBoxItemHi(ReferListBox, FileInfFont);
-	set_UsrScrPanel(ReferScrPanel);
+	set_UsrScrPanel(ReferScrPanel.get());
 	ReferListBox->Color		  = get_InfBgCol();
 	ReferListBox->Font->Color = get_InfFgCol();
 
-	PreviewPanel->Height = IniFile->ReadScaledIntGen(_T("CmdFileListPrevHeight"), 200, this);
-	ReferPanel->Width	 = IniFile->ReadScaledIntGen(_T("CmdFileListReferWidth"), 200, this);
+	PreviewPanel->Height = IniFile->ReadScaledIntGen(L"CmdFileListPrevHeight", 200, this);
+	ReferPanel->Width	 = IniFile->ReadScaledIntGen(L"CmdFileListReferWidth", 200, this);
 
-	PreviewAction->Checked = IniFile->ReadBoolGen(_T("CmdFileListPreview"));
+	PreviewAction->Checked = IniFile->ReadBoolGen(L"CmdFileListPreview");
 	if (PreviewAction->Checked) {
 		PreviewSplitter->Align = alTop;
 		PreviewPanel->Align    = alBottom;
@@ -96,7 +123,7 @@ void __fastcall TCmdFileListDlg::WmFormShowed(TMessage &msg)
 
 	if (!UnInitializing) UpdateList();
 
-	//w’èƒtƒ@ƒCƒ‹ˆÊ’u‚ÉˆÚ“®
+	//æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ä½ç½®ã«ç§»å‹•
 	TStringGrid *gp = CmdFileGrid;
 	gp->TopRow = 0;
 	gp->Row    = 0;
@@ -121,35 +148,47 @@ void __fastcall TCmdFileListDlg::WmFormShowed(TMessage &msg)
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	WaitTimer->Enabled = false;
+
 	IniFile->SavePosInfo(this);
 	IniFile->SaveGridColWidth(CmdFileGrid);
-	IniFile->WriteScaledIntGen(_T("CmdFileListPrevHeight"), PreviewPanel->Height, this);
-	IniFile->WriteScaledIntGen(_T("CmdFileListReferWidth"), ReferPanel->Width, this);
-	IniFile->WriteScaledIntGen(_T("CmdFileListFilterWidth"),FilterEdit->Width, this);
+	IniFile->WriteScaledIntGen(L"CmdFileListPrevHeight", PreviewPanel->Height, this);
+	IniFile->WriteScaledIntGen(L"CmdFileListReferWidth", ReferPanel->Width, this);
+	IniFile->WriteScaledIntGen(L"CmdFileListFilterWidth",FilterEdit->Width, this);
 
-	IniFile->WriteBoolGen(_T("CmdFileListMigemo"),	MigemoAction);
-	IniFile->WriteBoolGen(_T("CmdFileListCnfExe"),	CnfExeAction);
-	IniFile->WriteBoolGen(_T("CmdFileListPreview"),	PreviewAction);
+	IniFile->WriteBoolGen(L"CmdFileListMigemo",	MigemoAction);
+	IniFile->WriteBoolGen(L"CmdFileListCnfExe",	CnfExeAction);
+	IniFile->WriteBoolGen(L"CmdFileListPreview",	PreviewAction);
 
-	clear_FileList(cmdfile_List);
+	ClearFileLists();
 	ToSelect  = false;
 }
 //---------------------------------------------------------------------------
-void __fastcall TCmdFileListDlg::FormDestroy(TObject *Sender)
+void __fastcall TCmdFileListDlg::ClearFileLists()
 {
-	clear_FileList(cmdfile_List);
-	delete cmdfile_List;
-	delete GridItemList;
-	delete GridScrPanel;
-	delete PrevScrPanel;
-	delete ReferScrPanel;
+	GridItemList->Clear();
+	clear_FileList(cmdfile_List.get());
+	CmdExeCountList->Clear();
+	CmdFileAliasReadList->Clear();
+}
+
+//---------------------------------------------------------------------------
+//ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®èª¬æ˜ã‚’å¿…è¦ã«ãªã£ãŸæ™‚ç‚¹ã§å–å¾—
+//---------------------------------------------------------------------------
+void __fastcall TCmdFileListDlg::LoadCmdFileAlias(file_rec *fp)
+{
+	if (!fp || CmdFileAliasReadList->IndexOf(fp->f_name)!=-1) return;
+
+	UnicodeString lbuf = Trim(get_top_line(fp->f_name));
+	if (remove_top_s(lbuf, L';')) fp->alias = lbuf;
+	CmdFileAliasReadList->Add(fp->f_name);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(KeyStr, "Alt+E"))
+	if (SameText(KeyStr, L"Alt+E"))
 		ReqEditAction->Execute();
 	else
 		SpecialKeyProc(this, Key, Shift);
@@ -168,7 +207,7 @@ void __fastcall TCmdFileListDlg::CmdFileHeaderSectionResize(THeaderControl *Head
 }
 
 //---------------------------------------------------------------------------
-//ƒwƒbƒ_‚Ì•`‰æ
+//ãƒ˜ãƒƒãƒ€ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::CmdFileHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -176,7 +215,7 @@ void __fastcall TCmdFileListDlg::CmdFileHeaderDrawSection(THeaderControl *Header
 	draw_SortHeader(HeaderControl, Section, Rect);
 }
 //---------------------------------------------------------------------------
-//‘I‘ğ—p‚É•\¦
+//é¸æŠç”¨ã«è¡¨ç¤º
 //---------------------------------------------------------------------------
 int __fastcall TCmdFileListDlg::ShowToSelect(UnicodeString fnam)
 {
@@ -187,44 +226,43 @@ int __fastcall TCmdFileListDlg::ShowToSelect(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ÌXV
+//ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::UpdateList()
 {
 	cursor_HourGlass();
+	CursorRestorer cursor_restorer;
 
-	//ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Ìˆê——‚ğæ“¾
-	clear_FileList(cmdfile_List);
-	std::unique_ptr<TStringList> f_lst(new TStringList());
-	get_files(ExePath, "*.nbt", f_lst.get(), true);
+	//ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®ä¸€è¦§ã‚’å–å¾—
+	ClearFileLists();
+	CmdExeCountList->CaseSensitive = CmdFileList->CaseSensitive;
+	for (int i=0; i<CmdFileList->Count; i++)
+		CmdExeCountList->AddObject(CmdFileList->Strings[i], CmdFileList->Objects[i]);
+	auto f_lst = std::make_unique<TStringList>();
+	get_files(ExePath, L"*.nbt", f_lst.get(), true);
 
 	for (int i=0; i<f_lst->Count; i++) {
 		UnicodeString fnam = f_lst->Strings[i];
-		file_rec *fp = cre_new_file_rec(fnam);	if (!fp) continue;
-		UnicodeString lbuf = Trim(get_top_line(fnam));
-		if (!remove_top_s(lbuf, ';')) lbuf = EmptyStr;
-		fp->alias = lbuf;	//à–¾
-		cmdfile_List->AddObject(fnam, (TObject*)fp);
+		FileRecPtr fp(cre_new_file_rec(fnam));	if (!fp) continue;
+		cmdfile_List->AddObject(fnam, reinterpret_cast<TObject *>(fp.get()));
+		fp.release();
 	}
 
 	NaturalOrder = true;
 	DscPathOrder = false;
 	cmdfile_List->CustomSort(SortComp_PathName);
 
-	//ƒOƒŠƒbƒh‚ÌXV
+	//ã‚°ãƒªãƒƒãƒ‰ã®æ›´æ–°
 	UpdateGrid();
-
-	cursor_Default();
 }
 //---------------------------------------------------------------------------
-//•\¦ƒOƒŠƒbƒh‚ÌXV
+//è¡¨ç¤ºã‚°ãƒªãƒƒãƒ‰ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::UpdateGrid()
 {
-	std::unique_ptr<TStringList> cmd_lst(new TStringList());
 	TStringGrid *gp = CmdFileGrid;
 
-	//ƒtƒBƒ‹ƒ^‚É‚æ‚Á‚Ä’Šo
+	//ãƒ•ã‚£ãƒ«ã‚¿ã«ã‚ˆã£ã¦æŠ½å‡º
 	UnicodeString ptn = usr_Migemo->GetRegExPtn(MigemoAction->Checked, FilterEdit->Text);
 	if (!ptn.IsEmpty()) {
 		GridItemList->Clear();
@@ -232,12 +270,13 @@ void __fastcall TCmdFileListDlg::UpdateGrid()
 		UnicodeString lbuf;
 		for (int i=0; i<cmdfile_List->Count; i++) {
 			file_rec *fp = (file_rec*)cmdfile_List->Objects[i];
-			lbuf.sprintf(_T("%s %s"), fp->n_name.c_str(), fp->alias.c_str());
+			LoadCmdFileAlias(fp);
+			lbuf.sprintf(L"%s %s", fp->n_name.c_str(), fp->alias.c_str());
 			if (TRegEx::IsMatch(lbuf, ptn, opt)) GridItemList->AddObject(fp->f_name, (TObject*)fp);
 		}
 	}
 	else {
-		GridItemList->Assign(cmdfile_List);
+		GridItemList->Assign(cmdfile_List.get());
 	}
 
 	if (GridItemList->Count>0) {
@@ -261,7 +300,7 @@ int __fastcall TCmdFileListDlg::GetGridIndex()
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•`‰æ
+//ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::CmdFileGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 	TRect &Rect, TGridDrawState State)
@@ -277,49 +316,50 @@ void __fastcall TCmdFileListDlg::CmdFileGridDrawCell(TObject *Sender, System::Lo
 	cv->FillRect(Rect);
 
 	if (ARow>=0 && ARow<GridItemList->Count) {
-		file_rec *fp0 = (ARow>0)? (file_rec*)GridItemList->Objects[ARow - 1] : NULL;
+		file_rec *fp0 = (ARow>0)? (file_rec*)GridItemList->Objects[ARow - 1] : nullptr;
 		file_rec *fp  = (file_rec*)GridItemList->Objects[ARow];
 		row_break	  = fp0 && !SameText(fp0->p_name, fp->p_name);
 
 		UnicodeString pnam = fp->p_name;
-		TColor col_f = get_ExtColor(".nbt");
+		TColor col_f = get_ExtColor(L".nbt");
 
 		switch (ACol) {
-		case 0:	//ƒtƒ@ƒCƒ‹–¼
-			cellstr.sprintf(_T("%s%s%s"), fp->b_name.c_str(), (NoSpaceFExt? null_TCHAR : _T("\t")), fp->f_ext.c_str());
+		case 0:	//ãƒ•ã‚¡ã‚¤ãƒ«å
+			cellstr.sprintf(L"%s%s%s", fp->b_name.c_str(), (NoSpaceFExt? null_TCHAR : L"\t"), fp->f_ext.c_str());
 			cv->Font->Color = col_f;
 			break;
-		case 1:	//à–¾
+		case 1:	//èª¬æ˜
+			LoadCmdFileAlias(fp);
 			cellstr = fp->alias;
 			cv->Font->Color = get_ListFgCol();
 			break;
-		case 2:	//ƒTƒCƒY
+		case 2:	//ã‚µã‚¤ã‚º
 			cellstr = Trim(get_size_str_G(fp->f_size, 8, SizeDecDigits));
 			cv->Font->Color = get_SizeColor(fp->f_size, col_f);
 			break;
-		case 3:	//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
+		case 3:	//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
 			cellstr = get_TimeStampStr(fp->f_time);
 			cv->Font->Color = get_TimeColor(fp->f_time, col_f);
 			break;
-		case 4:	//ƒfƒBƒŒƒNƒgƒŠ
-			if (remove_top_text(pnam, ExePath) && pnam.IsEmpty()) pnam = ".";
+		case 4:	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
+			if (remove_top_text(pnam, ExePath) && pnam.IsEmpty()) pnam = L".";
 			cellstr = get_MiniPathName(pnam, gp->ColWidths[4] - SCALED_THIS(8), cv->Font);
 			cv->Font->Color = col_Folder;
 			break;
-		case 5:	//QÆŒ³
+		case 5:	//å‚ç…§å…ƒ
 			if (fp->l_name.IsEmpty()) {
 				fp->l_name = get_ref_CmdFile(fp->f_name);
-				if (fp->l_name.IsEmpty()) fp->l_name = " ";
+				if (fp->l_name.IsEmpty()) fp->l_name = L" ";
 			}
 			cellstr = fp->l_name;
 			cv->Font->Color = get_ListFgCol();
 			break;
-		case 6:	//Às‰ñ”
+		case 6:	//å®Ÿè¡Œå›æ•°
 			{
-				int idx = CmdFileList->IndexOf(fp->f_name);
+				int idx = CmdExeCountList->IndexOf(fp->f_name);
 				if (idx!=-1) {
-					cmdf_rec *cp = (cmdf_rec*)CmdFileList->Objects[idx];
-					cellstr.sprintf(_T("%u"), cp->exe_count);
+					cmdf_rec *cp = (cmdf_rec*)CmdExeCountList->Objects[idx];
+					cellstr.sprintf(L"%u", cp->exe_count);
 					cv->Font->Color = get_ListFgCol();
 				}
 			}
@@ -331,34 +371,34 @@ void __fastcall TCmdFileListDlg::CmdFileGridDrawCell(TObject *Sender, System::Lo
 	int yp = Rect.Top  + get_TopMargin2(cv);
 	int r_mgn = get_CharWidth(cv, 1);
 
-	//ƒtƒ@ƒCƒ‹–¼
+	//ãƒ•ã‚¡ã‚¤ãƒ«å
 	if (ACol==0) {
 		UnicodeString fnam = split_pre_tab(cellstr);
 		cv->TextRect(Rect, xp, yp, fnam);
-		//Šg’£q‚ğ•ª—£•\¦
+		//æ‹¡å¼µå­ã‚’åˆ†é›¢è¡¨ç¤º
 		if (!cellstr.IsEmpty()) {
 			xp += cv->TextWidth(fnam);
 			xp = std::max<int>(xp, (Rect.Right - cv->TextWidth(cellstr) - r_mgn));
 			cv->TextOut(xp, yp, cellstr);
 		}
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	else if (ACol==4) {
 		PathNameOut(cellstr, cv, xp, yp);
 	}
-	//‚»‚Ì‘¼
+	//ãã®ä»–
 	else {
 		if (ACol==2 || ACol==6) xp = Rect.Right - cv->TextWidth(cellstr) - r_mgn;
 		cv->TextRect(Rect, xp, yp, cellstr);
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_GridCursor(gp, Rect, ARow, State);
 
-	//•ÊƒfƒBƒŒƒNƒgƒŠŠÔ‚ÌƒZƒpƒŒ[ƒ^
+	//åˆ¥ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé–“ã®ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 	if (row_break) draw_separateLine(cv, Rect);
 
-	//Œó•âŠm’è
+	//å€™è£œç¢ºå®š
 	if (gp->RowCount==1 && ARow==0 && ACol==0 && !cellstr.IsEmpty()) {
 		cv->Brush->Color = col_Cursor;
 		cv->FrameRect(Rect);
@@ -366,7 +406,7 @@ void __fastcall TCmdFileListDlg::CmdFileGridDrawCell(TObject *Sender, System::Lo
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::FilterBtnClick(TObject *Sender)
 {
@@ -388,17 +428,28 @@ void __fastcall TCmdFileListDlg::FilterEditChange(TObject *Sender)
 {
 	UpdateGrid();
 
-	//Šm’è‘¦Às
+	//ç¢ºå®šå³å®Ÿè¡Œ
 	int idx = GetGridIndex();
 	if (idx!=-1) {
 		TStringGrid *gp = CmdFileGrid;
 		if (!ToSelect && CnfExeAction->Checked && FilterEdit->Focused() && !FilterEdit->Text.IsEmpty()
 			&& gp->RowCount==1)
 		{
+			UnicodeString matched_name = ((file_rec*)GridItemList->Objects[idx])->f_name;
 			Application->ProcessMessages();  Sleep(500);
-			CmdFileName = ((file_rec*)GridItemList->Objects[idx])->f_name;
-			CmdRequestList->Add(UnicodeString().sprintf(_T("ExeCommands_\"@%s\""), CmdFileName.c_str()));
-			ModalResult = mrOk;
+
+			// ProcessMessages() ä¸­ã«ä¸€è¦§ã®æ›´æ–°ã‚„ãƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®çµ‚äº†ãŒèµ·ã“ã‚Šå¾—ã‚‹ãŸã‚å†æ¤œè¨¼ã™ã‚‹
+			idx = GetGridIndex();
+			if (ModalResult==mrNone && idx!=-1 && !ToSelect && CnfExeAction->Checked
+				&& FilterEdit->Focused() && !FilterEdit->Text.IsEmpty() && gp->RowCount==1)
+			{
+				file_rec *fp = (file_rec*)GridItemList->Objects[idx];
+				if (SameText(matched_name, fp->f_name)) {
+					CmdFileName = fp->f_name;
+					CmdRequestList->Add(UnicodeString().sprintf(L"ExeCommands_\"@%s\"", CmdFileName.c_str()));
+					ModalResult = mrOk;
+				}
+			}
 		}
 	}
 }
@@ -433,7 +484,7 @@ void __fastcall TCmdFileListDlg::FilterEditKeyPress(TObject *Sender, System::Wid
 		int idx = GetGridIndex();
 		if (idx!=-1) {
 			CmdFileName = ((file_rec*)GridItemList->Objects[idx])->f_name;
-			CmdRequestList->Add(UnicodeString().sprintf(_T("ExeCommands_\"@%s\""), CmdFileName.c_str()));
+			CmdRequestList->Add(UnicodeString().sprintf(L"ExeCommands_\"@%s\"", CmdFileName.c_str()));
 			ModalResult = mrOk;
 		}
 		Key = 0;
@@ -454,33 +505,33 @@ void __fastcall TCmdFileListDlg::CnfExeActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Å‚ÌƒL[‘€ì
+//ä¸€è¦§ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::CmdFileGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	TStringGrid *gp = (TStringGrid*)Sender;
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	UnicodeString CmdStr = get_CmdStr(Key_to_CmdF(KeyStr));
-	int cmd_id = idx_of_word_i("ReturnList|IncSearch|RenameDlg|Delete|FileEdit|TextViewer", CmdStr);
+	int cmd_id = idx_of_word_i(L"ReturnList|IncSearch|RenameDlg|Delete|FileEdit|TextViewer", CmdStr);
 
 	int idx = GetGridIndex();
-	file_rec *cfp = (idx!=-1)? (file_rec*)GridItemList->Objects[idx] : NULL;
+	file_rec *cfp = (idx!=-1)? (file_rec*)GridItemList->Objects[idx] : nullptr;
 
 	try {
-		//•Â‚¶‚é
+		//é–‰ã˜ã‚‹
 		if (cmd_id==0) {
 			ModalResult = mrCancel;
 		}
-		//ƒtƒBƒ‹ƒ^‚Ö
+		//ãƒ•ã‚£ãƒ«ã‚¿ã¸
 		else if (cmd_id==1) {
 			FilterEdit->SetFocus();
 		}
-		//ƒJ[ƒ\ƒ‹ˆÚ“®
+		//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
 		else if (GridCursorMove(CmdStr, gp)) {
 			;
 		}
-		//“ª•¶šƒT[ƒ`
-		else if (is_IniSeaKey(KeyStr)) {	//KeyStr ‚É³‹K•\Œ»ƒpƒ^[ƒ“‚ª•Ô‚é
+		//é ­æ–‡å­—ã‚µãƒ¼ãƒ
+		else if (is_IniSeaKey(KeyStr)) {	//KeyStr ã«æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ãŒè¿”ã‚‹
 			TRegExOptions opt; opt << roIgnoreCase;
 			int idx0=-1, idx1=-1;
 			for (int i=0; i<GridItemList->Count && idx1==-1; i++) {
@@ -495,40 +546,40 @@ void __fastcall TCmdFileListDlg::CmdFileGridKeyDown(TObject *Sender, WORD &Key, 
 			if (!cfp) Abort();
 			CmdFileName = cfp->f_name;
 			UnicodeString tmp;
-			//Šm’è
+			//ç¢ºå®š
 			if (equal_ENTER(KeyStr)) {
-				if (!ToSelect) CmdRequestList->Add(tmp.sprintf(_T("ExeCommands_\"@%s\""), CmdFileName.c_str()));
+				if (!ToSelect) CmdRequestList->Add(tmp.sprintf(L"ExeCommands_\"@%s\"", CmdFileName.c_str()));
 				ModalResult = mrOk;
 			}
-			//‰ü–¼
+			//æ”¹å
 			else if (cmd_id==2) {
 				UnicodeString org_name = cfp->b_name;
-				UnicodeString new_name = inputbox_ex(LoadUsrMsg(USTR_Rename).c_str(), _T("ƒtƒ@ƒCƒ‹–¼å•”"), org_name);
+				UnicodeString new_name = inputbox_ex(LoadUsrMsg(USTR_Rename).c_str(), L"ãƒ•ã‚¡ã‚¤ãƒ«åä¸»éƒ¨", org_name);
 				if (!new_name.IsEmpty() && !SameStr(org_name, new_name)) {
 					new_name = cfp->p_name + new_name + cfp->f_ext;
 					if (move_FileT(cfp->f_name, new_name)) {
-						RenCmdFileList->Add(tmp.sprintf(_T("%s\t%s"), cfp->f_name.c_str(), new_name.c_str()));
+						RenCmdFileList->Add(tmp.sprintf(L"%s\t%s", cfp->f_name.c_str(), new_name.c_str()));
 						cfp->f_name = new_name;
 						RenameOptCmdFile();
 						UpdateList();
 					}
 					else {
-						throw EAbort(tmp.sprintf(_T("‰ü–¼‚É¸”s‚µ‚Ü‚µ‚½\r\n%s"), get_LogErrMsg(EmptyStr, false).c_str()));
+						throw EAbort(tmp.sprintf(L"æ”¹åã«å¤±æ•—ã—ã¾ã—ãŸ\r\n%s", get_LogErrMsg(EmptyStr, false).c_str()));
 					}
 				}
 			}
-			//íœ
+			//å‰Šé™¤
 			else if (cmd_id==3) {
 				UnicodeString msg;
 				if (msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, cfp->n_name), SureDelete)) {
 					StartLog(LoadUsrMsg(USTR_BeginDelete, cfp->p_name));
-					msg = make_LogHdr(_T("DELETE"), cfp);
+					msg = make_LogHdr(L"DELETE", cfp);
 					UnicodeString del_nam = cfp->f_name;
 					try {
 						if (ForceDel && !set_FileWritable(del_nam))	Abort();
 						if (!delete_File(del_nam, DelUseTrash))		Abort();
 						AddLog(msg);
-						EndLog(_T("íœ"));
+						EndLog(L"å‰Šé™¤");
 						UpdateList();
 					}
 					catch (EAbort &e) {
@@ -539,9 +590,9 @@ void __fastcall TCmdFileListDlg::CmdFileGridKeyDown(TObject *Sender, WORD &Key, 
 				}
 			}
 			else if (!ToSelect) {
-				//•ÒWE‰{——
+				//ç·¨é›†ãƒ»é–²è¦§
 				if (cmd_id==4 || cmd_id==5) {
-					CmdRequestList->Add(tmp.sprintf(_T("%s_\"%s\""), CmdStr.c_str(), cfp->f_name.c_str()));
+					CmdRequestList->Add(tmp.sprintf(L"%s_\"%s\"", CmdStr.c_str(), cfp->f_name.c_str()));
 					ModalResult = mrOk;
 				}
 			}
@@ -549,7 +600,7 @@ void __fastcall TCmdFileListDlg::CmdFileGridKeyDown(TObject *Sender, WORD &Key, 
 	}
 	catch (EAbort &e) {
 		UnicodeString msg = e.Message;
-		if (StartsText("Abort", msg)) msg = EmptyStr;
+		if (StartsText(L"Abort", msg)) msg = EmptyStr;
 		if (!msg.IsEmpty()) msgbox_ERR(msg); else beep_Warn();
 	}
 
@@ -565,14 +616,18 @@ void __fastcall TCmdFileListDlg::CmdFileGridDblClick(TObject *Sender)
 void __fastcall TCmdFileListDlg::WaitTimerTimer(TObject *Sender)
 {
 	WaitTimer->Enabled = false;
+	PreviewListBox->Items->Clear();
+	ReferListBox->Items->Clear();
+	PrevScrPanel->UpdateKnob();
+	ReferScrPanel->UpdateKnob();
 
 	int idx = GetGridIndex();
 	if (idx!=-1) {
 		file_rec *fp = (file_rec*)GridItemList->Objects[idx];
-		//ƒvƒŒƒrƒ…[
+		//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 		try {
 			if (fp->prv_text.IsEmpty()) {
-				std::unique_ptr<TStringList> fbuf(new TStringList());
+				auto fbuf = std::make_unique<TStringList>();
 				load_text_ex(fp->f_name, fbuf.get());
 				fp->prv_text = fbuf->Text;
 			}
@@ -582,10 +637,10 @@ void __fastcall TCmdFileListDlg::WaitTimerTimer(TObject *Sender)
 		catch (...) {
 			;
 		}
-		//ƒtƒ@ƒCƒ‹î•ñ
-		std::unique_ptr<TStringList> inf_lst(new TStringList());
+		//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
+		auto inf_lst = std::make_unique<TStringList>();
 		get_FileInfList(fp, inf_lst.get());
-		assign_InfListBox(ReferListBox, inf_lst.get(), ReferScrPanel);
+		assign_InfListBox(ReferListBox, inf_lst.get(), ReferScrPanel.get());
 	}
 }
 //---------------------------------------------------------------------------
@@ -599,7 +654,7 @@ void __fastcall TCmdFileListDlg::CmdFileGridClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[‚Ì•`‰æ
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::PreviewListBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
@@ -611,10 +666,10 @@ void __fastcall TCmdFileListDlg::PreviewListBoxDrawItem(TWinControl *Control, in
 
 	PrvTextOut(lp, Index, cv, Rect,
 		is_SelFgCol(State)? col_fgSelItem : get_ViewFgCol(),
-		4, NULL, false, "*.nbt");
+		4, NULL, false, L"*.nbt");
 }
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[/QÆî•ñ‚Å‚ÌƒL[‘€ì
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼/å‚ç…§æƒ…å ±ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::PreviewListBoxKeyDown(TObject *Sender, WORD &Key,
 	TShiftState Shift)
@@ -647,7 +702,7 @@ void __fastcall TCmdFileListDlg::PreviewActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//QÆî•ñ‚Ì•`‰æ
+//å‚ç…§æƒ…å ±ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::ReferListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -656,7 +711,7 @@ void __fastcall TCmdFileListDlg::ReferListBoxDrawItem(TWinControl *Control, int 
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğ‚ÌŠm’è
+//é¸æŠã®ç¢ºå®š
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::OkBtnClick(TObject *Sender)
 {
@@ -668,32 +723,32 @@ void __fastcall TCmdFileListDlg::OkBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::EditCopyActionExecute(TObject *Sender)
 {
 	TListBox *lp = PreviewListBox->Focused() ? PreviewListBox :
-					 ReferListBox->Focused() ? ReferListBox : NULL;
-	ExeCmdListBox(lp, "ClipCopy");
+					 ReferListBox->Focused() ? ReferListBox : nullptr;
+	ExeCmdListBox(lp, L"ClipCopy");
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‘I‘ğ
+//ã™ã¹ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::EditSelectAllActionExecute(TObject *Sender)
 {
 	ListBoxSelectAll(PreviewListBox->Focused() ? PreviewListBox :
-					   ReferListBox->Focused() ? ReferListBox : NULL);
+					   ReferListBox->Focused() ? ReferListBox : nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::EditCopyActionUpdate(TObject *Sender)
 {
 	TListBox *lp = PreviewListBox->Focused() ? PreviewListBox :
-					 ReferListBox->Focused() ? ReferListBox : NULL;
+					 ReferListBox->Focused() ? ReferListBox : nullptr;
 	((TAction*)Sender)->Enabled = lp && lp->SelCount>0;
 }
 
 //---------------------------------------------------------------------------
-//•ÒW
+//ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TCmdFileListDlg::ReqEditActionExecute(TObject *Sender)
 {
@@ -701,7 +756,7 @@ void __fastcall TCmdFileListDlg::ReqEditActionExecute(TObject *Sender)
 	if (idx!=-1) {
 		file_rec *cfp = (file_rec*)GridItemList->Objects[idx];
 		if (cfp) {
-			CmdRequestList->Add(UnicodeString().sprintf(_T("FileEdit_\"%s\""), cfp->f_name.c_str()));
+			CmdRequestList->Add(UnicodeString().sprintf(L"FileEdit_\"%s\"", cfp->f_name.c_str()));
 			ModalResult = mrOk;
 		}
 	}

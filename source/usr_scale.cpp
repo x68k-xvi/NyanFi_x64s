@@ -1,101 +1,126 @@
-//----------------------------------------------------------------------//
-// ƒXƒP[ƒŠƒ“ƒOˆ—														//
+ï»¿//----------------------------------------------------------------------//
+// ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°å‡¦ç†														//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scale.h"
+#include <memory>
 
 //---------------------------------------------------------------------------
-//ƒXƒP[ƒŠƒ“ƒO‚³‚ê‚½ƒtƒHƒ“ƒg‚ğŠ„‚è“–‚Ä‚é
+//ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã•ã‚ŒãŸãƒ•ã‚©ãƒ³ãƒˆã‚’å‰²ã‚Šå½“ã¦ã‚‹
 //---------------------------------------------------------------------------
 void AssignScaledFont(
-	TFont *s_font, 		//Š„“–æƒtƒHƒ“ƒg
+	TFont *s_font, 		//å‰²å½“å…ˆãƒ•ã‚©ãƒ³ãƒˆ
 	TFont *font,
-	TControl *cp,		//PPI‚ğæ“¾‚·‚éƒRƒ“ƒgƒ[ƒ‹
-	int size,			//ƒTƒCƒY	(default = 0 : ƒTƒCƒYw’è‚È‚µ)
-	TColor col)			//F		(default = clNone)
+	TControl *cp,		//PPIã‚’å–å¾—ã™ã‚‹ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«
+	int size,			//ã‚µã‚¤ã‚º	(default = 0 : ã‚µã‚¤ã‚ºæŒ‡å®šãªã—)
+	TColor col)			//è‰²		(default = clNone)
 {
-	s_font->Assign(font? font : Application->DefaultFont);
+	if (!s_font) return;
+	TFont *source_font = font;
+	if (!source_font && Application) source_font = Application->DefaultFont;
+	if (!source_font) return;
+
+	s_font->Assign(source_font);
 	if (size>0) s_font->Size = size;
-	s_font->Height = ScaledInt(MulDiv(-s_font->Size, DEFAULT_PPI, 72), cp);
+	s_font->Height = ScaledInt(ScaleMulDiv(s_font->Size, -DEFAULT_PPI, 72), cp);
 	if (col!=Graphics::clNone) s_font->Color = col;
 }
 
 //---------------------------------------------------------------------------
-//w’èƒtƒHƒ“ƒg‚Ì•`‰æ‚‚ğæ“¾
+//æŒ‡å®šãƒ•ã‚©ãƒ³ãƒˆã®æç”»é«˜ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_FontHeightMgn(TFont *font,
-	int mgn,		//ƒ}[ƒWƒ“		(default = 0)
-	int min_mgn)	//Å¬ƒ}[ƒWƒ“	(default = 2)
+	int mgn,		//ãƒãƒ¼ã‚¸ãƒ³		(default = 0)
+	int min_mgn)	//æœ€å°ãƒãƒ¼ã‚¸ãƒ³	(default = 2)
 {
-	std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+	TFont *source_font = font;
+	if (!source_font && Application) source_font = Application->DefaultFont;
+	if (!source_font) return 0;
+
+	auto bmp = std::make_unique<Graphics::TBitmap>();
 	TCanvas *cv = bmp->Canvas;
-	cv->Font->Assign(font);
-	int fh = cv->TextHeight("Q");
+	cv->Font->Assign(source_font);
+	int fh = cv->TextHeight(L"Q");
 	if (mgn>0) {
-		//“à•”ƒŒƒfƒBƒ“ƒO‚Æ‘ŠE
-		int ld = fh - abs(cv->Font->Height);
-		if (ld>0) mgn -= ld;
-		if (mgn<min_mgn) mgn = min_mgn;
-		fh += mgn;
+		//å†…éƒ¨ãƒ¬ãƒ‡ã‚£ãƒ³ã‚°ã¨ç›¸æ®º
+		__int64 font_height = cv->Font->Height;
+		if (font_height<0) font_height = -font_height;
+		__int64 leading = static_cast<__int64>(fh) - font_height;
+		__int64 adjusted_mgn = mgn;
+		if (leading>0) adjusted_mgn -= leading;
+		if (adjusted_mgn<min_mgn) adjusted_mgn = min_mgn;
+		__int64 total = static_cast<__int64>(fh) + adjusted_mgn;
+		if (total>std::numeric_limits<int>::max()) fh = std::numeric_limits<int>::max();
+		else if (total<std::numeric_limits<int>::min()) fh = std::numeric_limits<int>::min();
+		else fh = static_cast<int>(total);
 	}
 	return fh;
 }
 //---------------------------------------------------------------------------
 int get_FontHeightMgnS(TFont *font,
-	int mgn,		//	ƒ}[ƒWƒ“		(default = 0)
-	int min_mgn)	//	Å¬ƒ}[ƒWƒ“	(default = 2)
+	int mgn,		//	ãƒãƒ¼ã‚¸ãƒ³		(default = 0)
+	int min_mgn)	//	æœ€å°ãƒãƒ¼ã‚¸ãƒ³	(default = 2)
 {
-	return get_FontHeightMgn(font, ScaledInt(mgn), ScaledInt(min_mgn));
+	const int ppi = GetCurPPI();
+	return get_FontHeightMgn(font,
+		ScaleMulDiv(mgn, ppi, DEFAULT_PPI),
+		ScaleMulDiv(min_mgn, ppi, DEFAULT_PPI));
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒgƒ[ƒ‹‚ÉƒXƒP[ƒŠƒ“ƒO‚³‚ê‚½ƒtƒHƒ“ƒg‚ğİ’è
+//ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã«ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã•ã‚ŒãŸãƒ•ã‚©ãƒ³ãƒˆã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void AssignScaledFont(TWinControl *cp, TFont *font)
 {
-	std::unique_ptr<TFont> s_font(new TFont());
+	if (!cp) return;
+
+	auto s_font = std::make_unique<TFont>();
 	AssignScaledFont(s_font.get(), font, cp);
 
-	if		(cp->ClassNameIs("TListBox"))		((TListBox *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TCheckListBox"))	((TCheckListBox *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TToolBar"))		((TToolBar *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TTabControl"))	((TTabControl *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TTreeView"))		((TTreeView *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TEdit"))			((TEdit *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TLabeledEdit"))	((TLabeledEdit *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TRichEdit"))		((TRichEdit *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TMemo"))			((TMemo *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TComboBox"))		((TComboBox *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TStringGrid"))	((TStringGrid *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TPanel"))			((TPanel *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("THeaderControl"))	((THeaderControl *)cp)->Font->Assign(s_font.get());
-	else if (cp->ClassNameIs("TStatusBar")) {
+	if		(cp->ClassNameIs(L"TListBox"))		((TListBox *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TCheckListBox"))	((TCheckListBox *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TToolBar"))		((TToolBar *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TTabControl"))	((TTabControl *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TTreeView"))		((TTreeView *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TEdit"))			((TEdit *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TLabeledEdit"))	((TLabeledEdit *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TRichEdit"))		((TRichEdit *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TMemo"))			((TMemo *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TComboBox"))		((TComboBox *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TStringGrid"))	((TStringGrid *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TPanel"))			((TPanel *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"THeaderControl"))	((THeaderControl *)cp)->Font->Assign(s_font.get());
+	else if (cp->ClassNameIs(L"TStatusBar")) {
 		TStatusBar *sp = (TStatusBar *)cp;
 		sp->Font->Assign(s_font.get());
 		int h = get_FontHeightMgnS(sp->Font, 6);
-		if (sp->ClientHeight < h) sp->ClientHeight = h;
+		if (h>0 && sp->ClientHeight < h) sp->ClientHeight = h;
 	}
 }
 //---------------------------------------------------------------------------
 void AssignScaledFont(TLabel *lp, TFont *font)
 {
-	std::unique_ptr<TFont> s_font(new TFont());
+	if (!lp) return;
+
+	auto s_font = std::make_unique<TFont>();
 	AssignScaledFont(s_font.get(), font, lp);
 	lp->Font->Assign(s_font.get());
 }
 //---------------------------------------------------------------------------
 void AssignScaledFont(TPaintBox *pp, TFont *font)
 {
-	std::unique_ptr<TFont> s_font(new TFont());
+	if (!pp) return;
+
+	auto s_font = std::make_unique<TFont>();
 	AssignScaledFont(s_font.get(), font, pp);
 	pp->Font->Assign(s_font.get());
 }
 
 //---------------------------------------------------------------------------
-//ƒTƒCƒY‚©‚çƒXƒP[ƒŠƒ“ƒO‚³‚ê‚½ƒtƒHƒ“ƒg‚‚ğæ“¾
+//ã‚µã‚¤ã‚ºã‹ã‚‰ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã•ã‚ŒãŸãƒ•ã‚©ãƒ³ãƒˆé«˜ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int ScaledFontHeight(int sz, TControl *cp)
 {
-	return ScaledInt(MulDiv(-sz, DEFAULT_PPI, 72), cp);
+	return ScaledInt(ScaleMulDiv(sz, -DEFAULT_PPI, 72), cp);
 }
 //---------------------------------------------------------------------------

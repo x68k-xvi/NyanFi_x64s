@@ -4,7 +4,7 @@ object CvTxtEncDlg: TCvTxtEncDlg
   Anchors = [akRight, akBottom]
   BorderStyle = bsDialog
   Caption = #25991#23383#12467#12540#12489#12398#22793#25563
-  ClientHeight = 95
+  ClientHeight = 151
   ClientWidth = 394
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -44,13 +44,13 @@ object CvTxtEncDlg: TCvTxtEncDlg
   end
   object CanButton: TButton
     Left = 306
-    Top = 63
+    Top = 119
     Width = 80
     Height = 26
     Cancel = True
     Caption = #12461#12515#12531#12475#12523
     ModalResult = 2
-    TabOrder = 3
+    TabOrder = 5
   end
   object OutLnBrkComboBox: TComboBox
     Left = 310
@@ -71,13 +71,13 @@ object CvTxtEncDlg: TCvTxtEncDlg
   end
   object OkButton: TButton
     Left = 210
-    Top = 63
+    Top = 119
     Width = 80
     Height = 26
     Caption = #38283#22987
     Default = True
     ModalResult = 1
-    TabOrder = 2
+    TabOrder = 4
   end
   object BomCheckBox: TCheckBox
     Left = 310
@@ -85,6 +85,24 @@ object CvTxtEncDlg: TCvTxtEncDlg
     Width = 79
     Height = 17
     Caption = 'BOM'#20184#12365
-    TabOrder = 4
+    TabOrder = 2
+  end
+  object DestLabel: TLabel
+    Left = 8
+    Top = 89
+    Width = 378
+    Height = 18
+    AutoSize = False
+    EllipsisPosition = epPathEllipsis
+    ShowAccelChar = False
+  end
+  object CurrentCheckBox: TCheckBox
+    Left = 8
+    Top = 63
+    Width = 378
+    Height = 17
+    Caption = #12459#12524#12531#12488#12391#22793#25563#65288#20803#12501#12449#12452#12523#12434#19978#26360#12365#65289#40#38#85#41
+    TabOrder = 3
+    OnClick = CurrentCheckBoxClick
   end
 end

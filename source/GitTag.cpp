@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  GitÉ^ÉOê›íË															//
+//  Git„Çø„Ç∞Ë®≠ÂÆö															//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -10,11 +10,44 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TSetGitTagDlg *SetGitTagDlg = NULL;
+TSetGitTagDlg *SetGitTagDlg = nullptr;
+
+namespace {
+
+bool valid_git_tag_name(const UnicodeString &name)
+{
+	int len = name.Length();
+	if (len==0 || name==L"@" || name[1]==L'-' || name[1]==L'/' ||
+		name[len]==L'/' || name[len]==L'.' || name[1]==L'.' ||
+		ContainsStr(name, L"..") || ContainsStr(name, L"@{") ||
+		ContainsStr(name, L"//") || ContainsStr(name, L"/.") ||
+		EndsStr(L".lock", name) || ContainsStr(name, L".lock/"))
+			return false;
+
+	for (int i=1; i<=len; i++) {
+		wchar_t ch = name[i];
+		if (ch<=L' ' || ch==0x7f) return false;
+		switch (ch) {
+		case L'~':
+		case L'^':
+		case L':':
+		case L'?':
+		case L'*':
+		case L'[':
+		case L'\\':
+		case L'"':
+			return false;
+		}
+	}
+	return true;
+}
+
+}
 
 //---------------------------------------------------------------------------
 __fastcall TSetGitTagDlg::TSetGitTagDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  IsCommit(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -24,20 +57,20 @@ void __fastcall TSetGitTagDlg::FormShow(TObject *Sender)
 
 	NameEdit->Text = EmptyStr;
 	AnnotateMemo->Lines->Clear();
+	OkBtn->ModalResult = mrOk;
 
 	if (IsCommit) {
-		Caption = "ÉRÉ~ÉbÉg";
+		Caption = L"„Ç≥„Éü„ÉÉ„Éà";
 		TagPanel->Visible	 = false;
 		CommitPanel->Visible = true;
-		TagPanel->Visible	 = false;
-		AnnotateMemo->SetFocus();
+		if (AnnotateMemo->CanFocus()) AnnotateMemo->SetFocus();
 	}
 	else {
-		Caption = "ÉRÉ~ÉbÉgÇ…É^ÉOÇïtÇØÇÈ";
+		Caption = L"„Ç≥„Éü„ÉÉ„Éà„Å´„Çø„Ç∞„Çí‰ªò„Åë„Çã";
 		CommitPanel->Visible = false;
 		TagPanel->Visible	 = true;
-		AnnotateCheckBox->Checked = IniFile->ReadBoolGen(_T("GitTagAnnotate"));
-		NameEdit->SetFocus();
+		AnnotateCheckBox->Checked = IniFile->ReadBoolGen(L"GitTagAnnotate");
+		if (NameEdit->CanFocus()) NameEdit->SetFocus();
 	}
 
 	GitParam = EmptyStr;
@@ -50,37 +83,47 @@ void __fastcall TSetGitTagDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	if (!IsCommit) IniFile->WriteBoolGen(_T("GitTagAnnotate"), AnnotateCheckBox->Checked);
+	if (!IsCommit) IniFile->WriteBoolGen(L"GitTagAnnotate", AnnotateCheckBox->Checked);
 
 	IsCommit = false;
 }
 
 //---------------------------------------------------------------------------
-//ämíË
+//Á¢∫ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TSetGitTagDlg::OkActionExecute(TObject *Sender)
 {
+	OkBtn->ModalResult = mrNone;
+	GitParam = EmptyStr;
+
+	if (!IsCommit && !valid_git_tag_name(NameEdit->Text)) return;
+
 	if (IsCommit || AnnotateCheckBox->Checked) {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->Assign(AnnotateMemo->Lines);
-		fbuf->LineBreak = "\n";
+		fbuf->LineBreak = L"\n";
 		fbuf->WriteBOM	= false;
-		saveto_TextUTF8(EditMsgFile, fbuf.get());
+		if (!saveto_TextUTF8(EditMsgFile, fbuf.get())) {
+			msgbox_ERR(LoadUsrMsg(USTR_FaildSave, L"Git „É°„ÉÉ„Çª„Éº„Ç∏"));
+			return;
+		}
 	}
 
-	//ÉRÉ~ÉbÉg
+	//„Ç≥„Éü„ÉÉ„Éà
 	if (IsCommit) {
-		GitParam.sprintf(_T("commit -F \"%s\""), yen_to_slash(EditMsgFile).c_str());
+		GitParam.sprintf(L"commit -F \"%s\"", yen_to_slash(EditMsgFile).c_str());
 	}
-	//É^ÉO
+	//„Çø„Ç∞
 	else {
-		GitParam = "tag";
+		GitParam = L"tag";
 		if (AnnotateCheckBox->Checked) {
-			GitParam.cat_sprintf(_T(" -a -F \"%s\""), yen_to_slash(EditMsgFile).c_str());
+			GitParam.cat_sprintf(L" -a -F \"%s\"", yen_to_slash(EditMsgFile).c_str());
 		}
-		GitParam.cat_sprintf(_T(" %s"), NameEdit->Text.c_str());
-		if (!CommitID.IsEmpty()) GitParam.cat_sprintf(_T(" %s"), CommitID.c_str());
+		GitParam.cat_sprintf(L" -- %s", NameEdit->Text.c_str());
+		if (!CommitID.IsEmpty()) GitParam.cat_sprintf(L" %s", CommitID.c_str());
 	}
+
+	OkBtn->ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------
 void __fastcall TSetGitTagDlg::OkActionUpdate(TObject *Sender)
@@ -88,10 +131,13 @@ void __fastcall TSetGitTagDlg::OkActionUpdate(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 
 	if (IsCommit) {
+		ErrMarkList->SetErrFrame(this, NameEdit, false);
 		ap->Enabled = !AnnotateMemo->Lines->Text.IsEmpty();
 	}
 	else {
-		ap->Enabled = !NameEdit->Text.IsEmpty()
+		bool name_ng = !valid_git_tag_name(NameEdit->Text);
+		ErrMarkList->SetErrFrame(this, NameEdit, name_ng);
+		ap->Enabled = !name_ng
 			&& (!AnnotateCheckBox->Checked || !AnnotateMemo->Lines->Text.IsEmpty());
 		AnnotateMemo->Color = get_WinColor(!AnnotateCheckBox->Checked);
 	}
@@ -105,10 +151,13 @@ void __fastcall TSetGitTagDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftSta
 		Key = 0;
 		ModalResult = mrCancel;
 	}
-	else if (SameText(KeyStr, "Ctrl+ENTER")) {
+	else if (SameText(KeyStr, L"Ctrl+ENTER")) {
 		Key = 0;
-		OkAction->Execute();
-		ModalResult = mrOk;
+		OkActionUpdate(OkAction);
+		if (OkAction->Enabled) {
+			OkAction->Execute();
+			if (!GitParam.IsEmpty()) ModalResult = mrOk;
+		}
 	}
 }
 //---------------------------------------------------------------------------

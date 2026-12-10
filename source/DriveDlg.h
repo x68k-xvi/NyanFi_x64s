@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DriveDlg.h
- * @brief ƒhƒ‰ƒCƒuˆê——
+ * @brief ãƒ‰ãƒ©ã‚¤ãƒ–ä¸€è¦§
  */
 //---------------------------------------------------------------------------
 #ifndef DriveDlgH
@@ -18,18 +18,23 @@
 #include <Vcl.Menus.hpp>
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.Buttons.hpp>
+#include <memory>
+#include <vector>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 #define COL_WD_HIDE	16
 
 //---------------------------------------------------------------------------
+struct drive_info;
+
+//---------------------------------------------------------------------------
 /**
- * @brief ƒhƒ‰ƒCƒuˆê——
+ * @brief ãƒ‰ãƒ©ã‚¤ãƒ–ä¸€è¦§
  */
 class TSelDriveDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *EjectDriveAction;
 	TAction *EjectTrayAction;
 	TAction *PropertyAction;
@@ -62,7 +67,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall DriveHeaderResize(TObject *Sender);
@@ -84,19 +88,23 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall PropertyActionExecute(TObject *Sender);
 	void __fastcall ChgOptBtnClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::vector<drive_info *> VisibleDriveList;
+	int MaxUsedTextWidth;
+	int MaxFreeTextWidth;
+
 	void __fastcall WmMenuChar(TMessage &msg)
 	{
 		if (msg.WParamHi==MF_POPUP) TForm::Dispatch(&msg); else msg.Result = MAKELONG(0, MNC_CLOSE);
 	}
 
-	UnicodeString __fastcall getCurDrvStr(const _TCHAR *suf = NULL);
+	UnicodeString __fastcall getCurDrvStr(const _TCHAR *suf = nullptr);
 	void __fastcall SetOptBtn();
 	void __fastcall ShowDriveMenu();
 	void __fastcall ShowDriveGraph();
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *GridScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	__fastcall TSelDriveDlg(TComponent* Owner);
 	void __fastcall UpdateDriveList();

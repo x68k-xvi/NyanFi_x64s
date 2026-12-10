@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒIƒvƒVƒ‡ƒ“İ’è														//
+//  ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®š														//
 //----------------------------------------------------------------------//
 #include "usr_shell.h"
 #include "usr_xd2tx.h"
@@ -17,19 +17,19 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TOptionDlg *OptionDlg = NULL;
+TOptionDlg *OptionDlg = nullptr;
 
-TStringList *FKeyLabelBuf;
+std::unique_ptr<TStringList> FKeyLabelBuf;
 
 //---------------------------------------------------------------------------
-//FƒL[•\¦–¼ƒ\[ƒg—p‚Ì”äŠrŠÖ”
+//Fã‚­ãƒ¼è¡¨ç¤ºåã‚½ãƒ¼ãƒˆç”¨ã®æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
 int __fastcall KeyComp_FKey(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString key0 = List->Names[Index1];
 	UnicodeString key1 = List->Names[Index2];
 
-	UnicodeString ptn = ":(Shift\\+|Ctrl\\+|Alt\\+)*F\\d+";
+	UnicodeString ptn = L":(Shift\\+|Ctrl\\+|Alt\\+)*F\\d+";
 	TRegExOptions opt; opt << roIgnoreCase;
 	UnicodeString lvl0 = TRegEx::IsMatch(key0, ptn, opt)? FKeyLabelBuf->Values[key0] : EmptyStr;
 	UnicodeString lvl1 = TRegEx::IsMatch(key1, ptn, opt)? FKeyLabelBuf->Values[key1] : EmptyStr;
@@ -41,11 +41,13 @@ int __fastcall KeyComp_FKey(TStringList *List, int Index1, int Index2)
 }
 
 //---------------------------------------------------------------------------
-// TOptionDlg ƒNƒ‰ƒX
+// TOptionDlg ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 __fastcall TOptionDlg::TOptionDlg(TComponent* Owner)
 	: TForm(Owner)
 {
+	SplashHint = NULL;
+	SwatchPanel = NULL;
 	IsDkAll = IsDkKey = false;
 }
 //---------------------------------------------------------------------------
@@ -55,358 +57,359 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 
 	SplashHint = new UsrHintWindow(this);
 	AssignScaledFont(SplashHint->Font, HintFont, this);
-	SplashHint->ActivateHintEx(_T("\r\nƒIƒvƒVƒ‡ƒ“İ’è‚Ì€”õ’†...\r\n"), 320, 240, Application->MainForm, col_bgHint);
+	SplashHint->ActivateHintEx(L"\r\nã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šã®æº–å‚™ä¸­...\r\n", 320, 240, Application->MainForm, col_bgHint);
 
 	cursor_HourGlass();
 
-	//“ü—Í—“‚Éƒ|ƒbƒvƒAƒbƒvƒƒjƒ…[‚ğİ’è
+	//å…¥åŠ›æ¬„ã«ãƒãƒƒãƒ—ã‚¢ãƒƒãƒ—ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¨­å®š
 	UserModule->SetUsrPopupMenu(this);
 
-	FindMarkList = new MarkList(this);
-	ColBufList	 = new TStringList();
+	FindMarkList.reset(new MarkList(this));
+	ColBufList.reset(new TStringList());
 
 	SwatchPanel = new UsrSwatchPanel(this);
 	SwatchPanel->Parent = this;
 
-	for (int i=0; i<MAX_KEYTABS; i++) KeyListBuf[i] = new TStringList();
-	FKeyLabelBuf = new TStringList();
+	for (int i=0; i<MAX_KEYTABS; i++) KeyListBuf[i].reset(new TStringList());
+	FKeyLabelBuf.reset(new TStringList());
 
 	set_ComboBoxText(LayoutComboBox,
-		_T("ƒtƒ@ƒCƒ‹ƒŠƒXƒg‚ªã\nƒtƒ@ƒCƒ‹ƒŠƒXƒg‚ª¶\nƒtƒ@ƒCƒ‹ƒŠƒXƒg‚ª‰E\nƒtƒ@ƒCƒ‹ƒŠƒXƒg‚ª‰º\n"));
+		L"ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆãŒä¸Š\nãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆãŒå·¦\nãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆãŒå³\nãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆãŒä¸‹\n");
 
 	set_ComboBoxText(SizeFmtComboBox,
-		_T("GB/MB/ƒoƒCƒg\nGB/MB/KB/ƒoƒCƒg\nGB/MB/KB\n"));
+		L"GB/MB/ãƒã‚¤ãƒˆ\nGB/MB/KB/ãƒã‚¤ãƒˆ\nGB/MB/KB\n");
 
 	set_ComboBoxText(TabStyleComboBox,
-		_T("ƒ^ƒu\nƒ^ƒu(Î)\nƒ{ƒ^ƒ“\nƒtƒ‰ƒbƒg\n"));
+		L"ã‚¿ãƒ–\nã‚¿ãƒ–(æ–œ)\nãƒœã‚¿ãƒ³\nãƒ•ãƒ©ãƒƒãƒˆ\n");
 
 	set_ComboBoxText(ScrBarStyleComboBox,
-		_T("•W€\nƒVƒ“ƒvƒ‹\nƒVƒ“ƒvƒ‹(3/4•)\nƒVƒ“ƒvƒ‹(1/2•)\nƒVƒ“ƒvƒ‹(‰æ‘œ)\n"));
+		L"æ¨™æº–\nã‚·ãƒ³ãƒ—ãƒ«\nã‚·ãƒ³ãƒ—ãƒ«(3/4å¹…)\nã‚·ãƒ³ãƒ—ãƒ«(1/2å¹…)\nã‚·ãƒ³ãƒ—ãƒ«(ç”»åƒ)\n");
 
-	FontBufList = new TStringList();
+	FontBufList.reset(new TStringList());
+	FontBufList->OwnsObjects = true;
 	for (int i=0; i<FontList->Count-1; i++) {
 		TFont *f = new TFont();
 		FontBufList->AddObject(FontList->Strings[i], (TObject *)f);
 		FontComboBox->Items->Add(FontList->ValueFromIndex[i]);
 	}
 
-	set_ComboBoxText(SizeDecDgtComboBox, _T("0\n1\n2\n3\n"));
-	set_ComboBoxText(MaxTasksComboBox,   _T("1\n2\n3\n4\n"));
+	set_ComboBoxText(SizeDecDgtComboBox, L"0\n1\n2\n3\n");
+	set_ComboBoxText(MaxTasksComboBox,   L"1\n2\n3\n4\n");
 
 	OptColListBox->Items->Text =
-		"bgList=ƒŠƒXƒg‚Ì”wŒiF\n"
-		"bgList2=ƒŠƒXƒg‚Ì”wŒiF(ŒğŒİ)\n"
-		"fgList=ƒŠƒXƒg‚Ì•¶šF\n"
-		"bgArc=‰¼‘zƒfƒBƒŒƒNƒgƒŠ‚Ì”wŒiF\n"
-		"bgFind=Œ‹‰ÊƒŠƒXƒg‚Ì”wŒiF\n"
-		"bgWork=ƒ[ƒNƒŠƒXƒg‚Ì”wŒiF\n"
-		"bgFTP=FTPƒŠƒ‚[ƒg‘¤‚Ì”wŒiF\n"
-		"bgADS=‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€ˆê——‚Ì”wŒiF\n"
-		"selItem=|‘I‘ğ€–Ú‚Ì”wŒiF\n"
-		"oppItem=”½‘ÎƒpƒX‘I‘ğ€–Ú‚Ì”wŒiF\n"
-		"fgSelItem=‘I‘ğ€–Ú‚Ì•¶šF\n"
-		"bgMark=xƒ}[ƒN€–Ú‚Ì”wŒiF\n"
-		"matchItem=INC.ƒT[ƒ`‚Ìƒ}ƒbƒ`€–Ú”wŒiF\n"
-		"Differ=Œ‹‰ÊƒŠƒXƒg‚Ì‘Šˆá‰ÓŠ”wŒiF\n"
-		"DifferN=Œ‹‰ÊƒŠƒXƒg‚Ì’–Ú‰ÓŠ”wŒiF\n"
-		"Folder=|ƒfƒBƒŒƒNƒgƒŠ‚Ì•¶šF\n"
-		"SymLink=ƒVƒ“ƒ{ƒŠƒbƒNƒŠƒ“ƒN/ƒWƒƒƒ“ƒNƒVƒ‡ƒ“‚Ì•¶šF\n"
-		"Protect=ƒfƒBƒŒƒNƒgƒŠ(íœ§ŒÀ)‚Ì•¶šF\n"
-		"ReadOnly=“Ç‚İ‚İê—p‘®«‚Ì•¶šF\n"
-		"Hidden=‰B‚µ‘®«‚Ì•¶šF\n"
-		"System=ƒVƒXƒeƒ€‘®«‚Ì•¶šF\n"
-		"Compress=ˆ³k‘®«‚Ì•¶šF\n"
-		"fgSpace=‹ó”’‹L†‚Ì•¶šF\n"
-		"fgTagNam=ƒfƒtƒHƒ‹ƒg‚Ìƒ^ƒOF\n"
-		"InvItem=–³Œø‚È€–Ú‚Ì•¶šF\n"
-		"Cursor=ƒ‰ƒCƒ“ƒJ[ƒ\ƒ‹‚ÌF\n"
-		"bgScrBar=|ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[‚Ì”wŒiF\n"
-		"bgScrKnob=ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒmƒu‚ÌF\n"
-		"frScrKnob=ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒmƒu‚Ì—ÖŠsF\n"
-		"bgActKnob=ƒhƒ‰ƒbƒO‚ÌƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒmƒuF\n"
-		"lnScrHit=ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[‚ÌƒqƒbƒgˆÊ’u\n"
-		"lnScrSel=ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[‚Ì‘I‘ğˆÊ’u(FL)\n"
-		"bgTlBar1=|ƒc[ƒ‹ƒo[‚ÌƒOƒ‰ƒf[ƒVƒ‡ƒ“ŠJnF\n"
-		"bgTlBar2=ƒc[ƒ‹ƒo[‚ÌƒOƒ‰ƒf[ƒVƒ‡ƒ“I—¹F\n"
-		"fgTlBar=ƒc[ƒ‹ƒo[‚Ì•¶šF\n"
-		"htTlBar=ƒc[ƒ‹ƒo[‚Ìƒzƒbƒgƒgƒ‰ƒbƒLƒ“ƒOF\n"
-		"Splitter=•ªŠ„‹«ŠEü\n"
-		"bgTabBar=|ƒ^ƒuƒo[‚Ì”wŒiF\n"
-		"bgActTab=ƒAƒNƒeƒBƒu‚Èƒ^ƒu‚Ì”wŒiF\n"
-		"bgInAcTab=”ñƒAƒNƒeƒBƒu‚Èƒ^ƒu‚Ì”wŒiF\n"
-		"frmTab=ƒ^ƒu‚Ì—ÖŠsü\n"
-		"fgTab=ƒ^ƒu‚Ì•¶šF\n"
-		"bgListHdr=|ƒŠƒXƒgƒwƒbƒ_‚Ì”wŒiF\n"
-		"fgListHdr=ƒŠƒXƒgƒwƒbƒ_‚Ì•¶šF\n"
-		"bgDirInf=ƒfƒBƒŒƒNƒgƒŠî•ñ‚Ì”wŒiF\n"
-		"fgDirInf=ƒfƒBƒŒƒNƒgƒŠî•ñ‚Ì•¶šF\n"
-		"bgDirRel=ƒfƒBƒŒƒNƒgƒŠŠÖŒW‚Ì”wŒiF\n"
-		"fgDirRel=ƒfƒBƒŒƒNƒgƒŠŠÖŒW‚Ì•¶šF\n"
-		"bdrDirB=ƒfƒBƒŒƒNƒgƒŠî•ñ‚Ì‰º‹«ŠEü\n"
-		"bgDrvInf=ƒhƒ‰ƒCƒuî•ñ‚Ì”wŒiF\n"
-		"fgDrvInf=ƒhƒ‰ƒCƒuî•ñ‚Ì•¶šF\n"
-		"bdrDrvT=ƒhƒ‰ƒCƒuî•ñ‚Ìã‹«ŠEü\n"
-		"bgInf=|ƒtƒ@ƒCƒ‹î•ñ‚Ì”wŒiF\n"
-		"fgInf=ƒtƒ@ƒCƒ‹î•ñ‚Ì•¶šF\n"
-		"fgInfNam=ƒtƒ@ƒCƒ‹î•ñ‚Ì€–Ú–¼•¶šF\n"
-		"fgInfEmp=ƒtƒ@ƒCƒ‹î•ñ‚Ì‹­’²•¶šF\n"
-		"bgTxtPrv=ƒeƒLƒXƒgƒvƒŒƒrƒ…[‚Ì”wŒiF\n"
-		"fgTxtPrv=ƒeƒLƒXƒgƒvƒŒƒrƒ…[‚Ì•¶šF\n"
-		"bgLog=ƒƒO‚Ì”wŒiF\n"
-		"fgLog=ƒƒO‚Ì•¶šF\n"
-		"bgTask=ƒ^ƒXƒNó‘Ô•\¦‚Ì”wŒiF\n"
-		"fgPrgBar=i’»ƒo[F\n"
-		"bgPrgBar=i’»”wŒiF\n"
-		"Error=ƒGƒ‰[/’ˆÓ‚Ì•¶šF\n"
-		"bgInfHdr=|î•ñƒwƒbƒ_‚Ì”wŒiF\n"
-		"fgInfHdr=î•ñƒwƒbƒ_‚Ì•¶šF\n"
-		"bgView=|ƒeƒLƒXƒgƒrƒ…[ƒA‚Ì”wŒiF\n"
-		"fgView=ƒeƒLƒXƒgƒrƒ…[ƒA‚Ì•¶šF\n"
-		"Margin=ƒeƒLƒXƒgƒrƒ…[ƒA‚Ì—]”’”’\n"
-		"bgRuler=ƒ‹[ƒ‰‚Ì”wŒiF\n"
-		"fgRuler=ƒ‹[ƒ‰‚Ì–Ú·F\n"
-		"bgLineNo=s”Ô†”wŒiF\n"
-		"LineNo=s”Ô†•¶šF\n"
-		"Mark=sƒ}[ƒN\n"
-		"bdrLine=s”Ô†‹«ŠEü\n"
-		"Indent=ƒCƒ“ƒfƒ“ƒgƒKƒCƒh\n"
-		"Indent2=ƒCƒ“ƒfƒ“ƒgƒKƒCƒh(ŒğŒİ)\n"
-		"bdrFold=Ü‚è•Ô‚µ‹«ŠEü\n"
-		"bdrFixed=ŒÅ’è’·•\¦‚ÌcŒrü\n"
-		"Comment=|ƒRƒƒ“ƒg‚Ì•¶šF\n"
-		"Strings=•¶š—ñ‚Ì•¶šF\n"
-		"Reserved=—\–ñŒê‚Ì•¶šF\n"
-		"Symbol=ƒVƒ“ƒ{ƒ‹‚Ì•¶šF\n"
-		"Numeric=”’l‚Ì•¶šF\n"
-		"fgEmpBin1=ƒoƒCƒiƒŠ‹­’²•¶šF1\n"
-		"fgEmpBin2=ƒoƒCƒiƒŠ‹­’²•¶šF2\n"
-		"fgEmpBin3=ƒoƒCƒiƒŠ‹­’²•¶šF3\n"
-		"Headline=Œ©o‚µ‚Ì•¶šF\n"
-		"Ruby=ƒ‹ƒr\n"
-		"URL=URL‚Ì•¶šF\n"
-		"LocalLink=ƒ[ƒJƒ‹ƒtƒ@ƒCƒ‹‚Ö‚ÌƒŠƒ“ƒN\n"
-		"fgEmp=‹­’²•¶šF\n"
-		"bgEmp=‹­’²”wŒiF\n"
-		"TAB=ƒ^ƒu•\¦F\n"
-		"CR=‰üs•\¦F\n"
-		"HR=Œrü‚ÌF\n"
-		"Ctrl=ƒRƒ“ƒgƒ[ƒ‹ƒR[ƒh\n"
-		"fgPair=‘Î‰‚·‚éŠ‡ŒÊ‚Ì•¶šF\n"
-		"bgImage=|‰æ‘œ‚Ì”wŒiF\n"
-		"bgDblPg=Œ©ŠJ‚«•\¦‚Ì—]”’F\n"
-		"bgWMF=ƒƒ^ƒtƒ@ƒCƒ‹‚Ì”wŒiF\n"
-		"bdrThumb=ƒTƒ€ƒlƒCƒ‹‚Ì‹«ŠEü\n"
-		"ThumbExif=ƒTƒ€ƒlƒCƒ‹‚ÌExifî•ñ\n"
-		"ImgGrid=‰æ‘œ•ªŠ„ƒOƒŠƒbƒh\n"
-		"GrBack=|ƒOƒ‰ƒt‚Ì”wŒiF\n"
-		"GrLine=ƒOƒ‰ƒt‚Ìƒ‰ƒCƒ“\n"
-		"GrGrid=ƒOƒ‰ƒt‚ÌƒOƒŠƒbƒh\n"
-		"GrText=ƒOƒ‰ƒt‚Ì•¶šF\n"
-		"GitHEAD=|Git: HEADƒ}[ƒN\n"
-		"GitMark=Git: ƒRƒ~ƒbƒgƒ}[ƒN\n"
-		"GitBra=Git: ƒuƒ‰ƒ“ƒ`\n"
-		"GitBraR=Git: ƒŠƒ‚[ƒgQÆ\n"
-		"GitTag=Git: ƒ^ƒO\n"
-		"GitHash=Git: ƒnƒbƒVƒ…\n"
-		"GitIns=Git: + s\n"
-		"GitDel=Git: - s\n"
-		"bgOptTab=|ƒAƒNƒeƒBƒu‚Èİ’èƒ^ƒu‚Ì”wŒiF\n"
-		"fgOptTab=ƒAƒNƒeƒBƒu‚Èİ’èƒ^ƒu‚Ì•¶šF\n"
-		"OptFind=ƒIƒvƒVƒ‡ƒ“İ’è‚ÌŒŸõŒ‹‰Ê\n"
-		"bgTips=|ƒc[ƒ‹ƒ`ƒbƒv‚Ì”wŒiF\n"
-		"fgTips=ƒc[ƒ‹ƒ`ƒbƒv‚Ì•¶šF\n"
-		"bgHint=ƒqƒ“ƒg•\¦‚Ì”wŒiF\n"
-		"fgHint=ƒqƒ“ƒg•\¦‚Ì•¶šF\n"
-		"bgWarn=Œx•\¦‚Ì”wŒiF\n"
-		"TlBorder=|ƒc[ƒ‹ƒEƒCƒ“ƒhƒE‚Ì‹«ŠEü\n";
+		L"bgList=ãƒªã‚¹ãƒˆã®èƒŒæ™¯è‰²\n"
+		L"bgList2=ãƒªã‚¹ãƒˆã®èƒŒæ™¯è‰²(äº¤äº’)\n"
+		L"fgList=ãƒªã‚¹ãƒˆã®æ–‡å­—è‰²\n"
+		L"bgArc=ä»®æƒ³ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®èƒŒæ™¯è‰²\n"
+		L"bgFind=çµæœãƒªã‚¹ãƒˆã®èƒŒæ™¯è‰²\n"
+		L"bgWork=ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã®èƒŒæ™¯è‰²\n"
+		L"bgFTP=FTPãƒªãƒ¢ãƒ¼ãƒˆå´ã®èƒŒæ™¯è‰²\n"
+		L"bgADS=ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ä¸€è¦§ã®èƒŒæ™¯è‰²\n"
+		L"selItem=|é¸æŠé …ç›®ã®èƒŒæ™¯è‰²\n"
+		L"oppItem=åå¯¾ãƒ‘ã‚¹é¸æŠé …ç›®ã®èƒŒæ™¯è‰²\n"
+		L"fgSelItem=é¸æŠé …ç›®ã®æ–‡å­—è‰²\n"
+		L"bgMark=æ ãƒãƒ¼ã‚¯é …ç›®ã®èƒŒæ™¯è‰²\n"
+		L"matchItem=INC.ã‚µãƒ¼ãƒã®ãƒãƒƒãƒé …ç›®èƒŒæ™¯è‰²\n"
+		L"Differ=çµæœãƒªã‚¹ãƒˆã®ç›¸é•ç®‡æ‰€èƒŒæ™¯è‰²\n"
+		L"DifferN=çµæœãƒªã‚¹ãƒˆã®æ³¨ç›®ç®‡æ‰€èƒŒæ™¯è‰²\n"
+		L"Folder=|ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®æ–‡å­—è‰²\n"
+		L"SymLink=ã‚·ãƒ³ãƒœãƒªãƒƒã‚¯ãƒªãƒ³ã‚¯/ã‚¸ãƒ£ãƒ³ã‚¯ã‚·ãƒ§ãƒ³ã®æ–‡å­—è‰²\n"
+		L"Protect=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª(å‰Šé™¤åˆ¶é™)ã®æ–‡å­—è‰²\n"
+		L"ReadOnly=èª­ã¿è¾¼ã¿å°‚ç”¨å±æ€§ã®æ–‡å­—è‰²\n"
+		L"Hidden=éš ã—å±æ€§ã®æ–‡å­—è‰²\n"
+		L"System=ã‚·ã‚¹ãƒ†ãƒ å±æ€§ã®æ–‡å­—è‰²\n"
+		L"Compress=åœ§ç¸®å±æ€§ã®æ–‡å­—è‰²\n"
+		L"fgSpace=ç©ºç™½è¨˜å·ã®æ–‡å­—è‰²\n"
+		L"fgTagNam=ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®ã‚¿ã‚°è‰²\n"
+		L"InvItem=ç„¡åŠ¹ãªé …ç›®ã®æ–‡å­—è‰²\n"
+		L"Cursor=ãƒ©ã‚¤ãƒ³ã‚«ãƒ¼ã‚½ãƒ«ã®è‰²\n"
+		L"bgScrBar=|ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ã®èƒŒæ™¯è‰²\n"
+		L"bgScrKnob=ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ–ã®è‰²\n"
+		L"frScrKnob=ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ–ã®è¼ªéƒ­è‰²\n"
+		L"bgActKnob=ãƒ‰ãƒ©ãƒƒã‚°æ™‚ã®ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ–è‰²\n"
+		L"lnScrHit=ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ã®ãƒ’ãƒƒãƒˆä½ç½®\n"
+		L"lnScrSel=ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼ã®é¸æŠä½ç½®(FL)\n"
+		L"bgTlBar1=|ãƒ„ãƒ¼ãƒ«ãƒãƒ¼ã®ã‚°ãƒ©ãƒ‡ãƒ¼ã‚·ãƒ§ãƒ³é–‹å§‹è‰²\n"
+		L"bgTlBar2=ãƒ„ãƒ¼ãƒ«ãƒãƒ¼ã®ã‚°ãƒ©ãƒ‡ãƒ¼ã‚·ãƒ§ãƒ³çµ‚äº†è‰²\n"
+		L"fgTlBar=ãƒ„ãƒ¼ãƒ«ãƒãƒ¼ã®æ–‡å­—è‰²\n"
+		L"htTlBar=ãƒ„ãƒ¼ãƒ«ãƒãƒ¼ã®ãƒ›ãƒƒãƒˆãƒˆãƒ©ãƒƒã‚­ãƒ³ã‚°è‰²\n"
+		L"Splitter=åˆ†å‰²å¢ƒç•Œç·š\n"
+		L"bgTabBar=|ã‚¿ãƒ–ãƒãƒ¼ã®èƒŒæ™¯è‰²\n"
+		L"bgActTab=ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚¿ãƒ–ã®èƒŒæ™¯è‰²\n"
+		L"bgInAcTab=éã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚¿ãƒ–ã®èƒŒæ™¯è‰²\n"
+		L"frmTab=ã‚¿ãƒ–ã®è¼ªéƒ­ç·š\n"
+		L"fgTab=ã‚¿ãƒ–ã®æ–‡å­—è‰²\n"
+		L"bgListHdr=|ãƒªã‚¹ãƒˆãƒ˜ãƒƒãƒ€ã®èƒŒæ™¯è‰²\n"
+		L"fgListHdr=ãƒªã‚¹ãƒˆãƒ˜ãƒƒãƒ€ã®æ–‡å­—è‰²\n"
+		L"bgDirInf=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªæƒ…å ±ã®èƒŒæ™¯è‰²\n"
+		L"fgDirInf=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªæƒ…å ±ã®æ–‡å­—è‰²\n"
+		L"bgDirRel=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé–¢ä¿‚ã®èƒŒæ™¯è‰²\n"
+		L"fgDirRel=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªé–¢ä¿‚ã®æ–‡å­—è‰²\n"
+		L"bdrDirB=ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªæƒ…å ±ã®ä¸‹å¢ƒç•Œç·š\n"
+		L"bgDrvInf=ãƒ‰ãƒ©ã‚¤ãƒ–æƒ…å ±ã®èƒŒæ™¯è‰²\n"
+		L"fgDrvInf=ãƒ‰ãƒ©ã‚¤ãƒ–æƒ…å ±ã®æ–‡å­—è‰²\n"
+		L"bdrDrvT=ãƒ‰ãƒ©ã‚¤ãƒ–æƒ…å ±ã®ä¸Šå¢ƒç•Œç·š\n"
+		L"bgInf=|ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã®èƒŒæ™¯è‰²\n"
+		L"fgInf=ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã®æ–‡å­—è‰²\n"
+		L"fgInfNam=ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã®é …ç›®åæ–‡å­—è‰²\n"
+		L"fgInfEmp=ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã®å¼·èª¿æ–‡å­—è‰²\n"
+		L"bgTxtPrv=ãƒ†ã‚­ã‚¹ãƒˆãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®èƒŒæ™¯è‰²\n"
+		L"fgTxtPrv=ãƒ†ã‚­ã‚¹ãƒˆãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®æ–‡å­—è‰²\n"
+		L"bgLog=ãƒ­ã‚°ã®èƒŒæ™¯è‰²\n"
+		L"fgLog=ãƒ­ã‚°ã®æ–‡å­—è‰²\n"
+		L"bgTask=ã‚¿ã‚¹ã‚¯çŠ¶æ…‹è¡¨ç¤ºã®èƒŒæ™¯è‰²\n"
+		L"fgPrgBar=é€²æ—ãƒãƒ¼è‰²\n"
+		L"bgPrgBar=é€²æ—èƒŒæ™¯è‰²\n"
+		L"Error=ã‚¨ãƒ©ãƒ¼/æ³¨æ„ã®æ–‡å­—è‰²\n"
+		L"bgInfHdr=|æƒ…å ±ãƒ˜ãƒƒãƒ€ã®èƒŒæ™¯è‰²\n"
+		L"fgInfHdr=æƒ…å ±ãƒ˜ãƒƒãƒ€ã®æ–‡å­—è‰²\n"
+		L"bgView=|ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã®èƒŒæ™¯è‰²\n"
+		L"fgView=ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã®æ–‡å­—è‰²\n"
+		L"Margin=ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã®ä½™ç™½ç™½\n"
+		L"bgRuler=ãƒ«ãƒ¼ãƒ©ã®èƒŒæ™¯è‰²\n"
+		L"fgRuler=ãƒ«ãƒ¼ãƒ©ã®ç›®ç››è‰²\n"
+		L"bgLineNo=è¡Œç•ªå·èƒŒæ™¯è‰²\n"
+		L"LineNo=è¡Œç•ªå·æ–‡å­—è‰²\n"
+		L"Mark=è¡Œãƒãƒ¼ã‚¯\n"
+		L"bdrLine=è¡Œç•ªå·å¢ƒç•Œç·š\n"
+		L"Indent=ã‚¤ãƒ³ãƒ‡ãƒ³ãƒˆã‚¬ã‚¤ãƒ‰\n"
+		L"Indent2=ã‚¤ãƒ³ãƒ‡ãƒ³ãƒˆã‚¬ã‚¤ãƒ‰(äº¤äº’)\n"
+		L"bdrFold=æŠ˜ã‚Šè¿”ã—å¢ƒç•Œç·š\n"
+		L"bdrFixed=å›ºå®šé•·è¡¨ç¤ºã®ç¸¦ç½«ç·š\n"
+		L"Comment=|ã‚³ãƒ¡ãƒ³ãƒˆã®æ–‡å­—è‰²\n"
+		L"Strings=æ–‡å­—åˆ—ã®æ–‡å­—è‰²\n"
+		L"Reserved=äºˆç´„èªã®æ–‡å­—è‰²\n"
+		L"Symbol=ã‚·ãƒ³ãƒœãƒ«ã®æ–‡å­—è‰²\n"
+		L"Numeric=æ•°å€¤ã®æ–‡å­—è‰²\n"
+		L"fgEmpBin1=ãƒã‚¤ãƒŠãƒªå¼·èª¿æ–‡å­—è‰²1\n"
+		L"fgEmpBin2=ãƒã‚¤ãƒŠãƒªå¼·èª¿æ–‡å­—è‰²2\n"
+		L"fgEmpBin3=ãƒã‚¤ãƒŠãƒªå¼·èª¿æ–‡å­—è‰²3\n"
+		L"Headline=è¦‹å‡ºã—ã®æ–‡å­—è‰²\n"
+		L"Ruby=ãƒ«ãƒ“\n"
+		L"URL=URLã®æ–‡å­—è‰²\n"
+		L"LocalLink=ãƒ­ãƒ¼ã‚«ãƒ«ãƒ•ã‚¡ã‚¤ãƒ«ã¸ã®ãƒªãƒ³ã‚¯\n"
+		L"fgEmp=å¼·èª¿æ–‡å­—è‰²\n"
+		L"bgEmp=å¼·èª¿èƒŒæ™¯è‰²\n"
+		L"TAB=ã‚¿ãƒ–è¡¨ç¤ºè‰²\n"
+		L"CR=æ”¹è¡Œè¡¨ç¤ºè‰²\n"
+		L"HR=ç½«ç·šã®è‰²\n"
+		L"Ctrl=ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã‚³ãƒ¼ãƒ‰\n"
+		L"fgPair=å¯¾å¿œã™ã‚‹æ‹¬å¼§ã®æ–‡å­—è‰²\n"
+		L"bgImage=|ç”»åƒã®èƒŒæ™¯è‰²\n"
+		L"bgDblPg=è¦‹é–‹ãè¡¨ç¤ºã®ä½™ç™½è‰²\n"
+		L"bgWMF=ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«ã®èƒŒæ™¯è‰²\n"
+		L"bdrThumb=ã‚µãƒ ãƒã‚¤ãƒ«ã®å¢ƒç•Œç·š\n"
+		L"ThumbExif=ã‚µãƒ ãƒã‚¤ãƒ«ã®Exifæƒ…å ±\n"
+		L"ImgGrid=ç”»åƒåˆ†å‰²ã‚°ãƒªãƒƒãƒ‰\n"
+		L"GrBack=|ã‚°ãƒ©ãƒ•ã®èƒŒæ™¯è‰²\n"
+		L"GrLine=ã‚°ãƒ©ãƒ•ã®ãƒ©ã‚¤ãƒ³\n"
+		L"GrGrid=ã‚°ãƒ©ãƒ•ã®ã‚°ãƒªãƒƒãƒ‰\n"
+		L"GrText=ã‚°ãƒ©ãƒ•ã®æ–‡å­—è‰²\n"
+		L"GitHEAD=|Git: HEADãƒãƒ¼ã‚¯\n"
+		L"GitMark=Git: ã‚³ãƒŸãƒƒãƒˆãƒãƒ¼ã‚¯\n"
+		L"GitBra=Git: ãƒ–ãƒ©ãƒ³ãƒ\n"
+		L"GitBraR=Git: ãƒªãƒ¢ãƒ¼ãƒˆå‚ç…§\n"
+		L"GitTag=Git: ã‚¿ã‚°\n"
+		L"GitHash=Git: ãƒãƒƒã‚·ãƒ¥\n"
+		L"GitIns=Git: + è¡Œ\n"
+		L"GitDel=Git: - è¡Œ\n"
+		L"bgOptTab=|ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªè¨­å®šã‚¿ãƒ–ã®èƒŒæ™¯è‰²\n"
+		L"fgOptTab=ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªè¨­å®šã‚¿ãƒ–ã®æ–‡å­—è‰²\n"
+		L"OptFind=ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šã®æ¤œç´¢çµæœ\n"
+		L"bgTips=|ãƒ„ãƒ¼ãƒ«ãƒãƒƒãƒ—ã®èƒŒæ™¯è‰²\n"
+		L"fgTips=ãƒ„ãƒ¼ãƒ«ãƒãƒƒãƒ—ã®æ–‡å­—è‰²\n"
+		L"bgHint=ãƒ’ãƒ³ãƒˆè¡¨ç¤ºã®èƒŒæ™¯è‰²\n"
+		L"fgHint=ãƒ’ãƒ³ãƒˆè¡¨ç¤ºã®æ–‡å­—è‰²\n"
+		L"bgWarn=è­¦å‘Šè¡¨ç¤ºã®èƒŒæ™¯è‰²\n"
+		L"TlBorder=|ãƒ„ãƒ¼ãƒ«ã‚¦ã‚¤ãƒ³ãƒ‰ã‚¦ã®å¢ƒç•Œç·š\n";
 
 	TimColListBox->Items->Text =
-		"Tim1H=1ŠÔˆÈ“à\n"
-		"Tim3H=3ŠÔˆÈ“à\n"
-		"Tim6H=6ŠÔˆÈ“à\n"
-		"Tim1D=1“úˆÈ“à\n"
-		"Tim3D=3“úˆÈ“à\n"
-		"Tim7D=7“úˆÈ“à\n"
-		"Tim1M=1ƒ–ŒˆÈ“à\n"
-		"Tim3M=3ƒ–ŒˆÈ“à\n"
-		"Tim6M=6ƒ–ŒˆÈ“à\n"
-		"Tim1Y=1”NˆÈ“à\n"
-		"Tim3Y=3”NˆÈ“à\n"
-		"TimOld=‚»‚ê‚æ‚è‘O\n"
-		"Size4G=|4GBˆÈã\n"
-		"Size2G=2GBˆÈã\n"
-		"Size1G=1GBˆÈã\n"
-		"Size512M=512MBˆÈã\n"
-		"Size256M=256MBˆÈã\n"
-		"Size128M=128MBˆÈã\n"
-		"Size64M=64MBˆÈã\n"
-		"Size32M=32MBˆÈã\n"
-		"Size16M=16MBˆÈã\n"
-		"Size1M=1MBˆÈã\n"
-		"Size1K=1KBˆÈã\n"
-		"SizeLT=1KB–¢–\n"
-		"Size0=0\n";
+		L"Tim1H=1æ™‚é–“ä»¥å†…\n"
+		L"Tim3H=3æ™‚é–“ä»¥å†…\n"
+		L"Tim6H=6æ™‚é–“ä»¥å†…\n"
+		L"Tim1D=1æ—¥ä»¥å†…\n"
+		L"Tim3D=3æ—¥ä»¥å†…\n"
+		L"Tim7D=7æ—¥ä»¥å†…\n"
+		L"Tim1M=1ãƒ¶æœˆä»¥å†…\n"
+		L"Tim3M=3ãƒ¶æœˆä»¥å†…\n"
+		L"Tim6M=6ãƒ¶æœˆä»¥å†…\n"
+		L"Tim1Y=1å¹´ä»¥å†…\n"
+		L"Tim3Y=3å¹´ä»¥å†…\n"
+		L"TimOld=ãã‚Œã‚ˆã‚Šå‰\n"
+		L"Size4G=|4GBä»¥ä¸Š\n"
+		L"Size2G=2GBä»¥ä¸Š\n"
+		L"Size1G=1GBä»¥ä¸Š\n"
+		L"Size512M=512MBä»¥ä¸Š\n"
+		L"Size256M=256MBä»¥ä¸Š\n"
+		L"Size128M=128MBä»¥ä¸Š\n"
+		L"Size64M=64MBä»¥ä¸Š\n"
+		L"Size32M=32MBä»¥ä¸Š\n"
+		L"Size16M=16MBä»¥ä¸Š\n"
+		L"Size1M=1MBä»¥ä¸Š\n"
+		L"Size1K=1KBä»¥ä¸Š\n"
+		L"SizeLT=1KBæœªæº€\n"
+		L"Size0=0\n";
 
 	set_ComboBoxText(BgImgModeComboBox,
-		_T("”ñ•\¦\n")
-		_T("2‰æ–Ê‚É“n‚Á‚Ä•\¦\n")
-		_T("‚»‚ê‚¼‚ê‚É•\¦\n")
-		_T("ƒfƒXƒNƒgƒbƒv”wŒi‚ğ•\¦\n"));
+		L"éè¡¨ç¤º\n"
+		L"2ç”»é¢ã«æ¸¡ã£ã¦è¡¨ç¤º\n"
+		L"ãã‚Œãã‚Œã«è¡¨ç¤º\n"
+		L"ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—èƒŒæ™¯ã‚’è¡¨ç¤º\n");
 	set_ComboBoxText(BgImgSubModeComboBox,
-		_T("’†‰›‚É•\¦\n")
-		_T("•À‚×‚Ä•\¦\n")
-		_T("•\¦ƒTƒCƒY‚ÉƒXƒgƒŒƒbƒ`\n")
-		_T("•\¦ƒTƒCƒY‚É‡‚í‚¹‚ÄØ‚èo‚µ\n"));
+		L"ä¸­å¤®ã«è¡¨ç¤º\n"
+		L"ä¸¦ã¹ã¦è¡¨ç¤º\n"
+		L"è¡¨ç¤ºã‚µã‚¤ã‚ºã«ã‚¹ãƒˆãƒ¬ãƒƒãƒ\n"
+		L"è¡¨ç¤ºã‚µã‚¤ã‚ºã«åˆã‚ã›ã¦åˆ‡ã‚Šå‡ºã—\n");
 
-	//ƒ}ƒEƒXƒzƒC[ƒ‹
+	//ãƒã‚¦ã‚¹ãƒ›ã‚¤ãƒ¼ãƒ«
 	set_ComboBoxText(WheelCmdF0ComboBox,
-		_T("AlphaBlend_+32/AlphaBlend_-32\n")
-		_T("BackDirHist/ForwardDirHist\n")
-		_T("BorderLeft/BorderRight\n")
-		_T("CursorUp/CursorDown\n")
-		_T("PageUp/PageDown\n")
-		_T("PrevDrive/NextDrive\n")
-		_T("PrevNyanFi/NextNyanFi\n")
-		_T("PrevTab/NextTab\n")
-		_T("ScrollUp/ScrollDown\n")
-		_T("ScrollUpLog/ScrollDownLog\n")
-		_T("ScrollUpText/ScrollDownText\n")
-		_T("SetSubSize_-16/SetSubSize_+16\n")
-		_T("ZoomIn/ZoomOut\n"));
+		L"AlphaBlend_+32/AlphaBlend_-32\n"
+		L"BackDirHist/ForwardDirHist\n"
+		L"BorderLeft/BorderRight\n"
+		L"CursorUp/CursorDown\n"
+		L"PageUp/PageDown\n"
+		L"PrevDrive/NextDrive\n"
+		L"PrevNyanFi/NextNyanFi\n"
+		L"PrevTab/NextTab\n"
+		L"ScrollUp/ScrollDown\n"
+		L"ScrollUpLog/ScrollDownLog\n"
+		L"ScrollUpText/ScrollDownText\n"
+		L"SetSubSize_-16/SetSubSize_+16\n"
+		L"ZoomIn/ZoomOut\n");
 	WheelCmdF1ComboBox->Items->Assign(WheelCmdF0ComboBox->Items);
 	WheelCmdF2ComboBox->Items->Assign(WheelCmdF0ComboBox->Items);
 	WheelCmdF3ComboBox->Items->Assign(WheelCmdF0ComboBox->Items);
 
 	set_ComboBoxText(WheelCmdV0ComboBox,
-		_T("AlphaBlend_+32/AlphaBlend_-32\n")
-		_T("CursorUp/CursorDown\n")
-		_T("PageUp/PageDown\n")
-		_T("PrevFile/NextFile\n")
-		_T("PrevNyanFi/NextNyanFi\n")
-		_T("ScrollCursorUp/ScrollCursorDown\n")
-		_T("ScrollUp/ScrollDown\n")
-		_T("ZoomIn/ZoomOut\n"));
+		L"AlphaBlend_+32/AlphaBlend_-32\n"
+		L"CursorUp/CursorDown\n"
+		L"PageUp/PageDown\n"
+		L"PrevFile/NextFile\n"
+		L"PrevNyanFi/NextNyanFi\n"
+		L"ScrollCursorUp/ScrollCursorDown\n"
+		L"ScrollUp/ScrollDown\n"
+		L"ZoomIn/ZoomOut\n");
 	WheelCmdV1ComboBox->Items->Assign(WheelCmdV0ComboBox->Items);
 	WheelCmdV2ComboBox->Items->Assign(WheelCmdV0ComboBox->Items);
 	WheelCmdV3ComboBox->Items->Assign(WheelCmdV0ComboBox->Items);
 
 	set_ComboBoxText(WheelCmdI0ComboBox,
-		_T("AlphaBlend_+32/AlphaBlend_-32\n")
-		_T("PrevFile/NextFile\n")
-		_T("PrevNyanFi/NextNyanFi\n")
-		_T("PrevPage/NextPage\n")
-		_T("RotateLeft/RotateRight\n")
-		_T("ScrollLeft/ScrollRight\n")
-		_T("ScrollUp/ScrollDown\n")
-		_T("ZoomIn/ZoomOut\n"));
+		L"AlphaBlend_+32/AlphaBlend_-32\n"
+		L"PrevFile/NextFile\n"
+		L"PrevNyanFi/NextNyanFi\n"
+		L"PrevPage/NextPage\n"
+		L"RotateLeft/RotateRight\n"
+		L"ScrollLeft/ScrollRight\n"
+		L"ScrollUp/ScrollDown\n"
+		L"ZoomIn/ZoomOut\n");
 	WheelCmdI1ComboBox->Items->Assign(WheelCmdI0ComboBox->Items);
 	WheelCmdI2ComboBox->Items->Assign(WheelCmdI0ComboBox->Items);
 	WheelCmdI3ComboBox->Items->Assign(WheelCmdI0ComboBox->Items);
 
-	//ƒ}ƒEƒXƒ{ƒ^ƒ“
+	//ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³
 	set_ComboBoxText(WheelBtnF0ComboBox,
-		_T("AlphaBlend\n")
-		_T("BackDirHist\n")
-		_T("EqualListWidth\n")
-		_T("ForwardDirHist\n")
-		_T("HomeWorkList\n")
-		_T("ToParent\n")
-		_T("ToRoot\n")
-		_T("ZoomReset\n"));
+		L"AlphaBlend\n"
+		L"BackDirHist\n"
+		L"EqualListWidth\n"
+		L"ForwardDirHist\n"
+		L"HomeWorkList\n"
+		L"ToParent\n"
+		L"ToRoot\n"
+		L"ZoomReset\n");
 	WheelBtnF1ComboBox->Items->Assign(WheelBtnF0ComboBox->Items);
 	WheelBtnF2ComboBox->Items->Assign(WheelBtnF0ComboBox->Items);
 	WheelBtnF3ComboBox->Items->Assign(WheelBtnF0ComboBox->Items);
 
 	set_ComboBoxText(X1BtnFComboBox,
-		_T("BackDirHist\n")
-		_T("ForwardDirHist\n")
-		_T("NextDrive\n")
-		_T("NextNyanFi\n")
-		_T("NextTab\n")
-		_T("PageDown\n")
-		_T("PageUp\n")
-		_T("PrevDrive\n")
-		_T("PrevNyanFi\n")
-		_T("PrevTab\n")
-		_T("ToParent\n"));
+		L"BackDirHist\n"
+		L"ForwardDirHist\n"
+		L"NextDrive\n"
+		L"NextNyanFi\n"
+		L"NextTab\n"
+		L"PageDown\n"
+		L"PageUp\n"
+		L"PrevDrive\n"
+		L"PrevNyanFi\n"
+		L"PrevTab\n"
+		L"ToParent\n");
 	X2BtnFComboBox->Items->Assign(X1BtnFComboBox->Items);
 
 	set_ComboBoxText(WheelBtnVComboBox,
-		_T("AlphaBlend\n")
-		_T("Close\n")
-		_T("TextEnd\n")
-		_T("TextTop\n")
-		_T("ZoomReset\n"));
+		L"AlphaBlend\n"
+		L"Close\n"
+		L"TextEnd\n"
+		L"TextTop\n"
+		L"ZoomReset\n");
 
 	set_ComboBoxText(X1BtnVComboBox,
-		_T("BackViewHist\n")
-		_T("NextFile\n")
-		_T("NextNyanFi\n")
-		_T("PageDown\n")
-		_T("PageUp\n")
-		_T("PrevFile\n")
-		_T("PrevNyanFi\n"));
+		L"BackViewHist\n"
+		L"NextFile\n"
+		L"NextNyanFi\n"
+		L"PageDown\n"
+		L"PageUp\n"
+		L"PrevFile\n"
+		L"PrevNyanFi\n");
 	X2BtnVComboBox->Items->Assign(X1BtnVComboBox->Items);
 
 	set_ComboBoxText(WheelBtnIComboBox,
-		_T("AlphaBlend\n")
-		_T("Close\n")
-		_T("EndFile\n")
-		_T("FittedSize\n")
-		_T("FullScreen\n")
-		_T("TopFile\n"));
+		L"AlphaBlend\n"
+		L"Close\n"
+		L"EndFile\n"
+		L"FittedSize\n"
+		L"FullScreen\n"
+		L"TopFile\n");
 
 	set_ComboBoxText(X1BtnIComboBox,
-		_T("Histogram\n")
-		_T("Loupe\n")
-		_T("NextFile\n")
-		_T("NextNyanFi\n")
-		_T("NextPage\n")
-		_T("PrevFile\n")
-		_T("PrevNyanFi\n")
-		_T("PrevPage\n")
-		_T("ThumbnailEx\n")
-		_T("Thumbnail\n")
-		_T("WarnHighlight\n"));
+		L"Histogram\n"
+		L"Loupe\n"
+		L"NextFile\n"
+		L"NextNyanFi\n"
+		L"NextPage\n"
+		L"PrevFile\n"
+		L"PrevNyanFi\n"
+		L"PrevPage\n"
+		L"ThumbnailEx\n"
+		L"Thumbnail\n"
+		L"WarnHighlight\n");
 	X2BtnIComboBox->Items->Assign(X1BtnIComboBox->Items);
 
 	set_ComboBoxText(MenuCmdComboBox,
-		_T("MaskSel      ƒ}ƒXƒN‚ÉŠY“–‚·‚éƒtƒ@ƒCƒ‹‚ğ‘I‘ğ\n")
-		_T("MaskDel      ƒ}ƒXƒN‚ÉŠY“–‚·‚éƒtƒ@ƒCƒ‹‚ğíœ\n")
-		_T("MaskCopy     ƒ}ƒXƒN‚ÉŠY“–‚·‚éƒtƒ@ƒCƒ‹‚ğƒRƒs[\n")
-		_T("MaskMove     ƒ}ƒXƒN‚ÉŠY“–‚·‚éƒtƒ@ƒCƒ‹‚ğˆÚ“®\n")
-		_T("MaskPack     ƒ}ƒXƒN‚ÉŠY“–‚·‚éƒtƒ@ƒCƒ‹‚ğˆ³k\n")
-		_T("ExeCommands  w’è‚µ‚½ƒRƒ}ƒ“ƒh‚ğÀs\n"));
+		L"MaskSel      ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹ãƒ•ã‚¡ã‚¤ãƒ«ã‚’é¸æŠ\n"
+		L"MaskDel      ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å‰Šé™¤\n"
+		L"MaskCopy     ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ã‚³ãƒ”ãƒ¼\n"
+		L"MaskMove     ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ç§»å‹•\n"
+		L"MaskPack     ãƒã‚¹ã‚¯ã«è©²å½“ã™ã‚‹ãƒ•ã‚¡ã‚¤ãƒ«ã‚’åœ§ç¸®\n"
+		L"ExeCommands  æŒ‡å®šã—ãŸã‚³ãƒãƒ³ãƒ‰ã‚’å®Ÿè¡Œ\n");
 	RefMenuPrmBtn->Enabled = false;
 
 	set_ComboBoxText(AppPrmComboBox,
-		_T("\n")
-		_T("FA : ˆê——‘¤\n")
-		_T("FL : ƒ‰ƒ“ƒ`ƒƒ[‘¤\n")
-		_T("FI : ƒ‰ƒ“ƒ`ƒƒ[‘¤(INC.)\n")
-		_T("AO : ˆê——‚Ì‚İ•\¦\n")
-		_T("LO : ƒ‰ƒ“ƒ`ƒƒ[‚Ì‚İ•\¦\n")
-		_T("LI : ƒ‰ƒ“ƒ`ƒƒ[‚Ì‚İ(INC.)\n")
-		_T("FZ : ‚ ‚¢‚Ü‚¢ŒŸõ(INC.)\n")
-		_T("AS : ƒXƒ^[ƒgƒƒjƒ…[’Ç‰Á\n"));
+		L"\n"
+		L"FA : ä¸€è¦§å´\n"
+		L"FL : ãƒ©ãƒ³ãƒãƒ£ãƒ¼å´\n"
+		L"FI : ãƒ©ãƒ³ãƒãƒ£ãƒ¼å´(INC.)\n"
+		L"AO : ä¸€è¦§ã®ã¿è¡¨ç¤º\n"
+		L"LO : ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®ã¿è¡¨ç¤º\n"
+		L"LI : ãƒ©ãƒ³ãƒãƒ£ãƒ¼ã®ã¿(INC.)\n"
+		L"FZ : ã‚ã„ã¾ã„æ¤œç´¢(INC.)\n"
+		L"AS : ã‚¹ã‚¿ãƒ¼ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼è¿½åŠ \n");
 
-	set_ComboBoxText(OpenByModeComboBox, _T("‚»‚Ì‚Ü‚Ü\nWindows‚ÌŠÖ˜A•t‚¯‚ÅŠJ‚­\n•W€‚Ì Enter ƒL[“®ì\n"));
+	set_ComboBoxText(OpenByModeComboBox, L"ãã®ã¾ã¾\nWindowsã®é–¢é€£ä»˜ã‘ã§é–‹ã\næ¨™æº–ã® Enter ã‚­ãƒ¼å‹•ä½œ\n");
 
 	set_ComboBoxText(DblClickFlComboBox,
-		_T("•W€‚Ì Enter ƒL[“®ì (OpenStandard)\n")
-		_T("Windows‚ÌŠÖ˜A•t‚¯‚ÅŠJ‚­ (OpenByWin)\n")
-		_T("“Æ©‚ÌŠÖ˜A•t‚¯‚ÅŠJ‚­ (OpenByApp)\n"));
+		L"æ¨™æº–ã® Enter ã‚­ãƒ¼å‹•ä½œ (OpenStandard)\n"
+		L"Windowsã®é–¢é€£ä»˜ã‘ã§é–‹ã (OpenByWin)\n"
+		L"ç‹¬è‡ªã®é–¢é€£ä»˜ã‘ã§é–‹ã (OpenByApp)\n");
 
-	set_ComboBoxText(DefDropComboBox, _T("Windows •W€\ní‚ÉƒRƒs[\ní‚ÉˆÚ“®\n"));
+	set_ComboBoxText(DefDropComboBox, L"Windows æ¨™æº–\nå¸¸ã«ã‚³ãƒ”ãƒ¼\nå¸¸ã«ç§»å‹•\n");
 
 	set_ComboBoxText(StdCmdComboBox,
-		_T("Windows‚ÌŠÖ˜A•t‚¯‚ÅŠJ‚­ (OpenByWin)\n")
-		_T("“Æ©‚ÌŠÖ˜A•t‚¯‚ÅŠJ‚­ (OpenByApp)\n")
-		_T("ƒeƒLƒXƒgƒrƒ…[ƒA‚ÅŠJ‚­ (TextViewer)\n")
-		_T("ƒGƒfƒBƒ^‚ÅŠJ‚­ (FileEdit)\n")
-		_T("ƒoƒCƒiƒŠƒGƒfƒBƒ^‚ÅŠJ‚­ (BinaryEdit)\n")
-		_T("ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚ÄÀs (ExeCommands)\n")
-		_T("w’èƒRƒ}ƒ“ƒh‚ğÀs (ExeCommands_)\n"));
+		L"Windowsã®é–¢é€£ä»˜ã‘ã§é–‹ã (OpenByWin)\n"
+		L"ç‹¬è‡ªã®é–¢é€£ä»˜ã‘ã§é–‹ã (OpenByApp)\n"
+		L"ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã§é–‹ã (TextViewer)\n"
+		L"ã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã (FileEdit)\n"
+		L"ãƒã‚¤ãƒŠãƒªã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã (BinaryEdit)\n"
+		L"ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦å®Ÿè¡Œ (ExeCommands)\n"
+		L"æŒ‡å®šã‚³ãƒãƒ³ãƒ‰ã‚’å®Ÿè¡Œ (ExeCommands_)\n");
 
 	LayoutChanged  = false;
 	inh_KeySet	   = 0;
@@ -446,27 +449,27 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 	SndFindFinEdit->Hint   = hntstr;
 	SndWatchEdit->Hint	   = hntstr;
 
-	FExtMaxWidthEdit->Hint	   = "'W'‚Ì•‚ğŠî€‚É‚µ‚½•¶š”";
+	FExtMaxWidthEdit->Hint	   = L"'W'ã®å¹…ã‚’åŸºæº–ã«ã—ãŸæ–‡å­—æ•°";
 
-	HideAtrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowHideAtr"));
-	SysAtrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowSystemAtr"));
-	DelUseTrsCheckBox->Hint    = LoadUsrMsg(USTR_HintOptCmd, _T("UseTrash"));
-	ShowRulerCheckBox->Hint    = LoadUsrMsg(USTR_HintOptCmd, _T("ShowRuler"));
-	ShowIndentCheckBox->Hint   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowIndent"));
-	ShowLnNoCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowLineNo"));
-	LeftMarginEdit->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("SetMargin"));
-	ShowTabCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowTAB"));
-	ShowCrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowCR"));
-	FoldGroupBox->Hint		   = LoadUsrMsg(USTR_HintOptCmd, _T("SetWidth"));
-	FixedLimitEdit->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("FixedLen"));
-	ShowIconCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowIcon"));
-	ShowByteSizeCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, _T("ShowByteSize"));
-	ShowImgPrvCheckBox->Hint   = LoadUsrMsg(USTR_HintOptCmd, _T("ShowPreview"));
-	ShowFilePropCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, _T("ShowProperty"));
-	ShowMainMenuCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, _T("MenuBar"));
-	ScaleOptComboBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, _T("SetInterpolation"));
+	HideAtrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowHideAtr");
+	SysAtrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowSystemAtr");
+	DelUseTrsCheckBox->Hint    = LoadUsrMsg(USTR_HintOptCmd, L"UseTrash");
+	ShowRulerCheckBox->Hint    = LoadUsrMsg(USTR_HintOptCmd, L"ShowRuler");
+	ShowIndentCheckBox->Hint   = LoadUsrMsg(USTR_HintOptCmd, L"ShowIndent");
+	ShowLnNoCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowLineNo");
+	LeftMarginEdit->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"SetMargin");
+	ShowTabCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowTAB");
+	ShowCrCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowCR");
+	FoldGroupBox->Hint		   = LoadUsrMsg(USTR_HintOptCmd, L"SetWidth");
+	FixedLimitEdit->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"FixedLen");
+	ShowIconCheckBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"ShowIcon");
+	ShowByteSizeCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, L"ShowByteSize");
+	ShowImgPrvCheckBox->Hint   = LoadUsrMsg(USTR_HintOptCmd, L"ShowPreview");
+	ShowFilePropCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, L"ShowProperty");
+	ShowMainMenuCheckBox->Hint = LoadUsrMsg(USTR_HintOptCmd, L"MenuBar");
+	ScaleOptComboBox->Hint	   = LoadUsrMsg(USTR_HintOptCmd, L"SetInterpolation");
 
-	//ƒRƒ“ƒgƒ[ƒ‹‚Ìƒ^ƒO‚ÉA‘Î‰‚·‚é•Ï”‚Ìƒ|ƒCƒ“ƒ^‚ğİ’è
+	//ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã®ã‚¿ã‚°ã«ã€å¯¾å¿œã™ã‚‹å¤‰æ•°ã®ãƒã‚¤ãƒ³ã‚¿ã‚’è¨­å®š
 	//UnicodeString
 	GetFaviUrlEdit->Tag			= (NativeInt)&GetFaviconUrl;
 	L_IniPatEdit->Tag			= (NativeInt)&InitialPath[0];
@@ -846,7 +849,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 
 	cursor_Default();
 
-	//ƒhƒƒbƒvƒ^[ƒQƒbƒg‚ğİ’è
+	//ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã‚’è¨­å®š
 	usr_SH->AddTargetList(this, ToolExeEdit);
 	usr_SH->AddTargetList(this, TextEditorEdit);
 	usr_SH->AddTargetList(this, ImageEditorEdit);
@@ -876,27 +879,27 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	TlBarColChanged = false;
 	DlgFontChanged  = false;
 
-	//INIƒtƒ@ƒCƒ‹‚ªƒfƒtƒHƒ‹ƒg‚ÆˆÙ‚È‚éê‡Aƒtƒ@ƒCƒ‹–¼‚ğ•\¦
+	//INIãƒ•ã‚¡ã‚¤ãƒ«ãŒãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã¨ç•°ãªã‚‹å ´åˆã€ãƒ•ã‚¡ã‚¤ãƒ«åã‚’è¡¨ç¤º
 	UnicodeString inam = IniFile->FileName;
-	UnicodeString tit = KeySetOnly? "ƒL[İ’è" : "ƒIƒvƒVƒ‡ƒ“İ’è";
-	if (!SameText(inam, ChangeFileExt(Application->ExeName, ".INI")))
-		 tit.cat_sprintf(_T(" - %s"), to_relative_name(inam).c_str());
+	UnicodeString tit = KeySetOnly? L"ã‚­ãƒ¼è¨­å®š" : L"ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®š";
+	if (!SameText(inam, ChangeFileExt(Application->ExeName, L".INI")))
+		 tit.cat_sprintf(L" - %s", to_relative_name(inam).c_str());
 	Caption = tit;
 
 	//------------------------------------------------------------------
-	//ƒL[İ’è
+	//ã‚­ãƒ¼è¨­å®š
 	//------------------------------------------------------------------
 	set_ListBoxItemHi(KeyListBox);
-	InitializeListHeader(KeyHeaderControl, _T("ƒL[|ƒRƒ}ƒ“ƒh_ƒpƒ‰ƒ[ƒ^|à–¾|FƒL[•\¦–¼"), Font);
+	InitializeListHeader(KeyHeaderControl, L"ã‚­ãƒ¼|ã‚³ãƒãƒ³ãƒ‰_ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿|èª¬æ˜|Fã‚­ãƒ¼è¡¨ç¤ºå", Font);
 	TCanvas *cv = KeyListBox->Canvas;
 	cv->Font->Assign(KeyListBox->Font);
-	int w0 = cv->TextWidth("Shift+Ctrl+Alt+Space ");
+	int w0 = cv->TextWidth(L"Shift+Ctrl+Alt+Space ");
 	int w1 = get_CharWidth(cv, 40);
 	int w2 = KeyHeaderControl->ClientWidth - w0 - w1 - get_CharWidth(cv, 16)
 				- (get_SysMetricsForPPI(SM_CXVSCROLL, CurrentPPI) - SCALED_THIS(4));
 	set_HeaderSecWidth(KeyHeaderControl, 3, w0, w1, w2);
 
-	KeySortMode = IniFile->ReadIntGen(_T("OptKeySortMode"),	0);
+	KeySortMode = IniFile->ReadIntGen(L"OptKeySortMode",	0);
 	KeyFuncList->CustomSort(KeyComp_Key);
 
 	for (int i=0; i<MAX_KEYTABS; i++) {
@@ -912,9 +915,9 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	SetKeyComboBox();
 	PageControl1Change(NULL);
 
-	set_MigemoCheckBox(MigemoCheckBox, _T("OptKeyMigemo"));
+	set_MigemoCheckBox(MigemoCheckBox, L"OptKeyMigemo");
 
-	UnRegCmdCheckBox->Checked = IniFile->ReadBoolGen(_T("OptUnregCmd"));
+	UnRegCmdCheckBox->Checked = IniFile->ReadBoolGen(L"OptUnregCmd");
 	SetCmdCombo();
 
 	if (KeySetOnly) {
@@ -928,7 +931,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 		::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 		return;
 	}
-	//ƒL[İ’è‚Ì‚İ‚Ìê‡‚Í‚±‚±‚Ü‚Å
+	//ã‚­ãƒ¼è¨­å®šã®ã¿ã®å ´åˆã¯ã“ã“ã¾ã§
 	//--------------------------------------------------
 
 	InitializeOptListBox();
@@ -937,42 +940,42 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	ThumbOptComboBox->Items->Assign(InterpolationList);
 
 	DynamicArray<UnicodeString> styles = TStyleManager::StyleNames;
-	std::unique_ptr<TStringList> slst(new TStringList());
+	auto slst = std::make_unique<TStringList>();
 	for (int i=0; i<styles.Length; i++) slst->Add(styles[i]);
 	slst->Sort();
 	VclStyleComboBox->Items->Assign(slst.get());
 	VclStyleComboBox->ItemIndex = slst->IndexOf(VclStyle); 
 	if (VclStyleComboBox->ItemIndex==-1) VclStyleComboBox->ItemIndex = 0;
 
-	InitializeListHeader(ExtMenuHeader, _T("ƒLƒƒƒvƒVƒ‡ƒ“|ƒGƒCƒŠƒAƒX|İ’è"), Font);
+	InitializeListHeader(ExtMenuHeader, L"ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³|ã‚¨ã‚¤ãƒªã‚¢ã‚¹|è¨­å®š", Font);
 	THeaderSections *sp = ExtMenuHeader->Sections;
-	sp->Items[0]->Width = IniFile->ReadScaledIntGen(_T("ExtMenuColWidth0"),	200, this);
-	sp->Items[1]->Width = IniFile->ReadScaledIntGen(_T("ExtMenuColWidth1"),	120, this);
+	sp->Items[0]->Width = IniFile->ReadScaledIntGen(L"ExtMenuColWidth0",	200, this);
+	sp->Items[1]->Width = IniFile->ReadScaledIntGen(L"ExtMenuColWidth1",	120, this);
 	adjust_HeaderSecWidth(ExtMenuHeader, 2);
 
-	InitializeListHeader(ExtToolHeader, _T("ƒLƒƒƒvƒVƒ‡ƒ“|ƒGƒCƒŠƒAƒX|İ’è"), Font);
+	InitializeListHeader(ExtToolHeader, L"ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³|ã‚¨ã‚¤ãƒªã‚¢ã‚¹|è¨­å®š", Font);
 	sp = ExtToolHeader->Sections;
-	sp->Items[0]->Width = IniFile->ReadScaledIntGen(_T("ExtToolColWidth0"),	200, this);
-	sp->Items[1]->Width = IniFile->ReadScaledIntGen(_T("ExtToolColWidth1"),	120, this);
+	sp->Items[0]->Width = IniFile->ReadScaledIntGen(L"ExtToolColWidth0",	200, this);
+	sp->Items[1]->Width = IniFile->ReadScaledIntGen(L"ExtToolColWidth1",	120, this);
 	adjust_HeaderSecWidth(ExtToolHeader, 2);
 
 	L_IniMaskComboBox->Clear();
 	for (int i=0; i<PathMaskList->Count; i++) {
 		TStringDynArray itm_buf = get_csv_array(PathMaskList->Strings[i], 3, true);
-		if (itm_buf[2].IsEmpty() || SameStr(itm_buf[2], "*")) continue;
+		if (itm_buf[2].IsEmpty() || SameStr(itm_buf[2], L"*")) continue;
 		UnicodeString lbuf;
-		if (!itm_buf[1].IsEmpty()) lbuf.sprintf(_T(":%s:"), itm_buf[1].c_str());
+		if (!itm_buf[1].IsEmpty()) lbuf.sprintf(L":%s:", itm_buf[1].c_str());
 		L_IniMaskComboBox->Items->Add(lbuf + itm_buf[2]);
 	}
 	R_IniMaskComboBox->Items->Assign(L_IniMaskComboBox->Items);
 
 	VirDrvComboBox->Clear();
-	for (int i=0; i<26; i++) VirDrvComboBox->Items->Add(UnicodeString().sprintf(_T("%c"), 'A' + i));
+	for (int i=0; i<26; i++) VirDrvComboBox->Items->Add(UnicodeString().sprintf(L"%c", L'A' + i));
 
-	//ƒ^ƒO‚ğ—p‚¢‚ÄƒRƒ“ƒgƒ[ƒ‹‚É’l‚ğİ’è
+	//ã‚¿ã‚°ã‚’ç”¨ã„ã¦ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã«å€¤ã‚’è¨­å®š
 	BringOptionByTag(this);
 
-	//ƒ^ƒO‚ğ—p‚¢‚È‚¢İ’è
+	//ã‚¿ã‚°ã‚’ç”¨ã„ãªã„è¨­å®š
 	TempDirEdit->Text	 = TempPath;
 	MigemoDirEdit->Text  = MigemoPath;
 	LimitTxtEdit->Text	 = ViewTxtLimitSize/1024;
@@ -991,7 +994,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	}
 
 	ColBufList->Assign(ColorList);
-	ModalColorBox->Selected = (TColor)get_ListIntVal(ColBufList, "ModalScr", clBlack);
+	ModalColorBox->Selected = (TColor)get_ListIntVal(ColBufList.get(), L"ModalScr", clBlack);
 
 	AssociateListBox->Items->Assign(AssociateList);
 	EtcEditorListBox->Items->Assign(EtcEditorList);
@@ -1004,7 +1007,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	for (int i=0; i<usr_TAG->TagNameList->Count; i++) {
 		UnicodeString tag = usr_TAG->TagNameList->Strings[i];
 		TagColListBox->Items->Add(
-			UnicodeString().sprintf(_T("%s=%d"), tag.c_str(), usr_TAG->GetColor(tag, col_None)));
+			UnicodeString().sprintf(L"%s=%d", tag.c_str(), usr_TAG->GetColor(tag, col_None)));
 	}
 
 	TCheckListBox *lp = ExtMenuListBox;
@@ -1034,7 +1037,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	((IniWorkMode==1)? IniWork1RadioBtn : IniWork0RadioBtn)->Checked = true;
 	((IniWinMode==1)?  IniWin1RadioBtn  : IniWin0RadioBtn)->Checked  = true;
 
-	AsoSortCheckBox->Checked  = IniFile->ReadBoolGen(_T("OptAsoSort"));
+	AsoSortCheckBox->Checked  = IniFile->ReadBoolGen(L"OptAsoSort");
 
 	DlgMoveShiftCheckBox->Checked = ContainsText(DlgMoveShift, KeyStr_Shift);
 	DlgMoveCtrlCheckBox->Checked  = ContainsText(DlgMoveShift, KeyStr_Ctrl);
@@ -1047,25 +1050,25 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	HotShiftCheckBox->Checked	  = remove_text(kstr, KeyStr_Shift);
 	HotCtrlCheckBox->Checked	  = remove_text(kstr, KeyStr_Ctrl);
 	HotAltCheckBox->Checked 	  = remove_text(kstr, KeyStr_Alt);
-	HotWinCheckBox->Checked 	  = remove_text(kstr, _T("Win+"));
+	HotWinCheckBox->Checked 	  = remove_text(kstr, L"Win+");
 	HotKeyComboBox->ItemIndex	  = HotKeyComboBox->Items->IndexOf(kstr);
 
 	kstr = AppListHotKey;
 	AppShiftCheckBox->Checked	  = remove_text(kstr, KeyStr_Shift);
 	AppCtrlCheckBox->Checked	  = remove_text(kstr, KeyStr_Ctrl);
 	AppAltCheckBox->Checked 	  = remove_text(kstr, KeyStr_Alt);
-	AppWinCheckBox->Checked 	  = remove_text(kstr, _T("Win+"));
+	AppWinCheckBox->Checked 	  = remove_text(kstr, L"Win+");
 	AppKeyComboBox->ItemIndex	  = AppKeyComboBox->Items->IndexOf(kstr);
 
 	IniSeaShiftCheckBox->Checked  = ContainsText(IniSeaShift, KeyStr_Shift);
 	IniSeaCtrlCheckBox->Checked   = ContainsText(IniSeaShift, KeyStr_Ctrl);
 	IniSeaAltCheckBox->Checked	  = ContainsText(IniSeaShift, KeyStr_Alt);
 
-	//ƒCƒxƒ“ƒg
+	//ã‚¤ãƒ™ãƒ³ãƒˆ
 	EventListBox->Clear();
 	for (int i=0; i<MAX_EVENT_CMD; i++) {
 		EventListBox->Items->Add(
-			UnicodeString().sprintf(_T("%s\t%s"), EventCmdList[i].dsc, EventCmdList[i].sp->c_str()));
+			UnicodeString().sprintf(L"%s\t%s", EventCmdList[i].dsc, EventCmdList[i].sp->c_str()));
 	}
 	EventCmdsEdit->Text = EmptyStr;
 
@@ -1093,16 +1096,16 @@ void __fastcall TOptionDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	UserModule->UninitializeListBox();
 
 	THeaderSections *sp = ExtMenuHeader->Sections;
-	IniFile->WriteScaledIntGen(_T("ExtMenuColWidth0"),	sp->Items[0]->Width, this);
-	IniFile->WriteScaledIntGen(_T("ExtMenuColWidth1"),	sp->Items[1]->Width, this);
+	IniFile->WriteScaledIntGen(L"ExtMenuColWidth0",	sp->Items[0]->Width, this);
+	IniFile->WriteScaledIntGen(L"ExtMenuColWidth1",	sp->Items[1]->Width, this);
 	sp = ExtToolHeader->Sections;
-	IniFile->WriteScaledIntGen(_T("ExtToolColWidth0"),	sp->Items[0]->Width, this);
-	IniFile->WriteScaledIntGen(_T("ExtToolColWidth1"),	sp->Items[1]->Width, this);
+	IniFile->WriteScaledIntGen(L"ExtToolColWidth0",	sp->Items[0]->Width, this);
+	IniFile->WriteScaledIntGen(L"ExtToolColWidth1",	sp->Items[1]->Width, this);
 
-	IniFile->WriteIntGen(_T("OptKeySortMode"),	KeySortMode);
-	IniFile->WriteBoolGen(_T("OptKeyMigemo"),	MigemoCheckBox);
-	IniFile->WriteBoolGen(_T("OptUnregCmd"),	UnRegCmdCheckBox);
-	IniFile->WriteBoolGen(_T("OptAsoSort"),		AsoSortCheckBox);
+	IniFile->WriteIntGen(L"OptKeySortMode",	KeySortMode);
+	IniFile->WriteBoolGen(L"OptKeyMigemo",	MigemoCheckBox);
+	IniFile->WriteBoolGen(L"OptUnregCmd",	UnRegCmdCheckBox);
+	IniFile->WriteBoolGen(L"OptAsoSort",		AsoSortCheckBox);
 
 	KeySetOnly = false;
 
@@ -1111,16 +1114,6 @@ void __fastcall TOptionDlg::FormClose(TObject *Sender, TCloseAction &Action)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FormDestroy(TObject *Sender)
 {
-	delete FindMarkList;
-	delete SplashHint;
-
-	for (int i=0; i<FontBufList->Count; i++) delete (TFont*)FontBufList->Objects[i];
-	delete FontBufList;
-
-	delete ColBufList;
-
-	for (int i=0; i<MAX_KEYTABS; i++) delete KeyListBuf[i];
-	delete FKeyLabelBuf;
 }
 
 //---------------------------------------------------------------------------
@@ -1130,16 +1123,16 @@ bool __fastcall TOptionDlg::FormHelp(WORD Command, THelpEventData Data, bool &Ca
 		if (PageControl1->ActivePage==KeySetSheet && (CmdComboBox->Focused() || PrmComboBox->Focused())) {
 			UnicodeString topic;
 			switch (KeyTabControl->TabIndex) {
-			case 0: topic = HELPTOPIC_FL;	break;	//ƒtƒ@ƒCƒ‰[
-			case 1: topic = HELPTOPIC_IS;	break;	//INC.ƒT[ƒ`
-			case 2: topic = HELPTOPIC_TV;	break;	//ƒeƒLƒXƒgƒrƒ…[ƒA
-			case 3: topic = HELPTOPIC_IV;	break;	//ƒCƒ[ƒWƒrƒ…[ƒA
-			case 4: topic = HELPTOPIC_CILW;	break;	//ƒƒO
+			case 0: topic = HELPTOPIC_FL;	break;	//ãƒ•ã‚¡ã‚¤ãƒ©ãƒ¼
+			case 1: topic = HELPTOPIC_IS;	break;	//INC.ã‚µãƒ¼ãƒ
+			case 2: topic = HELPTOPIC_TV;	break;	//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢
+			case 3: topic = HELPTOPIC_IV;	break;	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
+			case 4: topic = HELPTOPIC_CILW;	break;	//ãƒ­ã‚°
 			}
 
-			UnicodeString kwd = get_tkn(CmdComboBox->Text, ' ');
-			if (topic.Pos('#')==0 && !kwd.IsEmpty() && !starts_Dollar(kwd))
-				topic.cat_sprintf(_T("#%s"), kwd.c_str());
+			UnicodeString kwd = get_tkn(CmdComboBox->Text, L' ');
+			if (topic.Pos(L'#')==0 && !kwd.IsEmpty() && !starts_Dollar(kwd))
+				topic.cat_sprintf(L"#%s", kwd.c_str());
 
 			HtmlHelpTopic(topic.c_str());
 		}
@@ -1154,7 +1147,7 @@ bool __fastcall TOptionDlg::FormHelp(WORD Command, THelpEventData Data, bool &Ca
 void __fastcall TOptionDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(KeyStr, "Ctrl+F")) {
+	if (SameText(KeyStr, L"Ctrl+F")) {
 		FindEdit->SetFocus();
 		Key = 0;
 	}
@@ -1176,7 +1169,7 @@ void __fastcall TOptionDlg::InitializeOptListBox()
 }
 
 //---------------------------------------------------------------------------
-//ƒOƒ‹[ƒv“à‚ÌƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì‘I‘ğó‘Ô‚ğ‚·‚×‚Ä‰ğœ
+//ã‚°ãƒ«ãƒ¼ãƒ—å†…ã®ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®é¸æŠçŠ¶æ…‹ã‚’ã™ã¹ã¦è§£é™¤
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::DeselectComboBox(TGroupBox *gp)
 {
@@ -1190,11 +1183,13 @@ void __fastcall TOptionDlg::DeselectComboBox(TGroupBox *gp)
 }
 
 //---------------------------------------------------------------------------
-//ƒƒbƒvó‚¯“ü‚ê
+//ãƒ­ãƒƒãƒ—å—ã‘å…¥ã‚Œ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::WmDropped(TMessage &msg)
 {
 	TWinControl *cp = (TWinControl *)msg.WParam;
+	if (!cp || !DroppedList || DroppedList->Count==0) return;
+
 	if (cp==ToolExeEdit)
 		SetExtToolExeName(DroppedList->Strings[0]);
 	else
@@ -1233,7 +1228,7 @@ void __fastcall TOptionDlg::PageControl1Change(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚Ì•`‰æ (ŒŸõŒ‹‰Ê‚Ì‹­’²•\¦)
+//ã‚¿ãƒ–ã®æç”» (æ¤œç´¢çµæœã®å¼·èª¿è¡¨ç¤º)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::PageControl1DrawTab(TCustomTabControl *Control, int TabIndex,
 	const TRect &Rect, bool Active)
@@ -1245,10 +1240,10 @@ void __fastcall TOptionDlg::PageControl1DrawTab(TCustomTabControl *Control, int 
 		cv->FillRect(Rect);
 	}
 	else {
-		//”wŒi
+		//èƒŒæ™¯
 		cv->Brush->Color = (PageControl1->Pages[TabIndex]->Tag==0)? (Active? col_bgOptTab : get_PanelColor()) : col_OptFind;
 		cv->FillRect(Rect);
-		//—ÖŠs
+		//è¼ªéƒ­
 		if (use_VclStyle() && !Active) {
 			cv->Pen->Style = psSolid;
 			cv->Pen->Width = 1;
@@ -1258,7 +1253,7 @@ void __fastcall TOptionDlg::PageControl1DrawTab(TCustomTabControl *Control, int 
 			cv->LineTo(Rect.Right, Rect.Top);
 			cv->LineTo(Rect.Right, Rect.Bottom);
 		}
-		//ƒ^ƒCƒgƒ‹
+		//ã‚¿ã‚¤ãƒˆãƒ«
 		cv->Font->Color = Active? col_fgOptTab : get_LabelColor();
 		cv->Font->Style = Active? (cv->Font->Style << fsBold) : (cv->Font->Style >> fsBold);
 		UnicodeString tstr = tp->Tabs->Strings[TabIndex];
@@ -1270,13 +1265,13 @@ void __fastcall TOptionDlg::PageControl1DrawTab(TCustomTabControl *Control, int 
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’èƒRƒ“ƒ{ƒ{ƒbƒNƒX‚ğİ’è
+//ã‚­ãƒ¼è¨­å®šã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SetKeyComboBox()
 {
 	UnicodeString kmd;
-	KeyKeyGroupBox->Caption = kmd.sprintf(_T("ƒL[ (%s)"), is_JpKeybd()? _T("JP") : _T("US"));
-	KeyboardLabel->Caption  = kmd.sprintf(_T("(%s)"), (::GetKeyboardType(0)==7)? _T("JP") : _T("US"));
+	KeyKeyGroupBox->Caption = kmd.sprintf(L"ã‚­ãƒ¼ (%s)", is_JpKeybd()? L"JP" : L"US");
+	KeyboardLabel->Caption  = kmd.sprintf(L"(%s)", (::GetKeyboardType(0)==7)? L"JP" : L"US");
 
 	assign_KeyList(KeyComboBox);
 	assign_KeyList(Key2ComboBox, true);
@@ -1287,7 +1282,7 @@ void __fastcall TOptionDlg::SetKeyComboBox()
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘I‘ğƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì“à•”ó‘Ô‚ğXV
+//ã‚­ãƒ¼é¸æŠã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®å†…éƒ¨çŠ¶æ…‹ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::UpdateKeyComboStt()
 {
@@ -1302,11 +1297,11 @@ void __fastcall TOptionDlg::UpdateKeyComboStt()
 	if (CtrlCheckBox->Checked)  sstr += KeyStr_Ctrl;
 	if (AltCheckBox->Checked)   sstr += KeyStr_Alt;
 
-	std::unique_ptr<TStringList> key_lst(new TStringList());
+	auto key_lst = std::make_unique<TStringList>();
 	for (int i=0; i<KeyListBox->Items->Count; i++) {
-		UnicodeString kstr = get_tkn_r(KeyListBox->Items->Names[i], ':');
+		UnicodeString kstr = get_tkn_r(KeyListBox->Items->Names[i], L':');
 		if (sstr.IsEmpty()) {
-			int p = kstr.Pos('+');  if (p>1 && kstr[p - 1]!='_') continue;
+			int p = kstr.Pos(L'+');  if (p>1 && kstr[p - 1]!=L'_') continue;
 			key_lst->Add(kstr);
 		}
 		else {
@@ -1317,7 +1312,7 @@ void __fastcall TOptionDlg::UpdateKeyComboStt()
 	UnicodeString key1;
 	for (int i=0; i<key_lst->Count; i++) {
 		UnicodeString kstr = key_lst->Strings[i];
-		if (StartsText(KeyComboBox->Text + "~", kstr)) {
+		if (StartsText(KeyComboBox->Text + L"~", kstr)) {
 			key1 = KeyComboBox->Text;
 			break;
 		}
@@ -1325,17 +1320,17 @@ void __fastcall TOptionDlg::UpdateKeyComboStt()
 
 	for (int i=0; i<key_lst->Count; i++) {
 		UnicodeString kstr = key_lst->Strings[i];
-		//2ƒXƒgƒ[ƒN
-		if (ContainsStr(kstr, "~")) {
-			UnicodeString key = get_tkn(kstr, '~');
+		//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯
+		if (ContainsStr(kstr, L"~")) {
+			UnicodeString key = get_tkn(kstr, L'~');
 			int idx = KeyComboBox->Items->IndexOf(key);
-			if (idx!=-1) KeyComboBox->Items->Objects[idx] = (TObject*)2;	//ŠJnƒL[
+			if (idx!=-1) KeyComboBox->Items->Objects[idx] = (TObject*)2;	//é–‹å§‹ã‚­ãƒ¼
 			if (SameText(key1, key)) {
-				int idx2 = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, '~'));
+				int idx2 = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, L'~'));
 				if (idx2!=-1) Key2ComboBox->Items->Objects[idx2] = (TObject*)1;
 			}
 		}
-		//’Êí
+		//é€šå¸¸
 		else {
 			int idx = KeyComboBox->Items->IndexOf(kstr);
 			if (idx!=-1) KeyComboBox->Items->Objects[idx] = (TObject*)1;
@@ -1357,7 +1352,7 @@ void __fastcall TOptionDlg::KeybdRadioGroupClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Œ»İ‚Ì‘ÎÛƒŠƒXƒgƒ{ƒbƒNƒX‚ğæ“¾
+//ç¾åœ¨ã®å¯¾è±¡ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 TCustomListBox* __fastcall TOptionDlg::GetCurListBox()
 {
@@ -1369,7 +1364,7 @@ TCustomListBox* __fastcall TOptionDlg::GetCurListBox()
 	if (PageControl1->ActivePage==CommandSheet) return StdCmdListBox;
 	if (PageControl1->ActivePage==StartupSheet) return VirDrvListBox;
 	if (PageControl1->ActivePage==NotifySheet)  return PrtDirListBox;
-												return NULL;
+												return nullptr;
 }
 
 //---------------------------------------------------------------------------
@@ -1402,7 +1397,7 @@ void __fastcall TOptionDlg::UpdateMaxItemWidth()
 UnicodeString __fastcall TOptionDlg::GetCmdModeStr(int idx)
 {
 	if (idx==0) idx = KeyTabControl->TabIndex + 1;
-	return (idx>=1 && idx<=MAX_KEYTABS)? (ScrModeIdStr.SubString(idx, 1) + ":") : EmptyStr;
+	return (idx>=1 && idx<=MAX_KEYTABS)? (ScrModeIdStr.SubString(idx, 1) + L":") : EmptyStr;
 }
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TOptionDlg::GetCmdKeyStr()
@@ -1413,24 +1408,24 @@ UnicodeString __fastcall TOptionDlg::GetCmdKeyStr()
 	if (CtrlCheckBox->Checked)  kstr += KeyStr_Ctrl;
 	if (AltCheckBox->Checked)   kstr += KeyStr_Alt;
 	kstr += KeyComboBox->Text;
-	if (!Key2ComboBox->Text.IsEmpty()) kstr.cat_sprintf(_T("~%s"), Key2ComboBox->Text.c_str());
+	if (!Key2ComboBox->Text.IsEmpty()) kstr.cat_sprintf(L"~%s", Key2ComboBox->Text.c_str());
 	return kstr;
 }
 
 //---------------------------------------------------------------------------
-//2ƒXƒgƒ[ƒNŠJnƒL[‚©?
+//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯é–‹å§‹ã‚­ãƒ¼ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TOptionDlg::IsFirstCmdKey()
 {
 	bool res = false;
 
-	UnicodeString key = get_tkn_r(GetCmdKeyStr(), ':');
-	if (!ContainsStr(key, "~")) {
+	UnicodeString key = get_tkn_r(GetCmdKeyStr(), L':');
+	if (!ContainsStr(key, L"~")) {
 		TStrings *sp = KeyListBox->Items;
 		for (int i=0; i<sp->Count; i++) {
 			UnicodeString fkey = sp->Names[i];
-			if (ContainsStr(fkey, "~")) {
-				fkey = get_tkn_m(fkey, ':', '~');
+			if (ContainsStr(fkey, L"~")) {
+				fkey = get_tkn_m(fkey, L':', L'~');
 				if (SameText(key, fkey)) { res = true; break; }
 			}
 		}
@@ -1440,7 +1435,7 @@ bool __fastcall TOptionDlg::IsFirstCmdKey()
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒu‚ğİ’è
+//ã‚¿ãƒ–ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SetSheet(UnicodeString prm)
 {
@@ -1448,7 +1443,7 @@ void __fastcall TOptionDlg::SetSheet(UnicodeString prm)
 		PageControl1->ActivePage = KeySetSheet;
 	}
 	else {
-		int idx = idx_of_word_i("GN|G2|MO|DS|FC|TV|IV|ED|KY|AC|XM|XT|ST|NT|CM|EV", prm);
+		int idx = idx_of_word_i(L"GN|G2|MO|DS|FC|TV|IV|ED|KY|AC|XM|XT|ST|NT|CM|EV", prm);
 		if (idx!=-1) {
 			PageControl1->ActivePageIndex = idx;
 		}
@@ -1461,44 +1456,44 @@ void __fastcall TOptionDlg::SetSheet(UnicodeString prm)
 }
 
 //---------------------------------------------------------------------------
-//ˆêƒfƒBƒŒƒNƒgƒŠ‚ÌQÆ
+//ä¸€æ™‚ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefTmpDirBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = ExePath;
-	if (UserModule->SelectDirEx(_T("ˆêƒfƒBƒŒƒNƒgƒŠ"), dnam, true)) TempDirEdit->Text = dnam;
+	if (UserModule->SelectDirEx(L"ä¸€æ™‚ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam, true)) TempDirEdit->Text = dnam;
 }
 
 //---------------------------------------------------------------------------
-//MigemoƒfƒBƒŒƒNƒgƒŠ‚ÌQÆ
+//Migemoãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefMigemoBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = ExePath;
-	if (UserModule->SelectDirEx(_T("Migemo ƒfƒBƒŒƒNƒgƒŠ"), dnam, true)) MigemoDirEdit->Text = dnam;
+	if (UserModule->SelectDirEx(L"Migemo ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam, true)) MigemoDirEdit->Text = dnam;
 }
 
 //---------------------------------------------------------------------------
-//git.exe QÆ
+//git.exe å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefCmdGitExeBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("git.exe ‚Ìw’è"), F_FILTER_EXE, _T("git.exe"), cv_env_var("%PROGRAMFILES%"));
+	UserModule->PrepareOpenDlg(L"git.exe ã®æŒ‡å®š", F_FILTER_EXE, L"git.exe", cv_env_var(L"%PROGRAMFILES%"));
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) CmdGitExeEdit->Text = fnam;
 }
 //---------------------------------------------------------------------------
-//grep.exe QÆ
+//grep.exe å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefCmdGrepExeBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("grep.exe ‚Ìw’è"), F_FILTER_EXE, _T("grep.exe"), cv_env_var("%PROGRAMFILES%"));
+	UserModule->PrepareOpenDlg(L"grep.exe ã®æŒ‡å®š", F_FILTER_EXE, L"grep.exe", cv_env_var(L"%PROGRAMFILES%"));
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) CmdGrepExeEdit->Text = fnam;
 }
 
 //---------------------------------------------------------------------------
-//‚»‚Ì‘¼‚ÌƒGƒfƒBƒ^ˆê——‚Ì•`‰æ
+//ãã®ä»–ã®ã‚¨ãƒ‡ã‚£ã‚¿ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::EtcEditorListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -1507,7 +1502,7 @@ void __fastcall TOptionDlg::EtcEditorListBoxDrawItem(TWinControl *Control, int I
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	int xp = Rect.Left + SCALED_THIS(4);
-	int yp = Rect.Top + (Rect.Height() - cv->TextHeight("Q"))/2;
+	int yp = Rect.Top + (Rect.Height() - cv->TextHeight(L"Q"))/2;
 
 	int w_x = 0;
 	for (int i=0; i<lp->Count; i++) w_x = std::max(cv->TextWidth(lp->Items->Names[i]), w_x);
@@ -1541,13 +1536,13 @@ void __fastcall TOptionDlg::EtcEditorListBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒfƒBƒ^/ƒrƒ…[ƒA‚ÌQÆ
+//ã‚¨ãƒ‡ã‚£ã‚¿/ãƒ“ãƒ¥ãƒ¼ã‚¢ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefEditorBtnClick(TObject *Sender)
 {
 	int tag = ((TComponent*)Sender)->Tag;
 	UnicodeString tit = get_word_i_idx(
-		"ƒeƒLƒXƒgƒGƒfƒBƒ^|ƒCƒ[ƒWƒGƒfƒBƒ^|ƒoƒCƒiƒŠƒGƒfƒBƒ^|‚»‚Ì‘¼‚ÌƒGƒfƒBƒ^", tag);
+		L"ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿|ã‚¤ãƒ¡ãƒ¼ã‚¸ã‚¨ãƒ‡ã‚£ã‚¿|ãƒã‚¤ãƒŠãƒªã‚¨ãƒ‡ã‚£ã‚¿|ãã®ä»–ã®ã‚¨ãƒ‡ã‚£ã‚¿", tag);
 	UserModule->PrepareOpenDlg(tit.c_str(), F_FILTER_EXE2);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) {
@@ -1561,14 +1556,14 @@ void __fastcall TOptionDlg::RefEditorBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒXƒNI—¹‚Ì’Ê’m‰¹‚ÌQÆ
+//ã‚¿ã‚¹ã‚¯çµ‚äº†æ™‚ã®é€šçŸ¥éŸ³ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefSoundBtnClick(TObject *Sender)
 {
 	int tag = ((TComponent*)Sender)->Tag;
 
 	UnicodeString inidir = def_if_empty(ExtractFileDir(to_absolute_name((tag==0)? SndWarnEdit->Text : SndTaskFinEdit->Text)), ExePath);
-	UserModule->PrepareOpenDlg(_T("ƒTƒEƒ“ƒhƒtƒ@ƒCƒ‹‚Ìw’è"), F_FILTER_WAV, NULL, inidir);
+	UserModule->PrepareOpenDlg(L"ã‚µã‚¦ãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®æŒ‡å®š", F_FILTER_WAV, NULL, inidir);
 
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam, true)) {
@@ -1593,7 +1588,7 @@ void __fastcall TOptionDlg::TestSoundBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‘S‘Ì—š—ğƒtƒ@ƒCƒ‹İ’è‚Ì•ÏX
+//å…¨ä½“å±¥æ­´ãƒ•ã‚¡ã‚¤ãƒ«è¨­å®šã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExtSavDirHistCheckBoxClick(TObject *Sender)
 {
@@ -1601,15 +1596,15 @@ void __fastcall TOptionDlg::ExtSavDirHistCheckBoxClick(TObject *Sender)
 
 	if (ExtSavDirHistCheckBox->Checked)	{
 		UnicodeString fnam = ExePath + DIR_HIST_FILE;
-		if (file_exists(fnam) && msgbox_Sure(_T("Šù‘¶‚Ì—š—ğƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚İ‚Ü‚·‚©H"))) {
-			std::unique_ptr<UsrIniFile> hst_file(new UsrIniFile(fnam));
-			hst_file->LoadListItems("AllDirHistory", AllDirHistory, 0, false);
+		if (file_exists(fnam) && msgbox_Sure(L"æ—¢å­˜ã®å±¥æ­´ãƒ•ã‚¡ã‚¤ãƒ«ã‚’èª­ã¿è¾¼ã¿ã¾ã™ã‹ï¼Ÿ")) {
+			auto hst_file = std::make_unique<UsrIniFile>(fnam);
+			hst_file->LoadListItems(L"AllDirHistory", AllDirHistory, 0, false);
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒŒƒCƒAƒEƒg•ÏX
+//ãƒ¬ã‚¤ã‚¢ã‚¦ãƒˆå¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::LayoutChange(TObject *Sender)
 {
@@ -1617,25 +1612,25 @@ void __fastcall TOptionDlg::LayoutChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//”wŒi‰æ‘œ‚ÌQÆ
+//èƒŒæ™¯ç”»åƒã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefBgImgBtnClick(TObject *Sender)
 {
 	int tag = ((TComponent*)Sender)->Tag;
 	TLabeledEdit *ep = (tag==0)? BgImg1Edit : (tag==1)? BgImg2Edit : (tag==2)? SpImgEdit : SpImg2Edit;
-	UserModule->OpenImgDlg->Title = "”wŒi‰æ‘œ‚Ìw’è";
+	UserModule->OpenImgDlg->Title = L"èƒŒæ™¯ç”»åƒã®æŒ‡å®š";
 	UserModule->SetOpenImgFilter(ep->Text);
 	UserModule->OpenImgDlg->InitialDir = to_absolute_name(ExtractFilePath(ep->Text));
 	UserModule->OpenImgDlg->FileName   = EmptyStr;
 	UserModule->OpenImgDlgToEdit(ep, true);
 }
 //---------------------------------------------------------------------------
-//ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒmƒu‰æ‘œ‚ÌQÆ
+//ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ–ç”»åƒã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ScrBarStyleComboBoxClick(TObject *Sender)
 {
 	if (ScrBarStyleComboBox->ItemIndex==4) {
-		UserModule->OpenImgDlg->Title = "ƒmƒu‰æ‘œ‚Ìw’è";
+		UserModule->OpenImgDlg->Title = L"ãƒãƒ–ç”»åƒã®æŒ‡å®š";
 		UserModule->SetOpenImgFilter(KnobImgEdit->Text);
 		UserModule->OpenImgDlg->InitialDir = to_absolute_name(ExtractFilePath(KnobImgEdit->Text));
 		UserModule->OpenImgDlg->FileName   = EmptyStr;
@@ -1650,7 +1645,7 @@ void __fastcall TOptionDlg::ScrBarStyleComboBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg
+//ãƒ•ã‚©ãƒ³ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FontComboBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -1669,11 +1664,11 @@ void __fastcall TOptionDlg::FontComboBoxDrawItem(TWinControl *Control, int Index
 
 	if (Index<FontBufList->Count) {
 		TFont *f = (TFont*)FontBufList->Objects[Index];
-		//ƒTƒCƒY
+		//ã‚µã‚¤ã‚º
 		UnicodeString szstr = f->Size;
 		cv->TextOut(xp + get_CharWidth(cv, 2) - cv->TextWidth(szstr), yp, szstr);
 		xp += fh*2;
-		//–¼‘O
+		//åå‰
 		cv->Font->Assign(f);
 		cv->Font->Size = cp->Font->Size;
 		SetHighlight(cv, State.Contains(odSelected));
@@ -1688,20 +1683,20 @@ void __fastcall TOptionDlg::RefFontBtnClick(TObject *Sender)
 	if (idx>=0 && idx<FontComboBox->Items->Count && idx<FontBufList->Count) {
 		TFont *f = (TFont*)FontBufList->Objects[idx];
 		UserModule->FontDlg->Options.Clear();
-		if (SameText(FontBufList->ValueFromIndex[idx], "ƒeƒLƒXƒgƒrƒ…[ƒA"))
-			UserModule->FontDlg->Options << fdFixedPitchOnly;	//ƒeƒLƒXƒgƒrƒ…[ƒA‚Í“™•
+		if (SameText(FontBufList->ValueFromIndex[idx], L"ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢"))
+			UserModule->FontDlg->Options << fdFixedPitchOnly;	//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã¯ç­‰å¹…
 
 		if (UserModule->FontDlgToFont(f)) FontComboBox->Repaint();
 	}
 }
 
 //---------------------------------------------------------------------------
-//”zF
+//é…è‰²
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::OptColListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	draw_ColorListBox((TListBox*)Control, Rect, Index, State, ColBufList);
+	draw_ColorListBox((TListBox*)Control, Rect, Index, State, ColBufList.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefColBtnClick(TObject *Sender)
@@ -1715,17 +1710,17 @@ void __fastcall TOptionDlg::RefColBtnClick(TObject *Sender)
 		ColBufList->Values[col_nam] = IntToStr(UserModule->ColorDlg->Color);
 		lp->Repaint();
 		TagColListBox->Invalidate();
-		if (contained_wd_i("bgTlBar1|bgTlBar2", col_nam)) TlBarColChanged = true;
+		if (contained_wd_i(L"bgTlBar1|bgTlBar2", col_nam)) TlBarColChanged = true;
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ModalColorBoxChange(TObject *Sender)
 {
-	ColBufList->Values["ModalScr"] = IntToStr(ModalColorBox->Selected);
+	ColBufList->Values[L"ModalScr"] = IntToStr(ModalColorBox->Selected);
 }
 
 //---------------------------------------------------------------------------
-//”zF‚Ì–³Œø‰»
+//é…è‰²ã®ç„¡åŠ¹åŒ–
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::DisableColActionExecute(TObject *Sender)
 {
@@ -1743,10 +1738,10 @@ void __fastcall TOptionDlg::DisableColActionUpdate(TObject *Sender)
 
 	((TAction*)Sender)->Enabled
 		= contained_wd_i(
-			"bgList|bgList2|fgList|Splitter|fgSelItem|Protect|Compress|frScrKnob|bgActKnob|lnScrHit|lnScrSel|"
-			"bgTabBar|bgListHdr|fgListHdr|bgDirInf|fgDirInf|bgDirRel|bgDirRel|fgDirRel|fgDirRel|bdrDirB|bgDrvInf|fgDrvInf|bdrDrvT|"
-			"bgInf|fgInf|bgTxtPrv|fgTxtPrv|bgLog|fgLog|bgTask|"
-			"frmTab|bgView|fgView|bdrLine|Indent2|bdrFold|bdrFixed|fgPair|TlBorder|bgTlBar1|bgTlBar2|fgTlBar|bgInfHdr|fgInfHdr",
+			L"bgList|bgList2|fgList|Splitter|fgSelItem|Protect|Compress|frScrKnob|bgActKnob|lnScrHit|lnScrSel|"
+			L"bgTabBar|bgListHdr|fgListHdr|bgDirInf|fgDirInf|bgDirRel|bgDirRel|fgDirRel|fgDirRel|bdrDirB|bgDrvInf|fgDrvInf|bdrDrvT|"
+			L"bgInf|fgInf|bgTxtPrv|fgTxtPrv|bgLog|fgLog|bgTask|"
+			L"frmTab|bgView|fgView|bdrLine|Indent2|bdrFold|bdrFixed|fgPair|TlBorder|bgTlBar1|bgTlBar2|fgTlBar|bgInfHdr|fgInfHdr",
 			col_id);
 }
 //---------------------------------------------------------------------------
@@ -1765,7 +1760,7 @@ void __fastcall TOptionDlg::DisableTimColActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒ|ƒCƒg
+//ã‚¹ãƒã‚¤ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
@@ -1788,7 +1783,7 @@ void __fastcall TOptionDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Bu
 					(TColor)ColBufList->Values[lp->Items->Names[lp->ItemIndex]].ToIntDef(col_None);
 	}
 
-	//ƒXƒEƒHƒbƒ`ƒuƒbƒN
+	//ã‚¹ã‚¦ã‚©ãƒƒãƒãƒ–ãƒƒã‚¯
 	SetCustomColToSwatch(UserModule->ColorDlg->CustomColors);
 
 	TGroupBox *gp = (SpuitTag==3)? TagColGroupBox :
@@ -1808,6 +1803,8 @@ void __fastcall TOptionDlg::SpuitImageMouseDown(TObject *Sender, TMouseButton Bu
 void __fastcall TOptionDlg::SpuitImageMouseUp(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
 {
+	if (Button!=mbLeft) return;
+
 	SwatchPanel->Visible = false;
 
 	if (UserModule->SpuitEnabled()) {
@@ -1824,7 +1821,7 @@ void __fastcall TOptionDlg::SpuitImageMouseUp(TObject *Sender, TMouseButton Butt
 				else {
 					UnicodeString col_nam = lp->Items->Names[lp->ItemIndex];
 					ColBufList->Values[col_nam] = IntToStr(col);
-					if (contained_wd_i("bgTlBar1|bgTlBar2", col_nam)) TlBarColChanged = true;
+					if (contained_wd_i(L"bgTlBar1|bgTlBar2", col_nam)) TlBarColChanged = true;
 				}
 				lp->Repaint();
 				if (SpuitTag!=3) TagColListBox->Invalidate();
@@ -1833,7 +1830,7 @@ void __fastcall TOptionDlg::SpuitImageMouseUp(TObject *Sender, TMouseButton Butt
 	}
 }
 //---------------------------------------------------------------------------
-//“§–¾“x§ŒÀ
+//é€æ˜åº¦åˆ¶é™
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ModalAlphaEditChange(TObject *Sender)
 {
@@ -1842,18 +1839,18 @@ void __fastcall TOptionDlg::ModalAlphaEditChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q•Ê”zF
+//æ‹¡å¼µå­åˆ¥é…è‰²
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExtColListBoxClick(TObject *Sender)
 {
 	int idx = ExtColListBox->ItemIndex;  if (idx==-1) return;
 	UnicodeString lbuf = ExtColListBox->Items->Strings[idx];
-	RefExtColPanel->Color = (TColor)split_tkn(lbuf, ',').ToIntDef(col_None);
+	RefExtColPanel->Color = (TColor)split_tkn(lbuf, L',').ToIntDef(col_None);
 	ExtColorEdit->Text	  = lbuf;
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q•Ê”zFˆê——‚Ì•`‰æ
+//æ‹¡å¼µå­åˆ¥é…è‰²ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExtColListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -1864,14 +1861,14 @@ void __fastcall TOptionDlg::ExtColListBoxDrawItem(TWinControl *Control, int Inde
 	int yp = Rect.Top  + get_TopMargin(cv);
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	cv->Font->Color = (TColor)split_tkn(lbuf, ',').ToIntDef(col_None);
-	bool is_dot = SameStr(lbuf, ".");
-	UnicodeString ext = ReplaceStr(lbuf, ".", " .");
+	cv->Font->Color = (TColor)split_tkn(lbuf, L',').ToIntDef(col_None);
+	bool is_dot = SameStr(lbuf, L".");
+	UnicodeString ext = ReplaceStr(lbuf, L".", L" .");
 	cv->Brush->Color = get_ListBgCol();
 
 	UnicodeString smpl_str;
-	smpl_str.sprintf(_T("%s"), is_dot? _T("\u2588 dot") : _T("\u2588.xxx"));
-	int smpl_wd = cv->TextWidth(_T("\u2588.xxx")) + SCALED_THIS(10);
+	smpl_str.sprintf(L"%s", is_dot? L"\u2588 dot" : L"\u2588.xxx");
+	int smpl_wd = cv->TextWidth(L"\u2588.xxx") + SCALED_THIS(10);
 	TRect rc = Rect;  rc.Right = rc.Left + smpl_wd;
 	cv->FillRect(rc);
 	cv->TextOut(rc.Left + SCALED_THIS(4), yp, smpl_str);
@@ -1889,28 +1886,28 @@ void __fastcall TOptionDlg::RefExtColBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q‚Ìd•¡‚ğƒ`ƒFƒbƒN
+//æ‹¡å¼µå­ã®é‡è¤‡ã‚’ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 bool __fastcall TOptionDlg::CheckDuplExt(
-	int skip_idx)	//!=-1 ‚È‚ç•ÏX€–Ú‚ÌƒCƒ“ƒfƒbƒNƒX	(default = -1: ’Ç‰Á)
+	int skip_idx)	//!=-1 ãªã‚‰å¤‰æ›´é …ç›®ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹	(default = -1: è¿½åŠ )
 {
-	std::unique_ptr<TStringList> dpl_lst(new TStringList());
+	auto dpl_lst = std::make_unique<TStringList>();
 	TListBox *lp = ExtColListBox;
 
-	if (SameStr(ExtColorEdit->Text, ".")) {
+	if (SameStr(ExtColorEdit->Text, L".")) {
 		for (int i=0,idx=-1; i<lp->Count; i++) {
 			if (i==skip_idx) continue;
-			if (SameStr(get_tkn_r(lp->Items->Strings[i], ','), ".")) {
-				dpl_lst->Add(".");
+			if (SameStr(get_tkn_r(lp->Items->Strings[i], L','), L".")) {
+				dpl_lst->Add(L".");
 				if (idx==-1 && skip_idx==-1) lp->ItemIndex = idx = i;
 			}
 		}
 	}
 	else {
-		TStringDynArray x_lst = SplitString(ExtColorEdit->Text, ".");
+		TStringDynArray x_lst = SplitString(ExtColorEdit->Text, L".");
 		for (int i=0,idx=-1; i<lp->Count; i++) {
 			if (i==skip_idx) continue;
-			UnicodeString lbuf = get_tkn_r(lp->Items->Strings[i], ',');
+			UnicodeString lbuf = get_tkn_r(lp->Items->Strings[i], L',');
 			for (int j=0; j<x_lst.Length; j++) {
 				UnicodeString fext = x_lst[j];
 				if (test_FileExt(fext, lbuf) && dpl_lst->IndexOf(fext)==-1) {
@@ -1922,16 +1919,16 @@ bool __fastcall TOptionDlg::CheckDuplExt(
 	}
 
 	if (dpl_lst->Count>0) {
-		UnicodeString msg = "[";
+		UnicodeString msg = L"[";
 		for (int i=0; i<dpl_lst->Count; i++) {
-			cat_separator(msg, " ");
+			cat_separator(msg, L" ");
 			UnicodeString fext = dpl_lst->Strings[i];
-			if (SameStr(fext, "."))
+			if (SameStr(fext, L"."))
 				msg += fext;
 			else
-				msg.cat_sprintf(_T(".%s"), fext.c_str());
+				msg.cat_sprintf(L".%s", fext.c_str());
 		}
-		msgbox_WARN(msg + "]‚Í‚·‚Å‚É“o˜^‚³‚ê‚Ä‚¢‚Ü‚·B");
+		msgbox_WARN(msg + L"]ã¯ã™ã§ã«ç™»éŒ²ã•ã‚Œã¦ã„ã¾ã™ã€‚");
 		return true;
 	}
 
@@ -1939,13 +1936,13 @@ bool __fastcall TOptionDlg::CheckDuplExt(
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q•Ê”zF‚Ì’Ç‰Á
+//æ‹¡å¼µå­åˆ¥é…è‰²ã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddExtColActionExecute(TObject *Sender)
 {
 	if (!CheckDuplExt()) {
 		UnicodeString s;
-		s.sprintf(_T("0x%06x,%s"), (int)RefExtColPanel->Color, ExtColorEdit->Text.c_str());
+		s.sprintf(L"0x%06x,%s", (int)RefExtColPanel->Color, ExtColorEdit->Text.c_str());
 		ExtColListBox->Items->Add(s);
 		ExtColListBox->ItemIndex = ExtColListBox->Count - 1;
 	}
@@ -1956,14 +1953,14 @@ void __fastcall TOptionDlg::AddExtColActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = !ExtColorEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//Šg’£q•Ê”zF‚Ì•ÏX
+//æ‹¡å¼µå­åˆ¥é…è‰²ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgExtColActionExecute(TObject *Sender)
 {
 	int idx = ExtColListBox->ItemIndex;  if (idx==-1) return;
 	if (!CheckDuplExt(idx)) {
 		UnicodeString s;
-		s.sprintf(_T("0x%06x,%s"), (int)RefExtColPanel->Color, ExtColorEdit->Text.c_str());
+		s.sprintf(L"0x%06x,%s", (int)RefExtColPanel->Color, ExtColorEdit->Text.c_str());
 		ExtColListBox->Items->Strings[idx] = s;
 	}
 }
@@ -1974,7 +1971,7 @@ void __fastcall TOptionDlg::ChgExtColActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šg’£q‚ÌŒŸõ
+//æ‹¡å¼µå­ã®æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindXColEditChange(TObject *Sender)
 {
@@ -1982,13 +1979,13 @@ void __fastcall TOptionDlg::FindXColEditChange(TObject *Sender)
 	TListBox *lp = ExtColListBox;
 	lp->ItemIndex = -1;
 	int idx = -1;
-	if (SameStr(kwd, ".")) {
+	if (SameStr(kwd, L".")) {
 		for (int i=0; i<lp->Count && idx==-1; i++)
-			if (SameStr(get_tkn_r(lp->Items->Strings[i], ','), ".")) idx = i;
+			if (SameStr(get_tkn_r(lp->Items->Strings[i], L','), L".")) idx = i;
 	}
 	else {
 		for (int i=0; i<lp->Count && idx==-1; i++)
-			if (test_FileExt(kwd, get_tkn_r(lp->Items->Strings[i], ','))) idx = i;
+			if (test_FileExt(kwd, get_tkn_r(lp->Items->Strings[i], L','))) idx = i;
 	}
 
 	lp->ItemIndex = idx;
@@ -1996,7 +1993,7 @@ void __fastcall TOptionDlg::FindXColEditChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO•Ê”zFˆê——‚Ì•`‰æ
+//ã‚¿ã‚°åˆ¥é…è‰²ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::TagColListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -2009,12 +2006,12 @@ void __fastcall TOptionDlg::TagColListBoxDrawItem(TWinControl *Control, int Inde
 	UnicodeString stt;
 	TColor col = (TColor)lp->Items->ValueFromIndex[Index].ToIntDef(col_None);
 	if (col==col_None) {
-		col = (TColor)ColBufList->Values["fgTagNam"].ToIntDef(clBlack);
-		stt = "<ƒfƒtƒHƒ‹ƒg>";
+		col = (TColor)ColBufList->Values[L"fgTagNam"].ToIntDef(clBlack);
+		stt = L"<ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ>";
 	}
 
 	TRect rc = Rect;
-	UnicodeString blk = _T("\u2588 ");
+	UnicodeString blk = L"\u2588 ";
 	int blk_wd = cv->TextWidth(blk);
 	rc.Right = rc.Left + blk_wd + MaxWd_Tag;
 	cv->Brush->Color = get_ListBgCol();
@@ -2051,7 +2048,7 @@ void __fastcall TOptionDlg::RefTagColBtnClick(TObject *Sender)
 	UserModule->ColorDlg->Color = (TColor)lp->Items->ValueFromIndex[idx].ToIntDef(clBlack);
 	if (UserModule->ColorDlg->Execute()) {
 		UnicodeString lbuf;
-		TagColListBox->Items->Strings[idx] = lbuf.sprintf(_T("%s=%u"), tag.c_str(), UserModule->ColorDlg->Color);
+		TagColListBox->Items->Strings[idx] = lbuf.sprintf(L"%s=%u", tag.c_str(), UserModule->ColorDlg->Color);
 	}
 }
 //---------------------------------------------------------------------------
@@ -2077,7 +2074,7 @@ void __fastcall TOptionDlg::RevTagColCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//”zF‚ÌŒŸõ
+//é…è‰²ã®æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindColEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -2093,7 +2090,7 @@ void __fastcall TOptionDlg::FindColEditKeyDown(TObject *Sender, WORD &Key, TShif
 	}
 }
 //---------------------------------------------------------------------------
-//”zF‚ğ‰º•ûŒü‚ÉŒŸõ
+//é…è‰²ã‚’ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindColDownActionExecute(TObject *Sender)
 {
@@ -2119,7 +2116,7 @@ void __fastcall TOptionDlg::FindColDownActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = found;
 }
 //---------------------------------------------------------------------------
-//”zF‚ğã•ûŒü‚ÉŒŸõ
+//é…è‰²ã‚’ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindColUpActionExecute(TObject *Sender)
 {
@@ -2162,7 +2159,7 @@ void __fastcall TOptionDlg::FindColEditChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚Å‚ÌƒL[‘€ì
+//ãƒªã‚¹ãƒˆã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::OptListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -2180,7 +2177,7 @@ void __fastcall TOptionDlg::OptListBoxKeyDown(TObject *Sender, WORD &Key, TShift
 			if (cp==EventListBox) {
 				TListBox *lp = (TListBox*)cp;
 				int idx = lp->ItemIndex;
-				if (idx!=-1) lp->Items->Strings[idx] = get_pre_tab(lp->Items->Strings[idx]) + "\t";
+				if (idx!=-1) lp->Items->Strings[idx] = get_pre_tab(lp->Items->Strings[idx]) + L"\t";
 			}
 			else {
 				UserModule->DelListItemAction->Execute();
@@ -2195,12 +2192,12 @@ void __fastcall TOptionDlg::OptListBoxKeyDown(TObject *Sender, WORD &Key, TShift
 }
 
 //---------------------------------------------------------------------------
-//‚»‚Ì‘¼‚ÌƒGƒfƒBƒ^‚Ì’Ç‰Á
+//ãã®ä»–ã®ã‚¨ãƒ‡ã‚£ã‚¿ã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddEtcEditorActionExecute(TObject *Sender)
 {
 	EtcEditorListBox->Items->Add(
-		UnicodeString().cat_sprintf(_T("%s=\"%s\""), FExtEtcEdit->Text.LowerCase().c_str(), EtcEditorEdit->Text.c_str()));
+		UnicodeString().cat_sprintf(L"%s=\"%s\"", FExtEtcEdit->Text.LowerCase().c_str(), EtcEditorEdit->Text.c_str()));
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddEtcEditorActionUpdate(TObject *Sender)
@@ -2208,13 +2205,13 @@ void __fastcall TOptionDlg::AddEtcEditorActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = !FExtEtcEdit->Text.IsEmpty() && !EtcEditorEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//‚»‚Ì‘¼‚ÌƒGƒfƒBƒ^‚Ì•ÏX
+//ãã®ä»–ã®ã‚¨ãƒ‡ã‚£ã‚¿ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgEtcEditorActionExecute(TObject *Sender)
 {
 	int idx = EtcEditorListBox->ItemIndex;  if (idx==-1) return;
 	EtcEditorListBox->Items->Strings[idx] =
-		UnicodeString().cat_sprintf(_T("%s=\"%s\""), FExtEtcEdit->Text.LowerCase().c_str(), EtcEditorEdit->Text.c_str());
+		UnicodeString().cat_sprintf(L"%s=\"%s\"", FExtEtcEdit->Text.LowerCase().c_str(), EtcEditorEdit->Text.c_str());
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgEtcEditorActionUpdate(TObject *Sender)
@@ -2223,41 +2220,41 @@ void __fastcall TOptionDlg::ChgEtcEditorActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒCƒŠƒAƒX•ÏX‚ğ”½‰f
+//ã‚¨ã‚¤ãƒªã‚¢ã‚¹å¤‰æ›´ã‚’åæ˜ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::UpdateAlias(UnicodeString o_name, UnicodeString n_name)
 {
 	if (SameText(o_name, n_name)) return;
 
 	UnicodeString tmp;
-	//ƒL[İ’è
+	//ã‚­ãƒ¼è¨­å®š
 	for (int i=0; i<MAX_KEYTABS; i++) {
 		for (int j=0; j<KeyListBuf[i]->Count; j++) {
 			UnicodeString vbuf = KeyListBuf[i]->ValueFromIndex[j];
 			if (!remove_top_Dollar(vbuf)) continue;
 			if (SameText(o_name, vbuf))
-				KeyListBuf[i]->ValueFromIndex[j] = tmp.sprintf(_T("$%s"), n_name.c_str());
+				KeyListBuf[i]->ValueFromIndex[j] = tmp.sprintf(L"$%s", n_name.c_str());
 		}
 	}
-	//ŠÖ˜A•t‚¯
+	//é–¢é€£ä»˜ã‘
 	TListBox *lp = AssociateListBox;
 	for (int i=0; i<lp->Count; i++) {
 		UnicodeString vbuf = exclude_quot(lp->Items->ValueFromIndex[i]);
 		if (!remove_top_Dollar(vbuf)) continue;
 		if (SameText(o_name, vbuf))
-			lp->Items->ValueFromIndex[i] = tmp.sprintf(_T("\"$%s\""), n_name.c_str());
+			lp->Items->ValueFromIndex[i] = tmp.sprintf(L"\"$%s\"", n_name.c_str());
 	}
 }
 //---------------------------------------------------------------------------
-//ƒGƒCƒŠƒAƒX‚ÉŠÖ˜A•t‚¯‚ç‚ê‚Ä‚¢‚éŠg’£q‚ğæ“¾
+//ã‚¨ã‚¤ãƒªã‚¢ã‚¹ã«é–¢é€£ä»˜ã‘ã‚‰ã‚Œã¦ã„ã‚‹æ‹¡å¼µå­ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TOptionDlg::get_AliasInfo(UnicodeString alias)
 {
-	//ƒL[
+	//ã‚­ãƒ¼
 	UnicodeString k_inf;
-	for (int i=0; i<MAX_KEYTABS && k_inf.IsEmpty(); i++) k_inf = get_Alias_KeyStr(alias, KeyListBuf[i]);
+	for (int i=0; i<MAX_KEYTABS && k_inf.IsEmpty(); i++) k_inf = get_Alias_KeyStr(alias, KeyListBuf[i].get());
 
-	//ŠÖ˜A•t‚¯
+	//é–¢é€£ä»˜ã‘
 	UnicodeString a_inf;
 	TListBox *lp = AssociateListBox;
 	for (int i=0; i<lp->Count; i++) {
@@ -2265,30 +2262,30 @@ UnicodeString __fastcall TOptionDlg::get_AliasInfo(UnicodeString alias)
 		UnicodeString vbuf = exclude_quot(lp->Items->ValueFromIndex[i]);
 		if (!remove_top_Dollar(vbuf)) continue;
 		if (!SameText(alias, vbuf))   continue;
-		if (SameStr(fext, "..")) a_inf += "[..]"; else a_inf.cat_sprintf(_T(".%s"), fext.c_str());
+		if (SameStr(fext, L"..")) a_inf += L"[..]"; else a_inf.cat_sprintf(L".%s", fext.c_str());
 	}
 
 	UnicodeString ret_str = k_inf;
-	if (!a_inf.IsEmpty()) ins_sep_cat(ret_str, " / ", a_inf);
+	if (!a_inf.IsEmpty()) ins_sep_cat(ret_str, L" / ", a_inf);
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//ƒGƒCƒŠƒAƒX‚Ìd•¡ƒƒbƒZ[ƒW‚ğæ“¾
+//ã‚¨ã‚¤ãƒªã‚¢ã‚¹ã®é‡è¤‡ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool __fastcall TOptionDlg::CheckDuplAliasMsg(
-	UnicodeString alias,	//ƒGƒCƒŠƒAƒX
-	TCheckListBox *lp)		//•ÏX‘ÎÛƒŠƒXƒgƒ{ƒbƒNƒX (’Ç‰Á‚Ìê‡‚Í NULL)
+	UnicodeString alias,	//ã‚¨ã‚¤ãƒªã‚¢ã‚¹
+	TCheckListBox *lp)		//å¤‰æ›´å¯¾è±¡ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ (è¿½åŠ ã®å ´åˆã¯ NULL)
 {
 	if (alias.IsEmpty()) return false;
 
 	UnicodeString mgs;
-	mgs.sprintf(_T("ƒGƒCƒŠƒAƒX \"%s\" ‚ª\r\n"), alias.c_str());
+	mgs.sprintf(L"ã‚¨ã‚¤ãƒªã‚¢ã‚¹ \"%s\" ãŒ\r\n", alias.c_str());
 
 	for (int i=0; i<ExtMenuListBox->Count; i++) {
 		if (lp==ExtMenuListBox && i==lp->ItemIndex) continue;
 		TStringDynArray itm_buf = get_csv_array(ExtMenuListBox->Items->Strings[i], EXTMENU_CSVITMCNT, true);
 		if (SameText(alias, itm_buf[3])) {
-			msgbox_WARN(mgs.cat_sprintf(_T("’Ç‰Áƒƒjƒ…[ \"%s\" ‚Åd•¡‚µ‚Ä‚¢‚Ü‚·B"), itm_buf[0].c_str()));
+			msgbox_WARN(mgs.cat_sprintf(L"è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼ \"%s\" ã§é‡è¤‡ã—ã¦ã„ã¾ã™ã€‚", itm_buf[0].c_str()));
 			return true;
 		}
 	}
@@ -2296,7 +2293,7 @@ bool __fastcall TOptionDlg::CheckDuplAliasMsg(
 		if (lp==ExtToolListBox && i==lp->ItemIndex) continue;
 		TStringDynArray itm_buf = get_csv_array(ExtToolListBox->Items->Strings[i], EXTTOOL_CSVITMCNT, true);
 		if (SameText(alias, itm_buf[4])) {
-			msgbox_WARN(mgs.cat_sprintf(_T("ŠO•”ƒc[ƒ‹ \"%s\" ‚Åd•¡‚µ‚Ä‚¢‚Ü‚·B"), itm_buf[0].c_str()));
+			msgbox_WARN(mgs.cat_sprintf(L"å¤–éƒ¨ãƒ„ãƒ¼ãƒ« \"%s\" ã§é‡è¤‡ã—ã¦ã„ã¾ã™ã€‚", itm_buf[0].c_str()));
 			return true;
 		}
 	}
@@ -2305,7 +2302,7 @@ bool __fastcall TOptionDlg::CheckDuplAliasMsg(
 }
 
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExtToolListBoxClick(TObject *Sender)
 {
@@ -2334,11 +2331,11 @@ void __fastcall TOptionDlg::ExtToolListBoxClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ToolTitEditChange(TObject *Sender)
 {
-	if (starts_tchs("-<>", ToolTitEdit->Text)) {
+	if (starts_tchs(L"-<>", ToolTitEdit->Text)) {
 		ToolExeEdit->Text = EmptyStr;
 		ToolPrmEdit->Text = EmptyStr;
 		ToolDirEdit->Text = EmptyStr;
-		if (starts_tchs("-<", ToolTitEdit->Text)) {
+		if (starts_tchs(L"-<", ToolTitEdit->Text)) {
 			ToolTitEdit->Text	= ToolTitEdit->Text.SubString(1, 1);
 			ToolAliasEdit->Text = EmptyStr;
 		}
@@ -2346,7 +2343,7 @@ void __fastcall TOptionDlg::ToolTitEditChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹‚ÌÀsƒtƒ@ƒCƒ‹‚ğİ’è
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SetExtToolExeName(UnicodeString fnam)
 {
@@ -2354,7 +2351,7 @@ void __fastcall TOptionDlg::SetExtToolExeName(UnicodeString fnam)
 		UnicodeString xnam, prm, fld;
 		int shw;
 		usr_SH->get_LnkInf(fnam, NULL, &xnam, &prm, &fld, &shw);
-		if (test_FileExt(get_extension(xnam), ".exe")) {
+		if (test_FileExt(get_extension(xnam), L".exe")) {
 			ToolTitEdit->Text = get_base_name(fnam);
 			ToolExeEdit->Text = xnam;
 			ToolPrmEdit->Text = prm;
@@ -2362,7 +2359,7 @@ void __fastcall TOptionDlg::SetExtToolExeName(UnicodeString fnam)
 			ToolAliasEdit->Text = EmptyStr;
 		}
 		else {
-			msgbox_WARN("ƒŠƒ“ƒNæ‚ª .exe ƒtƒ@ƒCƒ‹‚Å‚Í‚ ‚è‚Ü‚¹‚ñ");
+			msgbox_WARN(L"ãƒªãƒ³ã‚¯å…ˆãŒ .exe ãƒ•ã‚¡ã‚¤ãƒ«ã§ã¯ã‚ã‚Šã¾ã›ã‚“");
 		}
 	}
 	else {
@@ -2370,42 +2367,42 @@ void __fastcall TOptionDlg::SetExtToolExeName(UnicodeString fnam)
 	}
 }
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹‚Ì’Ç‰ÁE•ÏX
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChangeExtToolList(bool add)
 {
 	TCheckListBox *lp = ExtToolListBox;
-	if (CheckDuplAliasMsg(ToolAliasEdit->Text, add? NULL : lp)) return;
+	if (CheckDuplAliasMsg(ToolAliasEdit->Text, add? nullptr : lp)) return;
 
 	int  idx = lp->ItemIndex;
 	bool chk = add? true : (idx!=-1)? lp->Checked[idx] : false;
 
 	UnicodeString lbuf = make_csv_rec_str({
-		ToolTitEdit->Text, ToolExeEdit->Text, ToolPrmEdit->Text, ToolDirEdit->Text, ToolAliasEdit->Text, (chk? "1" : "0")});
+		ToolTitEdit->Text, ToolExeEdit->Text, ToolPrmEdit->Text, ToolDirEdit->Text, ToolAliasEdit->Text, (chk? L"1" : L"0")});
 
-	//’Ç‰Á
+	//è¿½åŠ 
 	if (add) {
 		lp->Items->Add(lbuf);
 		lp->Checked[lp->Count - 1] = true;
 	}
-	//•ÏX
+	//å¤‰æ›´
 	else {
 		if (idx==-1) return;
 		UnicodeString last_alias = get_csv_item(lp->Items->Strings[idx], 4);
 		lp->Items->Strings[idx] = lbuf;
-		//ƒGƒCƒŠƒAƒX•ÏX‚ğ”½‰f
+		//ã‚¨ã‚¤ãƒªã‚¢ã‚¹å¤‰æ›´ã‚’åæ˜ 
 		UpdateAlias(last_alias, ToolAliasEdit->Text);
 	}
 }
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddToolActionExecute(TObject *Sender)
 {
 	ChangeExtToolList(true);
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgToolActionExecute(TObject *Sender)
 {
@@ -2414,25 +2411,25 @@ void __fastcall TOptionDlg::ChgToolActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgToolActionUpdate(TObject *Sender)
 {
-	bool is_special = starts_tchs("-<>", ToolTitEdit->Text);
+	bool is_special = starts_tchs(L"-<>", ToolTitEdit->Text);
 	((TAction*)Sender)->Enabled = is_special || (!ToolTitEdit->Text.IsEmpty() && !ToolExeEdit->Text.IsEmpty());
-	ToolAliasEdit->Enabled = !starts_tchs("-<", ToolTitEdit->Text);
+	ToolAliasEdit->Enabled = !starts_tchs(L"-<", ToolTitEdit->Text);
 	ToolExeEdit->Enabled   = !is_special;
 	ToolPrmEdit->Enabled   = !is_special;
 	ToolDirEdit->Enabled   = !is_special;
 }
 
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹‚ÌQÆ
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefExeBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ŠO•”ƒc[ƒ‹"), F_FILTER_EXE2);
+	UserModule->PrepareOpenDlg(L"å¤–éƒ¨ãƒ„ãƒ¼ãƒ«", F_FILTER_EXE2);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) SetExtToolExeName(fnam);
 }
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹ƒpƒ‰ƒ[ƒ^‘®•¶š—ñ‚ÌQÆ
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿æ›¸å¼æ–‡å­—åˆ—ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefToolFmtBtnClick(TObject *Sender)
 {
@@ -2442,19 +2439,19 @@ void __fastcall TOptionDlg::RefToolFmtBtnClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FrmtItemClick(TObject *Sender)
 {
-	ToolPrmEdit->SelText = get_tkn(((TMenuItem*)Sender)->Caption, ' ');
+	ToolPrmEdit->SelText = get_tkn(((TMenuItem*)Sender)->Caption, L' ');
 }
 //---------------------------------------------------------------------------
-//ŠO•”ƒc[ƒ‹‚Ìì‹ÆƒfƒBƒŒƒNƒgƒŠ‚ÌQÆ
+//å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®ä½œæ¥­ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefDirBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = ExePath;
-	if (UserModule->SelectDirEx(_T("ì‹ÆƒfƒBƒŒƒNƒgƒŠ"), dnam)) ToolDirEdit->Text = dnam;
+	if (UserModule->SelectDirEx(L"ä½œæ¥­ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam)) ToolDirEdit->Text = dnam;
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Áƒƒjƒ…[
+//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExtMenuListBoxClick(TObject *Sender)
 {
@@ -2465,7 +2462,7 @@ void __fastcall TOptionDlg::ExtMenuListBoxClick(TObject *Sender)
 	if (lp->ItemIndex!=-1) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[lp->ItemIndex], EXTMENU_CSVITMCNT, true);
 		MenuTitEdit->Text = itm_buf[0];
-		if (starts_tchs("-<", MenuTitEdit->Text)) {
+		if (starts_tchs(L"-<", MenuTitEdit->Text)) {
 			MenuAliasEdit->Text 	   = EmptyStr;
 			MenuAliasLabel->Caption    = EmptyStr;
 			MenuCmdComboBox->ItemIndex = -1;
@@ -2475,7 +2472,7 @@ void __fastcall TOptionDlg::ExtMenuListBoxClick(TObject *Sender)
 		else {
 			TComboBox *cp = MenuCmdComboBox;
 			for (int i=0; i<cp->Items->Count; i++) {
-				if (StartsText(itm_buf[1] + " ", cp->Items->Strings[i])) {
+				if (StartsText(itm_buf[1] + L" ", cp->Items->Strings[i])) {
 					cp->ItemIndex = i;  break;
 				}
 			}
@@ -2494,21 +2491,21 @@ void __fastcall TOptionDlg::ExtMenuListBoxClick(TObject *Sender)
 		MenuIconEdit->Text		   = EmptyStr;
 	}
 
-	RefMenuPrmBtn->Enabled = SameText(get_tkn(MenuCmdComboBox->Text, ' '), "ExeCommands");
+	RefMenuPrmBtn->Enabled = SameText(get_tkn(MenuCmdComboBox->Text, L' '), L"ExeCommands");
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::MenuCmdComboBoxChange(TObject *Sender)
 {
-	RefMenuPrmBtn->Enabled = SameText(get_tkn(MenuCmdComboBox->Text, ' '), "ExeCommands");
+	RefMenuPrmBtn->Enabled = SameText(get_tkn(MenuCmdComboBox->Text, L' '), L"ExeCommands");
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::MenuTitEditChange(TObject *Sender)
 {
-	if (starts_tchs("-<>", MenuTitEdit->Text)) {
+	if (starts_tchs(L"-<>", MenuTitEdit->Text)) {
 		MenuCmdComboBox->ItemIndex = -1;
 		MenuPrmEdit->Text	= EmptyStr;
-		if (starts_tchs("-<", MenuTitEdit->Text)) {
+		if (starts_tchs(L"-<", MenuTitEdit->Text)) {
 			MenuTitEdit->Text	= MenuTitEdit->Text.SubString(1, 1);
 			MenuAliasEdit->Text = EmptyStr;
 		}
@@ -2516,19 +2513,19 @@ void __fastcall TOptionDlg::MenuTitEditChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒƒjƒ…[€–Ú‚Ì’Ç‰ÁE•ÏX
+//ãƒ¡ãƒ‹ãƒ¥ãƒ¼é …ç›®ã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChangeExtMenuList(bool add)
 {
 	TCheckListBox *lp = ExtMenuListBox;
-	if (CheckDuplAliasMsg(MenuAliasEdit->Text, add? NULL : lp)) return;
+	if (CheckDuplAliasMsg(MenuAliasEdit->Text, add? nullptr : lp)) return;
 
 	int  idx = lp->ItemIndex;
 	bool chk = add? true : (idx!=-1)? lp->Checked[idx] : false;
 
 	UnicodeString lbuf = make_csv_rec_str({
-		MenuTitEdit->Text, get_tkn(MenuCmdComboBox->Text, ' '),
-		MenuPrmEdit->Text, MenuAliasEdit->Text, (chk? "1" : "0"), MenuIconEdit->Text });
+		MenuTitEdit->Text, get_tkn(MenuCmdComboBox->Text, L' '),
+		MenuPrmEdit->Text, MenuAliasEdit->Text, (chk? L"1" : L"0"), MenuIconEdit->Text });
 
 	if (add) {
 		lp->Items->Add(lbuf);
@@ -2538,19 +2535,19 @@ void __fastcall TOptionDlg::ChangeExtMenuList(bool add)
 		if (idx==-1) return;
 		UnicodeString last_alias = get_csv_item(lp->Items->Strings[idx], 3);
 		lp->Items->Strings[idx] = lbuf;
-		//ƒGƒCƒŠƒAƒX•ÏX‚ğ”½‰f
+		//ã‚¨ã‚¤ãƒªã‚¢ã‚¹å¤‰æ›´ã‚’åæ˜ 
 		UpdateAlias(last_alias, MenuAliasEdit->Text);
 	}
 }
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddMenuActionExecute(TObject *Sender)
 {
 	ChangeExtMenuList(true);
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgMenuActionExecute(TObject *Sender)
 {
@@ -2559,47 +2556,47 @@ void __fastcall TOptionDlg::ChgMenuActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgMenuActionUpdate(TObject *Sender)
 {
-	bool is_special = starts_tchs("-<>", MenuTitEdit->Text);
+	bool is_special = starts_tchs(L"-<>", MenuTitEdit->Text);
 	((TAction*)Sender)->Enabled = is_special ||
 		(!MenuTitEdit->Text.IsEmpty() && !MenuCmdComboBox->Text.IsEmpty() && !MenuPrmEdit->Text.IsEmpty());
-	MenuAliasEdit->Enabled   = !starts_tchs("-<", MenuTitEdit->Text);
+	MenuAliasEdit->Enabled   = !starts_tchs(L"-<", MenuTitEdit->Text);
 	MenuCmdComboBox->Enabled = !is_special;
 	MenuPrmEdit->Enabled	 = !is_special;
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒ‰ƒ[ƒ^ƒtƒ@ƒCƒ‹‚ÌQÆ
+//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefCmdsBtnClick(TObject *Sender)
 {
 	UnicodeString subtit;
 	if (PageControl1->ActivePage==ExtMenuSheet) {
-		if (!MenuTitEdit->Text.IsEmpty()) subtit.sprintf(_T(" - [%s]"), MenuTitEdit->Text.c_str());
+		if (!MenuTitEdit->Text.IsEmpty()) subtit.sprintf(L" - [%s]", MenuTitEdit->Text.c_str());
 	}
 	else if (PageControl1->ActivePage==EventSheet) {
 		int idx = EventListBox->ItemIndex;
-		if (idx!=-1) subtit.sprintf(_T(" - [%s]"), get_pre_tab(EventListBox->Items->Strings[idx]).c_str());
+		if (idx!=-1) subtit.sprintf(L" - [%s]", get_pre_tab(EventListBox->Items->Strings[idx]).c_str());
 	}
 
 	UnicodeString cmd;
 	if		(PageControl1->ActivePage==ExtMenuSheet) cmd = get_CmdStr(MenuPrmEdit->Text);
 	else if (PageControl1->ActivePage==EventSheet)	 cmd = get_CmdStr(EventCmdsEdit->Text);
 
-	//’Êíƒtƒ@ƒCƒ‹‚Ì‘I‘ğ
+	//é€šå¸¸ãƒ•ã‚¡ã‚¤ãƒ«ã®é¸æŠ
 	if (contained_wd_i(
-		"ContextMenu|ExeMenuFile|FileEdit|LoadWorkList|OpenByApp|OpenByWin|OpenStandard|SelByList|SetFolderIcon|TextViewer",
+		L"ContextMenu|ExeMenuFile|FileEdit|LoadWorkList|OpenByApp|OpenByWin|OpenStandard|SelByList|SetFolderIcon|TextViewer",
 			cmd))
 	{
-		UnicodeString tit = "ƒpƒ‰ƒ[ƒ^‚Ìw’è" + subtit;
+		UnicodeString tit = L"ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã®æŒ‡å®š" + subtit;
 		UserModule->PrepareOpenDlg(tit.c_str(), F_FILTER_ALL, NULL, RefParamPath);
 		UnicodeString fnam;
 		if (UserModule->OpenDlgToStr(fnam)) {
 			RefParamPath = ExtractFilePath(fnam);
-			if (contained_wd_i("ContextMenu|ExeMenuFile|LoadWorkList|SelByList|SetFolderIcon", cmd))
+			if (contained_wd_i(L"ContextMenu|ExeMenuFile|LoadWorkList|SelByList|SetFolderIcon", cmd))
 				fnam = to_relative_name(fnam);
 			else if (remove_top_text(fnam, ExePath))
-				fnam.Insert("%ExePath%", 1);
-			cmd.cat_sprintf(_T("_\"%s\""), fnam.c_str());
+				fnam.Insert(L"%ExePath%", 1);
+			cmd.cat_sprintf(L"_\"%s\"", fnam.c_str());
 
 			if (PageControl1->ActivePage==ExtMenuSheet) {
 				MenuPrmEdit->Text = cmd;
@@ -2608,14 +2605,14 @@ void __fastcall TOptionDlg::RefCmdsBtnClick(TObject *Sender)
 				EventCmdsEdit->Text = cmd;
 				int idx = EventListBox->ItemIndex;
 				if (idx!=-1)
-					EventListBox->Items->Strings[idx] = get_pre_tab(EventListBox->Items->Strings[idx]) + "\t" + cmd;
+					EventListBox->Items->Strings[idx] = get_pre_tab(EventListBox->Items->Strings[idx]) + L"\t" + cmd;
 			}
 		}
 	}
-	//ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Ì‘I‘ğ
+	//ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®é¸æŠ
 	else if (CmdFileListDlg->ShowToSelect()==mrOk) {
 		UnicodeString fnam = CmdFileListDlg->CmdFileName;
-		fnam = "@" + to_relative_name(fnam);
+		fnam = L"@" + to_relative_name(fnam);
 		if (PageControl1->ActivePage==ExtMenuSheet) {
 			MenuPrmEdit->Text = fnam;
 		}
@@ -2625,7 +2622,7 @@ void __fastcall TOptionDlg::RefCmdsBtnClick(TObject *Sender)
 				EventCmdsEdit->Text = fnam;
 				if (EventListBox->ItemIndex!=-1)
 					EventListBox->Items->Strings[EventListBox->ItemIndex]
-						 = get_pre_tab(EventListBox->Items->Strings[EventListBox->ItemIndex]) + "\t" + fnam;
+						 = get_pre_tab(EventListBox->Items->Strings[EventListBox->ItemIndex]) + L"\t" + fnam;
 				break;
 			case 101: TimerCmd1Edit->Text = fnam;	break;
 			case 102: TimerCmd2Edit->Text = fnam;	break;
@@ -2634,16 +2631,16 @@ void __fastcall TOptionDlg::RefCmdsBtnClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“‚ÌQÆ
+//ã‚¢ã‚¤ã‚³ãƒ³ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefMenuIconBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒAƒCƒRƒ“‚Ìw’è"), F_FILTER_ICO);
+	UserModule->PrepareOpenDlg(L"ã‚¢ã‚¤ã‚³ãƒ³ã®æŒ‡å®š", F_FILTER_ICO);
 	UserModule->OpenDlgToEdit(MenuIconEdit, true);
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ˜A•t‚¯
+//é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AssociateListBoxClick(TObject *Sender)
 {
@@ -2675,9 +2672,9 @@ void __fastcall TOptionDlg::AssociateListBoxMouseUp(TObject *Sender, TMouseButto
 	}
 
 	if (app_lst.Length>1) {
-		std::unique_ptr<TStringList> m_lst(new TStringList());
+		auto m_lst = std::make_unique<TStringList>();
 		make_AssoMenuList(app_lst, m_lst.get());
-		//ƒeƒXƒgƒƒjƒ…[‚ğì¬
+		//ãƒ†ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’ä½œæˆ
 		TestPopupMenu->Items->Clear();
 		TestPopupMenu->AutoHotkeys = maAutomatic;
 		IconVImgListP->AutoFill = false;
@@ -2693,12 +2690,12 @@ void __fastcall TOptionDlg::AssociateListBoxMouseUp(TObject *Sender, TMouseButto
 			}
 		}
 		IconVImgListP->AutoFill = true;
-		//ƒeƒXƒgƒƒjƒ…[‚ğ•\¦
+		//ãƒ†ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤º
 		TestPopupMenu->Popup(Mouse->CursorPos.x, Mouse->CursorPos.y);
 	}
 }
 //---------------------------------------------------------------------------
-//ƒeƒXƒgƒƒjƒ…[‚Ì•`‰æ
+//ãƒ†ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::TestAdvancedDrawItem(TObject *Sender, TCanvas *ACanvas,
 	const TRect &ARect, TOwnerDrawState State)
@@ -2710,21 +2707,21 @@ void __fastcall TOptionDlg::TestAdvancedDrawItem(TObject *Sender, TCanvas *ACanv
 								(State.Contains(odGrayed) || State.Contains(odDisabled))? clGrayText : clMenuText);
 	ACanvas->FillRect(ARect);
 
-	//ƒZƒpƒŒ[ƒ^
-	if (SameStr(mp->Caption, "-")) {
+	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+	if (SameStr(mp->Caption, L"-")) {
 		draw_MenuSeparator(ACanvas, ARect);
 	}
 	else {
-		//ƒLƒƒƒvƒVƒ‡ƒ“
+		//ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³
 		TRect rc = ARect;
 		int hi = rc.Height();
 		rc.Left += (hi + SCALED_THIS(8));
-		int yp = ARect.Top + (hi - ACanvas->TextHeight("Q")) / 2;
+		int yp = ARect.Top + (hi - ACanvas->TextHeight(L"Q")) / 2;
 		rc.Top = yp;
 		UINT opt = DT_LEFT;  if (State.Contains(odNoAccel))  opt |= DT_HIDEPREFIX;
 		::DrawText(ACanvas->Handle, mp->Caption.c_str(), -1, &rc, opt);
 
-		//ƒAƒCƒRƒ“
+		//ã‚¢ã‚¤ã‚³ãƒ³
 		int idx = mp->ImageIndex;
 		if (idx>=0 && idx<IconVImgListP->Count) {
 			IconVImgListP->Draw(ACanvas, ARect.Left + SCALED_THIS(4), yp, mp->ImageIndex);
@@ -2732,22 +2729,25 @@ void __fastcall TOptionDlg::TestAdvancedDrawItem(TObject *Sender, TCanvas *ACanv
 	}
 }
 //---------------------------------------------------------------------------
-//ŠÖ˜A•t‚¯ˆê——‚Ìƒ\[ƒg (“¯‚¶Šg’£q“à‚Í‚»‚Ì‚Ü‚Ü)
+//é–¢é€£ä»˜ã‘ä¸€è¦§ã®ã‚½ãƒ¼ãƒˆ (åŒã˜æ‹¡å¼µå­å†…ã¯ãã®ã¾ã¾)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SortAssoListBox(UnicodeString item)
 {
 	TListBox *lp = AssociateListBox;
 	if (lp->Count<2) return;
 
-	std::unique_ptr<TStringList> x_lst(new TStringList());
+	auto x_lst = std::make_unique<TStringList>();
+	x_lst->OwnsObjects = true;
 	for (int i=0; i<lp->Count; i++) {
 		UnicodeString lbuf = lp->Items->Strings[i];
 		UnicodeString fext = lp->Items->Names[i];
 		TStringList *o_lst;
 		int idx = x_lst->IndexOf(fext);
 		if (idx==-1) {
-			o_lst = new TStringList();
+			auto list = std::make_unique<TStringList>();
+			o_lst = list.get();
 			x_lst->AddObject(fext, (TObject*)o_lst);
+			list.release();
 		}
 		else {
 			o_lst = (TStringList*)x_lst->Objects[idx];
@@ -2760,7 +2760,6 @@ void __fastcall TOptionDlg::SortAssoListBox(UnicodeString item)
 	for (int i=0; i<x_lst->Count; i++) {
 		TStringList *o_lst = (TStringList*)x_lst->Objects[i];
 		for (int j=0; j<o_lst->Count; j++) lp->Items->Add(o_lst->Strings[j]);
-		delete o_lst;
 	}
 
 	if (!item.IsEmpty()) {
@@ -2770,22 +2769,22 @@ void __fastcall TOptionDlg::SortAssoListBox(UnicodeString item)
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ˜A•t‚¯€–Ú‚Ì’Ç‰ÁE•ÏX
+//é–¢é€£ä»˜ã‘é …ç›®ã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChangeAssociateList(bool add)
 {
 	if (AsoExtEdit->Text.IsEmpty() || AsoAppComboBox->Text.IsEmpty()) return;
 
 	UnicodeString s = AsoExtEdit->Text.LowerCase();
-	if (!SameStr(s, "..")) remove_top_s(s, '.');
-	s.cat_sprintf(_T("=\"%s\""), AsoAppComboBox->Text.c_str());
+	if (!SameStr(s, L"..")) remove_top_s(s, L'.');
+	s.cat_sprintf(L"=\"%s\"", AsoAppComboBox->Text.c_str());
 
-	//’Ç‰Á
+	//è¿½åŠ 
 	if (add) {
 		AssociateListBox->Items->Add(s);
 		if (AsoSortCheckBox->Checked) SortAssoListBox(s);
 	}
-	//•ÏX
+	//å¤‰æ›´
 	else {
 		if (AssociateListBox->ItemIndex==-1) return;
 		AssociateListBox->Items->Strings[AssociateListBox->ItemIndex] = s;
@@ -2799,18 +2798,18 @@ void __fastcall TOptionDlg::ChangeAssociateList(bool add)
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ˜A•t‚¯‚ÌQÆ“à—e‚ğİ’è
+//é–¢é€£ä»˜ã‘ã®å‚ç…§å†…å®¹ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AsoAppComboBoxDropDown(TObject *Sender)
 {
-	std::unique_ptr<TStringList> cmd_lst(new TStringList());
+	auto cmd_lst = std::make_unique<TStringList>();
 	for (int i=0; i<AssociateListBox->Count; i++) {
 		UnicodeString lbuf = exclude_quot(AssociateListBox->Items->ValueFromIndex[i]);
-		if (!StartsStr('$', lbuf) && !SameStr(lbuf, "-")) cmd_lst->Add(lbuf);
+		if (!StartsStr(L'$', lbuf) && !SameStr(lbuf, L"-")) cmd_lst->Add(lbuf);
 	}
 	cmd_lst->Sort();
 
-	//d•¡íœ
+	//é‡è¤‡å‰Šé™¤
 	if (cmd_lst->Count>1) {
 		UnicodeString laststr = cmd_lst->Strings[0];
 		int i = 1;
@@ -2826,28 +2825,28 @@ void __fastcall TOptionDlg::AsoAppComboBoxDropDown(TObject *Sender)
 		}
 	}
 
-	//ƒGƒCƒŠƒAƒX
+	//ã‚¨ã‚¤ãƒªã‚¢ã‚¹
 	for (int i=0; i<ExtMenuListBox->Count; i++) {
 		UnicodeString itm = get_csv_item(ExtMenuListBox->Items->Strings[i], 3);
-	 	if (!itm.IsEmpty()) cmd_lst->Add("$" + itm);
+	 	if (!itm.IsEmpty()) cmd_lst->Add(L"$" + itm);
 	}
 	for (int i=0; i<ExtToolListBox->Count; i++) {
 		UnicodeString itm = get_csv_item(ExtToolListBox->Items->Strings[i], 4);
-	 	if (!itm.IsEmpty()) cmd_lst->Add("$" + itm);
+	 	if (!itm.IsEmpty()) cmd_lst->Add(L"$" + itm);
 	}
 
 	AsoAppComboBox->Items->Assign(cmd_lst.get());
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddAssoActionExecute(TObject *Sender)
 {
 	ChangeAssociateList(true);
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgAssoActionExecute(TObject *Sender)
 {
@@ -2860,17 +2859,17 @@ void __fastcall TOptionDlg::ChgAssoActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ˜A•t‚¯Àsƒtƒ@ƒCƒ‹‚Ì‘I‘ğ
+//é–¢é€£ä»˜ã‘å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ã®é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AsoRefBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ŠÖ˜A•t‚¯"), F_FILTER_EXE2 _T("|") F_FILTER_NBT);
+	UserModule->PrepareOpenDlg(L"é–¢é€£ä»˜ã‘", F_FILTER_EXE2 L"|" F_FILTER_NBT);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam)) SetExtNameToCtrl(fnam, AsoAppComboBox, true);
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•`‰æ
+//ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::OptListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
@@ -2879,7 +2878,7 @@ void __fastcall TOptionDlg::OptListBoxDrawItem(TWinControl *Control, int Index,
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 
-	if (lp==EventListBox && SameText(EventCmdList[Index].key, "OnNewDrive") && !State.Contains(odSelected)) {
+	if (lp==EventListBox && SameText(EventCmdList[Index].key, L"OnNewDrive") && !State.Contains(odSelected)) {
 		cv->Brush->Color = get_WinColor(!OpenAddDrvCheckBox->Checked);
 		cv->Font->Color  = get_TextColor();
 	}
@@ -2889,34 +2888,34 @@ void __fastcall TOptionDlg::OptListBoxDrawItem(TWinControl *Control, int Index,
 	cv->FillRect(Rect);
 
 	int xp = Rect.Left + SCALED_THIS(2);
-	int yp = Rect.Top + (Rect.Height() - cv->TextHeight("Q"))/2;
+	int yp = Rect.Top + (Rect.Height() - cv->TextHeight(L"Q"))/2;
 	UnicodeString lbuf = lp->Items->Strings[Index];
 	bool brk = false;
-	//ƒCƒxƒ“ƒg
+	//ã‚¤ãƒ™ãƒ³ãƒˆ
 	if (lp==EventListBox) {
 		UnicodeString tmp = split_pre_tab(lbuf);
-		brk = remove_top_s(tmp, '|');
+		brk = remove_top_s(tmp, L'|');
 		cv->TextOut(xp, yp, tmp);
-		if (StartsStr(';', lbuf)) cv->Font->Color = AdjustColor(cv->Font->Color, ADJCOL_FGLIST);
+		if (StartsStr(L';', lbuf)) cv->Font->Color = AdjustColor(cv->Font->Color, ADJCOL_FGLIST);
 		cv->TextOut(xp + MaxWd_Ev, yp, lbuf);
 	}
-	//‰¼‘zƒhƒ‰ƒCƒu
+	//ä»®æƒ³ãƒ‰ãƒ©ã‚¤ãƒ–
 	else if (lp==VirDrvListBox) {
-		cv->TextOut(xp, yp, split_tkn(lbuf, '=') + ": => ");
-		xp += cv->TextWidth("W: => ");
+		cv->TextOut(xp, yp, split_tkn(lbuf, L'=') + L": => ");
+		xp += cv->TextWidth(L"W: => ");
 		cv->TextOut(xp, yp, lbuf);
 	}
-	//ŠÖ˜A•t‚¯
+	//é–¢é€£ä»˜ã‘
 	else {
 		if (Index>0) brk = !SameText(lp->Items->Names[Index], lp->Items->Names[Index-1]);
-		cv->TextOut(xp, yp, split_tkn(lbuf, '='));
+		cv->TextOut(xp, yp, split_tkn(lbuf, L'='));
 		xp += MaxWd_AssExt;
 
 		lbuf = exclude_quot(lbuf);
-		//ƒAƒCƒRƒ“‚Ìæ“¾
+		//ã‚¢ã‚¤ã‚³ãƒ³ã®å–å¾—
 		UnicodeString fnam;
 		UnicodeString tmp = lbuf;
-		if (remove_top_text(tmp, "ExeCommands_")) {
+		if (remove_top_text(tmp, L"ExeCommands_")) {
 			split_dsc(tmp);
 			fnam = get_actual_name(get_file_from_cmd(tmp));
 		}
@@ -2943,7 +2942,7 @@ void __fastcall TOptionDlg::OptListBoxDrawItem(TWinControl *Control, int Index,
 		cv->TextOut(xp, yp, exclude_quot(lbuf));
 	}
 
-	//‹«ŠEü(ã•Ó)
+	//å¢ƒç•Œç·š(ä¸Šè¾º)
 	if (brk) draw_separateLine(cv, Rect);
 }
 //---------------------------------------------------------------------------
@@ -2959,29 +2958,29 @@ void __fastcall TOptionDlg::OptMenuListBoxDrawItem(TWinControl *Control, int Ind
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
 
-	//€–Ú‚ÌŠK‘w‚ğ’²‚×‚é
+	//é …ç›®ã®éšå±¤ã‚’èª¿ã¹ã‚‹
 	int sub_lvl = 0;
 	for (int i=0; i<=Index; i++) {
 		UnicodeString itm = get_csv_item(lp->Items->Strings[i], 0);
-		if (i<Index && StartsStr('>', itm))
+		if (i<Index && StartsStr(L'>', itm))
 			sub_lvl++;
-		else if (SameStr(itm, "<") && sub_lvl>0)
+		else if (SameStr(itm, L"<") && sub_lvl>0)
 			sub_lvl--;
 	}
 
-	int xp = Rect.Left + SCALED_THIS(2) + SCALED_THIS(18) + (sub_lvl * cv->TextWidth("W"));
-	int yp = Rect.Top + (Rect.Height() - cv->TextHeight("Q"))/2;
+	int xp = Rect.Left + SCALED_THIS(2) + SCALED_THIS(18) + (sub_lvl * cv->TextWidth(L"W"));
+	int yp = Rect.Top + (Rect.Height() - cv->TextHeight(L"Q"))/2;
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
 	TStringDynArray itm_buf = get_csv_array(lbuf, (is_tool? EXTTOOL_CSVITMCNT : EXTMENU_CSVITMCNT), true);
-	//ƒZƒpƒŒ[ƒ^
+	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 	if (is_separator(itm_buf[0])) {
 		TRect rc = Rect;  rc.Left = xp - SCALED_THIS(4);
 		draw_Separator(cv, rc);
 	}
-	//€–Ú
+	//é …ç›®
 	else {
-		//ƒAƒCƒRƒ“
+		//ã‚¢ã‚¤ã‚³ãƒ³
 		UnicodeString fnam = cv_env_str(itm_buf[is_tool? 1 : 5]);
 		if (is_tool) {
 			fnam = get_actual_name(fnam);
@@ -2991,18 +2990,18 @@ void __fastcall TOptionDlg::OptMenuListBoxDrawItem(TWinControl *Control, int Ind
 			fnam = file_exists(anam)? anam : get_actual_name(fnam);
 		}
 		draw_SmallIconF(fnam, cv, Rect.Left + SCALED_THIS(2), Rect.Top + (Rect.Height() - SCALED_THIS(16))/2, this);
-		//ƒLƒƒƒvƒVƒ‡ƒ“
+		//ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³
 		UnicodeString lbuf = minimize_str(itm_buf[0], cv, sp->Items[0]->Width - xp, true);
 		cv->TextOut(xp, yp, lbuf);
-		//ƒGƒCƒŠƒAƒX
-		if (!starts_tchs("-<", lbuf)) {
+		//ã‚¨ã‚¤ãƒªã‚¢ã‚¹
+		if (!starts_tchs(L"-<", lbuf)) {
 			cv->TextOut(sp->Items[0]->Width, yp, minimize_str(itm_buf[is_tool? 4 : 3], cv, sp->Items[1]->Width, true));
 		}
-		//İ’è
-		if (!starts_tchs("-<>", lbuf)) {
+		//è¨­å®š
+		if (!starts_tchs(L"-<>", lbuf)) {
 			lbuf = EmptyStr;
 			for (int i=1; i<(is_tool? 4 : 3); i++) {
-				if (i>1) lbuf += ", ";
+				if (i>1) lbuf += L", ";
 				lbuf += itm_buf[i];
 			}
 			cv->TextOut(sp->Items[0]->Width + sp->Items[1]->Width, yp, lbuf);
@@ -3023,7 +3022,7 @@ void __fastcall TOptionDlg::ExtToolHeaderSectionResize(THeaderControl *HeaderCon
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’è
+//ã‚­ãƒ¼è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyTabControlDrawTab(TCustomTabControl *Control, int TabIndex,
 	const TRect &Rect, bool Active)
@@ -3031,7 +3030,7 @@ void __fastcall TOptionDlg::KeyTabControlDrawTab(TCustomTabControl *Control, int
 	draw_OwnerTab(Control, TabIndex, Rect, Active);
 }
 //---------------------------------------------------------------------------
-//ƒJƒeƒSƒŠ[•ÏX
+//ã‚«ãƒ†ã‚´ãƒªãƒ¼å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyTabControlChanging(TObject *Sender, bool &AllowChange)
 {
@@ -3040,7 +3039,7 @@ void __fastcall TOptionDlg::KeyTabControlChanging(TObject *Sender, bool &AllowCh
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyTabControlChange(TObject *Sender)
 {
-	KeyListBox->Items->Assign(KeyListBuf[KeyTabControl->TabIndex]);
+	KeyListBox->Items->Assign(KeyListBuf[KeyTabControl->TabIndex].get());
 	UpdateKeyComboStt();
 
 	Key2ComboBox->ItemIndex = -1;
@@ -3074,7 +3073,7 @@ void __fastcall TOptionDlg::KeyHeaderControlSectionClick(THeaderControl *HeaderC
 }
 
 //---------------------------------------------------------------------------
-//ƒL[ƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì•`‰æ
+//ã‚­ãƒ¼ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyComboBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
@@ -3086,21 +3085,21 @@ void __fastcall TOptionDlg::KeyComboBoxDrawItem(TWinControl *Control, int Index,
 
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
-	cv->TextOut(xp, yp, ReplaceText(cp->Items->Strings[Index], "10Key", "10K"));
+	cv->TextOut(xp, yp, ReplaceText(cp->Items->Strings[Index], L"10Key", L"10K"));
 
 	int stt = (int)cp->Items->Objects[Index];
 	if (stt>0) {
-		xp = Rect.Right - cv->TextWidth(" ") - SCALED_THIS(2);
+		xp = Rect.Right - cv->TextWidth(L"â–¡") - SCALED_THIS(2);
 		cv->Font->Color = AdjustColor(cv->Font->Color, ADJCOL_FGLIST);
-		cv->TextOut(xp, yp, (stt==2)? "~" : " ");
+		cv->TextOut(xp, yp, (stt==2)? L"~" : L"â–¡");
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh(CmdComboBox)‚Ì€–Ú‚ğİ’è
+//ã‚³ãƒãƒ³ãƒ‰(CmdComboBox)ã®é …ç›®ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SetCmdCombo(
-	UnicodeString kwd)		//ƒtƒBƒ‹ƒ^•¶š—ñ (default = EmptyStr : i‚è‚İ–³‚µ)
+	UnicodeString kwd)		//ãƒ•ã‚£ãƒ«ã‚¿æ–‡å­—åˆ— (default = EmptyStr : çµã‚Šè¾¼ã¿ç„¡ã—)
 {
 	PrmComboBox->Text	 = EmptyStr;
 	PrmComboBox->Enabled = false;
@@ -3109,33 +3108,33 @@ void __fastcall TOptionDlg::SetCmdCombo(
 	sp->Clear();
 	if (KeyTabControl->TabIndex==-1) return;
 
-	std::unique_ptr<TStringList> cmd_lst(new TStringList());
+	auto cmd_lst = std::make_unique<TStringList>();
 	UnicodeString modstr = GetCmdModeStr();
 	for (int i=0; i<CmdSetList->Count; i++) {
 		UnicodeString lbuf = CmdSetList->Strings[i];
-		if (StartsText(modstr, lbuf)) cmd_lst->Add(get_tkn_r(lbuf, ':'));
+		if (StartsText(modstr, lbuf)) cmd_lst->Add(get_tkn_r(lbuf, L':'));
 	}
 
-	//’Ç‰Áƒƒjƒ…[/ŠO•”ƒc[ƒ‹‚ÌƒGƒCƒŠƒAƒX
+	//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼/å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®ã‚¨ã‚¤ãƒªã‚¢ã‚¹
 	if (KeyTabControl->TabIndex==0 || KeyTabControl->TabIndex==2 || KeyTabControl->TabIndex==3) {
 		for (int i=0; i<ExtMenuListBox->Count; i++) {
 			UnicodeString itm = get_csv_item(ExtMenuListBox->Items->Strings[i], 3);
-		 	if (!itm.IsEmpty()) cmd_lst->Add("$" + itm);
+		 	if (!itm.IsEmpty()) cmd_lst->Add(L"$" + itm);
 		}
 		for (int i=0; i<ExtToolListBox->Count; i++) {
 			UnicodeString itm = get_csv_item(ExtToolListBox->Items->Strings[i], 4);
-		 	if (!itm.IsEmpty()) cmd_lst->Add("$" + itm);
+		 	if (!itm.IsEmpty()) cmd_lst->Add(L"$" + itm);
 		}
 	}
 
 	if (UnRegCmdCheckBox->Checked) {
 		TListBox *lp = KeyListBox;
-		//“o˜^ÏƒRƒ}ƒ“ƒh‚ğ’Šo
-		std::unique_ptr<TStringList> reg_lst(new TStringList());
+		//ç™»éŒ²æ¸ˆã‚³ãƒãƒ³ãƒ‰ã‚’æŠ½å‡º
+		auto reg_lst = std::make_unique<TStringList>();
 		for (int i=0; i<lp->Count; i++) {
 			if (StartsText(modstr, lp->Items->Strings[i])) reg_lst->Add(lp->Items->ValueFromIndex[i]);
 		}
-		//–¢“o˜^€–Ú‚Ì‚İ‚ğc‚·
+		//æœªç™»éŒ²é …ç›®ã®ã¿ã‚’æ®‹ã™
 		int i = 0;
 		while (i<cmd_lst->Count) {
 			bool found = false;
@@ -3143,7 +3142,7 @@ void __fastcall TOptionDlg::SetCmdCombo(
 				found = SameText(cmd_lst->Strings[i], get_CmdStr(reg_lst->Strings[j]));
 			if (found) cmd_lst->Delete(i); else i++;
 		}
-		//Œ»İˆÊ’u‚Ì€–Ú‚ğ’Ç‰Á
+		//ç¾åœ¨ä½ç½®ã®é …ç›®ã‚’è¿½åŠ 
 		int idx = lp->ItemIndex;
 		if (idx!=-1) {
 			cmd_lst->Add(get_CmdStr(lp->Items->ValueFromIndex[idx]));
@@ -3151,10 +3150,10 @@ void __fastcall TOptionDlg::SetCmdCombo(
 		}
 	}
 
-	//ƒtƒBƒ‹ƒ^
-	bool is_TV = SameText(modstr, "V:");
+	//ãƒ•ã‚£ãƒ«ã‚¿
+	bool is_TV = SameText(modstr, L"V:");
 	if (!kwd.IsEmpty()) {
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		lst->Assign(cmd_lst.get());
 		UnicodeString ptn = usr_Migemo->GetRegExPtn(MigemoCheckBox->Checked, kwd);
 		if (!ptn.IsEmpty()) {
@@ -3168,14 +3167,14 @@ void __fastcall TOptionDlg::SetCmdCombo(
 		cmd_lst->Assign(lst.get());
 	}
 
-	//ƒhƒƒbƒvƒ_ƒEƒ“€–Ú‚ğŠ„‚è“–‚Ä
+	//ãƒ‰ãƒ­ãƒƒãƒ—ãƒ€ã‚¦ãƒ³é …ç›®ã‚’å‰²ã‚Šå½“ã¦
 	for (int i=0; i<cmd_lst->Count; i++) {
 		sp->Add(get_CmdDesc(cmd_lst->Strings[i], false, ExtMenuListBox->Items, ExtToolListBox->Items, is_TV));
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒRƒ“ƒ{ƒ{ƒbƒNƒX‚Ì•`‰æ
+//ã‚³ãƒãƒ³ãƒ‰ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::CmdComboBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
@@ -3186,60 +3185,60 @@ void __fastcall TOptionDlg::CmdComboBoxDrawItem(TWinControl *Control, int Index,
 	int yp = Rect.Top;
 
 	UnicodeString lbuf = cp->Items->Strings[Index];
-	UnicodeString cmd  = split_tkn(lbuf, ' ');
+	UnicodeString cmd  = split_tkn(lbuf, L' ');
 
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
 	cv->TextOut(xp, yp, cmd);
-	xp += cv->TextHeight("Q")*10;
+	xp += cv->TextHeight(L"Q")*10;
 	cv->TextOut(xp, yp, Trim(lbuf));
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::CmdComboBoxChange(TObject *Sender)
 {
-	UnicodeString cmd = get_tkn(CmdComboBox->Text, ' ');
+	UnicodeString cmd = get_tkn(CmdComboBox->Text, L' ');
 
-	//ƒpƒ‰ƒ[ƒ^€–Ú‚ğİ’è
-	std::unique_ptr<TStringList> p_list(new TStringList());
+	//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿é …ç›®ã‚’è¨­å®š
+	auto p_list = std::make_unique<TStringList>();
 	get_PrmList(cmd, KeyTabControl->TabIndex, p_list.get(), PrmComboBox);
 
-	//“®“I‚È€–Ú‚ğİ’è
+	//å‹•çš„ãªé …ç›®ã‚’è¨­å®š
 	UnicodeString tmp;
-	if (contained_wd_i("ChangeRegDir|ChangeOppRegDir", cmd)) {
+	if (contained_wd_i(L"ChangeRegDir|ChangeOppRegDir", cmd)) {
 		for (int i=0; i<RegDirList->Count; i++) {
 			TStringDynArray itm_buf = get_csv_array(RegDirList->Strings[i], REGDIR_CSVITMCNT, true);
 			if (!itm_buf[0].IsEmpty()) {
-				p_list->Add(tmp.sprintf(_T("%s : %s"), itm_buf[0].UpperCase().c_str(), itm_buf[1].c_str()));
+				p_list->Add(tmp.sprintf(L"%s : %s", itm_buf[0].UpperCase().c_str(), itm_buf[1].c_str()));
 			}
 		}
 	}
-	else if (SameText(cmd, "Eject")) {
+	else if (SameText(cmd, L"Eject")) {
 		p_list->Add(EmptyStr);
 		for (int i=0; i<DriveInfoList->Count; i++) {
 			drive_info *dp = (drive_info *)DriveInfoList->Objects[i];
-			if (dp->drv_type==DRIVE_CDROM) p_list->Add(get_tkn(dp->drive_str, ':'));
+			if (dp->drv_type==DRIVE_CDROM) p_list->Add(get_tkn(dp->drive_str, L':'));
 		}
 	}
-	else if (contained_wd_i("ExeExtMenu|ExeExtTool", cmd)) {
-		TStringList *lst = SameText(cmd, "ExeExtMenu")? ExtMenuList : ExtToolList;
+	else if (contained_wd_i(L"ExeExtMenu|ExeExtTool", cmd)) {
+		TStringList *lst = SameText(cmd, L"ExeExtMenu")? ExtMenuList : ExtToolList;
 		for (int i=0; i<lst->Count; i++) {
 			UnicodeString itm = get_csv_item(lst->Strings[i], 0);
-			if (!ContainsStr(itm, "&")) continue;
-			UnicodeString ak = get_tkn_r(itm, '&').SubString(1, 1);
+			if (!ContainsStr(itm, L"&")) continue;
+			UnicodeString ak = get_tkn_r(itm, L'&').SubString(1, 1);
 			if (ak.IsEmpty() || !_istalnum(ak[1])) continue;
-			p_list->Add(tmp.sprintf(_T("%s : %s"), ak.UpperCase().c_str(), itm.c_str()));
+			p_list->Add(tmp.sprintf(L"%s : %s", ak.UpperCase().c_str(), itm.c_str()));
 		}
 	}
-	else if (SameText(cmd, "ExeToolBtn")) {
+	else if (SameText(cmd, L"ExeToolBtn")) {
 		TStringList *lst= ToolBtnList;
 		for (int i=0; i<lst->Count; i++) {
 			TStringDynArray itm_buf = get_csv_array(lst->Strings[i], 2, true);
 			if (is_separator(itm_buf[0])) continue;
-			p_list->Add(tmp.sprintf(_T("%u : %s"), i + 1, (!itm_buf[0].IsEmpty()? itm_buf[0] : itm_buf[1]).c_str()));
+			p_list->Add(tmp.sprintf(L"%u : %s", i + 1, (!itm_buf[0].IsEmpty()? itm_buf[0] : itm_buf[1]).c_str()));
 		}
 	}
-	else if (SameText(cmd, "ToTab")) {
+	else if (SameText(cmd, L"ToTab")) {
 		p_list->Add(EmptyStr);
 		for (int i=0; i<TabList->Count; i++) {
 			UnicodeString s = get_csv_item(TabList->Strings[i], 2);
@@ -3248,7 +3247,7 @@ void __fastcall TOptionDlg::CmdComboBoxChange(TObject *Sender)
 	}
 
 	PrmComboBox->Items->Assign(p_list.get());
-	PrmComboBox->PopupMenu = (PrmComboBox->Style==csDropDown)? UserModule->EditPopupMenuC : NULL;
+	PrmComboBox->PopupMenu = (PrmComboBox->Style==csDropDown)? UserModule->EditPopupMenuC : nullptr;
 
 	UserModule->CmdParamList->Clear();
 	if (PrmComboBox->PopupMenu) {
@@ -3284,8 +3283,12 @@ void __fastcall TOptionDlg::KeyListBoxClick(TObject *Sender)
 	}
 
 	TListBox *lp = (TListBox *)Sender;
-	int idx = lp->ItemIndex;  if (idx==-1) return;
-	UnicodeString kstr = get_tkn_r(lp->Items->Names[idx], ':');
+	int idx = lp->ItemIndex;
+	if (idx==-1) {
+		inh_KeySet--;
+		return;
+	}
+	UnicodeString kstr = get_tkn_r(lp->Items->Names[idx], L':');
 	UnicodeString fstr = lp->Items->ValueFromIndex[idx];
 
 	ShiftCheckBox->Checked = remove_text(kstr, KeyStr_Shift);
@@ -3293,17 +3296,17 @@ void __fastcall TOptionDlg::KeyListBoxClick(TObject *Sender)
 	AltCheckBox->Checked   = remove_text(kstr, KeyStr_Alt);
 	SelCheckBox->Checked   = remove_text(kstr, KeyStr_SELECT);
 
-	if (ContainsStr(kstr, "~")) {
-		//2ƒXƒgƒ[ƒN
-		KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(get_tkn(kstr, '~'));
-		Key2ComboBox->ItemIndex = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, '~'));
+	if (ContainsStr(kstr, L"~")) {
+		//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯
+		KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(get_tkn(kstr, L'~'));
+		Key2ComboBox->ItemIndex = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, L'~'));
 	}
 	else {
 		KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(kstr);
 		Key2ComboBox->ItemIndex = 0;
 	}
 
-	//ƒRƒ}ƒ“ƒh
+	//ã‚³ãƒãƒ³ãƒ‰
 	UnicodeString cmd = fstr;
 	UnicodeString prm;
 	if (!starts_Dollar(cmd)) {
@@ -3313,14 +3316,14 @@ void __fastcall TOptionDlg::KeyListBoxClick(TObject *Sender)
 
 	TComboBox *cp = CmdComboBox;
 	for (int i=0; i<cp->Items->Count; i++) {
-		if (StartsText(cmd + " ", cp->Items->Strings[i])) {
+		if (StartsText(cmd + L" ", cp->Items->Strings[i])) {
 			cp->ItemIndex = i;
 			CmdComboBoxChange(cp);
 			break;
 		}
 	}
 
-	//ƒpƒ‰ƒ[ƒ^
+	//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
 	cp = PrmComboBox;
 	if (cp->Enabled) {
 		if (cp->Style==csDropDown) {
@@ -3328,7 +3331,7 @@ void __fastcall TOptionDlg::KeyListBoxClick(TObject *Sender)
 		}
 		else {
 			for (int i=0; i<cp->Items->Count; i++) {
-				if (SameText(prm, get_tkn(cp->Items->Strings[i], ' '))) {
+				if (SameText(prm, get_tkn(cp->Items->Strings[i], L' '))) {
 					cp->ItemIndex = i; break;
 				}
 			}
@@ -3347,11 +3350,11 @@ void __fastcall TOptionDlg::KeyListBoxDblClick(TObject *Sender)
 
 	UnicodeString kstr = lp->Items->Names[idx];
 	TRegExOptions opt; opt << roIgnoreCase;
-	if (TRegEx::IsMatch(kstr, ":(Shift\\+|Ctrl\\+|Alt\\+)*F\\d+", opt)) {
+	if (TRegEx::IsMatch(kstr, L":(Shift\\+|Ctrl\\+|Alt\\+)*F\\d+", opt)) {
 		UnicodeString lbl  = FKeyLabelBuf->Values[kstr];
-		UnicodeString tit = "ƒtƒ@ƒ“ƒNƒVƒ‡ƒ“ƒL[•\¦–¼‚Ì•ÏX";
-		tit.cat_sprintf(_T(" - %s"), KeyListBuf[KeyTabControl->TabIndex]->Values[kstr].c_str());
-		UnicodeString prm;  prm.sprintf(_T("[%s]"), get_tkn_r(kstr, ':').c_str());
+		UnicodeString tit = L"ãƒ•ã‚¡ãƒ³ã‚¯ã‚·ãƒ§ãƒ³ã‚­ãƒ¼è¡¨ç¤ºåã®å¤‰æ›´";
+		tit.cat_sprintf(L" - %s", KeyListBuf[KeyTabControl->TabIndex]->Values[kstr].c_str());
+		UnicodeString prm;  prm.sprintf(L"[%s]", get_tkn_r(kstr, L':').c_str());
 		if (input_query_ex(tit.c_str(), prm.c_str(), &lbl)) {
 			FKeyLabelBuf->Values[kstr] = lbl;
 			lp->Invalidate();
@@ -3364,7 +3367,7 @@ void __fastcall TOptionDlg::KeySetClick(TObject *Sender)
 {
 	if (inh_KeySet>0) return;
 
-	UnicodeString kbuf = GetCmdKeyStr() + "=";
+	UnicodeString kbuf = GetCmdKeyStr() + L"=";
 
 	TListBox *lp = KeyListBox;
 	int idx = -1;
@@ -3381,7 +3384,7 @@ void __fastcall TOptionDlg::KeySetClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyFilterEdit_Change(TObject *Sender)
 {
@@ -3396,7 +3399,7 @@ void __fastcall TOptionDlg::KeyFilterEdit_Change(TObject *Sender)
 		CmdComboBoxChange(CmdComboBox);
 	}
 	CmdComboBox->UnlockDrawing();
-	Screen->Cursor = crArrow;	//¦ƒhƒƒbƒvƒ_ƒEƒ“‚ÉƒJ[ƒ\ƒ‹‚ªÁ‚¦‚éŒ»Û‚Ö‚Ì‘Îô
+	Screen->Cursor = crArrow;	//â€»ãƒ‰ãƒ­ãƒƒãƒ—ãƒ€ã‚¦ãƒ³æ™‚ã«ã‚«ãƒ¼ã‚½ãƒ«ãŒæ¶ˆãˆã‚‹ç¾è±¡ã¸ã®å¯¾ç­–
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyFilterEdit_KeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -3408,7 +3411,7 @@ void __fastcall TOptionDlg::KeyFilterEdit_KeyDown(TObject *Sender, WORD &Key, TS
 		perform_Key(CmdComboBox, VK_DOWN);
 	}
 	else if (equal_ENTER(KeyStr)) {
-		//Šm’è
+		//ç¢ºå®š
 		if (CmdComboBox->DroppedDown) {
 			CmdComboBox->SetFocus();
 			perform_Key_RETURN(CmdComboBox);
@@ -3431,11 +3434,11 @@ void __fastcall TOptionDlg::KeyFilterEdit_KeyPress(TObject *Sender, System::Wide
 }
 
 //---------------------------------------------------------------------------
-//ƒL[ŒŸõ
+//ã‚­ãƒ¼æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindKeyBtnClick(TObject *Sender)
 {
-	if (!FindKeyDlg) FindKeyDlg = new TFindKeyDlg(this);	//‰‰ñ‚É“®“Iì¬
+	if (!FindKeyDlg) FindKeyDlg = new TFindKeyDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 
 	FindKeyDlg->KeyList->Assign(KeyListBox->Items);
 	if (FindKeyDlg->ShowModal()==mrOk) {
@@ -3444,10 +3447,10 @@ void __fastcall TOptionDlg::FindKeyBtnClick(TObject *Sender)
 		CtrlCheckBox->Checked  = remove_text(kstr, KeyStr_Ctrl);
 		AltCheckBox->Checked   = remove_text(kstr, KeyStr_Alt);
 
-		if (ContainsStr(kstr, "~")) {
-			//2ƒXƒgƒ[ƒN
-			KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(get_tkn(kstr, '~'));
-			Key2ComboBox->ItemIndex = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, '~'));
+		if (ContainsStr(kstr, L"~")) {
+			//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯
+			KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(get_tkn(kstr, L'~'));
+			Key2ComboBox->ItemIndex = Key2ComboBox->Items->IndexOf(get_tkn_r(kstr, L'~'));
 		}
 		else {
 			KeyComboBox->ItemIndex	= KeyComboBox->Items->IndexOf(kstr);
@@ -3456,9 +3459,9 @@ void __fastcall TOptionDlg::FindKeyBtnClick(TObject *Sender)
 
 		TListBox *lp = KeyListBox;
 		int idx = -1;
-		kstr = FindKeyDlg->KeyStr + "=";
+		kstr = FindKeyDlg->KeyStr + L"=";
 		for (int i=0; i<lp->Count; i++) {
-			if (StartsText(kstr, get_tkn_r(lp->Items->Strings[i], ':'))) { idx = i;  break; }
+			if (StartsText(kstr, get_tkn_r(lp->Items->Strings[i], L':'))) { idx = i;  break; }
 		}
 
 		lp->ItemIndex = idx;
@@ -3474,7 +3477,7 @@ void __fastcall TOptionDlg::FindKeyBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’è‚ÌŒŸõ
+//ã‚­ãƒ¼è¨­å®šã®æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TOptionDlg::MatchKeyItem(int idx)
 {
@@ -3484,7 +3487,7 @@ bool __fastcall TOptionDlg::MatchKeyItem(int idx)
 	if (!kwd.IsEmpty() && idx>=0 && idx<lp->Count) {
 		UnicodeString dsc = get_CmdDesc(lp->Items->ValueFromIndex[idx],
 								false, ExtMenuListBox->Items, ExtToolListBox->Items,
-								SameText(GetCmdModeStr(), "V:"));
+								SameText(GetCmdModeStr(), L"V:"));
 		found = ContainsText(dsc, kwd);
 	}
 	return found;
@@ -3518,7 +3521,7 @@ void __fastcall TOptionDlg::FindKeyEditKeyDown(TObject *Sender, WORD &Key, TShif
 	}
 }
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚ÉŒŸõ
+//ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindKeyDownActionExecute(TObject *Sender)
 {
@@ -3544,7 +3547,7 @@ void __fastcall TOptionDlg::FindKeyDownActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (idx!=-1 && idx>lp->ItemIndex);
 }
 //---------------------------------------------------------------------------
-//ã•ûŒü‚ÉŒŸõ
+//ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindKeyUpActionExecute(TObject *Sender)
 {
@@ -3571,7 +3574,7 @@ void __fastcall TOptionDlg::FindKeyUpActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[ˆê——‚Ì•`‰æ
+//ã‚­ãƒ¼ä¸€è¦§ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::KeyListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
 	TOwnerDrawState State)
@@ -3588,11 +3591,11 @@ void __fastcall TOptionDlg::KeyListBoxDrawItem(TWinControl *Control, int Index, 
 	SetHighlight(cv, State.Contains(odSelected));
 	cv->FillRect(Rect);
 
-	cv->TextOut(xp, yp, get_tkn_r(key, ":"));
-	xp += cv->TextWidth("Shift+Ctrl+Alt+Space ");
+	cv->TextOut(xp, yp, get_tkn_r(key, L":"));
+	xp += cv->TextWidth(L"Shift+Ctrl+Alt+Space ");
 
 	UnicodeString dsc = get_CmdDesc(cmd, true,
-							ExtMenuListBox->Items, ExtToolListBox->Items, SameText(GetCmdModeStr(), "V:"));
+							ExtMenuListBox->Items, ExtToolListBox->Items, SameText(GetCmdModeStr(), L"V:"));
 
 	int w_cmd = get_CharWidth(cv, 40);
 	cmd = minimize_str(del_CmdDesc(cmd), cv, w_cmd - SCALED_THIS(8), true);
@@ -3600,7 +3603,7 @@ void __fastcall TOptionDlg::KeyListBoxDrawItem(TWinControl *Control, int Index, 
 	xp += w_cmd;
 	cv->TextOut(xp, yp, dsc);
 
-	//ƒtƒ@ƒ“ƒNƒVƒ‡ƒ“ƒL[–¼
+	//ãƒ•ã‚¡ãƒ³ã‚¯ã‚·ãƒ§ãƒ³ã‚­ãƒ¼å
 	UnicodeString lbl = FKeyLabelBuf->Values[key];
 	if (!lbl.IsEmpty()) {
 		xp = Rect.Left + Rect.Width() - get_CharWidth(cv, 16);
@@ -3609,12 +3612,12 @@ void __fastcall TOptionDlg::KeyListBoxDrawItem(TWinControl *Control, int Index, 
 }
 
 //---------------------------------------------------------------------------
-//ƒL[Š„“–ˆê——‚Ìƒ\[ƒg
+//ã‚­ãƒ¼å‰²å½“ä¸€è¦§ã®ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::SortKeyListBox(UnicodeString item)
 {
 	TListBox *lp = KeyListBox;
-	std::unique_ptr<TStringList> key_lst(new TStringList());
+	auto key_lst = std::make_unique<TStringList>();
 	key_lst->Assign(lp->Items);
 
 	cursor_HourGlass();
@@ -3636,24 +3639,24 @@ void __fastcall TOptionDlg::SortKeyListBox(UnicodeString item)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’è‚Ì’Ç‰ÁE•ÏX
+//ã‚­ãƒ¼è¨­å®šã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChangeKeyList(bool add)
 {
 	if (KeyComboBox->ItemIndex!=-1 && CmdComboBox->ItemIndex!=-1) {
 		try {
 			UnicodeString ibuf = GetCmdKeyStr();
-			UnicodeString cmd  = get_tkn(CmdComboBox->Text, ' ');
+			UnicodeString cmd  = get_tkn(CmdComboBox->Text, L' ');
 			if (PrmComboBox->Enabled && !PrmComboBox->Text.IsEmpty())
-				cmd.cat_sprintf(_T("_%s"), get_tkn(PrmComboBox->Text, " : ").c_str());
+				cmd.cat_sprintf(L"_%s", get_tkn(PrmComboBox->Text, L" : ").c_str());
 
 			TListBox *lp = KeyListBox;
-			//’Ç‰Á
+			//è¿½åŠ 
 			if (add) {
-				ibuf.cat_sprintf(_T("=%s"), cmd.c_str());
+				ibuf.cat_sprintf(L"=%s", cmd.c_str());
 				lp->Items->Add(ibuf);
 			}
-			//•ÏX
+			//å¤‰æ›´
 			else {
 				int kidx = -1;
 				TStrings *sp = lp->Items;
@@ -3662,7 +3665,7 @@ void __fastcall TOptionDlg::ChangeKeyList(bool add)
 				}
 				int c_idx = lp->ItemIndex;
 		 		if (kidx!=-1 && kidx!=c_idx) UserAbort(USTR_Registered);
-				ibuf.cat_sprintf(_T("=%s"), cmd.c_str());
+				ibuf.cat_sprintf(L"=%s", cmd.c_str());
 				lp->Items->Strings[c_idx] = ibuf;
 			}
 			SortKeyListBox(ibuf);
@@ -3679,51 +3682,51 @@ void __fastcall TOptionDlg::ChangeKeyList(bool add)
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒ‰ƒ[ƒ^‚ÌQÆ
+//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefCmdPrmBtnClick(TObject *Sender)
 {
-	UnicodeString cmd = get_tkn(CmdComboBox->Text, ' ');
-	//ƒfƒBƒŒƒNƒgƒŠ
-	if (contained_wd_i("ChangeDir|ChangeOppDir|CopyTo|ListTree|MoveTo|OpenByExp|PlayList|SubDirList", cmd)) {
+	UnicodeString cmd = get_tkn(CmdComboBox->Text, L' ');
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
+	if (contained_wd_i(L"ChangeDir|ChangeOppDir|CopyTo|ListTree|MoveTo|OpenByExp|PlayList|SubDirList", cmd)) {
 		UnicodeString dnam = PrmComboBox->Text;
-		if (UserModule->SelectDirEx(_T("ƒpƒ‰ƒ[ƒ^w’è : ƒfƒBƒŒƒNƒgƒŠ"), dnam)) PrmComboBox->Text = dnam;
+		if (UserModule->SelectDirEx(L"ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿æŒ‡å®š : ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam)) PrmComboBox->Text = dnam;
 	}
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	else {
-		if (contained_wd_i("DebugCmdFile|ExeCommands", cmd)) {
+		if (contained_wd_i(L"DebugCmdFile|ExeCommands", cmd)) {
 			if (CmdFileListDlg->ShowToSelect()==mrOk) {
-				PrmComboBox->Text = "@" + to_relative_name(CmdFileListDlg->CmdFileName);
+				PrmComboBox->Text = L"@" + to_relative_name(CmdFileListDlg->CmdFileName);
 			}
 		}
 		else {
 			UnicodeString fmsk =
-				SameText(cmd, "LoadWorkList")? "*.nwl" :
-				SameText(cmd, "HelpCurWord") ? "*.chm" :
-				contained_wd_i("DistributionDlg|LoadTabGroup|Restart|SetColor", cmd)? "*.ini" :
-				contained_wd_i("ContextMenu|ExeMenuFile|FindFileDlg|LoadResultList|PlayList|SelByList", cmd)? "*.txt"
-											 : "*.*";
+				SameText(cmd, L"LoadWorkList")? L"*.nwl" :
+				SameText(cmd, L"HelpCurWord") ? L"*.chm" :
+				contained_wd_i(L"DistributionDlg|LoadTabGroup|Restart|SetColor", cmd)? L"*.ini" :
+				contained_wd_i(L"ContextMenu|ExeMenuFile|FindFileDlg|LoadResultList|PlayList|SelByList", cmd)? L"*.txt"
+											 : L"*.*";
 			UnicodeString pnam =
-				contained_wd_i("DistributionDlg|Restart|SetColor", cmd)? ExePath : RefParamPath;
+				contained_wd_i(L"DistributionDlg|Restart|SetColor", cmd)? ExePath : RefParamPath;
 
-			UserModule->PrepareOpenDlg(_T("ƒpƒ‰ƒ[ƒ^w’è : ƒtƒ@ƒCƒ‹"), NULL, fmsk.c_str(), pnam);
+			UserModule->PrepareOpenDlg(L"ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿æŒ‡å®š : ãƒ•ã‚¡ã‚¤ãƒ«", NULL, fmsk.c_str(), pnam);
 
 			UnicodeString fnam;
 			if (UserModule->OpenDlgToStr(fnam)) {
 				RefParamPath = ExtractFilePath(fnam);
-				//Àsƒtƒ@ƒCƒ‹
-				if (SameText(cmd, "FileRun")) {
-					TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable("PATH"));
+				//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«
+				if (SameText(cmd, L"FileRun")) {
+					TStringDynArray plst = split_strings_semicolon(GetEnvironmentVariable(L"PATH"));
 					for (int i=0; i<plst.Length; i++) {
 						if (SameText(IncludeTrailingPathDelimiter(plst[i]), RefParamPath)) {
 							fnam = ExtractFileName(fnam); break;
 						}
 					}
 				}
-				//NyanFi ‘Š‘Î
+				//NyanFi ç›¸å¯¾
 				else if (contained_wd_i(
-					"ContextMenu|DistributionDlg|ExeMenuFile|FindFileDlg|LoadBgImage|LoadResultList|"
-					"LoadTabGroup|LoadWorkList|PlayList|Restart|SaveAsTabGroup|SetColor", cmd))
+					L"ContextMenu|DistributionDlg|ExeMenuFile|FindFileDlg|LoadBgImage|LoadResultList|"
+					L"LoadTabGroup|LoadWorkList|PlayList|Restart|SaveAsTabGroup|SetColor", cmd))
 				{
 					fnam = to_relative_name(fnam);
 				}
@@ -3738,14 +3741,14 @@ bool __fastcall TOptionDlg::CheckKeyAction(bool ok, bool add)
 	if (ok && PrmComboBox->Enabled) {
 		if (PrmComboBox->Style==csDropDownList)
 			ok = (PrmComboBox->ItemIndex!=-1);
-		else if (contained_wd_i("ChangeDir|ChangeOppDir|ExeCommands|MaskFind", get_tkn(CmdComboBox->Text, ' ')))
+		else if (contained_wd_i(L"ChangeDir|ChangeOppDir|ExeCommands|MaskFind", get_tkn(CmdComboBox->Text, L' ')))
 			ok = !PrmComboBox->Text.IsEmpty();
 	}
 
-	//2ƒXƒgƒ[ƒNŠJnƒL[‚Ìƒ`ƒFƒbƒN
+	//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯é–‹å§‹ã‚­ãƒ¼ã®ãƒã‚§ãƒƒã‚¯
 	if (ok) ok = !IsFirstCmdKey();
 
-	//Šù‘¶ƒ`ƒFƒbƒN
+	//æ—¢å­˜ãƒã‚§ãƒƒã‚¯
 	if (add && ok) {
 		UnicodeString kbuf = GetCmdKeyStr();
 		TStrings *sp = KeyListBox->Items;
@@ -3757,7 +3760,7 @@ bool __fastcall TOptionDlg::CheckKeyAction(bool ok, bool add)
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddKeyActionExecute(TObject *Sender)
 {
@@ -3771,7 +3774,7 @@ void __fastcall TOptionDlg::AddKeyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgKeyActionExecute(TObject *Sender)
 {
@@ -3785,7 +3788,7 @@ void __fastcall TOptionDlg::ChgKeyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’è‚Ìíœ
+//ã‚­ãƒ¼è¨­å®šã®å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::DelKeyActionExecute(TObject *Sender)
 {
@@ -3800,7 +3803,7 @@ void __fastcall TOptionDlg::DelKeyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõ
+//æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindCore()
 {
@@ -3814,17 +3817,17 @@ void __fastcall TOptionDlg::FindCore()
 
 	UnicodeString wd = FindEdit->Text;
 	if (!wd.IsEmpty()) {
-		//ƒ^ƒuƒV[ƒg–ˆ‚ÉŒŸõ
+		//ã‚¿ãƒ–ã‚·ãƒ¼ãƒˆæ¯ã«æ¤œç´¢
 		for (int i=0; i<pp->PageCount; i++) {
 			TTabSheet *sp = pp->Pages[i];
 			if (!sp->TabVisible) continue;
 			sp->Tag = (FindMarkList->SearchControl((TWinControl*)sp, wd)>0 || ContainsText(sp->Caption, wd))? 1 : 0;
-			//Œ©‚Â‚©‚Á‚½‚ç Tag=1 ‚É
+			//è¦‹ã¤ã‹ã£ãŸã‚‰ Tag=1 ã«
 		}
 		FindMarkList->ShowMark();
 		pp->Repaint();
 
-		//Œ©‚Â‚©‚Á‚½€–Ú‚ğŠÜ‚Şƒ^ƒu‚ğƒAƒNƒeƒBƒu‚É
+		//è¦‹ã¤ã‹ã£ãŸé …ç›®ã‚’å«ã‚€ã‚¿ãƒ–ã‚’ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«
 		bool found = false;
 		for (int i=0; i<pp->PageCount && !found; i++) {
 			if (pp->Pages[i]->Tag==1) {
@@ -3838,7 +3841,7 @@ void __fastcall TOptionDlg::FindCore()
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindEditChange(TObject *Sender)
 {
-	//IME“ü—Í‘Îô
+	//IMEå…¥åŠ›å¯¾ç­–
 	Timer1->Enabled  = false;
 	Timer1->Interval = REPEAT_WAIT;
 	Timer1->Enabled  = true;
@@ -3854,7 +3857,7 @@ void __fastcall TOptionDlg::Timer1Timer(TObject *Sender)
 void __fastcall TOptionDlg::RefIniPatBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = ExePath;
-	if (UserModule->SelectDirEx(_T("‰ŠúƒpƒX"), dnam)) {
+	if (UserModule->SelectDirEx(L"åˆæœŸãƒ‘ã‚¹", dnam)) {
 		dnam = to_path_name(dnam);
 		if (((TComponent*)Sender)->Tag==1) R_IniPatEdit->Text = dnam; else L_IniPatEdit->Text = dnam;
 	}
@@ -3872,17 +3875,17 @@ void __fastcall TOptionDlg::R_IniPatMod1RadioBtnClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefHomeWorkBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒz[ƒ€ƒ[ƒNƒŠƒXƒg‚Ìw’è"), F_FILTER_NWL, _T("*.nwl"), WorkListPath);
+	UserModule->PrepareOpenDlg(L"ãƒ›ãƒ¼ãƒ ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã®æŒ‡å®š", F_FILTER_NWL, L"*.nwl", WorkListPath);
 	UserModule->OpenDlgToEdit(HomeWorkListEdit, true);
 }
 
 //---------------------------------------------------------------------------
-//‰¼‘zƒhƒ‰ƒCƒu‚É‚·‚éƒfƒBƒŒƒNƒgƒŠ‚ÌQÆ
+//ä»®æƒ³ãƒ‰ãƒ©ã‚¤ãƒ–ã«ã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefVDrvBtnClick(TObject *Sender)
 {
 	UnicodeString dnam = VirDriveEdit->Text;
-	if (UserModule->SelectDirEx(_T("ƒ}ƒEƒ“ƒg‚·‚éƒfƒBƒŒƒNƒgƒŠ"), dnam)) VirDriveEdit->Text = dnam;
+	if (UserModule->SelectDirEx(L"ãƒã‚¦ãƒ³ãƒˆã™ã‚‹ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam)) VirDriveEdit->Text = dnam;
 }
 
 //---------------------------------------------------------------------------
@@ -3896,11 +3899,11 @@ void __fastcall TOptionDlg::VirDrvListBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddDrvActionExecute(TObject *Sender)
 {
-	UnicodeString lbuf = VirDrvComboBox->Text + "=" + VirDriveEdit->Text;
+	UnicodeString lbuf = VirDrvComboBox->Text + L"=" + VirDriveEdit->Text;
 	if (VirDrvListBox->Items->IndexOf(lbuf)==-1) {
 		VirDrvListBox->Items->Add(lbuf);
 	}
@@ -3912,12 +3915,12 @@ void __fastcall TOptionDlg::AddDrvActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (VirDrvComboBox->ItemIndex!=-1) && !VirDriveEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgDrvActionExecute(TObject *Sender)
 {
 	int idx = VirDrvListBox->ItemIndex;
-	if (idx!=-1) VirDrvListBox->Items->Strings[idx] = VirDrvComboBox->Text + "=" + VirDriveEdit->Text;
+	if (idx!=-1) VirDrvListBox->Items->Strings[idx] = VirDrvComboBox->Text + L"=" + VirDriveEdit->Text;
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgDrvActionUpdate(TObject *Sender)
@@ -3926,7 +3929,7 @@ void __fastcall TOptionDlg::ChgDrvActionUpdate(TObject *Sender)
 		= (VirDrvListBox->ItemIndex!=-1) && (VirDrvComboBox->ItemIndex!=-1) && !VirDriveEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//íœ
+//å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::DelDrvActionExecute(TObject *Sender)
 {
@@ -3939,28 +3942,28 @@ void __fastcall TOptionDlg::DelDrvActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//”zF‚ÌƒCƒ“ƒ|[ƒg
+//é…è‰²ã®ã‚¤ãƒ³ãƒãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::InpColBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("”zF‚ÌƒCƒ“ƒ|[ƒg"), F_FILTER_INI, _T("*.INI"));
+	UserModule->PrepareOpenDlg(L"é…è‰²ã®ã‚¤ãƒ³ãƒãƒ¼ãƒˆ", F_FILTER_INI, L"*.INI");
 	UnicodeString fnam = UserModule->OpenDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<TStringList> col_lst(new TStringList());
-		std::unique_ptr<TStringList> ext_lst(new TStringList());
-		std::unique_ptr<TStringList> tag_lst(new TStringList());
-		std::unique_ptr<UsrIniFile> inp_file(new UsrIniFile(fnam));
-		inp_file->ReadSection(  "Color",		col_lst.get());
-		inp_file->LoadListItems("ExtColList",	ext_lst.get());
-		inp_file->ReadSection(  "TagColList",	tag_lst.get());
+		auto col_lst = std::make_unique<TStringList>();
+		auto ext_lst = std::make_unique<TStringList>();
+		auto tag_lst = std::make_unique<TStringList>();
+		auto inp_file = std::make_unique<UsrIniFile>(fnam);
+		inp_file->ReadSection(  L"Color",		col_lst.get());
+		inp_file->LoadListItems(L"ExtColList",	ext_lst.get());
+		inp_file->ReadSection(  L"TagColList",	tag_lst.get());
 		if ((col_lst->Count + ext_lst->Count + tag_lst->Count)==0) {
-			msgbox_WARN("”zFİ’è‚ª‚ ‚è‚Ü‚¹‚ñB");
+			msgbox_WARN(L"é…è‰²è¨­å®šãŒã‚ã‚Šã¾ã›ã‚“ã€‚");
 		}
 		else {
 			if (col_lst->Count>0) ColBufList->Assign(col_lst.get());
 			if (ext_lst->Count>0) ExtColListBox->Items->Assign(ext_lst.get());
 			if (tag_lst->Count>0) TagColListBox->Items->Assign(tag_lst.get());
-			//•\¦‚ğXV
+			//è¡¨ç¤ºã‚’æ›´æ–°
 			OptColListBox->Repaint();
 			TimColListBox->Repaint();
 			ExtColListBox->Repaint();
@@ -3969,41 +3972,41 @@ void __fastcall TOptionDlg::InpColBtnClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//”zF‚ÌƒGƒNƒXƒ|[ƒg
+//é…è‰²ã®ã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExpColBtnClick(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("”zF‚ÌƒGƒNƒXƒ|[ƒg"), F_FILTER_INI, _T("Export_Col.INI"));
+	UserModule->PrepareSaveDlg(L"é…è‰²ã®ã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆ", F_FILTER_INI, L"Export_Col.INI");
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<UsrIniFile> exp_file(new UsrIniFile(fnam));
-		//”zF
-		exp_file->AssignSection("Color", ColBufList);
-		//Šg’£q•Ê”zF
-		std::unique_ptr<TStringList> exp_lst(new TStringList());
+		auto exp_file = std::make_unique<UsrIniFile>(fnam);
+		//é…è‰²
+		exp_file->AssignSection(L"Color", ColBufList.get());
+		//æ‹¡å¼µå­åˆ¥é…è‰²
+		auto exp_lst = std::make_unique<TStringList>();
 		exp_lst->Assign(ExtColListBox->Items);
-		exp_file->SaveListItems("ExtColList", exp_lst.get());
-		//ƒ^ƒO•ÊF
+		exp_file->SaveListItems(L"ExtColList", exp_lst.get());
+		//ã‚¿ã‚°åˆ¥è‰²
 		exp_lst->Assign(TagColListBox->Items);
-		exp_file->AssignSection("TagColList", exp_lst.get());
-		exp_file->WriteBool(SCT_Option, "RevTagColor",	RevTagColor);
+		exp_file->AssignSection(L"TagColList", exp_lst.get());
+		exp_file->WriteBool(SCT_Option, L"RevTagColor",	RevTagColor);
 
-		//•Û‘¶
+		//ä¿å­˜
 		if (!exp_file->UpdateFile(true)) msgbox_ERR(USTR_FaildSave);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒL[İ’è‚ÌƒCƒ“ƒ|[ƒg
+//ã‚­ãƒ¼è¨­å®šã®ã‚¤ãƒ³ãƒãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::InpKeyBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒL[İ’è‚ÌƒCƒ“ƒ|[ƒg"), F_FILTER_INI, _T("*.INI"));
+	UserModule->PrepareOpenDlg(L"ã‚­ãƒ¼è¨­å®šã®ã‚¤ãƒ³ãƒãƒ¼ãƒˆ", F_FILTER_INI, L"*.INI");
 	UnicodeString fnam = UserModule->OpenDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<UsrIniFile> inp_file(new UsrIniFile(fnam));
-		std::unique_ptr<TStringList> key_lst(new TStringList());
-		inp_file->ReadSection("KeyFuncList", key_lst.get());
+		auto inp_file = std::make_unique<UsrIniFile>(fnam);
+		auto key_lst = std::make_unique<TStringList>();
+		inp_file->ReadSection(L"KeyFuncList", key_lst.get());
 		if (key_lst->Count>0) {
 			for (int i=0; i<MAX_KEYTABS; i++) {
 				KeyListBuf[i]->Clear();
@@ -4013,66 +4016,66 @@ void __fastcall TOptionDlg::InpKeyBtnClick(TObject *Sender)
 					if (StartsText(modstr, lbuf)) KeyListBuf[i]->Add(lbuf);
 				}
 			}
-			inp_file->ReadSection("FKeyLabelList", FKeyLabelBuf);
+			inp_file->ReadSection(L"FKeyLabelList", FKeyLabelBuf.get());
 			KeyTabControlChange(KeyTabControl);
-			//‚»‚Ì‘¼‚ÌƒL[İ’è
-			UnicodeString sstr = inp_file->ReadString(SCT_Option, "DlgMoveShift");
+			//ãã®ä»–ã®ã‚­ãƒ¼è¨­å®š
+			UnicodeString sstr = inp_file->ReadString(SCT_Option, L"DlgMoveShift");
 			DlgMoveShiftCheckBox->Checked = ContainsText(sstr, KeyStr_Shift);
 			DlgMoveCtrlCheckBox->Checked  = ContainsText(sstr, KeyStr_Ctrl);
 			DlgMoveAltCheckBox->Checked	  = ContainsText(sstr, KeyStr_Alt);
-			sstr = inp_file->ReadString(SCT_Option, "DlgSizeShift");
+			sstr = inp_file->ReadString(SCT_Option, L"DlgSizeShift");
 			DlgSizeShiftCheckBox->Checked = ContainsText(sstr, KeyStr_Shift);
 			DlgSizeCtrlCheckBox->Checked  = ContainsText(sstr, KeyStr_Ctrl);
 			DlgSizeAltCheckBox->Checked	  = ContainsText(sstr, KeyStr_Alt);
-			sstr = inp_file->ReadString(SCT_Option, "IniSeaShift", "F:Ctrl+");
+			sstr = inp_file->ReadString(SCT_Option, L"IniSeaShift", L"F:Ctrl+");
 			IniSeaShiftCheckBox->Checked  = ContainsText(sstr, KeyStr_Shift);
 			IniSeaCtrlCheckBox->Checked   = ContainsText(sstr, KeyStr_Ctrl);
 			IniSeaAltCheckBox->Checked	  = ContainsText(sstr, KeyStr_Alt);
-			IniSeaByNumCheckBox->Checked  = inp_file->ReadBool(SCT_Option, "IniSeaByNum");
-			IniSeaBySignCheckBox->Checked = inp_file->ReadBool(SCT_Option, "IniSeaBySign");
+			IniSeaByNumCheckBox->Checked  = inp_file->ReadBool(SCT_Option, L"IniSeaByNum");
+			IniSeaBySignCheckBox->Checked = inp_file->ReadBool(SCT_Option, L"IniSeaBySign");
 		}
-		else msgbox_WARN("ƒL[İ’è‚ª‚ ‚è‚Ü‚¹‚ñB");
+		else msgbox_WARN(L"ã‚­ãƒ¼è¨­å®šãŒã‚ã‚Šã¾ã›ã‚“ã€‚");
 	}
 }
 //---------------------------------------------------------------------------
-//ƒL[İ’è‚ÌƒGƒNƒXƒ|[ƒg
+//ã‚­ãƒ¼è¨­å®šã®ã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ExpKeyBtnClick(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("ƒL[İ’è‚ÌƒGƒNƒXƒ|[ƒg"), F_FILTER_INI, _T("Export_Key.INI"));
+	UserModule->PrepareSaveDlg(L"ã‚­ãƒ¼è¨­å®šã®ã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆ", F_FILTER_INI, L"Export_Key.INI");
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<UsrIniFile> exp_file(new UsrIniFile(fnam));
-		std::unique_ptr<TStringList> key_lst(new TStringList());
+		auto exp_file = std::make_unique<UsrIniFile>(fnam);
+		auto key_lst = std::make_unique<TStringList>();
 		KeyListBuf[KeyTabControl->TabIndex]->Assign(KeyListBox->Items);
-		for (int i=0; i<MAX_KEYTABS; i++) key_lst->AddStrings(KeyListBuf[i]);
+		for (int i=0; i<MAX_KEYTABS; i++) key_lst->AddStrings(KeyListBuf[i].get());
 		key_lst->CustomSort(KeyComp_Key);
-		exp_file->AssignSection("KeyFuncList",	 key_lst.get());
-		exp_file->AssignSection("FKeyLabelList", FKeyLabelBuf);
-		//‚»‚Ì‘¼‚ÌƒL[İ’è
+		exp_file->AssignSection(L"KeyFuncList",	 key_lst.get());
+		exp_file->AssignSection(L"FKeyLabelList", FKeyLabelBuf.get());
+		//ãã®ä»–ã®ã‚­ãƒ¼è¨­å®š
 		UnicodeString sstr;
 		if (DlgMoveShiftCheckBox->Checked) sstr += KeyStr_Shift;
 		if (DlgMoveCtrlCheckBox->Checked)  sstr += KeyStr_Ctrl;
 		if (DlgMoveAltCheckBox->Checked)   sstr += KeyStr_Alt;
-		exp_file->WriteString(SCT_Option, "DlgMoveShift", sstr);
+		exp_file->WriteString(SCT_Option, L"DlgMoveShift", sstr);
 		sstr = EmptyStr;
 		if (DlgSizeShiftCheckBox->Checked) sstr += KeyStr_Shift;
 		if (DlgSizeCtrlCheckBox->Checked)  sstr += KeyStr_Ctrl;
 		if (DlgSizeAltCheckBox->Checked)   sstr += KeyStr_Alt;
-		exp_file->WriteString(SCT_Option, "DlgSizeShift", sstr);
-		sstr = "F:";
+		exp_file->WriteString(SCT_Option, L"DlgSizeShift", sstr);
+		sstr = L"F:";
 		if (IniSeaShiftCheckBox->Checked) sstr += KeyStr_Shift;
 		if (IniSeaCtrlCheckBox->Checked)  sstr += KeyStr_Ctrl;
 		if (IniSeaAltCheckBox->Checked)   sstr += KeyStr_Alt;
-		exp_file->WriteString(SCT_Option, "IniSeaShift", sstr);
-		exp_file->WriteBool(SCT_Option, "IniSeaByNum",	IniSeaByNumCheckBox);
-		exp_file->WriteBool(SCT_Option, "IniSeaBySign",	IniSeaBySignCheckBox);
-		//‘‚«o‚µ
+		exp_file->WriteString(SCT_Option, L"IniSeaShift", sstr);
+		exp_file->WriteBool(SCT_Option, L"IniSeaByNum",	IniSeaByNumCheckBox);
+		exp_file->WriteBool(SCT_Option, L"IniSeaBySign",	IniSeaBySignCheckBox);
+		//æ›¸ãå‡ºã—
 		if (!exp_file->UpdateFile(true)) msgbox_ERR(USTR_FaildSave);
 	}
 }
 //---------------------------------------------------------------------------
-//‰EŠñ‚¹
+//å³å¯„ã›
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AlRightBtnClick(TObject *Sender)
 {
@@ -4080,20 +4083,20 @@ void __fastcall TOptionDlg::AlRightBtnClick(TObject *Sender)
 	WinSizeChanged = IniWin1RadioBtn->Checked;
 }
 //---------------------------------------------------------------------------
-//Å‘å•
+//æœ€å¤§å¹…
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::MaxWdBtnClick(TObject *Sender)
 {
-	IniWinLeftEdit->Text = "0";
+	IniWinLeftEdit->Text = L"0";
 	IniWinWdEdit->Text	 = Screen->Width;
 	WinSizeChanged = IniWin1RadioBtn->Checked;
 }
 //---------------------------------------------------------------------------
-//Å‘å‚
+//æœ€å¤§é«˜
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::MaxHiBtnClick(TObject *Sender)
 {
-	IniWinTopEdit->Text = "0";
+	IniWinTopEdit->Text = L"0";
 	IniWinHiEdit->Text	= Screen->Height;
 	WinSizeChanged = IniWin1RadioBtn->Checked;
 }
@@ -4104,16 +4107,16 @@ void __fastcall TOptionDlg::IniWinSizeChange(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//OpenStandard ƒRƒ}ƒ“ƒh‚Ö‚ÌŠÖ˜A•t‚¯
+//OpenStandard ã‚³ãƒãƒ³ãƒ‰ã¸ã®é–¢é€£ä»˜ã‘
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::StdCmdListBoxClick(TObject *Sender)
 {
 	int idx = StdCmdListBox->ItemIndex;  if (idx==-1) return;
 	FExtStdEdit->Text = StdCmdListBox->Items->Names[idx];
 	UnicodeString cmd = StdCmdListBox->Items->ValueFromIndex[idx];
-	if (ContainsStr(cmd, "_")) {
+	if (ContainsStr(cmd, L"_")) {
 		StdCmdPrmEdit->Text = get_PrmStr(cmd);
-		cmd = get_CmdStr(cmd) + "_";
+		cmd = get_CmdStr(cmd) + L"_";
 	}
 
 	for (int i=0; i<StdCmdComboBox->Items->Count; i++) {
@@ -4127,7 +4130,7 @@ void __fastcall TOptionDlg::StdCmdListBoxClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::StdCmdComboBoxChange(TObject *Sender)
 {
-	bool has_prm = ContainsStr(StdCmdComboBox->Text, "ExeCommands_");
+	bool has_prm = ContainsStr(StdCmdComboBox->Text, L"ExeCommands_");
 	StdCmdPrmEdit->Enabled	 = has_prm;
 	RefStdCmdPrmBtn->Enabled = has_prm;
 	if (!has_prm) StdCmdPrmEdit->Text = EmptyStr;
@@ -4154,35 +4157,35 @@ void __fastcall TOptionDlg::StdCmdListBoxDrawItem(TWinControl *Control, int Inde
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::RefStdCmdPrmBtnClick(TObject *Sender)
 {
-	if (ContainsText(StdCmdComboBox->Text, "ExeCommands_")) {
+	if (ContainsText(StdCmdComboBox->Text, L"ExeCommands_")) {
 		if (CmdFileListDlg->ShowToSelect()==mrOk)
-			StdCmdPrmEdit->Text = "@" + to_relative_name(CmdFileListDlg->CmdFileName);
+			StdCmdPrmEdit->Text = L"@" + to_relative_name(CmdFileListDlg->CmdFileName);
 	}
 }
 
 //---------------------------------------------------------------------------
-//•W€ƒRƒ}ƒ“ƒh‚Ì’Ç‰ÁE•ÏX
+//æ¨™æº–ã‚³ãƒãƒ³ãƒ‰ã®è¿½åŠ ãƒ»å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChangeStdCmdList(bool add)
 {
 	if (FExtStdEdit->Text.IsEmpty() || StdCmdComboBox->Text.IsEmpty()) return;
 	UnicodeString fext = Trim(FExtStdEdit->Text.LowerCase());	if (fext.IsEmpty()) return;
-	if (fext[1]!='.') fext.Insert(".", 1);
+	if (fext[1]!=L'.') fext.Insert(L".", 1);
 	UnicodeString cmd = get_in_paren(StdCmdComboBox->Text);
-	if (ContainsStr(cmd, "_")) cmd += StdCmdPrmEdit->Text;
+	if (ContainsStr(cmd, L"_")) cmd += StdCmdPrmEdit->Text;
 
-	//’Ç‰Á
+	//è¿½åŠ 
 	if (add) {
-		StdCmdListBox->Items->Add(fext.cat_sprintf(_T("=%s"), cmd.c_str()));
+		StdCmdListBox->Items->Add(fext.cat_sprintf(L"=%s", cmd.c_str()));
 	}
-	//•ÏX
+	//å¤‰æ›´
 	else {
 		int idx = StdCmdListBox->ItemIndex;  if (idx==-1) return;
-		StdCmdListBox->Items->Strings[idx] = fext.cat_sprintf(_T("=%s"), cmd.c_str());
+		StdCmdListBox->Items->Strings[idx] = fext.cat_sprintf(L"=%s", cmd.c_str());
 	}
 }
 //---------------------------------------------------------------------------
-//’Ç‰Á
+//è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddStdCmdActionExecute(TObject *Sender)
 {
@@ -4194,7 +4197,7 @@ void __fastcall TOptionDlg::AddStdCmdActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = !FExtStdEdit->Text.IsEmpty() && !StdCmdComboBox->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::ChgStdCmdActionExecute(TObject *Sender)
 {
@@ -4208,12 +4211,13 @@ void __fastcall TOptionDlg::ChgStdCmdActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒCƒxƒ“ƒg
+//ã‚¤ãƒ™ãƒ³ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::EventListBoxClick(TObject *Sender)
 {
 	EventCmdsEdit->Enabled = false;
-	EventCmdsEdit->Text    = get_post_tab(EventListBox->Items->Strings[EventListBox->ItemIndex]);
+	int idx = EventListBox->ItemIndex;
+	EventCmdsEdit->Text = (idx!=-1)? get_post_tab(EventListBox->Items->Strings[idx]) : EmptyStr;
 	EventCmdsEdit->Enabled = true;
 }
 //---------------------------------------------------------------------------
@@ -4224,12 +4228,12 @@ void __fastcall TOptionDlg::EventCmdsEditChange(TObject *Sender)
 	int idx = EventListBox->ItemIndex;
 	if (idx!=-1)
 		EventListBox->Items->Strings[idx]
-			= get_pre_tab(EventListBox->Items->Strings[idx]) + "\t" + EventCmdsEdit->Text;
+			= get_pre_tab(EventListBox->Items->Strings[idx]) + L"\t" + EventCmdsEdit->Text;
 }
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::EventCmdsEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (SameText(get_KeyStr(Key, Shift), "F2")) {
+	if (SameText(get_KeyStr(Key, Shift), L"F2")) {
 		ChangeSelCmdEdit((TCustomEdit *)Sender);
 		Key = 0;
 	}
@@ -4264,7 +4268,7 @@ void __fastcall TOptionDlg::FindEvEditKeyDown(TObject *Sender, WORD &Key, TShift
 	}
 }
 //---------------------------------------------------------------------------
-//ƒCƒxƒ“ƒg‚ğ‰º•ûŒü‚ÉŒŸõ
+//ã‚¤ãƒ™ãƒ³ãƒˆã‚’ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindEvDownActionExecute(TObject *Sender)
 {
@@ -4294,7 +4298,7 @@ void __fastcall TOptionDlg::FindEvDownActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = found;
 }
 //---------------------------------------------------------------------------
-//ƒCƒxƒ“ƒg‚ğã•ûŒü‚ÉŒŸõ
+//ã‚¤ãƒ™ãƒ³ãƒˆã‚’ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::FindEvUpActionExecute(TObject *Sender)
 {
@@ -4325,7 +4329,7 @@ void __fastcall TOptionDlg::FindEvUpActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh/ƒƒjƒ…[ƒtƒ@ƒCƒ‹‚Ì•ÒW
+//ã‚³ãƒãƒ³ãƒ‰/ãƒ¡ãƒ‹ãƒ¥ãƒ¼ãƒ•ã‚¡ã‚¤ãƒ«ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::EditFileActionExecute(TObject *Sender)
 {
@@ -4357,12 +4361,12 @@ void __fastcall TOptionDlg::PrtDirListBoxDrawItem(TWinControl *Control, int Inde
 	cv->TextOut(Rect.Left + SCALED_THIS(2), Rect.Top + get_TopMargin(cv), lp->Items->Strings[Index]);
 }
 //---------------------------------------------------------------------------
-//íœ§ŒÀƒfƒBƒŒƒNƒgƒŠ‚Ì’Ç‰Á
+//å‰Šé™¤åˆ¶é™ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddPrtDirActionExecute(TObject *Sender)
 {
 	UnicodeString dnam;
-	if (UserModule->SelectDirEx(_T("ì‹ÆƒfƒBƒŒƒNƒgƒŠ"), dnam)) {
+	if (UserModule->SelectDirEx(L"ä½œæ¥­ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", dnam)) {
 		if (PrtDirListBox->Items->IndexOf(dnam)==-1) {
 			PrtDirListBox->Items->Add(dnam);
 			PrtDirListBox->ItemIndex = PrtDirListBox->Items->IndexOf(dnam);
@@ -4371,7 +4375,7 @@ void __fastcall TOptionDlg::AddPrtDirActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒUƒCƒ“‚Ì“K—p
+//ãƒ‡ã‚¶ã‚¤ãƒ³ã®é©ç”¨
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AppDesignBtnClick(TObject *Sender)
 {
@@ -4382,24 +4386,24 @@ void __fastcall TOptionDlg::AppDesignBtnClick(TObject *Sender)
 	else if (!ShowIconCheckBox->Checked)
 		IconMode = 0;
 
-	//ƒƒCƒ“‰æ–Ê‚É’Ê’m
+	//ãƒ¡ã‚¤ãƒ³ç”»é¢ã«é€šçŸ¥
 	::SendMessage(MainHandle, WM_NYANFI_APPEAR, (LayoutChanged? 1 : 0), 0);
 }
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒgE”zF‚Ì“K—p
+//ãƒ•ã‚©ãƒ³ãƒˆãƒ»é…è‰²ã®é©ç”¨
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AppColorBtnClick(TObject *Sender)
 {
 	ApplyOptionByTag(FontColSheet);
 
-	//ƒtƒHƒ“ƒg
+	//ãƒ•ã‚©ãƒ³ãƒˆ
 	for (int i=0; i<FontBufList->Count; i++) {
 		TFont *f = (TFont *)FontList->Objects[i];
 		f->Assign((TFont *)FontBufList->Objects[i]);
 	}
 
-	//”zF
-	ColorList->Assign(ColBufList);
+	//é…è‰²
+	ColorList->Assign(ColBufList.get());
 	set_col_from_ColorList();
 	ExtColList->Assign(ExtColListBox->Items);
 	usr_TAG->TagColList->Assign(TagColListBox->Items);
@@ -4408,7 +4412,7 @@ void __fastcall TOptionDlg::AppColorBtnClick(TObject *Sender)
 	ExtColListBox->Repaint();
 	TagColListBox->Repaint();
 
-	//ƒƒCƒ“‰æ–Ê‚É’Ê’m
+	//ãƒ¡ã‚¤ãƒ³ç”»é¢ã«é€šçŸ¥
 	::SendMessage(MainHandle, WM_NYANFI_APPEAR, 0, 0);
 
 	set_ListBoxItemHi(KeyListBox);
@@ -4418,21 +4422,21 @@ void __fastcall TOptionDlg::AppColorBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Šm’è
+//ç¢ºå®š
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 {
 	ModalResult = mrNone;
 
-	//ƒL[İ’è
+	//ã‚­ãƒ¼è¨­å®š
 	KeyListBuf[KeyTabControl->TabIndex]->Assign(KeyListBox->Items);
-	std::unique_ptr<TStringList> key_lst(new TStringList());
-	for (int i=0; i<MAX_KEYTABS; i++) key_lst->AddStrings(KeyListBuf[i]);
+	auto key_lst = std::make_unique<TStringList>();
+	for (int i=0; i<MAX_KEYTABS; i++) key_lst->AddStrings(KeyListBuf[i].get());
 	key_lst->CustomSort(KeyComp_Key);
 	KeyFuncList->Assign(key_lst.get());
 
-	//ƒtƒ@ƒ“ƒNƒVƒ‡ƒ“ƒL[‚Ì•\¦–¼
-	FKeyLabelList->Assign(FKeyLabelBuf);
+	//ãƒ•ã‚¡ãƒ³ã‚¯ã‚·ãƒ§ãƒ³ã‚­ãƒ¼ã®è¡¨ç¤ºå
+	FKeyLabelList->Assign(FKeyLabelBuf.get());
 	int i = 0;
 	while (i<FKeyLabelList->Count) {
 		if (KeyFuncList->IndexOfName(FKeyLabelList->Names[i])==-1) FKeyLabelList->Delete(i); else i++;
@@ -4442,31 +4446,31 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 		ModalResult = mrOk;
 		return;
 	}
-	//ƒL[İ’è‚Ì‚İ‚Ìê‡‚Í‚±‚±‚Ü‚Å
+	//ã‚­ãƒ¼è¨­å®šã®ã¿ã®å ´åˆã¯ã“ã“ã¾ã§
 	//--------------------------------------------------
 
-	//‰¼‘zƒhƒ‰ƒCƒu
+	//ä»®æƒ³ãƒ‰ãƒ©ã‚¤ãƒ–
 	VirDriveList->Assign(VirDrvListBox->Items);
 	if (VirDriveList->Count>0) {
 		int cnt = 0;
 		for (int i=0; i<VirDriveList->Count; i++) {
 			UnicodeString msg = mount_VirDriveList(i);
 			if (!msg.IsEmpty()) {
-				if (msg[1]!='E') cnt++;
+				if (msg[1]!=L'E') cnt++;
 				AddLog(msg);
 			}
 		}
 		if (cnt>0) get_DriveInfoList();
 	}
 
-	//NyanFi ƒzƒbƒgƒL[Ä“o˜^
+	//NyanFi ãƒ›ãƒƒãƒˆã‚­ãƒ¼å†ç™»éŒ²
 	if (IsPrimary) {
 		UnicodeString kstr;
 		if (!HotKeyComboBox->Text.IsEmpty()) {
 			if (HotShiftCheckBox->Checked) kstr += KeyStr_Shift;
 			if (HotCtrlCheckBox->Checked)  kstr += KeyStr_Ctrl;
 			if (HotAltCheckBox->Checked)   kstr += KeyStr_Alt;
-			if (HotWinCheckBox->Checked)   kstr += "Win+";
+			if (HotWinCheckBox->Checked)   kstr += L"Win+";
 			kstr += HotKeyComboBox->Text;
 		}
 		if (!SameText(CallHotKey, kstr)) {
@@ -4475,19 +4479,19 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 			}
 			else {
 				FindEdit->Text = EmptyStr;
-				FindEdit->Text = "ŒÄ‚Ño‚µƒzƒbƒgƒL[";
+				FindEdit->Text = L"å‘¼ã³å‡ºã—ãƒ›ãƒƒãƒˆã‚­ãƒ¼";
 				msgbox_ERR(GlobalErrMsg);
 				return;
 			}
 		}
 
-		//AppList ƒzƒbƒgƒL[Ä“o˜^
+		//AppList ãƒ›ãƒƒãƒˆã‚­ãƒ¼å†ç™»éŒ²
 		kstr = EmptyStr;
 		if (!AppKeyComboBox->Text.IsEmpty()) {
 			if (AppShiftCheckBox->Checked) kstr += KeyStr_Shift;
 			if (AppCtrlCheckBox->Checked)  kstr += KeyStr_Ctrl;
 			if (AppAltCheckBox->Checked)   kstr += KeyStr_Alt;
-			if (AppWinCheckBox->Checked)   kstr += "Win+";
+			if (AppWinCheckBox->Checked)   kstr += L"Win+";
 			kstr += AppKeyComboBox->Text;
 		}
 
@@ -4497,25 +4501,25 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 			}
 			else {
 				FindEdit->Text = EmptyStr;
-				FindEdit->Text = "AppList";
+				FindEdit->Text = L"AppList";
 				msgbox_ERR(GlobalErrMsg);
 				return;
 			}
 		}
 	}
 
-	//ƒRƒ“ƒgƒ[ƒ‹‚Ìƒ^ƒO‚É‚µ‚½‚ª‚Á‚Ä•ÏX‚ğ“K—p
+	//ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ã®ã‚¿ã‚°ã«ã—ãŸãŒã£ã¦å¤‰æ›´ã‚’é©ç”¨
 	ApplyOptionByTag((TForm *)this);
 
-	//ƒ^ƒO‚ğ—p‚¢‚È‚¢İ’è
+	//ã‚¿ã‚°ã‚’ç”¨ã„ãªã„è¨­å®š
 	VclStyle = VclStyleComboBox->Text;
 	TempPath = to_path_name(TempDirEdit->Text);
 	SetTempPathA(TempPath);
 	MaxTasks		 = MaxTasksComboBox->ItemIndex + 1;
-	AppListHotPrm	 = get_tkn(AppPrmComboBox->Text, " : ");
+	AppListHotPrm	 = get_tkn(AppPrmComboBox->Text, L" : ");
 	ViewTxtLimitSize = EditToInt(LimitTxtEdit) * 1024;
 	ViewBinLimitSize = std::max(StrToInt64Def(LimitBinEdit->Text, 0) * 1048576, 1048576LL);
-	DirDelimiter	 = DirDelimiter.IsEmpty()? UnicodeString("/") : DirDelimiter.SubString(1, 1);
+	DirDelimiter	 = DirDelimiter.IsEmpty()? UnicodeString(L"/") : DirDelimiter.SubString(1, 1);
 	IniWinLeft		 = EditToInt(IniWinLeftEdit);
 	IniWinTop		 = EditToInt(IniWinTopEdit);
 	TabPinMark		 = def_if_empty(PinMarkEdit->Text, u"\U0001F4CD");
@@ -4526,28 +4530,30 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 		IconMode = 0;
 
 	UnicodeString tmp;
-	//Migemo Ä‰Šú‰»
+	//Migemo å†åˆæœŸåŒ–
 	if (!SameText(MigemoPath, MigemoDirEdit->Text)) {
-		MigemoPath = to_path_name(MigemoDirEdit->Text);
+		UnicodeString migemo_path = to_path_name(MigemoDirEdit->Text);
+		auto migemo = std::make_unique<MigemoUnit>(to_absolute_name(migemo_path));
 		delete usr_Migemo;
-		usr_Migemo = new MigemoUnit(to_absolute_name(MigemoPath));
-		AddLog(tmp.sprintf(_T("  LOAD migemo.dll   %s"), usr_Migemo->DictReady? _T("OK") : _T("NONE")));
+		usr_Migemo = migemo.release();
+		MigemoPath = migemo_path;
+		AddLog(tmp.sprintf(L"  LOAD migemo.dll   %s", usr_Migemo->DictReady? L"OK" : L"NONE"));
 	}
 	usr_Migemo->MinLength = IncSeaMigemoMin;
 
-	//7z.dll‘Î‰Šg’£q
+	//7z.dllå¯¾å¿œæ‹¡å¼µå­
 	usr_ARC->FExt7zDll = FExt7zDll;
 
 	EtcEditorList->Assign(EtcEditorListBox->Items);
 
-	//ƒtƒHƒ“ƒg
+	//ãƒ•ã‚©ãƒ³ãƒˆ
 	for (int i=0; i<FontBufList->Count; i++) {
 		TFont *f = (TFont *)FontList->Objects[i];
 		f->Assign((TFont *)FontBufList->Objects[i]);
 	}
 
-	//”zF
-	ColorList->Assign(ColBufList);
+	//é…è‰²
+	ColorList->Assign(ColBufList.get());
 	set_col_from_ColorList();
 	ExtColList->Assign(ExtColListBox->Items);
 	usr_TAG->TagColList->Assign(TagColListBox->Items);
@@ -4559,7 +4565,7 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 	TCheckListBox *lp = ExtMenuListBox;
 	for (int i=0; i<lp->Count; i++) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[i], EXTMENU_CSVITMCNT, true);
-		itm_buf[4].sprintf(_T("%s"), lp->Checked[i]? _T("1") : _T("0"));
+		itm_buf[4].sprintf(L"%s", lp->Checked[i]? L"1" : L"0");
 		lp->Items->Strings[i] = make_csv_rec_str(itm_buf);
 	}
 	ExtMenuList->Assign(lp->Items);
@@ -4567,7 +4573,7 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 	lp = ExtToolListBox;
 	for (int i=0; i<lp->Count; i++) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[i], EXTTOOL_CSVITMCNT, true);
-		itm_buf[5].sprintf(_T("%s"), lp->Checked[i]? _T("1") : _T("0"));
+		itm_buf[5].sprintf(L"%s", lp->Checked[i]? L"1" : L"0");
 		lp->Items->Strings[i] = make_csv_rec_str(itm_buf);
 	}
 	ExtToolList->Assign(lp->Items);
@@ -4588,17 +4594,18 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 	if (DlgSizeCtrlCheckBox->Checked)  DlgSizeShift += KeyStr_Ctrl;
 	if (DlgSizeAltCheckBox->Checked)   DlgSizeShift += KeyStr_Alt;
 
-	//“ª•¶šƒT[ƒ`
-	IniSeaShift = "F:";
+	//é ­æ–‡å­—ã‚µãƒ¼ãƒ
+	IniSeaShift = L"F:";
 	if (IniSeaShiftCheckBox->Checked) IniSeaShift += KeyStr_Shift;
 	if (IniSeaCtrlCheckBox->Checked)  IniSeaShift += KeyStr_Ctrl;
 	if (IniSeaAltCheckBox->Checked)   IniSeaShift += KeyStr_Alt;
 
-	//ƒCƒxƒ“ƒg
-	for (int i=0; i<MAX_EVENT_CMD; i++)
+	//ã‚¤ãƒ™ãƒ³ãƒˆ
+	const int event_count = std::min(MAX_EVENT_CMD, EventListBox->Items->Count);
+	for (int i=0; i<event_count; i++)
 		 *(EventCmdList[i].sp) = get_post_tab(EventListBox->Items->Strings[i]);
 
-	//ƒc[ƒ‹ƒ`ƒbƒv‚Ì•\¦
+	//ãƒ„ãƒ¼ãƒ«ãƒãƒƒãƒ—ã®è¡¨ç¤º
 	Application->ShowHint = ShowTooltip;
 
 	SetupTimer();
@@ -4712,16 +4719,16 @@ void __fastcall TOptionDlg::OkActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒLƒƒƒ“ƒZƒ‹ˆ—
+//ã‚­ãƒ£ãƒ³ã‚»ãƒ«å‡¦ç†
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::CanButtonClick(TObject *Sender)
 {
-	//ƒXƒ|ƒCƒg‚ÌƒLƒƒƒ“ƒZƒ‹
+	//ã‚¹ãƒã‚¤ãƒˆã®ã‚­ãƒ£ãƒ³ã‚»ãƒ«
 	if (UserModule->SpuitEnabled()) {
 		SwatchPanel->Visible = false;
 		UserModule->EndSpuit();
 	}
-	//•Â‚¶‚é
+	//é–‰ã˜ã‚‹
 	else {
 		ModalResult = mrCancel;
 	}

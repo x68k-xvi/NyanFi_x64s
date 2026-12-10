@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ‰æ‘œ•ÏŠ·ƒ_ƒCƒAƒƒO													//
+//  ç”»åƒå¤‰æ›ãƒ€ã‚¤ã‚¢ãƒ­ã‚°													//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,34 +10,50 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TCvImageDlg *CvImageDlg = NULL;
+TCvImageDlg *CvImageDlg = nullptr;
+
+namespace
+{
+int ValidItemIndex(TStrings *items, int index, int default_index = 0)
+{
+	if (index>=0 && index<items->Count) return index;
+	return (default_index>=0 && default_index<items->Count)? default_index : -1;
+}
+
+const wchar_t *GetImageExtension(int format_index)
+{
+	static const wchar_t * const extensions[] = {L".bmp", L".jpg", L".png", L".gif", L".tif", L".hdp"};
+	const int extension_count = sizeof(extensions) / sizeof(extensions[0]);
+	return (format_index>=0 && format_index<extension_count)? extensions[format_index] : L"";
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TCvImageDlg::TCvImageDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  fromClip(false)
 {
-	fromClip = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::FormCreate(TObject *Sender)
 {
 	set_ComboBoxText(ScaleModeComboBox,
-		_T("k¬EŠg‘å‚ğs‚í‚È‚¢\n")
-		_T("”{—¦‚ğƒp[ƒZƒ“ƒg‚Åw’è\n")
-		_T("c‰¡‚Ì’·‚¢•û‚ÌƒTƒCƒY‚ğw’è\n")
-		_T("‰¡ƒTƒCƒY‚ğw’è\n")
-		_T("cƒTƒCƒY‚ğw’è\n")
-		_T("w’èƒTƒCƒY“à‚Éû‚ß‚é\n")
-		_T("w’èƒTƒCƒY‚ÉƒXƒgƒŒƒbƒ`\n")
-		_T("w’èƒTƒCƒY‚É—]”’•t‚«‚Åû‚ß‚é\n")
-		_T("w’èƒTƒCƒY‚É‡‚í‚¹‚ÄØ‚èo‚µ\n"));
+		L"ç¸®å°ãƒ»æ‹¡å¤§ã‚’è¡Œã‚ãªã„\n"
+		L"å€ç‡ã‚’ãƒ‘ãƒ¼ã‚»ãƒ³ãƒˆã§æŒ‡å®š\n"
+		L"ç¸¦æ¨ªã®é•·ã„æ–¹ã®ã‚µã‚¤ã‚ºã‚’æŒ‡å®š\n"
+		L"æ¨ªã‚µã‚¤ã‚ºã‚’æŒ‡å®š\n"
+		L"ç¸¦ã‚µã‚¤ã‚ºã‚’æŒ‡å®š\n"
+		L"æŒ‡å®šã‚µã‚¤ã‚ºå†…ã«åã‚ã‚‹\n"
+		L"æŒ‡å®šã‚µã‚¤ã‚ºã«ã‚¹ãƒˆãƒ¬ãƒƒãƒ\n"
+		L"æŒ‡å®šã‚µã‚¤ã‚ºã«ä½™ç™½ä»˜ãã§åã‚ã‚‹\n"
+		L"æŒ‡å®šã‚µã‚¤ã‚ºã«åˆã‚ã›ã¦åˆ‡ã‚Šå‡ºã—\n");
 
 	set_ComboBoxText(YCrCbComboBox,
-		_T("ƒfƒtƒHƒ‹ƒg\n4:2:0\n4:2:2\n4:4:4\n"));
+		L"ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ\n4:2:0\n4:2:2\n4:4:4\n");
 	set_ComboBoxText(CmpModeComboBox,
-		_T("©“®‘I‘ğ\nˆ³k‚È‚µ\nCCITT3ˆ³k\nCCITT4ˆ³k\nLZWˆ³k\nRLEˆ³k\nZIPˆ³k\nLZWH·•ªˆ³k\n"));
+		L"è‡ªå‹•é¸æŠ\nåœ§ç¸®ãªã—\nCCITT3åœ§ç¸®\nCCITT4åœ§ç¸®\nLZWåœ§ç¸®\nRLEåœ§ç¸®\nZIPåœ§ç¸®\nLZWHå·®åˆ†åœ§ç¸®\n");
 	set_ComboBoxText(ChgNameComboBox,
-		_T("ƒtƒ@ƒCƒ‹–¼‚Ìæ“ª‚É‘}“ü\nƒtƒ@ƒCƒ‹–¼å•”‚Ì––”ö‚É’Ç‰Á\n"));
+		L"ãƒ•ã‚¡ã‚¤ãƒ«åã®å…ˆé ­ã«æŒ¿å…¥\nãƒ•ã‚¡ã‚¤ãƒ«åä¸»éƒ¨ã®æœ«å°¾ã«è¿½åŠ \n");
 
 	ClipNameComboBox->Tag = CBTAG_HISTORY;
 }
@@ -46,80 +62,101 @@ void __fastcall TCvImageDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	UnicodeString tit;
 	if (fromClip) {
-		Caption = "ƒNƒŠƒbƒvƒ{[ƒh‰æ‘œ‚Ì•ÏŠ·/•Û‘¶";
+		Caption = L"ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ç”»åƒã®å¤‰æ›/ä¿å­˜";
 		SubPanel->Visible  = false;
 		NamePanel->Visible = true;
 		SttLabel->Caption  = EmptyStr;
 		ClientHeight = MainPanel->Height + NamePanel->Height + BtnPanel->Height;
 
-		IniFile->LoadComboBoxItems(ClipNameComboBox, _T("CvClpNameHistory"));
-		ClipNameComboBox->Text = IniFile->ReadStrGen(_T("CvClpFileName"));
-		ClipNameComboBox->SetFocus();
-		ClipNameComboBox->SelStart = ClipNameComboBox->Text.Length();
-		(IniFile->ReadBoolGen(_T("CvClpAutoRen"))? ClipAutoBtn : ClipOWBtn)->Checked = true;
+		IniFile->LoadComboBoxItems(ClipNameComboBox, L"CvClpNameHistory");
+		ClipNameComboBox->Text = IniFile->ReadStrGen(L"CvClpFileName");
+		if (ClipNameComboBox->CanFocus()) {
+			ClipNameComboBox->SetFocus();
+			ClipNameComboBox->SelStart = ClipNameComboBox->Text.Length();
+		}
+		(IniFile->ReadBoolGen(L"CvClpAutoRen")? ClipAutoBtn : ClipOWBtn)->Checked = true;
 	}
 	else {
-		Caption = "‰æ‘œƒtƒ@ƒCƒ‹‚Ì•ÏŠ·" + TitleInf;
+		Caption = L"ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«ã®å¤‰æ›" + TitleInf;
 		SubPanel->Visible  = true;
 		NamePanel->Visible = false;
 		ClientHeight = MainPanel->Height + SubPanel->Height + BtnPanel->Height;
 
-		NotUsePrvCheckBox->Checked = IniFile->ReadBoolGen(_T("CvImgNotUsePreview"));
-		ChgNameComboBox->ItemIndex = IniFile->ReadIntGen(_T("CvImgChgNameMode"),	1);
-		ChgNameEdit->Text		   = IniFile->ReadStrGen(_T("CvImgCngNameStr"));
-		KeepTimeCheckBox->Checked  = IniFile->ReadBoolGen(_T("CVImgKeepTime"));
+		NotUsePrvCheckBox->Checked = IniFile->ReadBoolGen(L"CvImgNotUsePreview");
+		ChgNameComboBox->ItemIndex = ValidItemIndex(ChgNameComboBox->Items,
+			IniFile->ReadIntGen(L"CvImgChgNameMode", 1), 1);
+		ChgNameEdit->Text		   = IniFile->ReadStrGen(L"CvImgCngNameStr");
+		KeepTimeCheckBox->Checked  = IniFile->ReadBoolGen(L"CVImgKeepTime");
 	}
 
 	ScaleOptComboBox->Items->Assign(InterpolationList);
 
-	UnicodeString pfx = fromClip? "CvClp" : "CvImg";
-	CvFmtRadioGroup->ItemIndex	 = IniFile->ReadIntGen( (pfx + "Format").c_str());
-	ImgQTrackBar->Position		 = IniFile->ReadIntGen( (pfx + "JpgQuality").c_str(),	80);
-	YCrCbComboBox->ItemIndex	 = IniFile->ReadIntGen( (pfx + "JpgYCrCb").c_str(),		1);
-	CmpModeComboBox->ItemIndex	 = IniFile->ReadIntGen( (pfx + "TifCmpMode").c_str());
-	GrayScaleCheckBox->Checked	 = IniFile->ReadBoolGen((pfx + "GrayScale").c_str());
-	ScaleModeComboBox->ItemIndex = IniFile->ReadIntGen( (pfx + "ScaleMode").c_str());
-	ScalePrm1Edit->Text 		 = IniFile->ReadIntGen( (pfx + "ScalePrm1").c_str(),	100);
-	ScalePrm2Edit->Text 		 = IniFile->ReadIntGen( (pfx + "ScalePrm2").c_str(),	100);
-	ScaleOptComboBox->ItemIndex  = IniFile->ReadIntGen( (pfx + "ScaleOpt").c_str());
+	const UnicodeString pfx = fromClip? L"CvClp" : L"CvImg";
+	CvFmtRadioGroup->ItemIndex = ValidItemIndex(CvFmtRadioGroup->Items,
+		IniFile->ReadIntGen((pfx + L"Format").c_str()));
+	const int quality = IniFile->ReadIntGen((pfx + L"JpgQuality").c_str(), 80);
+	ImgQTrackBar->Position = (quality<ImgQTrackBar->Min)? ImgQTrackBar->Min :
+							 (quality>ImgQTrackBar->Max)? ImgQTrackBar->Max : quality;
+	YCrCbComboBox->ItemIndex = ValidItemIndex(YCrCbComboBox->Items,
+		IniFile->ReadIntGen((pfx + L"JpgYCrCb").c_str(), 1), 1);
+	CmpModeComboBox->ItemIndex = ValidItemIndex(CmpModeComboBox->Items,
+		IniFile->ReadIntGen((pfx + L"TifCmpMode").c_str()));
+	GrayScaleCheckBox->Checked	 = IniFile->ReadBoolGen((pfx + L"GrayScale").c_str());
+	ScaleModeComboBox->ItemIndex = ValidItemIndex(ScaleModeComboBox->Items,
+		IniFile->ReadIntGen((pfx + L"ScaleMode").c_str()));
+	ScalePrm1Edit->Text 		 = IniFile->ReadIntGen( (pfx + L"ScalePrm1").c_str(),	100);
+	ScalePrm2Edit->Text 		 = IniFile->ReadIntGen( (pfx + L"ScalePrm2").c_str(),	100);
+	ScaleOptComboBox->ItemIndex = ValidItemIndex(ScaleOptComboBox->Items,
+		IniFile->ReadIntGen((pfx + L"ScaleOpt").c_str()));
 
 	ScaleModeComboBoxChange(NULL);
 	CvFmtRadioGroupClick(NULL);
-	if (fromClip) ClipNameComboBoxChange(NULL);
 
-	MgnColPanel->Color = (TColor)IniFile->ReadIntGen( (pfx + "MgnColor").c_str(),	clBlack);
+	MgnColPanel->Color = (TColor)IniFile->ReadIntGen( (pfx + L"MgnColor").c_str(),	clBlack);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	if (fromClip && ModalResult==mrOk) {
+		const UnicodeString name = ClipNameComboBox->Text;
+		if (name.IsEmpty() || !SameStr(name, ExtractFileName(name)) ||
+			SameStr(name, L".") || SameStr(name, L".."))
+		{
+			msgbox_ERR(USTR_IllegalParam);
+			Action = caNone;
+			ModalResult = mrNone;
+			if (ClipNameComboBox->CanFocus()) ClipNameComboBox->SetFocus();
+			return;
+		}
+	}
+
 	IniFile->SavePosInfo(this);
 
 	if (fromClip) {
 		if (ModalResult==mrOk) add_ComboBox_history(ClipNameComboBox);
-		IniFile->SaveComboBoxItems(ClipNameComboBox, _T("CvClpNameHistory"));
-		IniFile->WriteStrGen( _T("CvClpFileName"),	ClipNameComboBox->Text);
-		IniFile->WriteBoolGen(_T("CvClpAutoRen"),	ClipAutoBtn->Checked);
+		IniFile->SaveComboBoxItems(ClipNameComboBox, L"CvClpNameHistory");
+		IniFile->WriteStrGen( L"CvClpFileName",	ClipNameComboBox->Text);
+		IniFile->WriteBoolGen(L"CvClpAutoRen",	ClipAutoBtn->Checked);
 	}
 	else {
-		IniFile->WriteBoolGen(_T("CvImgNotUsePreview"),	NotUsePrvCheckBox->Checked);
-		IniFile->WriteIntGen( _T("CvImgChgNameMode"),	ChgNameComboBox->ItemIndex);
-		IniFile->WriteStrGen( _T("CvImgCngNameStr"),	ChgNameEdit->Text);
-		IniFile->WriteBoolGen(_T("CVImgKeepTime"),		KeepTimeCheckBox->Checked);
+		IniFile->WriteBoolGen(L"CvImgNotUsePreview",	NotUsePrvCheckBox->Checked);
+		IniFile->WriteIntGen( L"CvImgChgNameMode",		ChgNameComboBox->ItemIndex);
+		IniFile->WriteStrGen( L"CvImgCngNameStr",		ChgNameEdit->Text);
+		IniFile->WriteBoolGen(L"CVImgKeepTime",			KeepTimeCheckBox->Checked);
 	}
 
-	UnicodeString pfx = fromClip? "CvClp" : "CvImg";
-	IniFile->WriteIntGen( (pfx + "Format").c_str(), 	CvFmtRadioGroup);
-	IniFile->WriteIntGen( (pfx + "JpgQuality").c_str(),	ImgQTrackBar->Position);
-	IniFile->WriteIntGen( (pfx + "JpgYCrCb").c_str(),	YCrCbComboBox);
-	IniFile->WriteIntGen( (pfx + "TifCmpMode").c_str(),	CmpModeComboBox);
-	IniFile->WriteBoolGen((pfx + "GrayScale").c_str(),	GrayScaleCheckBox);
-	IniFile->WriteIntGen( (pfx + "ScaleMode").c_str(),	ScaleModeComboBox);
-	IniFile->WriteIntGen( (pfx + "ScalePrm1").c_str(),	EditToInt(ScalePrm1Edit, 100));
-	IniFile->WriteIntGen( (pfx + "ScalePrm2").c_str(),	EditToInt(ScalePrm2Edit, 100));
-	IniFile->WriteIntGen( (pfx + "ScaleOpt").c_str(),	ScaleOptComboBox);
-	IniFile->WriteIntGen( (pfx + "MgnColor").c_str(),	MgnColPanel->Color);
+	const UnicodeString pfx = fromClip? L"CvClp" : L"CvImg";
+	IniFile->WriteIntGen( (pfx + L"Format").c_str(), 	CvFmtRadioGroup);
+	IniFile->WriteIntGen( (pfx + L"JpgQuality").c_str(),ImgQTrackBar->Position);
+	IniFile->WriteIntGen( (pfx + L"JpgYCrCb").c_str(),	YCrCbComboBox);
+	IniFile->WriteIntGen( (pfx + L"TifCmpMode").c_str(),CmpModeComboBox);
+	IniFile->WriteBoolGen((pfx + L"GrayScale").c_str(),	GrayScaleCheckBox);
+	IniFile->WriteIntGen( (pfx + L"ScaleMode").c_str(),	ScaleModeComboBox);
+	IniFile->WriteIntGen( (pfx + L"ScalePrm1").c_str(),	EditToInt(ScalePrm1Edit, 100));
+	IniFile->WriteIntGen( (pfx + L"ScalePrm2").c_str(),	EditToInt(ScalePrm2Edit, 100));
+	IniFile->WriteIntGen( (pfx + L"ScaleOpt").c_str(),	ScaleOptComboBox);
+	IniFile->WriteIntGen( (pfx + L"MgnColor").c_str(),	MgnColPanel->Color);
 
 	fromClip = false;
 	TitleInf = EmptyStr;
@@ -131,41 +168,36 @@ void __fastcall TCvImageDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//o—ÍŒ`®‚Ì•ÏX
+//å‡ºåŠ›å½¢å¼ã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::CvFmtRadioGroupClick(TObject *Sender)
 {
-	int idx = CvFmtRadioGroup->ItemIndex;
+	const int idx = CvFmtRadioGroup->ItemIndex;
 	ImgQLabel->Visible		 = idx==1 || idx==5;
 	ImgQTrackBar->Visible	 = idx==1 || idx==5;
 	YCrCbLabel->Visible 	 = idx==1;
 	YCrCbComboBox->Visible	 = idx==1;
-	YCrCbComboBox->Enabled	 = !GrayScaleCheckBox->Checked;
+	YCrCbComboBox->Enabled	 = idx==1 && !GrayScaleCheckBox->Checked;
 	CmpModeLabel->Visible	 = idx==4;
 	CmpModeComboBox->Visible = idx==4;
 
-	switch (CvFmtRadioGroup->ItemIndex) {
-	case 0: FextLabel->Caption = ".bmp";	break;
-	case 1: FextLabel->Caption = ".jpg";	break;
-	case 2: FextLabel->Caption = ".png";	break;
-	case 3: FextLabel->Caption = ".gif";	break;
-	case 4: FextLabel->Caption = ".tif";	break;
-	case 5: FextLabel->Caption = ".hdp";	break;
-	}
+	FextLabel->Caption = GetImageExtension(idx);
+
+	if (fromClip) ClipNameComboBoxChange(NULL);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::ImgQTrackBarChange(TObject *Sender)
 {
-	ImgQLabel->Caption = UnicodeString().sprintf(_T("•i¿ %3u"), ImgQTrackBar->Position);
+	ImgQLabel->Caption = UnicodeString().sprintf(L"å“è³ª %3d", ImgQTrackBar->Position);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::GrayScaleCheckBoxClick(TObject *Sender)
 {
-	YCrCbComboBox->Enabled = !GrayScaleCheckBox->Checked;
+	YCrCbComboBox->Enabled = (CvFmtRadioGroup->ItemIndex==1 && !GrayScaleCheckBox->Checked);
 }
 
 //---------------------------------------------------------------------------
-//—]”’F‚ÌQÆ
+//ä½™ç™½è‰²ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::RefMgnColBtnClick(TObject *Sender)
 {
@@ -174,23 +206,22 @@ void __fastcall TCvImageDlg::RefMgnColBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//k¬EŠg‘å•û–@‚ğ•ÏX
+//ç¸®å°ãƒ»æ‹¡å¤§æ–¹æ³•ã‚’å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TCvImageDlg::ScaleModeComboBoxChange(TObject *Sender)
 {
 	ScaleOptComboBox->Enabled = (ScaleModeComboBox->ItemIndex>0);
-	RefMgnColBtn->Enabled	  = Enabled;
 
 	UnicodeString lbl1, lbl2;
 
 	switch (ScaleModeComboBox->ItemIndex) {
-	case 1: lbl1 = "”{—¦“";	break;
-	case 2: lbl1 = "ƒTƒCƒY";	break;
-	case 3: lbl1 = "‰¡ƒTƒCƒY";	break;
-	case 4: lbl1 = "cƒTƒCƒY";	break;
+	case 1: lbl1 = L"å€ç‡ï¼…";	break;
+	case 2: lbl1 = L"ã‚µã‚¤ã‚º";	break;
+	case 3: lbl1 = L"æ¨ªã‚µã‚¤ã‚º";	break;
+	case 4: lbl1 = L"ç¸¦ã‚µã‚¤ã‚º";	break;
 	case 5: case 6: case 7: case 8:
-		lbl1 = "‰¡ƒTƒCƒY";
-		lbl2 = "cƒTƒCƒY";
+		lbl1 = L"æ¨ªã‚µã‚¤ã‚º";
+		lbl2 = L"ç¸¦ã‚µã‚¤ã‚º";
 		break;
 	}
 
@@ -207,7 +238,7 @@ void __fastcall TCvImageDlg::ClipNameComboBoxChange(TObject *Sender)
 	if (fromClip) {
 		SttLabel->Caption =
 			file_exists(DistPath + ClipNameComboBox->Text + FextLabel->Caption)?
-				"“¯–¼‚ ‚è" : "";
+				L"åŒåã‚ã‚Š" : L"åŒåãªã—";
 	}
 }
 //---------------------------------------------------------------------------

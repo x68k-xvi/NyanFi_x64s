@@ -1,20 +1,26 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  JSONƒrƒ…[ƒA														//
+//  JSONãƒ“ãƒ¥ãƒ¼ã‚¢														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
 #include "Global.h"
 #include "JsonView.h"
+#include <memory>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TJsonViewer *JsonViewer = NULL;
+TJsonViewer *JsonViewer = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TJsonViewer::TJsonViewer(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  FViewBusy(false),
+	  isJsonErr(false),
+	  ErrLine(0),
+	  KeyHandled(false),
+	  isClip(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -29,9 +35,9 @@ void __fastcall TJsonViewer::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	AutoCheckBox->Checked = IniFile->ReadBoolGen(_T("JsonViewAutoExp"));
-	NamCheckBox->Checked  = IniFile->ReadBoolGen(_T("JsonViewFindName"),	true);
-	ValCheckBox->Checked  = IniFile->ReadBoolGen(_T("JsonViewFindVal"),		true);
+	AutoCheckBox->Checked = IniFile->ReadBoolGen(L"JsonViewAutoExp");
+	NamCheckBox->Checked  = IniFile->ReadBoolGen(L"JsonViewFindName",	true);
+	ValCheckBox->Checked  = IniFile->ReadBoolGen(L"JsonViewFindVal",	true);
 
 	JsonTreeView->Items->Clear();
 	JsonTreeView->Color = get_ListBgCol();
@@ -39,7 +45,7 @@ void __fastcall TJsonViewer::FormShow(TObject *Sender)
 	AssignScaledFont(JsonTreeView, ListFont);
 	AssignScaledFont(StatusBar1, SttBarFont);
 
-	Caption = (isClip? UnicodeString("ƒNƒŠƒbƒvƒ{[ƒh") : yen_to_delimiter(FileName)) + " - JSONƒrƒ…[ƒA";
+	Caption = (isClip? UnicodeString(L"ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰") : yen_to_delimiter(FileName)) + L" - JSONãƒ“ãƒ¥ãƒ¼ã‚¢";
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
@@ -56,35 +62,42 @@ void __fastcall TJsonViewer::WmFormShowed(TMessage &msg)
 	JsonTreeView->SetFocus();
 	JsonTreeView->LockDrawing();
 	try {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
-		if (isClip) {
-			fbuf->Text = GetClipboardText();
-		}
-		else {
-			if (load_text_ex(FileName, fbuf.get())==0) UserAbort(USTR_FileNotOpen);
-		}
-		if (Trim(fbuf->Text).IsEmpty()) UserAbort(USTR_NoObject);
-		OrgText = fbuf->Text;
-		AssignJsonView(TJSONObject::ParseJSONValue(OrgText, false, true), NULL);	//RaiseExc = true
+		try {
+			auto fbuf = std::make_unique<TStringList>();
+			if (isClip) {
+				fbuf->Text = GetClipboardText();
+			}
+			else {
+				if (load_text_ex(FileName, fbuf.get())==0) UserAbort(USTR_FileNotOpen);
+			}
+			if (Trim(fbuf->Text).IsEmpty()) UserAbort(USTR_NoObject);
+			OrgText = fbuf->Text;
+			JsonDocument.reset(TJSONObject::ParseJSONValue(OrgText, false, true));	//RaiseExc = true
+			AssignJsonView(JsonDocument.get(), nullptr);
 
-		TTreeNode *TopNode = JsonTreeView->Items->GetFirstNode();
-		TopNode->Selected  = true;
-		TopNode->Expanded  = true;
+			TTreeNode *top_node = JsonTreeView->Items->GetFirstNode();
+			if (top_node) {
+				top_node->Selected = true;
+				top_node->Expanded = true;
+			}
+		}
+		catch (EJSONParseException &e) {
+			ErrMsg	= e.Message;
+			ErrLine = e.Line;
+		}
+		catch (Exception &e) {
+			ErrMsg = e.Message;
+		}
 	}
-	catch (EJSONParseException &e) {
-		ErrMsg	= e.Message;
-		ErrLine = e.Line;
+	__finally {
+		JsonTreeView->UnlockDrawing();
+		ViewBusy = false;
 	}
-	catch (Exception &e) {
-		ErrMsg = e.Message;
-	}
-	JsonTreeView->UnlockDrawing();
-	ViewBusy = false;
 
 	if (!ErrMsg.IsEmpty()) {
 		isJsonErr = true;
-		UnicodeString *dp = new UnicodeString(EmptyStr);
-		JsonTreeView->Items->AddChildObject(NULL, "ERROR: " + ErrMsg, (void*)dp);
+		JsonTreeView->Items->Clear();
+		AddJsonNode(nullptr, L"ERROR: " + ErrMsg);
 		StatusBar1->Panels->Items[0]->Text = LoadUsrMsg(USTR_FaildLoad);
 	}
 }
@@ -93,14 +106,15 @@ void __fastcall TJsonViewer::WmFormShowed(TMessage &msg)
 void __fastcall TJsonViewer::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	JsonTreeView->Items->Clear();
+	JsonDocument.reset();
 	FileName  = EmptyStr;
 	OrgText   = EmptyStr;
 	isClip	  = false;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("JsonViewAutoExp"),	AutoCheckBox);
-	IniFile->WriteBoolGen(_T("JsonViewFindName"),	NamCheckBox);
-	IniFile->WriteBoolGen(_T("JsonViewFindVal"),	ValCheckBox);
+	IniFile->WriteBoolGen(L"JsonViewAutoExp",	AutoCheckBox);
+	IniFile->WriteBoolGen(L"JsonViewFindName",	NamCheckBox);
+	IniFile->WriteBoolGen(L"JsonViewFindVal",	ValCheckBox);
 }
 
 //---------------------------------------------------------------------------
@@ -109,64 +123,80 @@ void __fastcall TJsonViewer::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ƒcƒŠ[ƒrƒ…[‚ÉŠ„‚è“–‚Ä
-//	Data ‚ÉJSON•¶š—ñ‚ğİ’è
+//ãƒ„ãƒªãƒ¼ãƒ“ãƒ¥ãƒ¼ã«å‰²ã‚Šå½“ã¦
+//	Data ã«è§£ææ¸ˆã¿ JSON ãƒãƒ¼ãƒ‰ã¸ã®å‚ç…§ã‚’è¨­å®š
+//---------------------------------------------------------------------------
+TTreeNode* __fastcall TJsonViewer::AddJsonNode(TTreeNode *Parent, const UnicodeString &Text,
+	TJSONValue *Value, TJSONPair *Pair, const UnicodeString &LiteralJson)
+{
+	std::unique_ptr<JsonNodeData> data;
+	if (Value || Pair || !LiteralJson.IsEmpty()) {
+		data = std::make_unique<JsonNodeData>();
+		data->Value = Value;
+		data->Pair = Pair;
+		data->LiteralJson = LiteralJson;
+	}
+	TTreeNode *node = JsonTreeView->Items->AddChildObject(
+		Parent, Text, static_cast<void*>(data.get()));
+	if (data) data.release();
+	return node;
+}
+
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::AssignJsonView(TJSONValue *val, TTreeNode *np)
 {
 	if (!np) {
 		JsonTreeView->Items->Clear();
-		UnicodeString *dp = new UnicodeString(val? val->ToJSON() : EmptyStr);
-		np = JsonTreeView->Items->AddChildObject(NULL, "JSON", (void*)dp);
+		np = AddJsonNode(nullptr, L"JSON", val);
 	}
 
 	if (!val) return;
 
 	UnicodeString tmp;
-	if (val->ClassNameIs("TJSONObject")) {
-		TJSONObject* obj = dynamic_cast<TJSONObject*>(val);
-		if (obj) {
-			for (int i=0; i<obj->Count; i++) {
-				TJSONPair* pair = obj->Pairs[i];
-				UnicodeString *dp = new UnicodeString(pair->ToJSON());
-				if (pair->JsonValue->ClassNameIs("TJSONObject") || pair->JsonValue->ClassNameIs("TJSONArray")) {
-					TTreeNode *sp = JsonTreeView->Items->AddChildObject(np, pair->JsonString->Value(), (void*)dp);
-					AssignJsonView(pair->JsonValue, sp);
-				}
-				else {
-					tmp.sprintf(_T("%s:%s"), pair->JsonString->Value().c_str(), get_JsonValStr(pair->JsonValue).c_str());
-					JsonTreeView->Items->AddChildObject(np, tmp, (void*)dp);
-				}
+	if (TJSONObject *obj = dynamic_cast<TJSONObject*>(val)) {
+		for (int i=0; i<obj->Count; i++) {
+			TJSONPair *pair = obj->Pairs[i];
+			if (!pair || !pair->JsonString || !pair->JsonValue) continue;
+
+			if (dynamic_cast<TJSONObject*>(pair->JsonValue)
+				|| dynamic_cast<TJSONArray*>(pair->JsonValue)) {
+				TTreeNode *sp = AddJsonNode(
+					np, pair->JsonString->Value(), pair->JsonValue, pair);
+				AssignJsonView(pair->JsonValue, sp);
+			}
+			else {
+				tmp.sprintf(L"%s:%s", pair->JsonString->Value().c_str(),
+					get_JsonValStr(pair->JsonValue).c_str());
+				AddJsonNode(np, tmp, pair->JsonValue, pair);
 			}
 		}
 	}
-	else if (val->ClassNameIs("TJSONArray")) {
-		TJSONArray* ary = dynamic_cast<TJSONArray*>(val);
-		if (ary) {
-			for (int i=0; i<ary->Count; i++) {
-				TJSONValue *itm = ary->Items[i];
-				UnicodeString *dp = new UnicodeString(itm->ToJSON());
-				if (itm->ClassNameIs("TJSONObject") || itm->ClassNameIs("TJSONArray")) {
-					tmp.sprintf(_T("[%u]"), i);
-					TTreeNode *sp = JsonTreeView->Items->AddChildObject(np, tmp, (void*)dp);
-					AssignJsonView(itm, sp);
-				}
-				else {
-					tmp.sprintf(_T("[%u]:%s"), i, get_JsonValStr(itm).c_str());
-					JsonTreeView->Items->AddChildObject(np, tmp, (void*)dp);
-				}
+	else if (TJSONArray *ary = dynamic_cast<TJSONArray*>(val)) {
+		for (int i=0; i<ary->Count; i++) {
+			TJSONValue *itm = ary->Items[i];
+			if (!itm) {
+				tmp.sprintf(L"[%u]:null", i);
+				AddJsonNode(np, tmp, nullptr, nullptr, L"null");
+			}
+			else if (dynamic_cast<TJSONObject*>(itm) || dynamic_cast<TJSONArray*>(itm)) {
+				tmp.sprintf(L"[%u]", i);
+				TTreeNode *sp = AddJsonNode(np, tmp, itm);
+				AssignJsonView(itm, sp);
+			}
+			else {
+				tmp.sprintf(L"[%u]:%s", i, get_JsonValStr(itm).c_str());
+				AddJsonNode(np, tmp, itm);
 			}
 		}
 	}
 	else {
-		UnicodeString *dp = new UnicodeString(val->ToJSON());
-		tmp.sprintf(_T("%s:%s"), val->Value().c_str(), get_JsonValStr(val).c_str());
-		JsonTreeView->Items->AddChildObject(np, tmp, (void*)dp);
+		tmp.sprintf(L"%s:%s", val->Value().c_str(), get_JsonValStr(val).c_str());
+		AddJsonNode(np, tmp, val);
 	}
 }
 
 //---------------------------------------------------------------------------
-//ViewBusy ƒvƒƒpƒeƒB
+//ViewBusy ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::SetViewBusy(bool Value)
 {
@@ -174,7 +204,7 @@ void __fastcall TJsonViewer::SetViewBusy(bool Value)
 
 	if (Value) {
 		cursor_HourGlass();
-		StatusBar1->Panels->Items[0]->Text = "ˆ—’†...";	StatusBar1->Repaint();
+		StatusBar1->Panels->Items[0]->Text = L"å‡¦ç†ä¸­...";	StatusBar1->Repaint();
 	}
 	else {
 		StatusBar1->Panels->Items[0]->Text = GetJsonPath();
@@ -183,19 +213,24 @@ void __fastcall TJsonViewer::SetViewBusy(bool Value)
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ì•¶š—ñ‚ğæ“¾
+//é …ç›®ã®æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TJsonViewer::GetTreeViewText(
 	TTreeNode *Node,
-	bool is_json)	//JSON•¶š—ñ‚ğæ“¾	(default = false)
+	bool is_json)	//JSONæ–‡å­—åˆ—ã‚’å–å¾—	(default = false)
 {
 	if (!Node) Node = JsonTreeView->Selected;
 	if (!Node) return EmptyStr;
-	return is_json? *(UnicodeString*)Node->Data : Node->Text;
+	JsonNodeData *data = static_cast<JsonNodeData*>(Node->Data);
+	if (!is_json) return Node->Text;
+	if (!data) return EmptyStr;
+	if (!data->LiteralJson.IsEmpty()) return data->LiteralJson;
+	if (data->Pair) return data->Pair->ToJSON();
+	return data->Value? data->Value->ToJSON() : EmptyStr;
 }
 
 //---------------------------------------------------------------------------
-//ƒm[ƒh‚ÌƒpƒX‚ğæ“¾
+//ãƒãƒ¼ãƒ‰ã®ãƒ‘ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TJsonViewer::GetJsonPath(TTreeNode *Node)
 {
@@ -203,8 +238,8 @@ UnicodeString __fastcall TJsonViewer::GetJsonPath(TTreeNode *Node)
 	if (!Node) Node = JsonTreeView->Selected;
 	if (Node) {
 		while (Node && Node->Level>=0) {
-			UnicodeString s = (Node->Level==0)? UnicodeString("$") : get_tkn(GetTreeViewText(Node), ':');
-			if (Node->Level>0 && (!StartsStr('[', s) || !EndsStr(']', s))) s.Insert(".", 1);
+			UnicodeString s = (Node->Level==0)? UnicodeString(L"$") : get_tkn(GetTreeViewText(Node), L':');
+			if (Node->Level>0 && (!StartsStr(L'[', s) || !EndsStr(L']', s))) s.Insert(L".", 1);
 			ret_str.Insert(s, 1);
 			Node = Node->Parent;
 		}
@@ -213,7 +248,7 @@ UnicodeString __fastcall TJsonViewer::GetJsonPath(TTreeNode *Node)
 }
 
 //---------------------------------------------------------------------------
-//ƒm[ƒh‚ªŒŸõŒê‚Éƒ}ƒbƒ`‚·‚é‚©?
+//ãƒãƒ¼ãƒ‰ãŒæ¤œç´¢èªã«ãƒãƒƒãƒã™ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TJsonViewer::MatchNode(TTreeNode *Node)
 {
@@ -226,15 +261,15 @@ bool __fastcall TJsonViewer::MatchNode(TTreeNode *Node)
 	}
 	else {
 		s = (NamCheckBox->Checked && ValCheckBox->Checked)? lbuf:
-			 						  NamCheckBox->Checked? get_tkn(lbuf, ':') :
-			 						  ValCheckBox->Checked? get_tkn_r(lbuf, ':') : EmptyStr;
+			NamCheckBox->Checked? get_tkn(lbuf, L':') :
+			ValCheckBox->Checked? get_tkn_r(lbuf, L':') : EmptyStr;
 	}
 
 	return ContainsText(s, FindEdit->Text);
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒrƒ…[‚Ì•`‰æ
+//ãƒªã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::JsonTreeViewCustomDrawItem(TCustomTreeView *Sender, TTreeNode *Node,
 	TCustomDrawState State, bool &DefaultDraw)
@@ -247,19 +282,19 @@ void __fastcall TJsonViewer::JsonTreeViewCustomDrawItem(TCustomTreeView *Sender,
 	if (rc_t.Left==0 || rc_t.Width()<=0 || rc_t.Height()<=0) return;
 	TRect rc_s = Node->DisplayRect(false);
 	if (rc_s.Width()<=0 || rc_s.Height()<=0) return;
-	//¦ƒXƒP[ƒŠƒ“ƒO‚ÌˆÙ‚È‚éƒ‚ƒjƒ^ŠÔ‚Å‚ÌˆÚ“®‚ÉAˆÙí’l‚É‚È‚éê‡‚ª‚ ‚é‚±‚Æ‚Ö‚Ì‘Îô
+	//â€»ã‚¹ã‚±ãƒ¼ãƒªãƒ³ã‚°ã®ç•°ãªã‚‹ãƒ¢ãƒ‹ã‚¿é–“ã§ã®ç§»å‹•æ™‚ã«ã€ç•°å¸¸å€¤ã«ãªã‚‹å ´åˆãŒã‚ã‚‹ã“ã¨ã¸ã®å¯¾ç­–
 
 	TTreeView *vp = JsonTreeView;
 	TCanvas *cv   = vp->Canvas;
 	cv->Brush->Color = Node->Selected? col_selItem : get_ListBgCol();
 	cv->FillRect(rc_s);
 
-	//ƒeƒLƒXƒg
+	//ãƒ†ã‚­ã‚¹ãƒˆ
 	UnicodeString lbuf = Node->Text;
 
-	//¦Sender->Canvas ‚¾‚ÆƒtƒHƒ“ƒgF‚ğ“r’†‚Å•ÏX‚µ‚Ä‚àŒø‚©‚È‚¢‚æ‚¤‚È‚Ì‚Åˆê’Uƒoƒbƒtƒ@‚É•`‰æ
-	std::unique_ptr<Graphics::TBitmap> tmp_bmp(new Graphics::TBitmap());
-	tmp_bmp->SetSize(cv->TextWidth(lbuf + (lbuf.Pos(':')? " " : "")) + SCALED_THIS(4), rc_t.Height());
+	//â€»Sender->Canvas ã ã¨ãƒ•ã‚©ãƒ³ãƒˆè‰²ã‚’é€”ä¸­ã§å¤‰æ›´ã—ã¦ã‚‚åŠ¹ã‹ãªã„ã‚ˆã†ãªã®ã§ä¸€æ—¦ãƒãƒƒãƒ•ã‚¡ã«æç”»
+	auto tmp_bmp = std::make_unique<Graphics::TBitmap>();
+	tmp_bmp->SetSize(cv->TextWidth(lbuf + (lbuf.Pos(L':')? L" " : L"")) + SCALED_THIS(4), rc_t.Height());
 
 	TCanvas *tmp_cv = tmp_bmp->Canvas;
 	TRect    tmp_rc	= Rect(0, 0, tmp_bmp->Width, tmp_bmp->Height);
@@ -269,45 +304,45 @@ void __fastcall TJsonViewer::JsonTreeViewCustomDrawItem(TCustomTreeView *Sender,
 
 	bool is_selfg = (Node->Selected && col_fgSelItem!=col_None);
 
-	//ƒGƒ‰[
-	if ((*(UnicodeString*)Node->Data).IsEmpty()) {
+	//ã‚¨ãƒ©ãƒ¼
+	if (GetTreeViewText(Node, true).IsEmpty()) {
 		tmp_cv->Font->Color = col_Error;
 		tmp_cv->TextOut(0, 0, lbuf);
 	}
-	//ƒm[ƒh
+	//ãƒãƒ¼ãƒ‰
 	else if (Node->Count>0) {
 		int xp = 0;
-		//–¼‘O
+		//åå‰
 		tmp_cv->Font->Color = is_selfg? col_fgSelItem : col_Reserved;
 		tmp_cv->TextOut(xp, 0, lbuf);
 	}
-	//ƒyƒA
+	//ãƒšã‚¢
 	else if (Node->Count==0) {
 		int xp = 0;
-		//–¼‘O
+		//åå‰
 		TColor fg = is_selfg? col_fgSelItem : col_Reserved;
-		out_TextEx(tmp_cv, xp, 0, get_tkn(lbuf, ':'), fg, col_None, 0);
+		out_TextEx(tmp_cv, xp, 0, get_tkn(lbuf, L':'), fg, col_None, 0);
 		//:
 		fg = is_selfg? col_fgSelItem : col_Symbol;
-		out_TextEx(tmp_cv, xp, 0, ": ", fg, col_None, 0);
-		//’l
-		UnicodeString vstr = get_tkn_r(lbuf, ':');
+		out_TextEx(tmp_cv, xp, 0, L": ", fg, col_None, 0);
+		//å€¤
+		UnicodeString vstr = get_tkn_r(lbuf, L':');
 		fg = is_selfg? col_fgSelItem :
-				(StartsStr("\"http", vstr) && TRegEx::Match(vstr, URL_MATCH_PTN).Success)? col_URL :
+				(StartsStr(L"\"http", vstr) && TRegEx::Match(vstr, URL_MATCH_PTN).Success)? col_URL :
 				is_quot(vstr)? col_Strings : col_Numeric;
 		out_TextEx(tmp_cv, xp, 0, vstr, fg, col_None, 0);
 	}
 
 	if (State.Contains(cdsSelected)) tmp_cv->DrawFocusRect(tmp_rc);
-	//•`‰æ
+	//æç”»
 	cv->Draw(rc_t.Left, rc_t.Top, tmp_bmp.get());
 
-	//‰¡ƒXƒNƒ[ƒ‹ˆÊ’u‚ğæ“¾
+	//æ¨ªã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ä½ç½®ã‚’å–å¾—
 	int scr_p = 0;
 	SCROLLINFO si = {sizeof(SCROLLINFO), SIF_TRACKPOS};
 	if (::GetScrollInfo(vp->Handle, SB_HORZ, &si)) scr_p = si.nTrackPos;
 
-	//eƒ‰ƒCƒ“
+	//è¦ªãƒ©ã‚¤ãƒ³
 	cv->Pen->Style = psSolid;
 	cv->Pen->Width = SCALED_THIS(1);
 	cv->Pen->Color = col_HR;
@@ -326,28 +361,28 @@ void __fastcall TJsonViewer::JsonTreeViewCustomDrawItem(TCustomTreeView *Sender,
 		pp = pp->Parent;
 	}
 
-	//ƒvƒ‰ƒX/ƒ}ƒCƒiƒXƒ{ƒ^ƒ“
+	//ãƒ—ãƒ©ã‚¹/ãƒã‚¤ãƒŠã‚¹ãƒœã‚¿ãƒ³
 	if (Node->HasChildren) {
 		cv->Pen->Color	 = col_HR;
 		cv->Brush->Color = col_HR;
-		int w_btn = SCALED_THIS(11);	//ƒ{ƒ^ƒ“ƒTƒCƒY
+		int w_btn = SCALED_THIS(11);	//ãƒœã‚¿ãƒ³ã‚µã‚¤ã‚º
 		int xp = rc_s.Right - SCALED_THIS(16);
 		int yp = rc_s.Top + (rc_s.Height() - w_btn)/2;
 		if ((xp + w_btn)>=0) {
 			int s_2 = SCALED_THIS(2);
-			//˜g
+			//æ 
 			cv->FrameRect(Rect (xp, yp, xp + w_btn, yp + w_btn));
-			//‰¡–_
+			//æ¨ªæ£’
 			cv->MoveTo(xp + s_2, yp + w_btn/2);
 			cv->LineTo(xp + w_btn - s_2, yp + w_btn/2);
-			//c–_
+			//ç¸¦æ£’
 			if (!Node->Expanded) {
 				cv->MoveTo(xp + w_btn/2, yp + s_2);
 				cv->LineTo(xp + w_btn/2, yp + w_btn - s_2);
 			}
 		}
 	}
-	//qƒ‰ƒCƒ“
+	//å­ãƒ©ã‚¤ãƒ³
 	else if (Node->Level>0) {
 		cv->Pen->Color = col_HR;
 		int xl = vp->Indent * Node->Level + l_ofs - scr_p;
@@ -380,32 +415,44 @@ void __fastcall TJsonViewer::JsonTreeViewHint(TObject *Sender, TTreeNode * const
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::JsonTreeViewDeletion(TObject *Sender, TTreeNode *Node)
 {
-	delete (UnicodeString*)Node->Data;
+	delete static_cast<JsonNodeData*>(Node->Data);
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚Ì•`‰æ
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä“WŠJ
+//ã™ã¹ã¦å±•é–‹
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::ExpandItemClick(TObject *Sender)
 {
 	ViewBusy = true;
 	JsonTreeView->LockDrawing();
-	JsonTreeView->FullExpand();
-	JsonTreeView->TopItem = JsonTreeView->Items->GetFirstNode();
-	JsonTreeView->UnlockDrawing();
-	ViewBusy = false;
+	try {
+		JsonTreeView->FullExpand();
+		JsonTreeView->TopItem = JsonTreeView->Items->GetFirstNode();
+	}
+	__finally {
+		JsonTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Äô‚Ş
+//ã™ã¹ã¦ç•³ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CollapseItemClick(TObject *Sender)
 {
-	JsonTreeView->FullCollapse();
+	ViewBusy = true;
+	JsonTreeView->LockDrawing();
+	try {
+		JsonTreeView->FullCollapse();
+	}
+	__finally {
+		JsonTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyActionExecute(TObject *Sender)
 {
@@ -414,11 +461,11 @@ void __fastcall TJsonViewer::CopyActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !GetTreeViewText(JsonTreeView->Selected).IsEmpty();
+	static_cast<TAction*>(Sender)->Enabled = !GetTreeViewText(JsonTreeView->Selected).IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//JSON•¶š—ñ‚ğƒRƒs[
+//JSONæ–‡å­—åˆ—ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyJsonActionExecute(TObject *Sender)
 {
@@ -427,11 +474,11 @@ void __fastcall TJsonViewer::CopyJsonActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyJsonActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !GetTreeViewText(JsonTreeView->Selected, true).IsEmpty();
+	static_cast<TAction*>(Sender)->Enabled = !GetTreeViewText(JsonTreeView->Selected, true).IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//ƒpƒX®‚ğƒRƒs[
+//ãƒ‘ã‚¹å¼ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyJsonPathActionExecute(TObject *Sender)
 {
@@ -440,38 +487,40 @@ void __fastcall TJsonViewer::CopyJsonPathActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyJsonPathActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !isJsonErr && JsonTreeView->Selected;
+	static_cast<TAction*>(Sender)->Enabled = !isJsonErr && JsonTreeView->Selected;
 }
 //---------------------------------------------------------------------------
-//‘S‘Ì‚ğ®Œ`‚µ‚ÄƒRƒs[
+//å…¨ä½“ã‚’æ•´å½¢ã—ã¦ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyFormatActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
-	format_Json(TJSONObject::ParseJSONValue(OrgText), lst.get());
+	auto lst = std::make_unique<TStringList>();
+	std::unique_ptr<TJSONValue> json(TJSONObject::ParseJSONValue(OrgText));
+	format_Json(json.get(), lst.get());
 	copy_to_Clipboard(lst->Text);
 }
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CopyFormatActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !isJsonErr;
+	static_cast<TAction*>(Sender)->Enabled = !isJsonErr && !OrgText.IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//URL‚ğŠJ‚­
+//URLã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::OpenUrlActionExecute(TObject *Sender)
 {
-	if (JsonTreeView->Selected) Execute_ex(extract_URL(exclude_quot(get_tkn_r(GetTreeViewText(), ':'))));
+	if (JsonTreeView->Selected) Execute_ex(extract_URL(exclude_quot(get_tkn_r(GetTreeViewText(), L':'))));
 }
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::OpenUrlActionUpdate(TObject *Sender)
 {
-	UnicodeString vstr = exclude_quot(get_tkn_r(GetTreeViewText(), ':'));
-	((TAction*)Sender)->Enabled = (vstr.Pos("://") && TRegEx::Match(vstr, "^" URL_MATCH_PTN).Success);
+	UnicodeString vstr = exclude_quot(get_tkn_r(GetTreeViewText(), L':'));
+	static_cast<TAction*>(Sender)->Enabled =
+		(vstr.Pos(L"://") && TRegEx::Match(vstr, L"^" URL_MATCH_PTN).Success);
 }
 //---------------------------------------------------------------------------
-//ƒGƒ‰[s‚ğƒGƒfƒBƒ^‚ÅŠJ‚­
+//ã‚¨ãƒ©ãƒ¼è¡Œã‚’ã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::EditErrActionExecute(TObject *Sender)
 {
@@ -480,13 +529,13 @@ void __fastcall TJsonViewer::EditErrActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::EditErrActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction *)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Visible = !FileName.IsEmpty();
-	ap->Enabled = isJsonErr &&ap->Visible;
+	ap->Enabled = isJsonErr && ap->Visible;
 }
 
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚ÉŒŸõ
+//ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::FindDownActionExecute(TObject *Sender)
 {
@@ -502,14 +551,16 @@ void __fastcall TJsonViewer::FindDownActionExecute(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ã•ûŒü‚ÉŒŸõ
+//ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::FindUpActionExecute(TObject *Sender)
 {
 	if (!FindEdit->Text.IsEmpty()) {
 		bool found = false;
 		TTreeNode *sp = JsonTreeView->Selected;
-		sp = sp? sp->GetPrev() : JsonTreeView->Items->Item[JsonTreeView->Items->Count - 1];
+		sp = sp? sp->GetPrev() :
+			(JsonTreeView->Items->Count>0
+				? JsonTreeView->Items->Item[JsonTreeView->Items->Count - 1] : nullptr);
 		while (sp && !found) {
 			found = MatchNode(sp);
 			if (!found) sp = sp->GetPrev();
@@ -520,59 +571,73 @@ void __fastcall TJsonViewer::FindUpActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::FindActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction*)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Enabled = !FindEdit->Text.IsEmpty() && (NamCheckBox->Checked || ValCheckBox->Checked);
 }
 
 //---------------------------------------------------------------------------
-//“WŠJ
+//å±•é–‹
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::ExpandActionExecute(TObject *Sender)
 {
 	ViewBusy = true;
 	JsonTreeView->LockDrawing();
-	TTreeNode *sp = JsonTreeView->Selected;
-	TTreeNode *sp0 = sp;
-	while (sp) {
-		sp->Expanded = true;
-		sp = sp->GetNext();
-		if (!sp || sp->Level<=sp0->Level) break;
+	try {
+		TTreeNode *sp = JsonTreeView->Selected;
+		TTreeNode *sp0 = sp;
+		while (sp) {
+			sp->Expanded = true;
+			sp = sp->GetNext();
+			if (!sp || sp->Level<=sp0->Level) break;
+		}
 	}
-	JsonTreeView->UnlockDrawing();
-	ViewBusy = false;
+	__finally {
+		JsonTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 //---------------------------------------------------------------------------
-//ô‚Ş
+//ç•³ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::CollapseActionExecute(TObject *Sender)
 {
 	ViewBusy = true;
-	TTreeNode *sp = JsonTreeView->Selected;
-	TTreeNode *sp0 = sp;
-	while (sp) {
-		sp->Expanded = false;
-		sp = sp->GetNext();
-		if (!sp || sp->Level<=sp0->Level) break;
+	JsonTreeView->LockDrawing();
+	try {
+		TTreeNode *sp = JsonTreeView->Selected;
+		TTreeNode *sp0 = sp;
+		while (sp) {
+			sp->Expanded = false;
+			sp = sp->GetNext();
+			if (!sp || sp->Level<=sp0->Level) break;
+		}
 	}
-	ViewBusy = false;
+	__finally {
+		JsonTreeView->UnlockDrawing();
+		ViewBusy = false;
+	}
 }
 
 //---------------------------------------------------------------------------
-//©“®ŠJ•Â
+//è‡ªå‹•é–‹é–‰
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::AutoActionExecute(TObject *Sender)
 {
-	TAction *ap = (TAction *)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Checked = !ap->Checked;
 
 	ViewBusy = true;
-	JsonTreeView->AutoExpand = AutoCheckBox->Checked;
-	JsonTreeView->SetFocus();
-	ViewBusy = false;
+	try {
+		JsonTreeView->AutoExpand = AutoCheckBox->Checked;
+		JsonTreeView->SetFocus();
+	}
+	__finally {
+		ViewBusy = false;
+	}
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TJsonViewer::JsonTreeViewKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -581,15 +646,15 @@ void __fastcall TJsonViewer::JsonTreeViewKeyDown(TObject *Sender, WORD &Key, TSh
 	UnicodeString cmd_V  = Key_to_CmdV(KeyStr);
 
 	TTreeNode *sp = JsonTreeView->Selected;
-	//ˆÚ“®
-	if		(SameText(cmd_F, "CursorDown") || SameText(cmd_V, "CursorDown"))	perform_Key(JsonTreeView, VK_DOWN);
-	else if (SameText(cmd_F, "CursorUp")   || SameText(cmd_V, "CursorUp"))		perform_Key(JsonTreeView, VK_UP);
-	else if (SameText(cmd_F, "PageDown")   || SameText(cmd_V, "PageDown"))		perform_Key(JsonTreeView, VK_NEXT);
-	else if (SameText(cmd_F, "PageUp")	   || SameText(cmd_V, "PageUp"))		perform_Key(JsonTreeView, VK_PRIOR);
-	else if (SameText(cmd_F, "CursorTop")  || SameText(cmd_V, "TextTop"))		perform_Key(JsonTreeView, VK_HOME);
-	else if (SameText(cmd_F, "CursorEnd")  || SameText(cmd_V, "TextEnd"))		perform_Key(JsonTreeView, VK_END);
+	//ç§»å‹•
+	if		(SameText(cmd_F, L"CursorDown") || SameText(cmd_V, L"CursorDown"))	perform_Key(JsonTreeView, VK_DOWN);
+	else if (SameText(cmd_F, L"CursorUp")   || SameText(cmd_V, L"CursorUp"))		perform_Key(JsonTreeView, VK_UP);
+	else if (SameText(cmd_F, L"PageDown")   || SameText(cmd_V, L"PageDown"))		perform_Key(JsonTreeView, VK_NEXT);
+	else if (SameText(cmd_F, L"PageUp")	   || SameText(cmd_V, L"PageUp"))		perform_Key(JsonTreeView, VK_PRIOR);
+	else if (SameText(cmd_F, L"CursorTop")  || SameText(cmd_V, L"TextTop"))		perform_Key(JsonTreeView, VK_HOME);
+	else if (SameText(cmd_F, L"CursorEnd")  || SameText(cmd_V, L"TextEnd"))		perform_Key(JsonTreeView, VK_END);
 
-	//ŠJ•Â
+	//é–‹é–‰
 	else if (equal_ENTER(KeyStr)) {
 		if (sp) {
 			if (sp->HasChildren) {
@@ -601,12 +666,16 @@ void __fastcall TJsonViewer::JsonTreeViewKeyDown(TObject *Sender, WORD &Key, TSh
 					if (pp && JsonTreeView->AutoExpand) {
 						ViewBusy = true;
 						JsonTreeView->LockDrawing();
-						for (int i=0; i<pp->Count; i++) {
-							TTreeNode *ip = pp->Item[i];
-							ip->Expanded = (ip==sp);
+						try {
+							for (int i=0; i<pp->Count; i++) {
+								TTreeNode *ip = pp->Item[i];
+								ip->Expanded = (ip==sp);
+							}
 						}
-						JsonTreeView->UnlockDrawing();
-						ViewBusy = false;
+						__finally {
+							JsonTreeView->UnlockDrawing();
+							ViewBusy = false;
+						}
 					}
 					else {
 						sp->Expanded = true;
@@ -616,18 +685,18 @@ void __fastcall TJsonViewer::JsonTreeViewKeyDown(TObject *Sender, WORD &Key, TSh
 			else OpenUrlAction->Execute();
 		}
 	}
-	//ŒŸõ
-	else if (SameText(cmd_F, "FindDown") || SameText(KeyStr, "F3")) {
+	//æ¤œç´¢
+	else if (SameText(cmd_F, L"FindDown") || SameText(KeyStr, L"F3")) {
 		FindDownAction->Execute();
 	}
-	else if (SameText(cmd_F, "FindUp")) {
+	else if (SameText(cmd_F, L"FindUp")) {
 		FindUpAction->Execute();
 	}
-	else if (StartsText("IncSearch", cmd_F) || contained_wd_i(KeysStr_Filter, KeyStr)) {
+	else if (StartsText(L"IncSearch", cmd_F) || contained_wd_i(KeysStr_Filter, KeyStr)) {
 		FindEdit->SetFocus();
 	}
-	//•Â‚¶‚é
-	else if (SameText(cmd_F, "ReturnList")) {
+	//é–‰ã˜ã‚‹
+	else if (SameText(cmd_F, L"ReturnList")) {
 		ModalResult = mrCancel;
 	}
 	else return;

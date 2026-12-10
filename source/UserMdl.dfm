@@ -1,6 +1,5 @@
 object UserModule: TUserModule
   OnCreate = DataModuleCreate
-  OnDestroy = DataModuleDestroy
   Height = 220
   Width = 342
   object OpenDlg: TOpenDialog

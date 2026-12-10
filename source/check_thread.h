@@ -1,46 +1,42 @@
-/**
+ï»¿/**
  * @file check_thread.h
- * @brief UNCƒpƒX‚Ì‘¶İƒ`ƒFƒbƒNEƒXƒŒƒbƒh
+ * @brief UNCãƒ‘ã‚¹ã®å­˜åœ¨ãƒã‚§ãƒƒã‚¯ãƒ»ã‚¹ãƒ¬ãƒƒãƒ‰
  */
 //---------------------------------------------------------------------------
 #ifndef TCheckPathThreadH
 #define TCheckPathThreadH
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief UNCƒpƒX‚Ì‘¶İƒ`ƒFƒbƒNEƒXƒŒƒbƒh
+ * @brief UNCãƒ‘ã‚¹ã®å­˜åœ¨ãƒã‚§ãƒƒã‚¯ãƒ»ã‚¹ãƒ¬ãƒƒãƒ‰
  */
 class TCheckPathThread : public TThread
 {
 private:
 	void __fastcall Execute();
 
-	TMultiReadExclusiveWriteSynchronizer *TaskRWLock;
+	std::unique_ptr<TMultiReadExclusiveWriteSynchronizer> TaskRWLock;
 
-	//ƒXƒŒƒbƒhƒZ[ƒt‚ğl—¶‚µ‚½ƒvƒƒpƒeƒB
+	//ã‚¹ãƒ¬ãƒƒãƒ‰ã‚»ãƒ¼ãƒ•ã‚’è€ƒæ…®ã—ãŸãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 	UnicodeString FPathName;
-	UnicodeString __fastcall GetPathName()
-	{
-		TaskRWLock->BeginRead();
-		UnicodeString v = FPathName;
-		TaskRWLock->EndRead();
-		return v;
-	}
-	void __fastcall SetPathName(UnicodeString Value)
-	{
-		TaskRWLock->BeginWrite();
-		FPathName = Value;
-		TaskRWLock->EndWrite();
-	}
+	bool FIsOk;
+	UnicodeString FErrMsg;
+	unsigned int FErrCode;
+
+	UnicodeString __fastcall GetPathName();
+	void __fastcall SetPathName(UnicodeString Value);
+	bool __fastcall GetIsOk();
+	UnicodeString __fastcall GetErrMsg();
+	unsigned int __fastcall GetErrCode();
 
 public:
 	__property UnicodeString PathName = {read = GetPathName,  write = SetPathName};
-
-	bool isOk;
-	UnicodeString ErrMsg;
-	unsigned int  ErrCode;
+	__property bool isOk = {read = GetIsOk};
+	__property UnicodeString ErrMsg = {read = GetErrMsg};
+	__property unsigned int ErrCode = {read = GetErrCode};
 
 	__fastcall TCheckPathThread(bool CreateSuspended);
 };

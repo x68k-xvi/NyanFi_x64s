@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ŠeíƒtƒH[ƒ}ƒbƒg‚Ìƒtƒ@ƒCƒ‹î•ñæ“¾									//
+ï»¿//----------------------------------------------------------------------//
+// å„ç¨®ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆã®ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±å–å¾—									//
 //																		//
 //----------------------------------------------------------------------//
 #include <ks.h>
@@ -7,6 +7,7 @@
 #include <mmreg.h>
 #include <imagehlp.h>
 #include <RestartManager.h>
+#include <limits>
 #include "usr_str.h"
 #include "usr_key.h"
 #include "usr_file_ex.h"
@@ -23,119 +24,119 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//Exifî•ñæ“¾‰Â”\‚ÌŠg’£q‚©?
+//Exifæƒ…å ±å–å¾—å¯èƒ½ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_ExifExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_EXIF);
 }
 //---------------------------------------------------------------------------
-//HTML•¶‘‚ÌŠg’£q‚©?
+//HTMLæ–‡æ›¸ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_HtmlExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_HTML);
 }
 //---------------------------------------------------------------------------
-//ƒtƒHƒ“ƒg‚ÌŠg’£q‚©?
+//ãƒ•ã‚©ãƒ³ãƒˆã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_FontExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_FONT);
 }
 //---------------------------------------------------------------------------
-//ƒ‰ƒCƒuƒ‰ƒŠ‚ÌŠg’£q‚©?
+//ãƒ©ã‚¤ãƒ–ãƒ©ãƒªã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_LibExt(UnicodeString fext)
 {
-	return SameText(fext, ".library-ms");
+	return SameText(fext, L".library-ms");
 }
 //---------------------------------------------------------------------------
-//.exe ‚©?
+//.exe ã‹?
 //---------------------------------------------------------------------------
 bool test_ExeExt(UnicodeString fext)
 {
-	return SameText(fext, ".exe");
+	return SameText(fext, L".exe");
 }
 //---------------------------------------------------------------------------
-//ƒVƒ‡[ƒgƒJƒbƒg‚ÌŠg’£q‚©?
+//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_LnkExt(UnicodeString fext)
 {
-	return SameText(fext, ".lnk");
+	return SameText(fext, L".lnk");
 }
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“‚ÌŠg’£q‚©?
+//ã‚¢ã‚¤ã‚³ãƒ³ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_IcoExt(UnicodeString fext)
 {
-	return SameText(fext, ".ico");
+	return SameText(fext, L".ico");
 }
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹‚ÌŠg’£q‚©?
+//ã‚«ãƒ¼ã‚½ãƒ«ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_CurExt(UnicodeString fext)
 {
-	return SameText(fext, ".cur");
+	return SameText(fext, L".cur");
 }
 //---------------------------------------------------------------------------
-//ƒAƒjƒ[ƒVƒ‡ƒ“ƒJ[ƒ\ƒ‹‚ÌŠg’£q‚©?
+//ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚«ãƒ¼ã‚½ãƒ«ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_AniExt(UnicodeString fext)
 {
-	return SameText(fext, ".ani");
+	return SameText(fext, L".ani");
 }
 //---------------------------------------------------------------------------
-//Jpeg‚ÌŠg’£q‚©?
+//Jpegã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_JpgExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_JPEG);
 }
 //---------------------------------------------------------------------------
-//GIF‚ÌŠg’£q‚©?
+//GIFã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_GifExt(UnicodeString fext)
 {
-	return SameText(fext, ".gif");
+	return SameText(fext, L".gif");
 }
 //---------------------------------------------------------------------------
-//PNG‚ÌŠg’£q‚©?
+//PNGã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_PngExt(UnicodeString fext)
 {
-	return SameText(fext, ".png");
+	return SameText(fext, L".png");
 }
 //---------------------------------------------------------------------------
-//PSP‚ÌŠg’£q‚©?
+//PSPã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_PspExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_PSP);
 }
 //---------------------------------------------------------------------------
-//ƒƒ^ƒtƒ@ƒCƒ‹‚ÌŠg’£q‚©?
+//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_MetaExt(UnicodeString fext)
 {
 	return test_FileExt(fext, FEXT_META);
 }
 //---------------------------------------------------------------------------
-//MP3‚ÌŠg’£q‚©?
+//MP3ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_Mp3Ext(UnicodeString fext)
 {
-	return SameText(fext, ".mp3");
+	return SameText(fext, L".mp3");
 }
 //---------------------------------------------------------------------------
-//FLAC‚ÌŠg’£q‚©?
+//FLACã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_FlacExt(UnicodeString fext)
 {
-	return SameText(fext, ".flac");
+	return SameText(fext, L".flac");
 }
 //---------------------------------------------------------------------------
-//MSI‘Î‰ƒTƒEƒ“ƒh‚ÌŠg’£q‚©?
+//MSIå¯¾å¿œã‚µã‚¦ãƒ³ãƒ‰ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_MciSndExt(UnicodeString fext)
 {
@@ -143,22 +144,22 @@ bool test_MciSndExt(UnicodeString fext)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚ÌŠg’£q‚©?
+//ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_NbtExt(UnicodeString fext)
 {
-	return SameText(fext, ".nbt");
+	return SameText(fext, L".nbt");
 }
 //---------------------------------------------------------------------------
-//ƒ[ƒNƒŠƒXƒg‚ÌŠg’£q‚©?
+//ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_NwlExt(UnicodeString fext)
 {
-	return SameText(fext, ".nwl");
+	return SameText(fext, L".nwl");
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒg‚ÌŠg’£q‚©?
+//ãƒ†ã‚­ã‚¹ãƒˆã®æ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_TxtExt(UnicodeString fext)
 {
@@ -166,7 +167,7 @@ bool test_TxtExt(UnicodeString fext)
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠî•ñæ“¾‰Â”\‚ÈŠg’£q‚©?
+//ã‚¢ãƒ—ãƒªæƒ…å ±å–å¾—å¯èƒ½ãªæ‹¡å¼µå­ã‹?
 //---------------------------------------------------------------------------
 bool test_AppInfExt(UnicodeString fext)
 {
@@ -174,36 +175,36 @@ bool test_AppInfExt(UnicodeString fext)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚ÉƒGƒ‰[ƒƒbƒZ[ƒW("ƒGƒ‰[: ƒƒbƒZ[ƒW") ‚ğ’Ç‰Á
+//ãƒªã‚¹ãƒˆã«ã‚¨ãƒ©ãƒ¼ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸("ã‚¨ãƒ©ãƒ¼: ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸") ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void add_list_errmsg(
-	TStringList *lst,		//[o] NULL‚Å‚à‰Â
+	TStringList *lst,		//[o] NULLã§ã‚‚å¯
 	UnicodeString msg)
 {
-	if (lst) add_PropLine_if(_T("ƒGƒ‰["), msg, lst, LBFLG_ERR_FIF);
+	if (lst) add_PropLine_if(L"ã‚¨ãƒ©ãƒ¼", msg, lst, LBFLG_ERR_FIF);
 }
 
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚Ìæ“ªs‚ğæ“¾
+//ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®å…ˆé ­è¡Œã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_top_line(UnicodeString fnam,
-	int code_page)	//ƒR[ƒhƒy[ƒW	(default = 0 : æ“¾)
+	int code_page)	//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸	(default = 0 : å–å¾—)
 {
 	UnicodeString ret_str;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 
-		//ƒR[ƒhƒy[ƒWæ“¾
-		std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
-		bool has_bom;
+		//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸å–å¾—
+		auto ms = std::make_unique<TMemoryStream>();
+		bool has_bom = false;
 		ms->CopyFrom(fs.get(), std::min<__int64>(fs->Size, TXT_DETECT_SIZE));
 		if (code_page==0) {
-			code_page = get_MemoryCodePage(ms.get(), &has_bom);
+			code_page = get_MemoryCodePage(ms.get(), &has_bom, ms->Size<fs->Size);
 			if (code_page<=0) Abort();
 		}
 
-		//æ“ªs‚ÌƒTƒCƒYæ“¾
+		//å…ˆé ­è¡Œã®ã‚µã‚¤ã‚ºå–å¾—
 		bool is_BE = (code_page==1201);
 		int  ch_sz = (code_page==1200 || code_page==1201)? 2 : 1;
 		BYTE cbuf[2]; cbuf[1] = 0;
@@ -219,13 +220,13 @@ UnicodeString get_top_line(UnicodeString fnam,
 		}
 		if (size==0) Abort();
 
-		//ƒoƒbƒtƒ@‚É“Ç‚İ‚İ
+		//ãƒãƒƒãƒ•ã‚¡ã«èª­ã¿è¾¼ã¿
 		TBytes Bytes;
 		Bytes.Length = size;
 		ms->Seek(top_p, soFromBeginning);
 		ms->Read(Bytes, size);
 
-		//ƒGƒ“ƒR[ƒh
+		//ã‚¨ãƒ³ã‚³ãƒ¼ãƒ‰
 		std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(code_page));
 		ret_str = enc->GetString(Bytes, 0, Bytes.Length);
 	}
@@ -237,11 +238,13 @@ UnicodeString get_top_line(UnicodeString fnam,
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌŒ»İˆÊ’u‚©‚ç4•¶š‚Ì¯•Êq‚ğæ“¾
-//  –ß‚è’l: ¯•Êq		EmptyStr: ƒGƒ‰[
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ç¾åœ¨ä½ç½®ã‹ã‚‰4æ–‡å­—ã®è­˜åˆ¥å­ã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: è­˜åˆ¥å­		EmptyStr: ã‚¨ãƒ©ãƒ¼
 //---------------------------------------------------------------------------
 UnicodeString get_id_str4(TFileStream *fs)
 {
+	if (!fs) return EmptyStr;
+
 	try {
 		BYTE buf[4];
 		fs->ReadBuffer(&buf, 4);
@@ -255,11 +258,12 @@ UnicodeString get_id_str4(TFileStream *fs)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌŒ»İˆÊ’u‚©‚çƒ`ƒƒƒ“ƒN‚ğŒŸõ
-//  ‚ ‚ê‚Î’¼ŒãˆÊ’u(ƒTƒCƒY)‚Ö
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ç¾åœ¨ä½ç½®ã‹ã‚‰ãƒãƒ£ãƒ³ã‚¯ã‚’æ¤œç´¢
+//  ã‚ã‚Œã°ç›´å¾Œä½ç½®(ã‚µã‚¤ã‚º)ã¸
 //---------------------------------------------------------------------------
 bool sea_chunk(TFileStream *fs, const char *s)
 {
+	if (!fs || !s) return false;
 	int size = strlen(s);
 	if (size!=4) return false;
 
@@ -277,8 +281,10 @@ bool sea_chunk(TFileStream *fs, const char *s)
 
 			DWORD dwLen;
 			fs->ReadBuffer(&dwLen, 4);
-			if (dwLen<2) Abort();
-			__int64 p = fs->Seek(0, soFromCurrent) + dwLen;
+			__int64 current = fs->Seek(0, soFromCurrent);
+			__int64 skip = static_cast<__int64>(dwLen) + (dwLen & 1);
+			if (skip > fs->Size - current) Abort();
+			__int64 p = current + skip;
 			fs->Seek(p, soFromBeginning);
 		}
 		return true;
@@ -289,13 +295,16 @@ bool sea_chunk(TFileStream *fs, const char *s)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌŒ»İˆÊ’u‚©‚çƒ`ƒƒƒ“ƒNî•ñ‚ğæ“¾
-//  –ß‚è’l: ¯•Êq		EmptyStr: ƒGƒ‰[
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ç¾åœ¨ä½ç½®ã‹ã‚‰ãƒãƒ£ãƒ³ã‚¯æƒ…å ±ã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: è­˜åˆ¥å­		EmptyStr: ã‚¨ãƒ©ãƒ¼
 //---------------------------------------------------------------------------
 UnicodeString get_chunk_hdr(
 	TFileStream *fs,
-	unsigned int *size)		//[o] ƒ`ƒƒƒ“ƒNƒTƒCƒY
+	unsigned int *size)		//[o] ãƒãƒ£ãƒ³ã‚¯ã‚µã‚¤ã‚º
 {
+	if (size) *size = 0;
+	if (!fs) return EmptyStr;
+
 	try {
 		BYTE buf[8];
 		fs->ReadBuffer(&buf, 4);
@@ -313,12 +322,13 @@ UnicodeString get_chunk_hdr(
 }
 
 //---------------------------------------------------------------------------
-//RIFF‚Ìƒ`ƒƒƒ“ƒN‚ğ—ñ‹“
+//RIFFã®ãƒãƒ£ãƒ³ã‚¯ã‚’åˆ—æŒ™
 //---------------------------------------------------------------------------
 UnicodeString get_chunk_list(TFileStream *fs,
-	__int64 p)		//ŠJnˆÊ’u	(default = 12);
+	__int64 p)		//é–‹å§‹ä½ç½®	(default = 12);
 {
 	UnicodeString ret_str;
+	if (!fs || p<0 || p>fs->Size) return ret_str;
 	fs->Seek(p, soBeginning);
 	std::unique_ptr<BYTE []> buf(new BYTE[4]);
 	int anmf_cnt = 0;
@@ -329,36 +339,37 @@ UnicodeString get_chunk_list(TFileStream *fs,
 		bool ok = true;
 		for (int i=0; i<4; i++) {
 			ok = isprint(buf[i]);  if (!ok) break;
-			cnam.cat_sprintf(_T("%c"), buf[i]);
+			cnam.cat_sprintf(L"%c", buf[i]);
 		}
 		if (!ok) break;
-		ins_sep_cat(ret_str, ",", cnam);
-		if (SameStr(cnam, "ANMF")) {
+		ins_sep_cat(ret_str, L",", cnam);
+		if (SameStr(cnam, L"ANMF")) {
 			if (l_nam==cnam) anmf_cnt++; else anmf_cnt = 1;
 		}
 		l_nam = cnam;
 		DWORD dwLen;
 		if (fs->Read(&dwLen, 4)<4) break;
-		if (dwLen<2) break;
-		__int64 p = fs->Seek(0, soFromCurrent) + dwLen;
-		fs->Seek(p, soFromBeginning);
+		__int64 current = fs->Seek(0, soFromCurrent);
+		__int64 skip = static_cast<__int64>(dwLen) + (dwLen & 1);
+		if (skip > fs->Size - current) break;
+		fs->Seek(current + skip, soFromBeginning);
 	}
 
-	//ANMF ‚Ì˜A‘±‚ğ‚Ü‚Æ‚ß‚é
+	//ANMF ã®é€£ç¶šã‚’ã¾ã¨ã‚ã‚‹
 	if (anmf_cnt>1) {
-		TMatch mt = TRegEx::Match(ret_str, "(,ANMF){2,}");
+		TMatch mt = TRegEx::Match(ret_str, L"(,ANMF){2,}");
 		if (mt.Success) {
-			ret_str = ReplaceStr(ret_str, mt.Value, mt.Groups.Item[1].Value + "~" + IntToStr(anmf_cnt));
+			ret_str = ReplaceStr(ret_str, mt.Value, mt.Groups.Item[1].Value + L"Ã—" + IntToStr(anmf_cnt));
 		}
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
 UnicodeString get_chunk_list(UnicodeString fnam,
-	__int64 p)		//ŠJnˆÊ’u	(default = 12);
+	__int64 p)		//é–‹å§‹ä½ç½®	(default = 12);
 {
 	try {
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		return get_chunk_list(fs.get(), p);
 	}
 	catch (...) {
@@ -367,76 +378,83 @@ UnicodeString get_chunk_list(UnicodeString fnam,
 }
 
 //---------------------------------------------------------------------------
-//WAVƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//WAVãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_WavInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!SameStr(get_chunk_hdr(fs.get()), "RIFF") || !fsRead_check_char(fs.get(), "WAVE")) UserAbort(USTR_IllegalFormat);
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!SameStr(get_chunk_hdr(fs.get()), L"RIFF") || !fsRead_check_char(fs.get(), "WAVE")) UserAbort(USTR_IllegalFormat);
 		if (!sea_chunk(fs.get(),  "fmt "))	UserAbort(USTR_IllegalFormat);
 
-		//ƒtƒH[ƒ}ƒbƒgî•ñ‚ğæ“¾
+		//ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆæƒ…å ±ã‚’å–å¾—
 		DWORD fmt_len;
 		fs->ReadBuffer(&fmt_len, 4);
-		WAVEFORMATEXTENSIBLE wfx;
-		fs->ReadBuffer(&wfx, fmt_len);
+		if (fmt_len<16 || static_cast<__int64>(fmt_len)>fs->Size - fs->Position) Abort();
+		WAVEFORMATEXTENSIBLE wfx = {};
+		DWORD read_len = std::min<DWORD>(fmt_len, sizeof(wfx));
+		fs->ReadBuffer(&wfx, read_len);
+		if (fmt_len>read_len) fs->Seek(static_cast<__int64>(fmt_len - read_len), soFromCurrent);
 		if (wfx.Format.wFormatTag==WAVE_FORMAT_PCM || wfx.Format.wFormatTag==WAVE_FORMAT_EXTENSIBLE) {
-			if (wfx.Format.nChannels==0) TextAbort(_T("•s³‚Èƒ`ƒƒƒ“ƒlƒ‹”‚Å‚·B"));
+			if (wfx.Format.nChannels==0 || wfx.Format.nSamplesPerSec==0 || wfx.Format.nBlockAlign==0)
+				TextAbort(L"ä¸æ­£ãªéŸ³å£°ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆã§ã™ã€‚");
 			int chn    = wfx.Format.nChannels;
 			int s_rate = wfx.Format.nSamplesPerSec;
 			int s_byte = wfx.Format.nBlockAlign/chn;
+			if (s_byte==0) TextAbort(L"ä¸æ­£ãªãƒ–ãƒ­ãƒƒã‚¯ã‚µã‚¤ã‚ºã§ã™ã€‚");
 			int s_bit  = s_byte * 8;
 
 			if (sea_chunk(fs.get(), "data")) {
 				DWORD dwBuf;
 				fs->ReadBuffer(&dwBuf, 4);
-				int length = (int)(dwBuf/(s_byte*chn)/(s_rate/1000.0));
+				double length_d = static_cast<double>(dwBuf) * 1000.0 / wfx.Format.nBlockAlign / s_rate;
+				int length = static_cast<int>(std::min<double>(length_d, std::numeric_limits<int>::max()));
 
-				UnicodeString lbuf = get_PropTitle(_T("Œ`®")).cat_sprintf(_T("%uHz %ubit "), s_rate, s_bit);
+				UnicodeString lbuf = get_PropTitle(L"å½¢å¼").cat_sprintf(L"%uHz %ubit ", s_rate, s_bit);
 				if (chn<=2)
-					lbuf.cat_sprintf(_T("%s"), (chn==2)? _T("ƒXƒeƒŒƒI") : _T("ƒ‚ƒm"));
+					lbuf.cat_sprintf(L"%s", (chn==2)? L"ã‚¹ãƒ†ãƒ¬ã‚ª" : L"ãƒ¢ãƒ");
 				else
-					lbuf.cat_sprintf(_T("%uch"), chn);
+					lbuf.cat_sprintf(L"%uch", chn);
 				lst->Add(lbuf);
-				add_PropLine(_T("’·‚³"), mSecToTStr(length), lst);
+				add_PropLine(L"é•·ã•", mSecToTStr(length), lst);
 
-				//ƒ`ƒƒƒ“ƒlƒ‹ƒ}ƒXƒN
+				//ãƒãƒ£ãƒ³ãƒãƒ«ãƒã‚¹ã‚¯
 				if (wfx.Format.wFormatTag==WAVE_FORMAT_EXTENSIBLE) {
 					UnicodeString cm;
-					cm.sprintf(_T("0x%08X"), wfx.dwChannelMask);
+					cm.sprintf(L"0x%08X", wfx.dwChannelMask);
 					switch(wfx.dwChannelMask) {
-					case KSAUDIO_SPEAKER_MONO:		cm += " (Mono)";		break;
-					case KSAUDIO_SPEAKER_STEREO:	cm += " (Stereo)";		break;
-					case KSAUDIO_SPEAKER_QUAD:		cm += " (Quad)";		break;
-					case KSAUDIO_SPEAKER_SURROUND:	cm += " (Surround)";	break;
-					case KSAUDIO_SPEAKER_5POINT1:	cm += " (5.1)";			break;
-					case KSAUDIO_SPEAKER_7POINT1:	cm += " (7.1)";			break;
+					case KSAUDIO_SPEAKER_MONO:		cm += L" (Mono)";		break;
+					case KSAUDIO_SPEAKER_STEREO:	cm += L" (Stereo)";		break;
+					case KSAUDIO_SPEAKER_QUAD:		cm += L" (Quad)";		break;
+					case KSAUDIO_SPEAKER_SURROUND:	cm += L" (Surround)";	break;
+					case KSAUDIO_SPEAKER_5POINT1:	cm += L" (5.1)";			break;
+					case KSAUDIO_SPEAKER_7POINT1:	cm += L" (7.1)";			break;
 					case KSAUDIO_SPEAKER_7POINT1_SURROUND:
-													cm += " (7.1 Surround)"; break;
-					case KSAUDIO_SPEAKER_DIRECTOUT:	cm += " (DirectOut)";	break;
-					default:						cm += " (Others)";
+													cm += L" (7.1 Surround)"; break;
+					case KSAUDIO_SPEAKER_DIRECTOUT:	cm += L" (DirectOut)";	break;
+					default:						cm += L" (Others)";
 					}
-					add_PropLine(_T("ƒ`ƒƒƒlƒ‹ƒ}ƒXƒN"), cm, lst);
+					add_PropLine(L"ãƒãƒ£ãƒãƒ«ãƒã‚¹ã‚¯", cm, lst);
 				}
 			}
 			else {
-				add_list_errmsg(lst, "dataƒ`ƒƒƒ“ƒN‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB");
+				add_list_errmsg(lst, L"dataãƒãƒ£ãƒ³ã‚¯ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ã€‚");
 			}
 		}
 		else if (wfx.Format.wFormatTag==WAVE_FORMAT_MPEGLAYER3) {
-			add_PropLine(_T("Œ`®"), "MPEG 3 Layer 1", lst);
+			add_PropLine(L"å½¢å¼", L"MPEG 3 Layer 1", lst);
 		}
 		else {
-			lst->Add(get_PropTitle(_T("Œ`®")).cat_sprintf(_T("‚»‚Ì‘¼(0x%04X)"), wfx.Format.wFormatTag));
+			lst->Add(get_PropTitle(L"å½¢å¼").cat_sprintf(L"ãã®ä»–(0x%04X)", wfx.Format.wFormatTag));
 		}
 
-		//ƒ`ƒƒƒ“ƒN
-		add_PropLine(_T("ƒ`ƒƒƒ“ƒN"), get_chunk_list(fs.get()), lst);
+		//ãƒãƒ£ãƒ³ã‚¯
+		add_PropLine(L"ãƒãƒ£ãƒ³ã‚¯", get_chunk_list(fs.get()), lst);
 	}
 	catch (EAbort &e) {
 		add_list_errmsg(lst, e.Message);
@@ -450,7 +468,7 @@ void get_WavInf(
 }
 
 //---------------------------------------------------------------------------
-//Opusƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//Opusãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 unsigned int get_Ogg_seg_size(TFileStream *fs)
 {
@@ -466,13 +484,14 @@ unsigned int get_Ogg_seg_size(TFileStream *fs)
 }
 //---------------------------------------------------------------------------
 void get_OpusInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		if (!fsRead_check_char(fs.get(), "OggS"))	Abort();
 		fs->Seek(22, soFromCurrent);
 
@@ -483,11 +502,11 @@ void get_OpusInf(
 		fs->Seek(1, soFromCurrent);		//version
 		BYTE chn;
 		fs->ReadBuffer(&chn, 1);
-		add_PropLine(_T("ƒ`ƒƒƒ“ƒlƒ‹”"), chn, lst);
+		add_PropLine(L"ãƒãƒ£ãƒ³ãƒãƒ«æ•°", chn, lst);
 		fs->Seek(2, soFromCurrent);		//pre-skip
 		DWORD i_rate;
 		fs->ReadBuffer(&i_rate, 4);
-		add_PropLine(_T("ƒTƒ“ƒvƒ‹ƒŒ[ƒg"), UnicodeString().sprintf(_T("%uHz"), i_rate), lst);
+		add_PropLine(L"ã‚µãƒ³ãƒ—ãƒ«ãƒ¬ãƒ¼ãƒˆ", UnicodeString().sprintf(L"%uHz", i_rate), lst);
 
 		fs->Seek(p + seg_sz, soFromBeginning);
 		if (fsRead_check_char(fs.get(), "OggS")) fs->Seek(22, soFromCurrent);
@@ -497,12 +516,12 @@ void get_OpusInf(
 
 		//Vendor String
 		UnicodeString s = fsRead_comment_utf8(fs.get());
-		if (!s.IsEmpty()) add_PropLine(_T("VENDOR"), s, lst);
+		if (!s.IsEmpty()) add_PropLine(L"VENDOR", s, lst);
 		//User Comment
 		int n = fsRead_int4(fs.get());
 		for (int i=0; i<n; i++) {
 			UnicodeString lbuf = fsRead_comment_utf8(fs.get());
-			if (lbuf.Pos("=")) add_PropLine(get_tkn(lbuf, '='), get_tkn_r(lbuf, '='), lst);
+			if (lbuf.Pos(L"=")) add_PropLine(get_tkn(lbuf, L'='), get_tkn_r(lbuf, L'='), lst);
 		}
 	}
 	catch (EAbort &e) {
@@ -517,35 +536,35 @@ void get_OpusInf(
 }
 
 //---------------------------------------------------------------------------
-//CDAƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//CDAãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_CdaInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg	(NULL‚Å‚à‰Â)
-	int *len)				//[o] ’·‚³
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ	(NULLã§ã‚‚å¯)
+	int *len)				//[o] é•·ã•
 {
 	bool ret = false;
+	if (len) *len = 0;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!SameStr(get_chunk_hdr(fs.get()), "RIFF") || !fsRead_check_char(fs.get(), "CDDA")) Abort();
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!SameStr(get_chunk_hdr(fs.get()), L"RIFF") || !fsRead_check_char(fs.get(), "CDDA")) Abort();
 		if (!sea_chunk(fs.get(), "fmt ")) Abort();
 		if (fsRead_int4(fs.get())!=24) Abort();
 		fs->Seek(2, soFromCurrent);
-		//ƒgƒ‰ƒbƒN”
+		//ãƒˆãƒ©ãƒƒã‚¯ï¼ƒ
 		int n = fsRead_int2(fs.get());
-		if (lst) add_PropLine(_T("ƒgƒ‰ƒbƒN”"), n, lst);
+		if (lst) add_PropLine(L"ãƒˆãƒ©ãƒƒã‚¯ï¼ƒ", n, lst);
 		fs->Seek(4, soFromCurrent);
-		//ŠJnˆÊ’u
-		int t = fsRead_int4(fs.get())*1000/75;	//= ƒZƒNƒ^”*1000/75 (75=1•bŠÔ‚ÌƒZƒNƒ^”)
-		if (lst) add_PropLine(_T("ŠJnˆÊ’u"), mSecToTStr(t), lst);
-		//’·‚³
-		t = fsRead_int4(fs.get())*1000/75;		//= ƒZƒNƒ^”*1000/75 (75=1•bŠÔ‚ÌƒZƒNƒ^”)
+		//é–‹å§‹ä½ç½®
+		int t = fsRead_int4(fs.get())*1000/75;	//= ã‚»ã‚¯ã‚¿æ•°*1000/75 (75=1ç§’é–“ã®ã‚»ã‚¯ã‚¿æ•°)
+		if (lst) add_PropLine(L"é–‹å§‹ä½ç½®", mSecToTStr(t), lst);
+		//é•·ã•
+		t = fsRead_int4(fs.get())*1000/75;		//= ã‚»ã‚¯ã‚¿æ•°*1000/75 (75=1ç§’é–“ã®ã‚»ã‚¯ã‚¿æ•°)
 		if (len) *len = t;
-		if (lst) add_PropLine(_T("’·‚³"), mSecToTStr(t), lst);
-		//ƒ`ƒƒƒ“ƒN
-		add_PropLine(_T("ƒ`ƒƒƒ“ƒN"), get_chunk_list(fs.get()), lst);
+		if (lst) add_PropLine(L"é•·ã•", mSecToTStr(t), lst);
+		//ãƒãƒ£ãƒ³ã‚¯
+		add_PropLine(L"ãƒãƒ£ãƒ³ã‚¯", get_chunk_list(fs.get()), lst);
 		ret = true;
 	}
 	catch (EAbort &e) {
@@ -561,19 +580,19 @@ bool get_CdaInf(
 }
 
 //---------------------------------------------------------------------------
-//FLACƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//FLACãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_FlacInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//Œ‹‰ÊƒŠƒXƒg(€–Ú=“à—e ‚ÌŒ`®‚ÅŠi”[)	(default = NULL)
-	int *len,				//[o] ’·‚³								(default = NULL)
-	bool id_min)			//î•ñ‚ğ –¼‘O=’l Œ`®‚Åæ“¾				(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//çµæœãƒªã‚¹ãƒˆ(é …ç›®=å†…å®¹ ã®å½¢å¼ã§æ ¼ç´)	(default = NULL)
+	int *len,				//[o] é•·ã•								(default = NULL)
+	bool id_min)			//æƒ…å ±ã‚’ åå‰=å€¤ å½¢å¼ã§å–å¾—				(default = false)
 {
 	bool ret = false;
+	if (len) *len = 0;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		BYTE xbuf[4];
 		fs->ReadBuffer(xbuf, 4);
 		if (xbuf[0]!='f' || xbuf[1]!='L' || xbuf[2]!='a' || xbuf[3]!='C') Abort();
@@ -581,36 +600,41 @@ bool get_FlacInf(
 		for (;;) {
 			fs->ReadBuffer(xbuf, 1);
 			bool last_blk = ((xbuf[0]&0x80)!=0);
+			BYTE block_type = xbuf[0] & 0x7f;
 
 			int dlen  = fsRead_int3(fs.get(), true);
-			int nxt_p = fs->Seek(0, soFromCurrent) + dlen;
+			__int64 block_start = fs->Seek(0, soFromCurrent);
+			if (dlen<0 || static_cast<__int64>(dlen)>fs->Size - block_start) Abort();
+			__int64 nxt_p = block_start + dlen;
 	
-			switch (xbuf[0]) {
+			switch (block_type) {
 			case 0:	//STREAMINFO
 				if (id_min) break;
+				if (dlen<18) Abort();
 				fs->Seek(10, soFromCurrent);
 				fs->ReadBuffer(xbuf, 4);
 				{
-					//Œ`®
+					//å½¢å¼
 					unsigned int s_rate = ((xbuf[0]<<16) | (xbuf[1]<<8) | xbuf[2])>>4;
 					unsigned int s_bit	= ((xbuf[2] & 0x01)<<4) + (xbuf[3]>>4) + 1;
 					unsigned int chn	= ((xbuf[2]>>1) & 0x07) + 1;
 					UnicodeString tmp;
 					if (lst) {
-						UnicodeString lbuf = get_PropTitle(_T("Œ`®")).cat_sprintf(_T("%uHz %ubit "), s_rate, s_bit);
+						UnicodeString lbuf = get_PropTitle(L"å½¢å¼").cat_sprintf(L"%uHz %ubit ", s_rate, s_bit);
 						if (chn<=2)
-							lbuf.cat_sprintf(_T("%s"), (chn==2)? _T("ƒXƒeƒŒƒI") : _T("ƒ‚ƒm"));
+							lbuf.cat_sprintf(L"%s", (chn==2)? L"ã‚¹ãƒ†ãƒ¬ã‚ª" : L"ãƒ¢ãƒ");
 						else
-							lbuf.cat_sprintf(_T("%uch"), chn);
+							lbuf.cat_sprintf(L"%uch", chn);
 						lst->Add(lbuf);
 					}
-					//’·‚³
-					unsigned __int64 total = (__int64)(xbuf[2] & 0x04)<<32;
+					//é•·ã•
+					unsigned __int64 total = static_cast<unsigned __int64>(xbuf[3] & 0x0f)<<32;
 					fs->ReadBuffer(xbuf, 4);
 					total += (unsigned int)((xbuf[0] << 24) | (xbuf[1] << 16) | (xbuf[2] << 8) | xbuf[3]);
 					if (s_rate>0 && total>0) {
-						unsigned int ms = total/s_rate*1000;
-						if (lst) add_PropLine(_T("’·‚³"), mSecToTStr(ms, false), lst);
+						unsigned __int64 ms64 = total * 1000 / s_rate;
+						int ms = static_cast<int>(std::min<unsigned __int64>(ms64, std::numeric_limits<int>::max()));
+						if (lst) add_PropLine(L"é•·ã•", mSecToTStr(ms, false), lst);
 						if (len) *len = ms;
 					}
 				}
@@ -620,16 +644,16 @@ bool get_FlacInf(
 				if (lst) {
 					//Vendor
 					UnicodeString lbuf = fsRead_comment_utf8(fs.get());
-					if (!id_min && !lbuf.IsEmpty()) add_PropLine(_T("VENDOR"), lbuf, lst);
+					if (!id_min && !lbuf.IsEmpty()) add_PropLine(L"VENDOR", lbuf, lst);
 					//Comment
 					int n = fsRead_int4(fs.get());
 					for (int i=0; i<n; i++) {
 						lbuf = fsRead_comment_utf8(fs.get());
-						if (lbuf.Pos("=")) {
+						if (lbuf.Pos(L"=")) {
 							if (id_min)
 								lst->Add(lbuf);
 							else
-								add_PropLine(get_tkn(lbuf, '='), get_tkn_r(lbuf, '='), lst);
+								add_PropLine(get_tkn(lbuf, L'='), get_tkn_r(lbuf, L'='), lst);
 						}
 					}
 				}
@@ -649,18 +673,17 @@ bool get_FlacInf(
 }
 
 //---------------------------------------------------------------------------
-//FLACƒtƒ@ƒCƒ‹‚©‚ç–„‚ß‚İ‰æ‘œ‚ğƒrƒbƒgƒ}ƒbƒv‚Åæ“¾ or ƒtƒ@ƒCƒ‹‚Éo—Í
+//FLACãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰åŸ‹ã‚è¾¼ã¿ç”»åƒã‚’ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã§å–å¾— or ãƒ•ã‚¡ã‚¤ãƒ«ã«å‡ºåŠ›
 //---------------------------------------------------------------------------
 bool get_FlacImage(
-	UnicodeString fnam,			//ƒtƒ@ƒCƒ‹–¼
-	Graphics::TBitmap *bmpimg,	//o—Íƒrƒbƒgƒ}ƒbƒv	(default = NULL)
-	UnicodeString o_fnam)		//o—Íƒtƒ@ƒCƒ‹–¼	(default = EmptyStr)
+	UnicodeString fnam,			//ãƒ•ã‚¡ã‚¤ãƒ«å
+	Graphics::TBitmap *bmpimg,	//å‡ºåŠ›ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—	(default = NULL)
+	UnicodeString o_fnam)		//å‡ºåŠ›ãƒ•ã‚¡ã‚¤ãƒ«å	(default = EmptyStr)
 {
 	bool ok = false;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		BYTE xbuf[4];
 		fs->ReadBuffer(xbuf, 4);
 		if (xbuf[0]!='f' || xbuf[1]!='L' || xbuf[2]!='a' || xbuf[3]!='C') Abort();
@@ -668,46 +691,54 @@ bool get_FlacImage(
 		for (;;) {
 			fs->ReadBuffer(xbuf, 1);
 			bool last_blk = ((xbuf[0]&0x80)!=0);
+			BYTE block_type = xbuf[0] & 0x7f;
 
 			int dlen  = fsRead_int3(fs.get(), true);
-			int nxt_p = fs->Seek(0, soFromCurrent) + dlen;
+			__int64 block_start = fs->Seek(0, soFromCurrent);
+			if (dlen<0 || static_cast<__int64>(dlen)>fs->Size - block_start) Abort();
+			__int64 nxt_p = block_start + dlen;
 
-			if (xbuf[0]==6) {	//PICTURE
+			if (block_type==6) {	//PICTURE
+				if (nxt_p - fs->Position<8) Abort();
 				fs->Seek(4, soFromCurrent);
-				//MIMEƒ^ƒCƒv
+				//MIMEã‚¿ã‚¤ãƒ—
 				int len = fsRead_int4(fs.get(), true);
+				if (len<0 || len==std::numeric_limits<int>::max() ||
+					static_cast<__int64>(len)>nxt_p - fs->Position) Abort();
 				std::unique_ptr<char[]> sbuf(new char[len + 1]);
 				fs->ReadBuffer(sbuf.get(), len);
 				sbuf[len] = 0x00;
 				UnicodeString img_typ = sbuf.get();
-				//•s—pî•ñ‚ğƒXƒLƒbƒv
+				//ä¸ç”¨æƒ…å ±ã‚’ã‚¹ã‚­ãƒƒãƒ—
 				len = fsRead_int4(fs.get(), true);
-				fs->Seek((int)(len + 16), soFromCurrent);
+				if (len<0 || static_cast<__int64>(len) + 20>nxt_p - fs->Position) Abort();
+				fs->Seek(static_cast<__int64>(len) + 16, soFromCurrent);
 
-				//ƒCƒ[ƒW
+				//ã‚¤ãƒ¡ãƒ¼ã‚¸
 				int size = fsRead_int4(fs.get(), true);
-				std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+				if (size<0 || static_cast<__int64>(size)>nxt_p - fs->Position) Abort();
+				auto ms = std::make_unique<TMemoryStream>();
 				if (ms->CopyFrom(fs.get(), size)<size) Abort();
 				ms->Seek(0, soFromBeginning);
 
-				if (contained_wd_i(_T("image/jpeg|jpg"), img_typ)) {
+				if (contained_wd_i(L"image/jpeg|jpg", img_typ)) {
 					if (bmpimg) {
 						if (!WIC_get_from_memory(ms.get(), bmpimg, GUID_ContainerFormatJpeg)) Abort();
 						ok = !bmpimg->Empty;
 					}
 					else if (!o_fnam.IsEmpty()) {
-						o_fnam = ChangeFileExt(o_fnam, ".jpg");
+						o_fnam = ChangeFileExt(o_fnam, L".jpg");
 						ms->SaveToFile(o_fnam);
 						ok = true;
 					}
 				}
-				else if (contained_wd_i(_T("image/png|png"), img_typ)) {
+				else if (contained_wd_i(L"image/png|png", img_typ)) {
 					if (bmpimg) {
 						if (!WIC_get_from_memory(ms.get(), bmpimg, GUID_ContainerFormatPng)) Abort();
 						ok = !bmpimg->Empty;
 					}
 					else if (!o_fnam.IsEmpty()) {
-						o_fnam = ChangeFileExt(o_fnam, ".png");
+						o_fnam = ChangeFileExt(o_fnam, L".png");
 						ms->SaveToFile(o_fnam);
 						ok = true;
 					}
@@ -728,60 +759,62 @@ bool get_FlacImage(
 }
 
 //---------------------------------------------------------------------------
-//• ~ ‚ •¶š—ñ‚ğæ“¾
+//å¹… Ã— é«˜ æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_wd_x_hi_str(int w, int h)
 {
-	return UnicodeString().sprintf(_T("%u ~ %u"), w, h);
+	return UnicodeString().sprintf(L"%u Ã— %u", w, h);
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œƒTƒCƒYî•ñ•¶š—ñ‚ğæ“¾
+//ç”»åƒã‚µã‚¤ã‚ºæƒ…å ±æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_img_size_str(int w, int h, UnicodeString name)
 {
-	if (name.IsEmpty()) name = "‰æ‘œƒTƒCƒY";
+	if (name.IsEmpty()) name = L"ç”»åƒã‚µã‚¤ã‚º";
 	UnicodeString infstr = make_PropLine(name, get_wd_x_hi_str(w, h));
-	if (w>0 && h>0) infstr.cat_sprintf(_T("  (%s)"), get_AspectStr(w, h).c_str());	//ƒAƒXƒyƒNƒg”ä
+	if (w>0 && h>0) infstr.cat_sprintf(L"  (%s)", get_AspectStr(w, h).c_str());	//ã‚¢ã‚¹ãƒšã‚¯ãƒˆæ¯”
 	return infstr;
 }
 
 //---------------------------------------------------------------------------
-//Jpeg î•ñ(Œ`®AƒJƒ‰[‚È‚Ç)‚ğæ“¾
+//Jpeg æƒ…å ±(å½¢å¼ã€ã‚«ãƒ©ãƒ¼ãªã©)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_JpgExInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		std::unique_ptr<BYTE[]> buf(new BYTE[8]);
 		for (int i=0; ; i++) {
 			int mkr = fsRead_int2(fs.get(), true);
-			int p	= fs->Position;
+			__int64 p = fs->Position;
 			if ((mkr & 0xff00)!=0xff00) Abort();
 			if (i==0) {
 				if (mkr==0xffd8) continue; else Abort();
 			}
 			if (mkr==0xffd9) Abort();
 			int slen = fsRead_int2(fs.get(), true);
+			if (slen<2 || static_cast<__int64>(slen)>fs->Size - p) Abort();
 			//SOF0
 			if (mkr==0xffc0 || mkr==0xffc2) {
-				add_PropLine(_T("Œ`®"), ((mkr==0xffc0)? "ƒx[ƒXƒ‰ƒCƒ“" : "ƒvƒƒOƒŒƒbƒVƒu"), lst);
+				add_PropLine(L"å½¢å¼", ((mkr==0xffc0)? L"ãƒ™ãƒ¼ã‚¹ãƒ©ã‚¤ãƒ³" : L"ãƒ—ãƒ­ã‚°ãƒ¬ãƒƒã‚·ãƒ–"), lst);
 				fs->Seek(5, soFromCurrent);
 
-				BYTE n;	//\¬—v‘f”
+				BYTE n;	//æ§‹æˆè¦ç´ æ•°
 				fs->ReadBuffer(&n, 1);
-				//ƒOƒŒ[ƒXƒP[ƒ‹
+				//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«
 				if (n==1) {
-					add_PropLine(_T("ƒJƒ‰["), "ƒOƒŒ[ƒXƒP[ƒ‹", lst);
+					add_PropLine(L"ã‚«ãƒ©ãƒ¼", L"ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«", lst);
 				}
 				//YCbCr
 				else if (n==3) {
-					BYTE hn[3] = {0};	//…•½ƒTƒ“ƒvƒŠƒ“ƒO’l
-					BYTE vn[3] = {0};	//‚’¼ƒTƒ“ƒvƒŠƒ“ƒO’l
+					BYTE hn[3] = {0};	//æ°´å¹³ã‚µãƒ³ãƒ—ãƒªãƒ³ã‚°å€¤
+					BYTE vn[3] = {0};	//å‚ç›´ã‚µãƒ³ãƒ—ãƒªãƒ³ã‚°å€¤
 					for (int j=0; j<3; j++) {
 						fs->ReadBuffer(buf.get(), 3);
 						int id = buf[0];	if (id<1 || id>3) Abort();
@@ -790,33 +823,33 @@ void get_JpgExInf(
 					}
 
 					UnicodeString lbuf;
-					lbuf += " (";
-					for (int j=0; j<3; j++) lbuf.cat_sprintf(_T("%*ux%u"), ((j>0)? 2 : 1), hn[j], vn[j]);
-					lbuf += ")";
+					lbuf += L" (";
+					for (int j=0; j<3; j++) lbuf.cat_sprintf(L"%*ux%u", ((j>0)? 2 : 1), hn[j], vn[j]);
+					lbuf += L")";
 
-					//¦CbCr‚ª11‚Å‚È‚¢ê‡‚É‘Î‰(‚±‚±‚Í‚¿‚å‚Á‚Æ‰ö‚µ‚¢)
+					//â€»CbCrãŒ11ã§ãªã„å ´åˆã«å¯¾å¿œ(ã“ã“ã¯ã¡ã‚‡ã£ã¨æ€ªã—ã„)
 					if (hn[0]%2==0 && hn[1]%2==0 && hn[2]%2==0) for (int j=0; j<3; j++) hn[j] /= 2;
 					if (vn[0]%2==0 && vn[1]%2==0 && vn[2]%2==0) for (int j=0; j<3; j++) vn[j] /= 2;
 
 					if (hn[1]==1 && hn[2]==1 && vn[1]==1 && vn[2]==1) {
 						switch ((hn[0] << 4) | vn[0]) {
-						case 0x11: lbuf.Insert("444", 1); break;
-						case 0x12: lbuf.Insert("440", 1); break;
-						case 0x14: lbuf.Insert("441", 1); break;
-						case 0x21: lbuf.Insert("422", 1); break;
-						case 0x22: lbuf.Insert("420", 1); break;
-						case 0x24: lbuf.Insert("421", 1); break;
-						case 0x41: lbuf.Insert("411", 1); break;
-						case 0x42: lbuf.Insert("410", 1); break;
+						case 0x11: lbuf.Insert(L"444", 1); break;
+						case 0x12: lbuf.Insert(L"440", 1); break;
+						case 0x14: lbuf.Insert(L"441", 1); break;
+						case 0x21: lbuf.Insert(L"422", 1); break;
+						case 0x22: lbuf.Insert(L"420", 1); break;
+						case 0x24: lbuf.Insert(L"421", 1); break;
+						case 0x41: lbuf.Insert(L"411", 1); break;
+						case 0x42: lbuf.Insert(L"410", 1); break;
 						default: Abort();
 						}
 					}
 
-					add_PropLine(_T("YCbCr"), lbuf, lst);
+					add_PropLine(L"YCbCr", lbuf, lst);
 				}
 				//CMYK
 				else if (n==4) {
-					add_PropLine(_T("ƒJƒ‰["), "CMYK", lst);
+					add_PropLine(L"ã‚«ãƒ©ãƒ¼", L"CMYK", lst);
 				}
 				else Abort();
 				break;
@@ -836,79 +869,93 @@ void get_JpgExInf(
 }
 
 //---------------------------------------------------------------------------
-//Exifî•ñ‚Ìæ“¾
+//Exifæƒ…å ±ã®å–å¾—
 //---------------------------------------------------------------------------
 bool get_ExifInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg
-	int *ori,				//[o] •ûŒü	(default = NULL)
-	unsigned int *i_wd,		//[o] •	(default = NULL)
-	unsigned int *i_hi)		//[o] ‚‚³	(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
+	int *ori,				//[o] æ–¹å‘	(default = NULL)
+	unsigned int *i_wd,		//[o] å¹…	(default = NULL)
+	unsigned int *i_hi)		//[o] é«˜ã•	(default = NULL)
 {
+	if (!lst) return false;
+	if (ori) *ori = 0;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
+
 	int lst_cnt = lst->Count;
 
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	auto i_lst = std::make_unique<TStringList>();
 	if (!EXIF_GetInf(fnam, i_lst.get())) return false;
 
 	UnicodeString fext = get_extension(fnam);
 	unsigned int iw, ih;
 	if (Exif_GetImgSize(i_lst.get(), fext, &iw, &ih)) {
 		lst->Add(get_img_size_str(iw, ih));
-		if (i_wd && i_hi) { *i_wd = iw; *i_hi = ih; }
+		if (i_wd) *i_wd = iw;
+		if (i_hi) *i_hi = ih;
 	}
 
-	std::unique_ptr<TStringList> d_lst(new TStringList());
+	auto d_lst = std::make_unique<TStringList>();
 	d_lst->Text =
-		"271=ƒ[ƒJ[–¼\n"
-		"272=ƒ‚ƒfƒ‹\n"
-		"36867=B‰e“ú\n"
-		"33437=i‚è’l\n"
-		"33434U=˜IoŠÔ\n"
-		"37380=˜IŒõ•â³\n"
-		"34850L=˜IoƒvƒƒOƒ‰ƒ€\n"
-		"34855=ISOŠ´“x\n"
-		"37383=‘ªŒõ•û®\n"
-		"37386=Å“_‹——£\n"
-		"NK:5=‚v‚a\n"
-		"CN:4.7=‚v‚a\n"
-		"37385=ƒtƒ‰ƒbƒVƒ…\n"
-		"274L=‰æ‘œ•ûŒü\n"
-		"NK:7=ƒtƒH[ƒJƒX\n"
-		"42036=ƒŒƒ“ƒY\n"
-		"305=ƒ\ƒtƒg–¼\n"
-		"FOVbVer=FOVb Ver.\n"
-		"GPS:2=GPSˆÜ“x\n"
-		"GPS:4=GPSŒo“x\n";
+		L"271=ãƒ¡ãƒ¼ã‚«ãƒ¼å\n"
+		L"272=ãƒ¢ãƒ‡ãƒ«\n"
+		L"36867=æ’®å½±æ—¥æ™‚\n"
+		L"33437=çµã‚Šå€¤\n"
+		L"33434U=éœ²å‡ºæ™‚é–“\n"
+		L"37380=éœ²å…‰è£œæ­£\n"
+		L"34850L=éœ²å‡ºãƒ—ãƒ­ã‚°ãƒ©ãƒ \n"
+		L"34855=ISOæ„Ÿåº¦\n"
+		L"37383=æ¸¬å…‰æ–¹å¼\n"
+		L"37386=ç„¦ç‚¹è·é›¢\n"
+		L"NK:5=ï¼·ï¼¢\n"
+		L"CN:4.7=ï¼·ï¼¢\n"
+		L"37385=ãƒ•ãƒ©ãƒƒã‚·ãƒ¥\n"
+		L"274L=ç”»åƒæ–¹å‘\n"
+		L"NK:7=ãƒ•ã‚©ãƒ¼ã‚«ã‚¹\n"
+		L"42036=ãƒ¬ãƒ³ã‚º\n"
+		L"305=ã‚½ãƒ•ãƒˆå\n"
+		L"FOVbVer=FOVb Ver.\n"
+		L"GPS:2=GPSç·¯åº¦\n"
+		L"GPS:4=GPSçµŒåº¦\n";
 
 	for (int i=0; i<d_lst->Count; i++)
 		add_PropLine_if(d_lst->ValueFromIndex[i].c_str(), i_lst->Values[d_lst->Names[i]], lst);
 
-	if (ori) *ori = get_ListIntVal(i_lst.get(), "274");
+	if (ori) *ori = get_ListIntVal(i_lst.get(), L"274");
 
 	return (lst->Count>lst_cnt);
 }
 
 //---------------------------------------------------------------------------
-//Exifî•ñ•¶š—ñ(ŠÈ—ª)‚Ìæ“¾
+//Exifæƒ…å ±æ–‡å­—åˆ—(ç°¡ç•¥)ã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_ExifInfStr(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	int *ori,				//[o] •ûŒü	(default = NULL)
-	unsigned int *i_wd,		//[o] •	(default = NULL)
-	unsigned int *i_hi)		//[o] ‚‚³	(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	int *ori,				//[o] æ–¹å‘	(default = NULL)
+	unsigned int *i_wd,		//[o] å¹…	(default = NULL)
+	unsigned int *i_hi)		//[o] é«˜ã•	(default = NULL)
 {
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	if (ori) *ori = 0;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
+
+	auto i_lst = std::make_unique<TStringList>();
 	if (!EXIF_GetInf(fnam, i_lst.get())) return EmptyStr;
 
 	UnicodeString fext = get_extension(fnam);
-	if (i_wd && i_hi) Exif_GetImgSize(i_lst.get(), fext, i_wd, i_hi);
+	unsigned int iw, ih;
+	if (Exif_GetImgSize(i_lst.get(), fext, &iw, &ih)) {
+		if (i_wd) *i_wd = iw;
+		if (i_hi) *i_hi = ih;
+	}
 
 	struct {
 		const _TCHAR *id;
 		const _TCHAR *fmt;
 	} inf_list[] = {
-		{_T("33437"), _T(" F%s")}, {_T("33434U"), _T(" %s")}, {_T("34855"), _T(" ISO%s")},
-		{_T("37380"), _T(" EV%s")}, {_T("37386"), _T(" %s")}
+		{L"33437", L" F%s"}, {L"33434U", L" %s"}, {L"34855", L" ISO%s"},
+		{L"37380", L" EV%s"}, {L"37386", L" %s"}
 	};
 
 	UnicodeString ret_str, vstr;
@@ -918,25 +965,27 @@ UnicodeString get_ExifInfStr(
 		if (!vstr.IsEmpty()) ret_str.cat_sprintf(inf_list[i].fmt, vstr.c_str());
 	}
 
-	if (ori) *ori = get_ListIntVal(i_lst.get(), "274");
+	if (ori) *ori = get_ListIntVal(i_lst.get(), L"274");
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//Exifî•ñ•¶š—ñ(ƒTƒ€ƒlƒCƒ‹—p)‚Ìæ“¾
+//Exifæƒ…å ±æ–‡å­—åˆ—(ã‚µãƒ ãƒã‚¤ãƒ«ç”¨)ã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_ExifInfThumb(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	int *ori)				//[o] •ûŒü
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	int *ori)				//[o] æ–¹å‘
 {
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	if (ori) *ori = 0;
+
+	auto i_lst = std::make_unique<TStringList>();
 	if (!EXIF_GetInf(fnam, i_lst.get())) return EmptyStr;
 
 	struct {
 		const _TCHAR *id;
 		const _TCHAR *fmt;
 	} inf_list[] = {
-		{_T("33437"), _T("F%s")}, {_T("33434"), _T(" %s")}, {_T("34855"), _T(" %s")}, {_T("37380"), _T(" %s")}
+		{L"33437", L"F%s"}, {L"33434", L" %s"}, {L"34855", L" %s"}, {L"37380", L" %s"}
 	};
 
 	UnicodeString ret_str, vstr;
@@ -946,24 +995,28 @@ UnicodeString get_ExifInfThumb(
 		if (!vstr.IsEmpty()) ret_str.cat_sprintf(inf_list[i].fmt, vstr.c_str());
 	}
 
-	//•ûŒü
-	if (ori) *ori = get_ListIntVal(i_lst.get(), "274");
+	//æ–¹å‘
+	if (ori) *ori = get_ListIntVal(i_lst.get(), L"274");
 
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//GPSî•ñ(ˆÜ“xAŒo“x)‚ğæ“¾
+//GPSæƒ…å ±(ç·¯åº¦ã€çµŒåº¦)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_GpsInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	double *lat,			//[o] ˆÜ“x
-	double *lng)			//[o] Œo“x
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	double *lat,			//[o] ç·¯åº¦
+	double *lng)			//[o] çµŒåº¦
 {
-	std::unique_ptr<TStringList> xlst(new TStringList());
+	if (!lat || !lng) return false;
+	*lat = 0;
+	*lng = 0;
+
+	auto xlst = std::make_unique<TStringList>();
 	if (!EXIF_GetInf(fnam, xlst.get())) return false;
-	UnicodeString lat_str = Trim(get_tkn(xlst->Values["GPS:2"], '('));	//ˆÜ“x
-	UnicodeString lng_str = Trim(get_tkn(xlst->Values["GPS:4"], '('));	//Œo“x
+	UnicodeString lat_str = Trim(get_tkn(xlst->Values[L"GPS:2"], L'('));	//ç·¯åº¦
+	UnicodeString lng_str = Trim(get_tkn(xlst->Values[L"GPS:4"], L'('));	//çµŒåº¦
 	if (lat_str.IsEmpty() || lng_str.IsEmpty()) return false;
 
 	try {
@@ -977,18 +1030,20 @@ bool get_GpsInf(
 }
 
 //---------------------------------------------------------------------------
-//ƒƒ^ƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_MetafileInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
+
 	try {
-		std::unique_ptr<TMetafile> mbuf(new TMetafile());
+		auto mbuf = std::make_unique<TMetafile>();
 		mbuf->LoadFromFile(fnam);
-		lst->Add(get_img_size_str(mbuf->Width, mbuf->Height, "ƒTƒCƒY"));
-		add_PropLine_if(_T("ì¬Ò"), mbuf->CreatedBy,   lst);
-		add_PropLine_if(_T("à–¾"),   mbuf->Description, lst);
+		lst->Add(get_img_size_str(mbuf->Width, mbuf->Height, L"ã‚µã‚¤ã‚º"));
+		add_PropLine_if(L"ä½œæˆè€…", mbuf->CreatedBy,   lst);
+		add_PropLine_if(L"èª¬æ˜",   mbuf->Description, lst);
 	}
 	catch (Exception &e) {
 		add_list_errmsg(lst, e.Message);
@@ -996,13 +1051,13 @@ void get_MetafileInf(
 }
 
 //---------------------------------------------------------------------------
-//PNG‚©?
+//PNGã‹?
 //---------------------------------------------------------------------------
 bool test_Png(UnicodeString fnam)
 {
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		BYTE buf;
 		fs->ReadBuffer(&buf, 1);  if (buf!=0x89) Abort();
 		if (!fsRead_check_char(fs.get(), "PNG\r\n\x1a\n")) Abort();
@@ -1014,87 +1069,103 @@ bool test_Png(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//PNGƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//PNGãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_PngInf(
-	UnicodeString fnam, 	//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg
-	unsigned int *i_wd,		//[o] •	(default = NULL)
-	unsigned int *i_hi)		//[o] ‚‚³	(default = NULL)
+	UnicodeString fnam, 	//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
+	unsigned int *i_wd,		//[o] å¹…	(default = NULL)
+	unsigned int *i_hi)		//[o] é«˜ã•	(default = NULL)
 {
 	bool ret = false;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
+	if (!lst) return false;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		std::unique_ptr<BYTE[]> buf(new BYTE[16]);
 
-		//¯•Ê•”
+		//è­˜åˆ¥éƒ¨
 		fs->ReadBuffer(buf.get(), 1);
 		if (buf[0]!=0x89)									Abort();
 		if (!fsRead_check_char(fs.get(), "PNG\r\n\x1a\n"))	Abort();
-		//ƒ`ƒƒƒ“ƒN‰ğÍ
+		//ãƒãƒ£ãƒ³ã‚¯è§£æ
 		for (;;) {
 			int size = fsRead_int4(fs.get(), true);
 			UnicodeString name = get_id_str4(fs.get());
-			if (SameStr(name, "IEND")) break;
-			//ƒCƒ[ƒWƒwƒbƒ_
-			if (SameStr(name, "IHDR")) {
-				//ƒTƒCƒY
+			if (size<0 || size>std::numeric_limits<int>::max() - 2 || name.IsEmpty() ||
+				static_cast<__int64>(size) + 4>fs->Size - fs->Position) Abort();
+			if (SameStr(name, L"IEND")) {
+				if (size!=0) Abort();
+				break;
+			}
+			//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ˜ãƒƒãƒ€
+			if (SameStr(name, L"IHDR")) {
+				if (size!=13) Abort();
+				//ã‚µã‚¤ã‚º
 				int iw = fsRead_int4(fs.get(), true);
 				int ih = fsRead_int4(fs.get(), true);
+				if (iw<=0 || ih<=0) Abort();
 				lst->Add(get_img_size_str(iw, ih));
-				if (i_wd && i_hi) { *i_wd = iw; *i_hi = ih; }
-				//ƒrƒbƒg[“x
+				if (i_wd) *i_wd = iw;
+				if (i_hi) *i_hi = ih;
+				//ãƒ“ãƒƒãƒˆæ·±åº¦
 				fs->ReadBuffer(buf.get(), 1);
-				add_PropLine(_T("ƒrƒbƒg[“x"), (int)buf[0], lst);
-				//ƒJƒ‰[ƒ^ƒCƒv
+				add_PropLine(L"ãƒ“ãƒƒãƒˆæ·±åº¦", (int)buf[0], lst);
+				//ã‚«ãƒ©ãƒ¼ã‚¿ã‚¤ãƒ—
 				fs->ReadBuffer(buf.get(), 1);
-				UnicodeString coltyp = get_PropTitle(_T("ƒJƒ‰[ƒ^ƒCƒv"));
+				UnicodeString coltyp = get_PropTitle(L"ã‚«ãƒ©ãƒ¼ã‚¿ã‚¤ãƒ—");
 				switch (buf[0]) {
-				case 0: coltyp += "ƒOƒŒ[ƒXƒP[ƒ‹";				break;
-				case 2: coltyp += "ƒgƒDƒ‹[ƒJƒ‰[";				break;
-				case 3: coltyp += "ƒCƒ“ƒfƒbƒNƒXƒJƒ‰[";			break;
-				case 4: coltyp += "ƒOƒŒ[ƒXƒP[ƒ‹ + ƒAƒ‹ƒtƒ@";	break;
-				case 6: coltyp += "ƒgƒDƒ‹[ƒJƒ‰[ + ƒAƒ‹ƒtƒ@";	break;
+				case 0: coltyp += L"ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«";				break;
+				case 2: coltyp += L"ãƒˆã‚¥ãƒ«ãƒ¼ã‚«ãƒ©ãƒ¼";				break;
+				case 3: coltyp += L"ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚«ãƒ©ãƒ¼";			break;
+				case 4: coltyp += L"ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ« + ã‚¢ãƒ«ãƒ•ã‚¡";	break;
+				case 6: coltyp += L"ãƒˆã‚¥ãƒ«ãƒ¼ã‚«ãƒ©ãƒ¼ + ã‚¢ãƒ«ãƒ•ã‚¡";	break;
 				}
 				lst->Add(coltyp);
 				fs->Seek(3, soFromCurrent);
 			}
-			//ƒeƒLƒXƒg
-			else if (SameStr(name, "tEXt")) {
+			//ãƒ†ã‚­ã‚¹ãƒˆ
+			else if (SameStr(name, L"tEXt")) {
 				std::unique_ptr<BYTE[]> sbuf(new BYTE[size + 2]);
 				fs->ReadBuffer(sbuf.get(), size);
+				sbuf[size] = 0;
+				sbuf[size + 1] = 0;
 				int p = -1;
 				for (int i=0; i<size && p==-1; i++) if (sbuf[i]==0) p = i + 1;
 				if (p>0 && p<size) {
-					sbuf[size] = 0;
-					std::unique_ptr<TStringList> vlst(new TStringList());
+					auto vlst = std::make_unique<TStringList>();
 					vlst->Text = (char*)&sbuf[p];
 					int i = 0;
 					while (i<vlst->Count) if (Trim(vlst->Strings[i]).IsEmpty()) vlst->Delete(i); else i++;
 					UnicodeString s = Trim(vlst->Text);
 					if (SameText((char*)&sbuf[0], "Creation Time")) {
-						s = TRegEx::Replace(get_tkn(s, '\n'), "[^\\d\\w\\s/:,+\\-]+", EmptyStr);
+						s = TRegEx::Replace(get_tkn(s, L'\n'), L"[^\\d\\w\\s/:,+\\-]+", EmptyStr);
 					}
 					add_PropLine((char*)&sbuf[0], s, lst);
 				}
 			}
-			//ƒCƒ[ƒWƒKƒ“ƒ}
-			else if (SameStr(name, "gAMA")) {
-				lst->Add(get_PropTitle(_T("ƒCƒ[ƒWƒKƒ“ƒ}")).cat_sprintf(
-										_T("%-7.6g"), fsRead_int4(fs.get(), true)/100000.0));
+			//ã‚¤ãƒ¡ãƒ¼ã‚¸ã‚¬ãƒ³ãƒ
+			else if (SameStr(name, L"gAMA")) {
+				if (size!=4) Abort();
+				lst->Add(get_PropTitle(L"ã‚¤ãƒ¡ãƒ¼ã‚¸ã‚¬ãƒ³ãƒ").cat_sprintf(
+										L"%-7.6g", fsRead_int4(fs.get(), true)/100000.0));
 			}
-			//ICCƒvƒƒtƒ@ƒCƒ‹
-			else if (SameStr(name, "iCCP")) {
-				std::unique_ptr<BYTE[]> sbuf(new BYTE[size]);
+			//ICCãƒ—ãƒ­ãƒ•ã‚¡ã‚¤ãƒ«
+			else if (SameStr(name, L"iCCP")) {
+				if (size==0) Abort();
+				std::unique_ptr<BYTE[]> sbuf(new BYTE[size + 1]);
 				fs->ReadBuffer(sbuf.get(), size);
-				add_PropLine(_T("ICCƒvƒƒtƒ@ƒCƒ‹"), (char*)&sbuf[0], lst);
+				sbuf[size] = 0;
+				add_PropLine(L"ICCãƒ—ãƒ­ãƒ•ã‚¡ã‚¤ãƒ«", (char*)&sbuf[0], lst);
 			}
 			else {
 				fs->Seek(size, soFromCurrent);
 			}
 
-			//CRC ‚ğƒXƒLƒbƒv
+			//CRC ã‚’ã‚¹ã‚­ãƒƒãƒ—
 			fs->Seek(4, soFromCurrent);
 		}
 
@@ -1112,32 +1183,32 @@ bool get_PngInf(
 	return ret;
 }
 //---------------------------------------------------------------------------
-//PNGî•ñ•¶š—ñ(ŠÈ—ª)‚Ìæ“¾
+//PNGæƒ…å ±æ–‡å­—åˆ—(ç°¡ç•¥)ã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_PngInfStr(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	unsigned int *i_wd,		//[o] •	(default = NULL)
-	unsigned int *i_hi)		//[o] ‚‚³	(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	unsigned int *i_wd,		//[o] å¹…	(default = NULL)
+	unsigned int *i_hi)		//[o] é«˜ã•	(default = NULL)
 {
 	UnicodeString ret_str;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
 
-	std::unique_ptr<TStringList> i_lst(new TStringList());
-	unsigned int iw, ih;
+	auto i_lst = std::make_unique<TStringList>();
+	unsigned int iw = 0, ih = 0;
 	if (!get_PngInf(fnam, i_lst.get(), &iw, &ih)) return EmptyStr;
 
-	if (i_wd && i_hi) {
-		*i_wd = iw;
-		*i_hi = ih;
-	}
-	else {
-		ret_str = get_wd_x_hi_str(iw, ih) + " ";
+	if (i_wd) *i_wd = iw;
+	if (i_hi) *i_hi = ih;
+	if (!(i_wd && i_hi)) {
+		ret_str = get_wd_x_hi_str(iw, ih) + L" ";
 	}
 
 	UnicodeString col_s, bit_s;
 	for (int i=0; i<i_lst->Count; i++) {
 		UnicodeString lbuf = i_lst->Strings[i];
-		if		(ContainsStr(lbuf, "ƒJƒ‰[ƒ^ƒCƒv: ")) col_s = Trim(get_tkn_r(lbuf, ':'));
-		else if (ContainsStr(lbuf, "ƒrƒbƒg[“x: "))	  bit_s = "  [“x:" + Trim(get_tkn_r(lbuf, ':'));
+		if		(ContainsStr(lbuf, L"ã‚«ãƒ©ãƒ¼ã‚¿ã‚¤ãƒ—: ")) col_s = Trim(get_tkn_r(lbuf, L':'));
+		else if (ContainsStr(lbuf, L"ãƒ“ãƒƒãƒˆæ·±åº¦: "))	  bit_s = L"  æ·±åº¦:" + Trim(get_tkn_r(lbuf, L':'));
 	}
 
 	ret_str += (col_s + bit_s);
@@ -1145,54 +1216,58 @@ UnicodeString get_PngInfStr(
 }
 
 //---------------------------------------------------------------------------
-//Gifƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//Gifãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_GifInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList  *lst,		//[o] î•ñƒŠƒXƒg	(NULL‚Å‚à‰Â)
-	unsigned int *i_wd,		//[o] •			(default = NULL)
-	unsigned int *i_hi,		//[o] ‚‚³			(default = NULL)
-	int			 *i_cnt)	//[o] ƒtƒŒ[ƒ€”	(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList  *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ	(NULLã§ã‚‚å¯)
+	unsigned int *i_wd,		//[o] å¹…			(default = NULL)
+	unsigned int *i_hi,		//[o] é«˜ã•			(default = NULL)
+	int			 *i_cnt)	//[o] ãƒ•ãƒ¬ãƒ¼ãƒ æ•°	(default = NULL)
 {
 	bool ret = false;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
+	if (i_cnt) *i_cnt = 0;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		if (fs->Size<14) Abort();
 
 		std::unique_ptr<BYTE[]> buf(new BYTE[16]);
 		BYTE bt;
-		//ƒo[ƒWƒ‡ƒ“
+		//ãƒãƒ¼ã‚¸ãƒ§ãƒ³
 		fs->ReadBuffer(buf.get(), 6);
 		buf[6] = '\0';
 		UnicodeString vstr = (char*)buf.get();
-		if (!StartsStr("GIF", vstr)) Abort();
-		//ƒTƒCƒY
+		if (!StartsStr(L"GIF", vstr)) Abort();
+		//ã‚µã‚¤ã‚º
 		fs->ReadBuffer(buf.get(), 4);
 		unsigned int iw = (buf[1] << 8) + buf[0];
 		unsigned int ih = (buf[3] << 8) + buf[2];
-		if (i_wd && i_hi) { *i_wd = iw; *i_hi = ih; }
-		//ƒpƒŒƒbƒgî•ñ
+		if (i_wd) *i_wd = iw;
+		if (i_hi) *i_hi = ih;
+		//ãƒ‘ãƒ¬ãƒƒãƒˆæƒ…å ±
 		fs->ReadBuffer(&bt, 1);
 		bool has_ct = (bt & 0x80);
 		int ct_size = 2 << (bt & 0x07);
 		if (lst) {
-			add_PropLine(_T("ƒo[ƒWƒ‡ƒ“"), vstr, lst);
-			lst->Add(get_img_size_str(iw, ih));	//"‰æ‘œƒTƒCƒY"
-			lst->Add(get_PropTitle(_T("ƒJƒ‰[ƒe[ƒuƒ‹")).cat_sprintf(_T("%s"), has_ct? _T("‚ ‚è") : _T("‚È‚µ")));
-			add_PropLine(_T("ƒrƒbƒg‚Ì[‚³"), ((bt >> 4) & 0x07) + 1, lst);
-			add_PropLine(_T("F”"), ct_size, lst);
+			add_PropLine(L"ãƒãƒ¼ã‚¸ãƒ§ãƒ³", vstr, lst);
+			lst->Add(get_img_size_str(iw, ih));	//"ç”»åƒã‚µã‚¤ã‚º"
+			lst->Add(get_PropTitle(L"ã‚«ãƒ©ãƒ¼ãƒ†ãƒ¼ãƒ–ãƒ«").cat_sprintf(L"%s", has_ct? L"ã‚ã‚Š" : L"ãªã—"));
+			add_PropLine(L"ãƒ“ãƒƒãƒˆã®æ·±ã•", ((bt >> 4) & 0x07) + 1, lst);
+			add_PropLine(L"è‰²æ•°", ct_size, lst);
 		}
 		fs->Seek(2, soFromCurrent);
 		if (has_ct) fs->Seek(ct_size * 3, soFromCurrent);
 
-		//ƒuƒƒbƒN
+		//ãƒ–ãƒ­ãƒƒã‚¯
 		int img_cnt = 0;
 		int t_cnt	= 0;
 		for (;;) {
 			BYTE blk_sz;
 			fs->ReadBuffer(&bt, 1);
-			//Šg’£ƒuƒƒbƒN
+			//æ‹¡å¼µãƒ–ãƒ­ãƒƒã‚¯
 			if (bt==0x21) {
 				fs->ReadBuffer(&bt, 1);
 				if (bt==0xf9) {	//Graphic Control Extension
@@ -1207,7 +1282,7 @@ bool get_GifInf(
 					fs->Seek(blk_sz, soFromCurrent);
 				}
 			}
-			//ƒf[ƒ^ƒuƒƒbƒN
+			//ãƒ‡ãƒ¼ã‚¿ãƒ–ãƒ­ãƒƒã‚¯
 			else if (bt==0x2c) {
 				img_cnt++;
 				fs->Seek(8, soFromCurrent);
@@ -1224,8 +1299,8 @@ bool get_GifInf(
 		}
 
 		if (lst) {
-			if (img_cnt>1) add_PropLine(_T("ƒtƒŒ[ƒ€”"), img_cnt, lst);
-			if (t_cnt>0)   lst->Add(get_PropTitle(_T("’·‚³")).cat_sprintf(_T("%.2f •b"), t_cnt/100.0));
+			if (img_cnt>1) add_PropLine(L"ãƒ•ãƒ¬ãƒ¼ãƒ æ•°", img_cnt, lst);
+			if (t_cnt>0)   lst->Add(get_PropTitle(L"é•·ã•").cat_sprintf(L"%.2f ç§’", t_cnt/100.0));
 		}
 
 		if (i_cnt) *i_cnt = img_cnt;
@@ -1245,24 +1320,28 @@ bool get_GifInf(
 }
 
 //---------------------------------------------------------------------------
-//WebPƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
-//  Ql: https://developers.google.com/speed/webp/docs/riff_container
+//WebPãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
+//  å‚è€ƒ: https://developers.google.com/speed/webp/docs/riff_container
 //---------------------------------------------------------------------------
 bool get_WebpInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg
-	unsigned int *i_wd,		//[o] •
-	unsigned int *i_hi)		//[o] ‚‚³
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
+	unsigned int *i_wd,		//[o] å¹…
+	unsigned int *i_hi)		//[o] é«˜ã•
 {
 	bool ret = false;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
+	if (!lst) return false;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!SameStr(get_chunk_hdr(fs.get()), "RIFF") || !fsRead_check_char(fs.get(), "WEBP")) Abort();
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!SameStr(get_chunk_hdr(fs.get()), L"RIFF") || !fsRead_check_char(fs.get(), "WEBP")) Abort();
 
 		std::unique_ptr<BYTE[]> buf(new BYTE[16]);
-		unsigned int iw = 0, ih = 0, i_cnt = 0, t_cnt = 0;
+		unsigned int iw = 0, ih = 0, i_cnt = 0;
+		unsigned __int64 t_cnt = 0;
 		bool has_alph = false;
 		int  lst_top  = lst->Count;
 		unsigned int   ui_buf;
@@ -1270,13 +1349,17 @@ bool get_WebpInf(
 		UnicodeString tmp, fmt, meta;
 
 		while (fs->Position < fs->Size) {
+			if (fs->Size - fs->Position<8) Abort();
 			unsigned int  chunk_sz;
 			UnicodeString chunk = get_chunk_hdr(fs.get(), &chunk_sz);
 			if (chunk.IsEmpty()) Abort();
-			int p = fs->Seek(0, soFromCurrent);
+			__int64 p = fs->Seek(0, soFromCurrent);
+			__int64 padded_size = static_cast<__int64>(chunk_sz) + (chunk_sz & 1);
+			if (padded_size>fs->Size - p) Abort();
 
-			if (SameText(chunk, "VP8 ")) {
-				fmt = "ƒƒbƒV[";
+			if (SameText(chunk, L"VP8 ")) {
+				if (chunk_sz<10) Abort();
+				fmt = L"ãƒ­ãƒƒã‚·ãƒ¼";
 				fs->Seek(6, soFromCurrent);
 				if (iw==0) {
 					fs->ReadBuffer(&ui_buf, 4);
@@ -1284,8 +1367,9 @@ bool get_WebpInf(
 					ih = ((ui_buf >> 16) & 0x3fff);
 				}
 			}
-			else if (SameText(chunk, "VP8L")) {
-				fmt = "ƒƒXƒŒƒX";
+			else if (SameText(chunk, L"VP8L")) {
+				if (chunk_sz<5) Abort();
+				fmt = L"ãƒ­ã‚¹ãƒ¬ã‚¹";
 				fs->ReadBuffer(buf.get(), 1);
 				if (buf[0]!=0x2f) Abort();
 				if (iw==0) {
@@ -1294,7 +1378,8 @@ bool get_WebpInf(
 					ih = ((ui_buf >> 14) & 0x3fff) + 1;
 				}
 			}
-			else if (SameText(chunk, "VP8X")) {
+			else if (SameText(chunk, L"VP8X")) {
+				if (chunk_sz<10) Abort();
 				fs->Seek(4, soFromCurrent);
 				if (iw==0) {
 					fs->ReadBuffer(buf.get(), 6);
@@ -1302,79 +1387,81 @@ bool get_WebpInf(
 					ih = (buf[3] | (buf[4] << 8) | (buf[5] << 16)) + 1;
 				}
 			}
-			else if (SameText(chunk, "ICCP")) {
-				lst->Add(get_PropTitle(_T("ICCP")) + "—L‚è");
+			else if (SameText(chunk, L"ICCP")) {
+				lst->Add(get_PropTitle(L"ICCP") + L"æœ‰ã‚Š");
 			}
-			else if (SameText(chunk, "ALPH")) {
+			else if (SameText(chunk, L"ALPH")) {
 				has_alph = true;
-				/* ¦d—l‚Æ‡‚í‚È‚¢?
+				/* â€»ä»•æ§˜ã¨åˆã‚ãªã„?
 				fs->ReadBuffer(buf.get(), 4);
-				tmp = ((buf[0]>>2) & 0x01)? "Level Reduction" : "None";
-				add_PropLine(_T("ƒ¿‘Oˆ—"), tmp, lst);
+				tmp = ((buf[0]>>2) & 0x01)? L"Level Reduction" : L"None";
+				add_PropLine(L"Î±å‰å‡¦ç†", tmp, lst);
 
 				switch ((buf[0]>>4) & 0x03) {
-				case  1: tmp = "Horizontal"; break;
-				case  2: tmp = "Vertical"; break;
-				case  3: tmp = "Gradient"; break;
-				default: tmp = "None";
+				case  1: tmp = L"Horizontal"; break;
+				case  2: tmp = L"Vertical"; break;
+				case  3: tmp = L"Gradient"; break;
+				default: tmp = L"None";
 				}
-				add_PropLine(_T("ƒ¿ƒtƒBƒ‹ƒ^"), tmp, lst);
+				add_PropLine(L"Î±ãƒ•ã‚£ãƒ«ã‚¿", tmp, lst);
 
-				tmp = ((buf[0]>>6) & 0x01)? "Lossless" : "None";
-				add_PropLine(_T("ƒ¿ˆ³k"), tmp, lst);
+				tmp = ((buf[0]>>6) & 0x01)? L"Lossless" : L"None";
+				add_PropLine(L"Î±åœ§ç¸®", tmp, lst);
 				*/
 			}
-			else if (SameText(chunk, "ANIM")) {
-				fmt = "ƒAƒjƒ[ƒVƒ‡ƒ“";
+			else if (SameText(chunk, L"ANIM")) {
+				if (chunk_sz<6) Abort();
+				fmt = L"ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³";
 				fs->ReadBuffer(buf.get(), 4);
-				lst->Add(get_PropTitle(_T("”wŒiF")).cat_sprintf(_T("R%u G%u B%u A%u"), buf[2], buf[1], buf[0], buf[3]));
+				lst->Add(get_PropTitle(L"èƒŒæ™¯è‰²").cat_sprintf(L"R%u G%u B%u A%u", buf[2], buf[1], buf[0], buf[3]));
 				fs->ReadBuffer(&us_buf, 2);
-				tmp = get_PropTitle(_T("ƒ‹[ƒv‰ñ”"));
+				tmp = get_PropTitle(L"ãƒ«ãƒ¼ãƒ—å›æ•°");
 				if (us_buf==0)
-					lst->Add(tmp + "–³ŒÀ");
+					lst->Add(tmp + L"ç„¡é™");
 				else
-					lst->Add(tmp.cat_sprintf(_T("%u"), us_buf));
+					lst->Add(tmp.cat_sprintf(L"%u", us_buf));
 			}
-			else if (SameText(chunk, "ANMF")) {
+			else if (SameText(chunk, L"ANMF")) {
+				if (chunk_sz<15) Abort();
 				fs->Seek(12, soFromCurrent);
 				fs->ReadBuffer(buf.get(), 3);
 				t_cnt += (buf[0] | (buf[1] << 8) | (buf[2] << 16));
 				i_cnt++;
 			}
-			else if (SameText(chunk, "EXIF")) {
-				ins_sep_cat(meta, ",", "EXIF");
+			else if (SameText(chunk, L"EXIF")) {
+				ins_sep_cat(meta, L",", L"EXIF");
 			}
-			else if (SameText(chunk, "XMP ")) {
-				ins_sep_cat(meta, ",", "XMP");
+			else if (SameText(chunk, L"XMP ")) {
+				ins_sep_cat(meta, L",", L"XMP");
 	 		}
 
-			fs->Seek(p, soFromBeginning);
-			fs->Seek((int)(chunk_sz + (chunk_sz%2)), soFromCurrent);
+			fs->Seek(p + padded_size, soFromBeginning);
 		}
 
-		//ƒTƒCƒY
+		//ã‚µã‚¤ã‚º
 		if (iw>0 && ih>0) {
 			tmp = get_img_size_str(iw, ih);
 			if (lst_top==lst->Count) lst->Add(tmp); else lst->Insert(lst_top, tmp);
 			lst_top++;
-			if (i_wd && i_hi) { *i_wd = iw; *i_hi = ih; }
+			if (i_wd) *i_wd = iw;
+			if (i_hi) *i_hi = ih;
 		}
-		//Œ`®
+		//å½¢å¼
 		if (!fmt.IsEmpty()) {
-			tmp = make_PropLine(_T("Œ`®"), fmt);
-			if (has_alph) tmp += " + ƒAƒ‹ƒtƒ@";
+			tmp = make_PropLine(L"å½¢å¼", fmt);
+			if (has_alph) tmp += L" + ã‚¢ãƒ«ãƒ•ã‚¡";
 			if (lst_top==lst->Count) lst->Add(tmp); else lst->Insert(lst_top, tmp);
 		}
-		//ƒtƒŒ[ƒ€”
+		//ãƒ•ãƒ¬ãƒ¼ãƒ æ•°
 		if (i_cnt>0) {
-			add_PropLine(_T("ƒtƒŒ[ƒ€”"), i_cnt, lst);
-			lst->Add(get_PropTitle(_T("’·‚³")).cat_sprintf(_T("%.2f •b"), t_cnt/1000.0));
+			add_PropLine(L"ãƒ•ãƒ¬ãƒ¼ãƒ æ•°", i_cnt, lst);
+			lst->Add(get_PropTitle(L"é•·ã•").cat_sprintf(L"%.2f ç§’", t_cnt/1000.0));
 		}
-		//ƒƒ^ƒf[ƒ^
-		add_PropLine_if(_T("ƒƒ^ƒf[ƒ^"), meta, lst);
+		//ãƒ¡ã‚¿ãƒ‡ãƒ¼ã‚¿
+		add_PropLine_if(L"ãƒ¡ã‚¿ãƒ‡ãƒ¼ã‚¿", meta, lst);
 
-		//ƒ`ƒƒƒ“ƒN
-		add_PropLine(_T("ƒ`ƒƒƒ“ƒN"), get_chunk_list(fs.get()), lst);
+		//ãƒãƒ£ãƒ³ã‚¯
+		add_PropLine(L"ãƒãƒ£ãƒ³ã‚¯", get_chunk_list(fs.get(), 12), lst);
 
 		ret = true;
 	}
@@ -1390,31 +1477,31 @@ bool get_WebpInf(
 	return ret;
 }
 //---------------------------------------------------------------------------
-//WebPî•ñ•¶š—ñ(ŠÈ—ª)‚Ìæ“¾
+//WebPæƒ…å ±æ–‡å­—åˆ—(ç°¡ç•¥)ã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_WebpInfStr(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	unsigned int *i_wd,		//[o] •
-	unsigned int *i_hi)		//[o] ‚‚³
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	unsigned int *i_wd,		//[o] å¹…
+	unsigned int *i_hi)		//[o] é«˜ã•
 {
 	UnicodeString ret_str;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
 
-	std::unique_ptr<TStringList> i_lst(new TStringList());
-	unsigned int iw, ih;
+	auto i_lst = std::make_unique<TStringList>();
+	unsigned int iw = 0, ih = 0;
 	if (!get_WebpInf(fnam, i_lst.get(), &iw, &ih)) return EmptyStr;
-	if (i_wd && i_hi) {
-		*i_wd = iw;
-		*i_hi = ih;
-	}
-	else {
-		ret_str = get_wd_x_hi_str(iw, ih) + " ";
+	if (i_wd) *i_wd = iw;
+	if (i_hi) *i_hi = ih;
+	if (!(i_wd && i_hi)) {
+		ret_str = get_wd_x_hi_str(iw, ih) + L" ";
 	}
 
 	UnicodeString col_s, bit_s;
 	for (int i=0; i<i_lst->Count; i++) {
 		UnicodeString lbuf = i_lst->Strings[i];
-		if (ContainsStr(lbuf, "Œ`®: ")) {
-			ret_str += Trim(get_tkn_r(lbuf, ':'));
+		if (ContainsStr(lbuf, L"å½¢å¼: ")) {
+			ret_str += Trim(get_tkn_r(lbuf, L':'));
 			break;
 		}
 	}
@@ -1423,56 +1510,60 @@ UnicodeString get_WebpInfStr(
 }
 
 //---------------------------------------------------------------------------
-//PSPƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//PSPãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_PspInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList  *lst,		//[o] î•ñƒŠƒXƒg	(NULL‚Å‚à‰Â)
-	unsigned int *i_wd,		//[o] •			(default = NULL)
-	unsigned int *i_hi)		//[o] ‚‚³			(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList  *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ	(NULLã§ã‚‚å¯)
+	unsigned int *i_wd,		//[o] å¹…			(default = NULL)
+	unsigned int *i_hi)		//[o] é«˜ã•			(default = NULL)
 {
 	bool ret = false;
+	if (i_wd) *i_wd = 0;
+	if (i_hi) *i_hi = 0;
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!StartsStr(fsRead_char(fs.get(), 32), "Paint Shop Pro Image File\x0a\x1a")) Abort();
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!StartsStr(fsRead_char(fs.get(), 32), L"Paint Shop Pro Image File\x0a\x1a")) Abort();
 		int vno = fsRead_int4(fs.get());
-		if (lst) lst->Add(get_PropTitle(_T("ƒtƒ@ƒCƒ‹Ver.")).cat_sprintf(_T("%u.0"), vno));
+		if (lst) lst->Add(get_PropTitle(L"ãƒ•ã‚¡ã‚¤ãƒ«Ver.").cat_sprintf(L"%u.0", vno));
 
 		for (;;) {
-			if (!SameStr(fsRead_char(fs.get(), 4), "~BK")) break;
+			if (!SameStr(fsRead_char(fs.get(), 4), L"~BK")) break;
 			int tag    = fsRead_int2(fs.get());
 			int len1   = fsRead_int4(fs.get());
 			int len2   = fsRead_int4(fs.get());
-			int next_p = fs->Seek(0, soFromCurrent) - 4;
+			if (len1<0 || len2<0) Abort();
+			__int64 next_p = fs->Seek(0, soFromCurrent) - 4;
 			next_p += (tag==0x10 || tag==0x12)? len2 : len1;
 			if (vno<=3) next_p += 4;
+			if (next_p<fs->Position || next_p>fs->Size) Abort();
 
 			//Image Block
 			if (tag==0) {
-				//ƒTƒCƒY
+				//ã‚µã‚¤ã‚º
 				unsigned int iw = fsRead_int4(fs.get());
 				unsigned int ih = fsRead_int4(fs.get());
-				if (i_wd && i_hi) { *i_wd = iw; *i_hi = ih; }
+				if (i_wd) *i_wd = iw;
+				if (i_hi) *i_hi = ih;
 
 				if (lst) {
-					UnicodeString lbuf = get_PropTitle("‰æ‘œƒTƒCƒY").cat_sprintf(_T("%u ~ %u"), iw, ih);
-					if (iw>0 && ih>0) lbuf.cat_sprintf(_T("  (%s)"), get_AspectStr(iw, ih).c_str());
+					UnicodeString lbuf = get_PropTitle(L"ç”»åƒã‚µã‚¤ã‚º").cat_sprintf(L"%u Ã— %u", iw, ih);
+					if (iw>0 && ih>0) lbuf.cat_sprintf(L"  (%s)", get_AspectStr(iw, ih).c_str());
 					lst->Add(lbuf);
-					//‰ğ‘œ“x
+					//è§£åƒåº¦
 					double r = fsRead_double(fs.get());
 					BYTE b	 = fsRead_byte(fs.get());
 					switch (b) {
-					case 1: lst->Add(get_PropTitle(_T("pixel/inch")).cat_sprintf(_T("%g"), r)); break;
-					case 2: lst->Add(get_PropTitle(_T("pixel/cm")).cat_sprintf(_T("%g"), r));	 break;
+					case 1: lst->Add(get_PropTitle(L"pixel/inch").cat_sprintf(L"%g", r)); break;
+					case 2: lst->Add(get_PropTitle(L"pixel/cm").cat_sprintf(L"%g", r));	 break;
 					}
-					//‚»‚Ì‘¼
+					//ãã®ä»–
 					int cmp = fsRead_int2(fs.get());
-					lst->Add(make_PropLine(_T("ˆ³k"), (cmp==1)? "RLE" : (cmp==2)? "LZ77" : (cmp==3)? "JPEG" : "None"));
-					lst->Add(get_PropTitle(_T("Bit/Sample")).cat_sprintf(_T("%u"), fsRead_int2(fs.get())));
+					lst->Add(make_PropLine(L"åœ§ç¸®", (cmp==1)? L"RLE" : (cmp==2)? L"LZ77" : (cmp==3)? L"JPEG" : L"None"));
+					lst->Add(get_PropTitle(L"Bit/Sample").cat_sprintf(L"%u", fsRead_int2(fs.get())));
 					fs->Seek(2, soFromCurrent);	//Planes
-					lst->Add(get_PropTitle(_T("F”")).cat_sprintf(_T("%u"), fsRead_int4(fs.get())));
+					lst->Add(get_PropTitle(L"è‰²æ•°").cat_sprintf(L"%u", fsRead_int4(fs.get())));
 				}
 				ret = true;
 				break;
@@ -1489,33 +1580,37 @@ bool get_PspInf(
 }
 
 //---------------------------------------------------------------------------
-//PSPƒtƒ@ƒCƒ‹‚ÌƒTƒ€ƒlƒCƒ‹‰æ‘œ‚ğæ“¾
+//PSPãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚µãƒ ãƒã‚¤ãƒ«ç”»åƒã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_PspThumbnail(
-	UnicodeString fnam,			//ƒtƒ@ƒCƒ‹–¼
-	Graphics::TBitmap *bmpimg)	//o—Íƒrƒbƒgƒ}ƒbƒv (default = NULL)
+	UnicodeString fnam,			//ãƒ•ã‚¡ã‚¤ãƒ«å
+	Graphics::TBitmap *bmpimg)	//å‡ºåŠ›ãƒ“ãƒƒãƒˆãƒãƒƒãƒ— (default = NULL)
 {
+	if (!bmpimg) return false;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!StartsStr(fsRead_char(fs.get(), 32), "Paint Shop Pro Image File\x0a\x1a")) Abort();
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!StartsStr(fsRead_char(fs.get(), 32), L"Paint Shop Pro Image File\x0a\x1a")) Abort();
 
 		bool ok = false;
 		int vno = fsRead_int4(fs.get());
 		for (;;) {
-			if (!SameStr(fsRead_char(fs.get(), 4), "~BK")) break;
+			if (!SameStr(fsRead_char(fs.get(), 4), L"~BK")) break;
 			int tag    = fsRead_int2(fs.get());
 			int len1   = fsRead_int4(fs.get());
 			int len2   = fsRead_int4(fs.get());
-			int next_p = fs->Seek(0, soFromCurrent) - 4;
+			if (len1<0 || len2<0) Abort();
+			__int64 next_p = fs->Seek(0, soFromCurrent) - 4;
 			next_p += (tag==0x10 || tag==0x12)? len2 : len1;
 			if (vno<=3) next_p += 4;
+			if (next_p<fs->Position || next_p>fs->Size) Abort();
 
 			//PreviewImage
 			if (tag==0x12) {
+				if (static_cast<__int64>(len1)>fs->Size - next_p) Abort();
 				fs->Seek(next_p, soFromBeginning);
-				std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+				auto ms = std::make_unique<TMemoryStream>();
 				if (ms->CopyFrom(fs.get(), len1)==len1) {
 					if (!WIC_get_from_memory(ms.get(), bmpimg, GUID_ContainerFormatJpeg)) Abort();
 					ok = !bmpimg->Empty;
@@ -1533,15 +1628,14 @@ bool get_PspThumbnail(
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“‚©? (ƒTƒCƒYw’è‰Â”\)
+//ã‚¢ã‚¤ã‚³ãƒ³ã‹? (ã‚µã‚¤ã‚ºæŒ‡å®šå¯èƒ½)
 //---------------------------------------------------------------------------
 bool test_Icon(UnicodeString fnam,
-	int size)	//ƒTƒCƒY	(default = 0 : ”CˆÓ)
+	int size)	//ã‚µã‚¤ã‚º	(default = 0 : ä»»æ„)
 {
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		unsigned short us_buf;
 		fs->ReadBuffer(&us_buf, 2);  if (us_buf!=0) Abort();
 		fs->ReadBuffer(&us_buf, 2);  if (us_buf!=1) Abort();
@@ -1573,17 +1667,18 @@ bool test_Icon(UnicodeString fnam,
 	}
 }
 //---------------------------------------------------------------------------
-//ƒAƒCƒRƒ“ƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//ã‚¢ã‚¤ã‚³ãƒ³ãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_IconInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg		(NULL‚Å‚à‰Â)
-	int *ico_n)				//[o] ƒAƒCƒRƒ“/‰æ‘œ”	(default = NULL)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ		(NULLã§ã‚‚å¯)
+	int *ico_n)				//[o] ã‚¢ã‚¤ã‚³ãƒ³/ç”»åƒæ•°	(default = NULL)
 {
+	if (ico_n) *ico_n = 0;
+
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		unsigned short us_buf;
 		fs->ReadBuffer(&us_buf, 2);
 		if (us_buf!=0) UserAbort(USTR_IllegalFormat);
@@ -1597,35 +1692,35 @@ void get_IconInf(
 		if (ico_n) *ico_n = n;
 
 		if (lst) {
-			add_PropLine(is_cur? _T("‰æ‘œ”") : _T("ƒAƒCƒRƒ“”"), n, lst);
+			add_PropLine(is_cur? L"ç”»åƒæ•°" : L"ã‚¢ã‚¤ã‚³ãƒ³æ•°", n, lst);
 
 			for (int i=0; i<n; i++) {
-				//ƒTƒCƒY
+				//ã‚µã‚¤ã‚º
 				unsigned char b_buf;
 				fs->ReadBuffer(&b_buf, 1);
 				int wd = (b_buf==0)? 256 : b_buf;
 				fs->ReadBuffer(&b_buf, 1);
 				int hi = (b_buf==0)? 256 : b_buf;
 				UnicodeString lbuf;
-				lbuf.sprintf(_T("%*u: %s"), FPRP_NAM_WD, i + 1, get_wd_x_hi_str(wd, hi).c_str());
-				//ƒJ[ƒ\ƒ‹
+				lbuf.sprintf(L"%*u: %s", FPRP_NAM_WD, i + 1, get_wd_x_hi_str(wd, hi).c_str());
+				//ã‚«ãƒ¼ã‚½ãƒ«
 				if (is_cur) {
 					fs->Seek(2, soFromCurrent);
 					fs->ReadBuffer(&us_buf, 2);
 					int hp_x = us_buf;
 					fs->ReadBuffer(&us_buf, 2);
 					int hp_y = us_buf;
-					lbuf.cat_sprintf(_T("  Hotspot=(x:%u y:%u)"), hp_x, hp_y);
+					lbuf.cat_sprintf(L"  Hotspot=(x:%u y:%u)", hp_x, hp_y);
 					fs->Seek(8, soFromCurrent);
 				}
-				//ƒAƒCƒRƒ“
+				//ã‚¢ã‚¤ã‚³ãƒ³
 				else {
-					//F
+					//è‰²
 					fs->ReadBuffer(&b_buf, 1);
 					if (b_buf==0)
-				 		lbuf += "  256FˆÈã";
+						lbuf += L"  256è‰²ä»¥ä¸Š";
 					else
-				 		lbuf.cat_sprintf(_T("  %uF"), b_buf);
+						lbuf.cat_sprintf(L"  %uè‰²", b_buf);
 					fs->Seek(13, soFromCurrent);
 				}
 				lst->Add(lbuf);
@@ -1644,48 +1739,54 @@ void get_IconInf(
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒjƒ[ƒVƒ‡ƒ“ƒJ[ƒ\ƒ‹ƒtƒ@ƒCƒ‹‚Ìî•ñ‚ğæ“¾
+//ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚«ãƒ¼ã‚½ãƒ«ãƒ•ã‚¡ã‚¤ãƒ«ã®æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_AniInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
 	bool ret = false;
+	if (!lst) return false;
 
 	try {
 		if (!file_exists(fnam)) Abort();
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-
-		if (!SameStr(get_id_str4(fs.get()), "RIFF")) UserAbort(USTR_IllegalFormat);
-		fs->Seek(4, soFromCurrent);		//ƒf[ƒ^’·
-		if (!SameStr(get_id_str4(fs.get()), "ACON")) UserAbort(USTR_IllegalFormat);
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		if (!SameStr(get_id_str4(fs.get()), L"RIFF")) UserAbort(USTR_IllegalFormat);
+		fs->Seek(4, soFromCurrent);		//ãƒ‡ãƒ¼ã‚¿é•·
+		if (!SameStr(get_id_str4(fs.get()), L"ACON")) UserAbort(USTR_IllegalFormat);
 
 		for (;;) {
 			UnicodeString id_str = get_id_str4(fs.get());
 			if (id_str.IsEmpty()) break;
 
 			int d_size = fsRead_int4(fs.get());
-			int next_p = fs->Seek(0, soFromCurrent) + d_size + (d_size%2);
+			__int64 current = fs->Seek(0, soFromCurrent);
+			if (d_size<0) Abort();
+			__int64 padded_size = static_cast<__int64>(d_size) + (d_size & 1);
+			if (padded_size>fs->Size - current) Abort();
+			__int64 next_p = current + padded_size;
 
-			if (SameStr(id_str, "LIST")) {
+			if (SameStr(id_str, L"LIST")) {
 				id_str = get_id_str4(fs.get());
-				if (SameStr(id_str, "INFO")) {
+				if (SameStr(id_str, L"INFO")) {
 					id_str = get_id_str4(fs.get());
-					if (SameStr(id_str, "INAM")) {
+					if (SameStr(id_str, L"INAM")) {
 						d_size = fsRead_int4(fs.get());
+						if (d_size<0 || static_cast<__int64>(d_size)>next_p - fs->Position) Abort();
 						UnicodeString lbuf = fsRead_char(fs.get(), d_size);
-						if (!lbuf.IsEmpty()) add_PropLine(_T("ƒ^ƒCƒgƒ‹"), lbuf, lst);
-						fs->Seek(d_size%2, soFromCurrent);	//ƒpƒfƒBƒ“ƒO
+						if (!lbuf.IsEmpty()) add_PropLine(L"ã‚¿ã‚¤ãƒˆãƒ«", lbuf, lst);
+						fs->Seek(d_size%2, soFromCurrent);	//ãƒ‘ãƒ‡ã‚£ãƒ³ã‚°
 						id_str = get_id_str4(fs.get());
-						if (SameStr(id_str, "IART")) {
+						if (SameStr(id_str, L"IART")) {
 							d_size = fsRead_int4(fs.get());
+							if (d_size<0 || static_cast<__int64>(d_size)>next_p - fs->Position) Abort();
 							UnicodeString lbuf = fsRead_char(fs.get(), d_size);
-							if (!lbuf.IsEmpty()) add_PropLine(_T("ì¬Ò"), lbuf, lst);
+							if (!lbuf.IsEmpty()) add_PropLine(L"ä½œæˆè€…", lbuf, lst);
 						}
 					}
 				}
 			}
-			else if (SameStr(id_str, "anih")) {
+			else if (SameStr(id_str, L"anih")) {
 				struct tagANIHeader {
 					DWORD cbSizeOf;
 					DWORD cFrames;
@@ -1697,12 +1798,13 @@ bool get_AniInf(
 					DWORD JifRate;
 					DWORD flags;
 				} ah;
+				if (d_size<sizeof(ah)) Abort();
 
 				fs->ReadBuffer(&ah, sizeof(ah));
-				add_PropLine(_T("ƒtƒŒ[ƒ€”"), ah.cFrames, lst);
-				add_PropLine(_T("ƒXƒeƒbƒv”"), ah.cSteps,  lst);
+				add_PropLine(L"ãƒ•ãƒ¬ãƒ¼ãƒ æ•°", ah.cFrames, lst);
+				add_PropLine(L"ã‚¹ãƒ†ãƒƒãƒ—æ•°", ah.cSteps,  lst);
 			}
-			else if (contained_wd_i(_T("rate|seq "), id_str)) {
+			else if (contained_wd_i(L"rate|seq ", id_str)) {
 				;
 			}
 			else break;
@@ -1710,8 +1812,8 @@ bool get_AniInf(
 			fs->Seek(next_p, soFromBeginning);
 		}
 
-		//ƒ`ƒƒƒ“ƒN
-		add_PropLine(_T("ƒ`ƒƒƒ“ƒN"), get_chunk_list(fs.get()), lst);
+		//ãƒãƒ£ãƒ³ã‚¯
+		add_PropLine(L"ãƒãƒ£ãƒ³ã‚¯", get_chunk_list(fs.get()), lst);
 		ret = true;
 	}
 	catch (EAbort &e) {
@@ -1727,19 +1829,21 @@ bool get_AniInf(
 }
 
 //---------------------------------------------------------------------------
-//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ‚ğæ“¾
+//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_AppInf(
-	UnicodeString fnam,	//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,	//[o] î•ñƒŠƒXƒg
-	bool check)			//ƒwƒbƒ_‚ğƒ`ƒFƒbƒNAƒ}ƒVƒ“î•ñæ“¾ (default = true)
+	UnicodeString fnam,	//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,	//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
+	bool check)			//ãƒ˜ãƒƒãƒ€ã‚’ãƒã‚§ãƒƒã‚¯ã€ãƒã‚·ãƒ³æƒ…å ±å–å¾— (default = true)
 {
-	//‘Î‰ƒ}ƒVƒ“
+	if (!lst) return;
+
+	//å¯¾å¿œãƒã‚·ãƒ³
 	if (check) {
 		UnicodeString warn_msg;
 		try {
 			if (!file_exists(fnam)) Abort();
-			std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+			auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 			if (fs->Size<=0x40) Abort();
 
 			IMAGE_DOS_HEADER DOS_hdr;
@@ -1748,8 +1852,9 @@ void get_AppInf(
 				if (test_AppInfExt(get_extension(fnam))) warn_msg = LoadUsrMsg(USTR_IllegalFormat);
 				Abort();
 			}
-			if (DOS_hdr.e_lfarlc<0x40 || fs->Size<(DOS_hdr.e_lfanew + sizeof(IMAGE_FILE_HEADER))) {
-				warn_msg = "PEANEALEˆÈŠO‚ÌƒtƒH[ƒ}ƒbƒg‚Å‚·B";
+			if (DOS_hdr.e_lfarlc<0x40 || DOS_hdr.e_lfanew<0 ||
+				static_cast<__int64>(DOS_hdr.e_lfanew) + sizeof(IMAGE_NT_HEADERS)>fs->Size) {
+				warn_msg = L"PEã€NEã€LEä»¥å¤–ã®ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆã§ã™ã€‚";
 				Abort();
 			}
 
@@ -1760,27 +1865,27 @@ void get_AppInf(
 			if (NT_hdr.Signature==IMAGE_NT_SIGNATURE) {
 				IMAGE_FILE_HEADER *fh = &NT_hdr.FileHeader;
 				UnicodeString vstr =
-					(fh->Machine==IMAGE_FILE_MACHINE_I386)?  "x86" :
-					(fh->Machine==IMAGE_FILE_MACHINE_AMD64)? "x64" :
-					(fh->Machine==IMAGE_FILE_MACHINE_IA64)?  "Intel Itanium" :
-					(fh->Machine==0x01c0)? "arm" :
-					(fh->Machine==0x01c2)? "thumb" :
-					(fh->Machine==0x01c4)? "armnt" :
-					(fh->Machine==0xaa64)? "arm64" : "???";
+					(fh->Machine==IMAGE_FILE_MACHINE_I386)?  L"x86" :
+					(fh->Machine==IMAGE_FILE_MACHINE_AMD64)? L"x64" :
+					(fh->Machine==IMAGE_FILE_MACHINE_IA64)?  L"Intel Itanium" :
+					(fh->Machine==0x01c0)? L"arm" :
+					(fh->Machine==0x01c2)? L"thumb" :
+					(fh->Machine==0x01c4)? L"armnt" :
+					(fh->Machine==0xaa64)? L"arm64" : L"???";
 
-				if (SameStr(vstr, "x86") && (fh->Characteristics & 0x20)) vstr += " (Large Address Aware)";
-				add_PropLine(_T("ƒ}ƒVƒ“"), vstr, lst);
+				if (SameStr(vstr, L"x86") && (fh->Characteristics & 0x20)) vstr += L" (Large Address Aware)";
+				add_PropLine(L"ãƒã‚·ãƒ³", vstr, lst);
 			}
 			else {
 				switch (NT_hdr.Signature & 0x0000ffff) {
 				case IMAGE_OS2_SIGNATURE:		//NE
-					warn_msg = "NEƒtƒH[ƒ}ƒbƒg(Win16)‚Å‚·B";
+					warn_msg = L"NEãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆ(Win16)ã§ã™ã€‚";
 					Abort();
 				case IMAGE_OS2_SIGNATURE_LE:	//LE
-					warn_msg = "LEƒtƒH[ƒ}ƒbƒg(VXD)‚Å‚·B";
+					warn_msg = L"LEãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆ(VXD)ã§ã™ã€‚";
 					Abort();
 				default:
-					warn_msg = "PEANEALEˆÈŠO‚ÌƒtƒH[ƒ}ƒbƒg‚Å‚·B";
+					warn_msg = L"PEã€NEã€LEä»¥å¤–ã®ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆã§ã™ã€‚";
 					Abort();
 				}
 			}
@@ -1791,31 +1896,32 @@ void get_AppInf(
 		}
 	}
 
-	//ƒAƒvƒŠƒP[ƒVƒ‡ƒ“î•ñ
+	//ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³æƒ…å ±
 	DWORD dwReserved;
 	DWORD dwSize = ::GetFileVersionInfoSize(fnam.c_str(), &dwReserved);
 	if (dwSize==0) return;
 
 	std::unique_ptr<BYTE[]> lpBuf(new BYTE[dwSize]);
 	if (::GetFileVersionInfo(fnam.c_str(), NULL, dwSize, lpBuf.get())) {
-		LPVOID lpLangPage = NULL;
+		LPVOID lpLangPage = nullptr;
 		UINT dwLen;
-		if (::VerQueryValue(lpBuf.get(), _T("\\VarFileInfo\\Translation"), &lpLangPage, &dwLen)) {
+		if (::VerQueryValue(lpBuf.get(), L"\\VarFileInfo\\Translation", &lpLangPage, &dwLen) &&
+			lpLangPage && dwLen>=sizeof(WORD)*2) {
 			WORD *lpTranslate = (WORD*)lpLangPage;
 			UnicodeString substr;
-			substr.sprintf(_T("\\StringFileInfo\\%04x%04x\\"), *lpTranslate, *(lpTranslate + 1));
-			std::unique_ptr<TStringList> s_lst(new TStringList());
+			substr.sprintf(L"\\StringFileInfo\\%04x%04x\\", *lpTranslate, *(lpTranslate + 1));
+			auto s_lst = std::make_unique<TStringList>();
 			s_lst->Text =
-				"FileDescription=à–¾\n"
-				"FileVersion=ƒtƒ@ƒCƒ‹Ver.\n"
-				"ProductName=»•i–¼\n"
-				"ProductVersion=»•iVer.\n"
-				"LegalCopyright=’˜ìŒ \n"
-				"CompanyName=‰ïĞ–¼\n"
-				"LegalTrademarks=¤•W\n"
-				"Comments=ƒRƒƒ“ƒg\n"
-				"OriginalFilename=Œ³‚Ìƒtƒ@ƒCƒ‹–¼\n"
-				"InternalName=“à•”–¼\n";
+				L"FileDescription=èª¬æ˜\n"
+				L"FileVersion=ãƒ•ã‚¡ã‚¤ãƒ«Ver.\n"
+				L"ProductName=è£½å“å\n"
+				L"ProductVersion=è£½å“Ver.\n"
+				L"LegalCopyright=è‘—ä½œæ¨©\n"
+				L"CompanyName=ä¼šç¤¾å\n"
+				L"LegalTrademarks=å•†æ¨™\n"
+				L"Comments=ã‚³ãƒ¡ãƒ³ãƒˆ\n"
+				L"OriginalFilename=å…ƒã®ãƒ•ã‚¡ã‚¤ãƒ«å\n"
+				L"InternalName=å†…éƒ¨å\n";
 
 			int l_cnt = 0;
 			for (int j=0; j<s_lst->Count; j++) {
@@ -1823,7 +1929,8 @@ void get_AppInf(
 				UnicodeString subblock, vstr;
 				LPVOID lpStr;
 				subblock = substr + nstr;
-				if (::VerQueryValue(lpBuf.get(), subblock.c_str(), &lpStr, &dwLen)) vstr.cat_sprintf(_T("%s"), lpStr);
+				if (::VerQueryValue(lpBuf.get(), subblock.c_str(), &lpStr, &dwLen) && lpStr && dwLen>0)
+					vstr.cat_sprintf(L"%s", lpStr);
 				vstr = Trim(vstr);
 				if (!vstr.IsEmpty()) {
 					add_PropLine(s_lst->ValueFromIndex[j], vstr, lst);
@@ -1831,29 +1938,32 @@ void get_AppInf(
 				}
 			}
 
-			//æ“¾‚Å‚«‚È‚¯‚ê‚ÎƒvƒƒpƒeƒB‚©‚ç
+			//å–å¾—ã§ããªã‘ã‚Œã°ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£ã‹ã‚‰
 			if (l_cnt==0) usr_SH->get_PropInf(fnam, lst);
 		}
 	}
 
-	//ƒAƒCƒRƒ“”
+	//ã‚¢ã‚¤ã‚³ãƒ³æ•°
 	int ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
-	if (ixn>1) add_PropLine(_T("ƒAƒCƒRƒ“”"), ixn, lst);
+	if (ixn>1) add_PropLine(L"ã‚¢ã‚¤ã‚³ãƒ³æ•°", ixn, lst);
 }
 
 //---------------------------------------------------------------------------
-//DLL‚ÌƒGƒNƒXƒ|[ƒgŠÖ”ˆê——‚ğæ“¾
+//DLLã®ã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆé–¢æ•°ä¸€è¦§ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool get_DllExpFunc(
-	AnsiString fnam, 	//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,	//[o] ŠÖ”ƒŠƒXƒg
-	int sort_mode,		//0:˜”‡(default)/ 1:ƒCƒ“ƒfƒbƒNƒX‡/ 2: RVA‡/ 3:–¼‘O‡
-	int list_mode)		//0:•\¦—p(default)/ 1:CSV/ 2:TSV
+	AnsiString fnam, 	//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,	//[o] é–¢æ•°ãƒªã‚¹ãƒˆ
+	int sort_mode,		//0:åºæ•°é †(default)/ 1:ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹é †/ 2: RVAé †/ 3:åå‰é †
+	int list_mode)		//0:è¡¨ç¤ºç”¨(default)/ 1:CSV/ 2:TSV
 {
+	if (!lst) return false;
 	bool ret = false;
 
 	LOADED_IMAGE LoadedImage;
 	if (MapAndLoad(fnam.c_str(), NULL, &LoadedImage, TRUE, TRUE)) {
+		try {
+			try {
 		PVOID img_base = LoadedImage.MappedAddress;
 		ULONG nSize;
 		IMAGE_EXPORT_DIRECTORY *pImgExpDir =
@@ -1867,36 +1977,40 @@ bool get_DllExpFunc(
 			WORD  *dOrdRVAs  = (WORD *)ImageRvaToVa(
 					LoadedImage.FileHeader, img_base, pImgExpDir->AddressOfNameOrdinals, NULL);
 
+			if (!dFuncRVAs || !dNameRVAs || !dOrdRVAs) Abort();
 			UnicodeString tmp;
-			std::unique_ptr<TStringList> flst(new TStringList());
-			for (int i = 0; i < pImgExpDir->NumberOfNames; i++) {
+			auto flst = std::make_unique<TStringList>();
+			for (DWORD i = 0; i < pImgExpDir->NumberOfNames; i++) {
+				if (dOrdRVAs[i]>=pImgExpDir->NumberOfFunctions) Abort();
 				//Hint [TAB] RVA [TAB] Name
-				UnicodeString name = (char *)ImageRvaToVa(LoadedImage.FileHeader, img_base, dNameRVAs[i], NULL);
-				tmp.sprintf(_T("%04X\t%08X\t%s"), i, dFuncRVAs[dOrdRVAs[i]], name.c_str());
-				flst->AddObject(tmp, (TObject*)(NativeInt)(dOrdRVAs[i] + pImgExpDir->Base));	//Obj=˜”
+				char *name_ptr = (char *)ImageRvaToVa(LoadedImage.FileHeader, img_base, dNameRVAs[i], NULL);
+				if (!name_ptr) Abort();
+				UnicodeString name = name_ptr;
+				tmp.sprintf(L"%04X\t%08X\t%s", i, dFuncRVAs[dOrdRVAs[i]], name.c_str());
+				flst->AddObject(tmp, (TObject*)(NativeInt)(dOrdRVAs[i] + pImgExpDir->Base));	//Obj=åºæ•°
 			}
 
-			//ƒ\[ƒg
+			//ã‚½ãƒ¼ãƒˆ
 			USR_CsvTopIsHdr = false;
 			USR_CsvSortMode = 1;
 			switch (sort_mode) {
-			case 1:		//ƒCƒ“ƒfƒbƒNƒX‡
+			case 1:		//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹é †
 				break;
-			case 2:		//RVA‡
+			case 2:		//RVAé †
 				USR_CsvCol = 1;
 				flst->CustomSort(comp_TsvTextOrder);
 				break;
-			case 3:		//–¼‘O‡
+			case 3:		//åå‰é †
 				USR_CsvCol = 2;
 				flst->CustomSort(comp_TsvNaturalOrder);
 				break;
-			default:	//˜”‡
+			default:	//åºæ•°é †
 				flst->CustomSort(comp_ObjectsOrder);
 			}
 
 			//CSV or TSV
 			if (list_mode==1 || list_mode==2) {
-				UnicodeString fmt = (list_mode==1)? "%d,%s,%s,\"%s\"" : "%d\t%s\t%s\t\"%s\"";
+				UnicodeString fmt = (list_mode==1)? L"%d,%s,%s,\"%s\"" : L"%d\t%s\t%s\t\"%s\"";
 				for (int i=0; i<flst->Count; i++) {
 					TStringDynArray l_buf = split_strings_tab(flst->Strings[i]);
 					if (l_buf.Length!=3) continue;
@@ -1904,26 +2018,26 @@ bool get_DllExpFunc(
 					flst->Strings[i] = tmp.sprintf(fmt.c_str(),
 										ordn, l_buf[0].c_str(), l_buf[1].c_str(), l_buf[2].c_str());
 				}
-				lst->Add((list_mode==1)? "Ordinal,Hint,RVA,Name" : "Ordinal\tHint\tRVA\tName");
+				lst->Add((list_mode==1)? L"Ordinal,Hint,RVA,Name" : L"Ordinal\tHint\tRVA\tName");
 				lst->AddStrings(flst.get());
 			}
-			//’Êí‚Ìˆê——
+			//é€šå¸¸ã®ä¸€è¦§
 			else {
 				int max_w = 4;
 				for (int i=0; i<flst->Count; i++) {
 					TStringDynArray l_buf = split_strings_tab(flst->Strings[i]);
 					if (l_buf.Length!=3) continue;
 					int ordn = (int)flst->Objects[i];
-					flst->Strings[i] = tmp.sprintf(_T("%4d (%04X) %s %s %s"), ordn, ordn, 
+					flst->Strings[i] = tmp.sprintf(L"%4d (%04X) %s %s %s", ordn, ordn,
 											l_buf[0].c_str(), l_buf[1].c_str(), l_buf[2].c_str());
 					max_w = std::max(l_buf[2].Length(), max_w);
 				}
 				lst->Add(fnam);
-				lst->Add(tmp.sprintf(_T("       Ordinal Base: %u"), pImgExpDir->Base));
-				lst->Add(tmp.sprintf(_T("Number of Functions: %u"), pImgExpDir->NumberOfFunctions));
-				lst->Add(tmp.sprintf(_T("    Number of Names: %u"), pImgExpDir->NumberOfNames));
+				lst->Add(tmp.sprintf(L"       Ordinal Base: %u", pImgExpDir->Base));
+				lst->Add(tmp.sprintf(L"Number of Functions: %u", pImgExpDir->NumberOfFunctions));
+				lst->Add(tmp.sprintf(L"    Number of Names: %u", pImgExpDir->NumberOfNames));
 				lst->Add(EmptyStr);
-				lst->Add("Ordinal     Hint RVA      Name");
+				lst->Add(L"Ordinal     Hint RVA      Name");
 				UnicodeString hr_str = make_RuledLine(4, 11,4,8,max_w);
 				lst->Add(hr_str);
 				lst->AddStrings(flst.get());
@@ -1931,82 +2045,90 @@ bool get_DllExpFunc(
 			}
 			ret = true;
 		}
-		UnMapAndLoad(&LoadedImage);
+			}
+			catch (...) {
+				ret = false;
+			}
+		}
+		__finally {
+			UnMapAndLoad(&LoadedImage);
+		}
 	}
 	return ret;
 }
 
 //---------------------------------------------------------------------------
-//Borland ƒvƒƒWƒFƒNƒgî•ñ‚ğæ“¾
+//Borland ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆæƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_BorlandInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
 	if (!file_exists(fnam)) return;
 
 	UnicodeString fext = get_extension(fnam);
 
-	//ƒvƒƒWƒFƒNƒg
-	if (test_FileExt(fext, ".cbproj.dproj")) {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+	//ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆ
+	if (test_FileExt(fext, L".cbproj.dproj")) {
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->LoadFromFile(fnam);
 		bool flag = false;
 		lst->Add(EmptyStr);
 		for (int i=0; i<fbuf->Count; i++) {
 			UnicodeString lbuf = Trim(fbuf->Strings[i]);
 			if (!flag) {
-				if (ContainsText(lbuf, "<PropertyGroup>")) flag = true;
+				if (ContainsText(lbuf, L"<PropertyGroup>")) flag = true;
 			}
 			else {
-				if (ContainsText(lbuf, "</PropertyGroup>")) break;
+				if (ContainsText(lbuf, L"</PropertyGroup>")) break;
 
-				UnicodeString vstr = get_tkn_m(lbuf, ">", "</");
-				if (ContainsText(lbuf, "<FrameworkType>"))
-					add_PropLine(_T("FrameworkType"),	vstr, lst);
-				else if (ContainsText(lbuf, "<AppType>"))
-					add_PropLine(_T("AppType"),			vstr, lst);
-				else if (ContainsText(lbuf, "<MainSource>"))
-					add_PropLine(_T("MainSource"),		vstr, lst);
-				else if (ContainsText(lbuf, "<Platform Condition="))
-					add_PropLine(_T("Platform"),		vstr, lst);
-				else if (ContainsText(lbuf, "<Config Condition=") || ContainsText(lbuf, "Configuration Condition="))
-					add_PropLine(_T("Config"),			vstr, lst);
-				else if (ContainsText(lbuf, "<ProjectType>"))
-					add_PropLine(_T("ProjectType"),		vstr, lst);
+				UnicodeString vstr = get_tkn_m(lbuf, L">", L"</");
+				if (ContainsText(lbuf, L"<FrameworkType>"))
+					add_PropLine(L"FrameworkType",	vstr, lst);
+				else if (ContainsText(lbuf, L"<AppType>"))
+					add_PropLine(L"AppType",			vstr, lst);
+				else if (ContainsText(lbuf, L"<MainSource>"))
+					add_PropLine(L"MainSource",		vstr, lst);
+				else if (ContainsText(lbuf, L"<Platform Condition="))
+					add_PropLine(L"Platform",		vstr, lst);
+				else if (ContainsText(lbuf, L"<Config Condition=") || ContainsText(lbuf, L"Configuration Condition="))
+					add_PropLine(L"Config",			vstr, lst);
+				else if (ContainsText(lbuf, L"<ProjectType>"))
+					add_PropLine(L"ProjectType",		vstr, lst);
 			}
 		}
 		lst->Add(EmptyStr);
 	}
-	//ƒ\[ƒX
-	else if (test_FileExt(fext, ".cpp.pas.dfm.fmx.h")) {
-		UnicodeString fm_nam = ChangeFileExt(fnam, ".dfm");
-		if (!file_exists(fm_nam)) fm_nam = ChangeFileExt(fnam, ".fmx");
+	//ã‚½ãƒ¼ã‚¹
+	else if (test_FileExt(fext, L".cpp.pas.dfm.fmx.h")) {
+		UnicodeString fm_nam = ChangeFileExt(fnam, L".dfm");
+		if (!file_exists(fm_nam)) fm_nam = ChangeFileExt(fnam, L".fmx");
 		if (file_exists(fm_nam)) {
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			auto fbuf = std::make_unique<TStringList>();
 			fbuf->LoadFromFile(fm_nam);
 
-			std::unique_ptr<TStringList> ibuf(new TStringList());
+			auto ibuf = std::make_unique<TStringList>();
 			for (int i=0; i<fbuf->Count; i++) {
 				UnicodeString lbuf = Trim(fbuf->Strings[i]);
-				if (StartsText("object", lbuf)) {
+				if (StartsText(L"object", lbuf)) {
 					if (i>0) break;
-					add_PropLine(_T("Form Name"), get_tkn_m(lbuf, ' ', ':'), ibuf.get());
+					add_PropLine(L"Form Name", get_tkn_m(lbuf, L' ', L':'), ibuf.get());
 				}
 				else {
-					UnicodeString vnam = split_tkn(lbuf, " = ");
+					UnicodeString vnam = split_tkn(lbuf, L" = ");
 					UnicodeString vstr = exclude_quot(lbuf);
-					if (SameText(vnam, "Caption")) {
+					if (SameText(vnam, L"Caption")) {
 						UnicodeString cap_str;
 						while (!vstr.IsEmpty()) {
-							if (remove_top_s(vstr, '\'')) {
-								cap_str += split_tkn(vstr, '\'');
+							if (remove_top_s(vstr, L'\'')) {
+								cap_str += split_tkn(vstr, L'\'');
 							}
-							else if (vstr[1]=='#') {
-								UnicodeString tmp = split_tkn(vstr, '\'');
-								if (!vstr.IsEmpty()) vstr.Insert("'", 1);
+							else if (vstr[1]==L'#') {
+								UnicodeString tmp = split_tkn(vstr, L'\'');
+								if (!vstr.IsEmpty()) vstr.Insert(L"'", 1);
 								tmp.Delete(1, 1);
-								TStringDynArray c_lst = SplitString(tmp, "#");
+								TStringDynArray c_lst = SplitString(tmp, L"#");
 								UnicodeString tstr;
 								for (int j=0; j<c_lst.Length; j++) tstr += _TCHAR(c_lst[j].ToIntDef(0));
 								cap_str += tstr;
@@ -2017,7 +2139,7 @@ void get_BorlandInf(
 						}
 						vstr = cap_str;
 					}
-					else if (!contained_wd_i(_T("BorderStyle|ClientWidth|ClientHeight|Position"), vnam)) continue;
+					else if (!contained_wd_i(L"BorderStyle|ClientWidth|ClientHeight|Position", vnam)) continue;
 
 					add_PropLine(vnam, vstr, ibuf.get());
 				}
@@ -2033,26 +2155,27 @@ void get_BorlandInf(
 }
 
 //---------------------------------------------------------------------------
-//tags ƒtƒ@ƒCƒ‹î•ñ‚ğæ“¾
+//tags ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_TagsInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
 	if (!file_exists(fnam)) return;
 
-	std::unique_ptr<TStringList> fbuf(new TStringList());
+	auto fbuf = std::make_unique<TStringList>();
 	fbuf->LoadFromFile(fnam);
 	bool flag = false;
 	for (int i=0; i<fbuf->Count; i++) {
 		UnicodeString lbuf = fbuf->Strings[i];
-		if (remove_top_s(lbuf, "!_TAG_")) {
+		if (remove_top_s(lbuf, L"!_TAG_")) {
 			if (!flag) lst->Add(EmptyStr);
 			flag = true;
-			if (remove_top_s(lbuf, "PROGRAM_") || remove_top_s(lbuf, "FILE_")) {
+			if (remove_top_s(lbuf, L"PROGRAM_") || remove_top_s(lbuf, L"FILE_")) {
 				UnicodeString vnam = split_pre_tab(lbuf);
-				if (!SameText(vnam, "ENCODING")) {
-					UnicodeString vstr = ReplaceStr(ReplaceStr(lbuf, "\t//", ""), "\t"," ");
+				if (!SameText(vnam, L"ENCODING")) {
+					UnicodeString vstr = ReplaceStr(ReplaceStr(lbuf, L"\t//", L""), L"\t",L" ");
 					add_PropLine(vnam, vstr, lst);
 				}
 			}
@@ -2065,18 +2188,20 @@ void get_TagsInf(
 }
 
 //---------------------------------------------------------------------------
-//PDF‚Ìƒo[ƒWƒ‡ƒ“‚ğæ“¾
+//PDFã®ãƒãƒ¼ã‚¸ãƒ§ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_PdfVer(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList  *lst)		//[o] î•ñƒŠƒXƒg
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList  *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ
 {
+	if (!lst) return;
+
 	try {
 		if (!file_exists(fnam)) Abort();
 
-		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
 		UnicodeString lbuf = fsRead_char(fs.get(), 8);
-		if (StartsStr("%PDF-", lbuf)) add_PropLine(_T("PDFƒo[ƒWƒ‡ƒ“"), lbuf.SubString(6, 3).c_str(), lst);
+		if (StartsStr(L"%PDF-", lbuf)) add_PropLine(L"PDFãƒãƒ¼ã‚¸ãƒ§ãƒ³", lbuf.SubString(6, 3).c_str(), lst);
 	}
 	catch (...) {
 		;
@@ -2084,14 +2209,14 @@ void get_PdfVer(
 }
 
 //---------------------------------------------------------------------------
-//HTML•¶‘‚Ìƒwƒbƒ_•¶š—ñ‚ğæ“¾
+//HTMLæ–‡æ›¸ã®ãƒ˜ãƒƒãƒ€æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_html_header(UnicodeString fnam, int code_page)
 {
 	UnicodeString headstr;
 
 	try {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		if (code_page>0) {
 			std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(code_page));
 			fbuf->LoadFromFile(fnam, enc.get());
@@ -2100,7 +2225,7 @@ UnicodeString get_html_header(UnicodeString fnam, int code_page)
 			fbuf->LoadFromFile(fnam);
 		}
 
-		int p = pos_i("</HEAD>", fbuf->Text);
+		int p = pos_i(L"</HEAD>", fbuf->Text);
 		if (p>0) headstr = fbuf->Text.SubString(1, p + 6);
 	}
 	catch (...) {
@@ -2111,80 +2236,81 @@ UnicodeString get_html_header(UnicodeString fnam, int code_page)
 }
 
 //---------------------------------------------------------------------------
-//HTML•¶‘‚Ìƒwƒbƒ_î•ñ(charset, TITLE, META)‚ğæ“¾
+//HTMLæ–‡æ›¸ã®ãƒ˜ãƒƒãƒ€æƒ…å ±(charset, TITLE, META)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_HtmlInf(
-	UnicodeString fnam,		//HTMLƒtƒ@ƒCƒ‹–¼
-	TStringList *lst)		//[o] î•ñƒŠƒXƒg(–¼‘O=’l ‚ÌŒ`®‚ÅŠi”[)
+	UnicodeString fnam,		//HTMLãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst)		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ(åå‰=å€¤ ã®å½¢å¼ã§æ ¼ç´)
 {
+	if (!lst) return;
 	if (!file_exists(fnam)) return;
 
-	//ƒwƒbƒ_•”•ª‚ğæ“¾
+	//ãƒ˜ãƒƒãƒ€éƒ¨åˆ†ã‚’å–å¾—
 	UnicodeString headstr = get_html_header(fnam);
 	if (!headstr.IsEmpty()) {
 		UnicodeString itmbuf;
 
-		//•¶‘Œ^éŒ¾
-		UnicodeString dtd_str = get_tkn(get_tkn_r(headstr, "<!DOCTYPE "), '>');
-		int p = pos_i("//DTD ",  dtd_str);
-		if (p>0) dtd_str = get_tkn_m(dtd_str, "//DTD ", "//");
+		//æ–‡æ›¸å‹å®£è¨€
+		UnicodeString dtd_str = get_tkn(get_tkn_r(headstr, L"<!DOCTYPE "), L'>');
+		int p = pos_i(L"//DTD ",  dtd_str);
+		if (p>0) dtd_str = get_tkn_m(dtd_str, L"//DTD ", L"//");
 		if (!dtd_str.IsEmpty()) {
-			if (SameText(dtd_str, "html")) dtd_str = "HTML5";
-			lst->Add(itmbuf.sprintf(_T("%*s: %s"), FPRP_NAM_WD, _T("DOCTYPE"), dtd_str.c_str()));
+			if (SameText(dtd_str, L"html")) dtd_str = L"HTML5";
+			lst->Add(itmbuf.sprintf(L"%*s: %s", FPRP_NAM_WD, L"DOCTYPE", dtd_str.c_str()));
 		}
 
-		//charset ‚ğƒ`ƒFƒbƒN
+		//charset ã‚’ãƒã‚§ãƒƒã‚¯
 		UnicodeString charset;
-		p = pos_i("charset", headstr);
+		p = pos_i(L"charset", headstr);
 		if (p>0) {
 			UnicodeString tmp = headstr.SubString(p, headstr.Length() - p + 1);
-			tmp = get_tkn(get_tkn_m(tmp, '=', '>'), '/');
-			charset = Trim(ReplaceStr(tmp, "\"", ""));
+			tmp = get_tkn(get_tkn_m(tmp, L'=', L'>'), L'/');
+			charset = Trim(ReplaceStr(tmp, L"\"", L""));
 			if (!charset.IsEmpty())
-				lst->Add(itmbuf.sprintf(_T("%*s: %s"), FPRP_NAM_WD, _T("charset"), charset.c_str()));
+				lst->Add(itmbuf.sprintf(L"%*s: %s", FPRP_NAM_WD, L"charset", charset.c_str()));
 		}
 
-		//ƒGƒ“ƒR[ƒfƒBƒ“ƒO‚ğw’è‚µ‚ÄÄ“Ç‚İ‚İ
+		//ã‚¨ãƒ³ã‚³ãƒ¼ãƒ‡ã‚£ãƒ³ã‚°ã‚’æŒ‡å®šã—ã¦å†èª­ã¿è¾¼ã¿
 		if (!charset.IsEmpty()) {
 			int code_page = get_CodePageOfName(charset);
 			if (code_page>0) headstr = get_html_header(fnam, code_page);
 		}
 
-		//ƒRƒƒ“ƒg•”•ª‚ğíœ
+		//ã‚³ãƒ¡ãƒ³ãƒˆéƒ¨åˆ†ã‚’å‰Šé™¤
 		int p0, p1;
-		p0 = headstr.Pos("<!--");
+		p0 = headstr.Pos(L"<!--");
 		while (p0>0) {
-			p1 = headstr.Pos("-->");
+			p1 = headstr.Pos(L"-->");
 			if (p1>p0) {
 				headstr.Delete(p0, p1 - p0 + 3);
-				p0 = headstr.Pos("<!--");
+				p0 = headstr.Pos(L"<!--");
 			}
 			else {
-				headstr = headstr.SubString(1, p1 - 1);  break;
+				headstr = headstr.SubString(1, p0 - 1);  break;
 			}
 		}
 
-		//ƒ^ƒCƒgƒ‹
-		p0 = pos_i("<TITLE>",  headstr);
-		p1 = pos_i("</TITLE>", headstr);
+		//ã‚¿ã‚¤ãƒˆãƒ«
+		p0 = pos_i(L"<TITLE>",  headstr);
+		p1 = pos_i(L"</TITLE>", headstr);
 		if (p0>0 && p1>p0) {
 			UnicodeString tit = headstr.SubString(p0 + 7, p1 - p0 - 7);
-			if (!tit.IsEmpty()) lst->Add(itmbuf.sprintf(_T("%*s: %s"), FPRP_NAM_WD, _T("title"), tit.c_str()));
+			if (!tit.IsEmpty()) lst->Add(itmbuf.sprintf(L"%*s: %s", FPRP_NAM_WD, L"title", tit.c_str()));
 		}
 
-		//ƒƒ^î•ñ
-		std::unique_ptr<HtmConv> htmcnv(new HtmConv());
+		//ãƒ¡ã‚¿æƒ…å ±
+		auto htmcnv = std::make_unique<HtmConv>();
 		UnicodeString tmp = headstr;
 		while (!tmp.IsEmpty()) {
-			int p = tmp.Pos('<');  if (p==0) break;
+			int p = tmp.Pos(L'<');  if (p==0) break;
 			tmp.Delete(1, p - 1);
 			UnicodeString tstr = tmp;
-			p = tstr.Pos('>');  if (p==0) break;
+			p = tstr.Pos(L'>');  if (p==0) break;
 			tstr = tstr.SubString(1, p);
-			UnicodeString nstr = htmcnv->GetTagAtr(tstr, "META", _T("NAME"));
+			UnicodeString nstr = htmcnv->GetTagAtr(tstr, L"META", L"NAME");
 			if (!nstr.IsEmpty()) {
-				UnicodeString cstr = htmcnv->GetTagAtr(tstr, "META", _T("CONTENT"));
-				if (!cstr.IsEmpty()) lst->Add(itmbuf.sprintf(_T("%*s: %s"), FPRP_NAM_WD, nstr.c_str(), cstr.c_str()));
+				UnicodeString cstr = htmcnv->GetTagAtr(tstr, L"META", L"CONTENT");
+				if (!cstr.IsEmpty()) lst->Add(itmbuf.sprintf(L"%*s: %s", FPRP_NAM_WD, nstr.c_str(), cstr.c_str()));
 			}
 			tmp.Delete(1, tstr.Length());
 		}
@@ -2192,32 +2318,28 @@ void get_HtmlInf(
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌCRC32•¶š—ñ‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®CRC32æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_CRC32_str(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	bool only_1blk,			//æ“ª‚Ì‚PƒuƒƒbƒN(32KB)‚Ì‚İ	(default = false)
-	bool prc_msg)			//ƒƒbƒZ[ƒW‚ğˆ—				(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	bool only_1blk,			//å…ˆé ­ã®ï¼‘ãƒ–ãƒ­ãƒƒã‚¯(32KB)ã®ã¿	(default = false)
+	bool prc_msg)			//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’å‡¦ç†				(default = false)
 {
-	static uint32_t table[256];
-	static bool has_tbl = false;
+	uint32_t table[256];
 
-	//ƒe[ƒuƒ‹‚Ì‰Šú‰»
-	if (!has_tbl) {
-		for (int i=0; i<256; i++) {
-			uint32_t rem = i;
-			for (int j=0; j<8; j++) {
-				if (rem & 1) {
-					rem >>= 1;
-					rem ^= 0xedb88320;
-				}
-				else {
-					rem >>= 1;
-				}
+	//ãƒ†ãƒ¼ãƒ–ãƒ«ã®åˆæœŸåŒ–
+	for (int i=0; i<256; i++) {
+		uint32_t rem = i;
+		for (int j=0; j<8; j++) {
+			if (rem & 1) {
+				rem >>= 1;
+				rem ^= 0xedb88320;
 			}
-			table[i] = rem;
+			else {
+				rem >>= 1;
+			}
 		}
-		has_tbl = true;
+		table[i] = rem;
 	}
 
 	SetLastError(NO_ERROR);
@@ -2245,7 +2367,7 @@ UnicodeString get_CRC32_str(
 				}
 			}
 			crc32 ^= 0xFFFFFFFF;
-			ret_str.sprintf(_T("%08x"), crc32);
+			ret_str.sprintf(L"%08x", crc32);
 		}
 		catch (...) {
 			ret_str = EmptyStr;
@@ -2259,13 +2381,13 @@ UnicodeString get_CRC32_str(
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ÌƒnƒbƒVƒ…•¶š—ñ‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒãƒƒã‚·ãƒ¥æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_HashStr(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	ALG_ID algid,			//ƒAƒ‹ƒSƒŠƒYƒ€ CALG_MD5/ CALG_SHA1/ CALG_SHA_256/384/512
-	bool only_1blk,			//æ“ª‚Ì‚PƒuƒƒbƒN(32KB)‚Ì‚İ	(default = false)
-	bool prc_msg)			//ƒƒbƒZ[ƒW‚ğˆ—				(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	ALG_ID algid,			//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ  CALG_MD5/ CALG_SHA1/ CALG_SHA_256/384/512
+	bool only_1blk,			//å…ˆé ­ã®ï¼‘ãƒ–ãƒ­ãƒƒã‚¯(32KB)ã®ã¿	(default = false)
+	bool prc_msg)			//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’å‡¦ç†				(default = false)
 {
 	HCRYPTPROV hProv;
 	HCRYPTHASH hHash;
@@ -2278,9 +2400,13 @@ UnicodeString get_HashStr(
 	if (!::CryptAcquireContext(&hProv, NULL, NULL,
 		(algid==CALG_SHA_256 || algid==CALG_SHA_384 || algid==CALG_SHA_512)? PROV_RSA_AES : PROV_RSA_FULL,
 			CRYPT_VERIFYCONTEXT))
-				return EmptyStr;
+	{
+		::CloseHandle(hFile);
+		return EmptyStr;
+	}
 	if (!::CryptCreateHash(hProv, algid, 0, 0, &hHash)) {
 		::CryptReleaseContext(hProv, 0);
+		::CloseHandle(hFile);
 		return EmptyStr;
 	}
 
@@ -2300,11 +2426,12 @@ UnicodeString get_HashStr(
 					Abort();
 				}
 			}
-			DWORD dwHashLen;
+			DWORD dwHashLen = 0;
 			if (!::CryptGetHashParam(hHash, HP_HASHVAL, NULL, &dwHashLen, 0)) Abort();
+			if (dwHashLen==0) Abort();
 			std::unique_ptr<BYTE[]> pbHash(new BYTE[dwHashLen]);
 			if (!::CryptGetHashParam(hHash, HP_HASHVAL, pbHash.get(), &dwHashLen, 0)) Abort();
-			for (DWORD i=0; i<dwHashLen; i++) ret_str.cat_sprintf(_T("%02x"), pbHash[i]);
+			for (DWORD i=0; i<dwHashLen; i++) ret_str.cat_sprintf(L"%02x", pbHash[i]);
 		}
 		catch (...) {
 			ret_str = EmptyStr;
@@ -2324,9 +2451,9 @@ UnicodeString get_HashStr(
 //---------------------------------------------------------------------------
 UnicodeString get_HashStr(
 	UnicodeString fnam,
-	UnicodeString idstr,	//ƒAƒ‹ƒSƒŠƒYƒ€¯•Ê–¼
-	bool only_1blk,			//æ“ª‚Ì‚PƒuƒƒbƒN‚Ì‚İ	(default = false)
-	bool prc_msg)			//ƒƒbƒZ[ƒW‚ğˆ—		(default = false)
+	UnicodeString idstr,	//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ è­˜åˆ¥å
+	bool only_1blk,			//å…ˆé ­ã®ï¼‘ãƒ–ãƒ­ãƒƒã‚¯ã®ã¿	(default = false)
+	bool prc_msg)			//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’å‡¦ç†		(default = false)
 {
 	switch (idx_of_word_i(HASH_ID_STR, idstr)) {
 	case  0: return get_HashStr(fnam, CALG_MD5,		only_1blk, prc_msg);
@@ -2339,12 +2466,12 @@ UnicodeString get_HashStr(
 	}
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ÌƒnƒbƒVƒ…•¶š—ñ‚ğæ“¾
-//  ƒ}ƒ‹ƒ`ƒoƒCƒg•¶š‚ÍUTF-8‚Æ‚µ‚Äˆ—
+//æ–‡å­—åˆ—ã®ãƒãƒƒã‚·ãƒ¥æ–‡å­—åˆ—ã‚’å–å¾—
+//  ãƒãƒ«ãƒãƒã‚¤ãƒˆæ–‡å­—ã¯UTF-8ã¨ã—ã¦å‡¦ç†
 //---------------------------------------------------------------------------
 UnicodeString get_TextHashStr(
-	UnicodeString s,		//•¶š—ñ
-	ALG_ID algid)			//ƒAƒ‹ƒSƒŠƒYƒ€ CALG_MD5/ CALG_SHA1/ CALG_SHA_256/384/512
+	UnicodeString s,		//æ–‡å­—åˆ—
+	ALG_ID algid)			//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ  CALG_MD5/ CALG_SHA1/ CALG_SHA_256/384/512
 {
 	if (s.IsEmpty()) return EmptyStr;
 
@@ -2368,11 +2495,12 @@ UnicodeString get_TextHashStr(
 			std::unique_ptr<char[]> b_str(new char[b_len]);
 			if (::WideCharToMultiByte(CP_UTF8, 0, s.c_str(), s_len, b_str.get(), b_len, NULL, NULL)==0) Abort();
 			if (!::CryptHashData(hHash, (BYTE*)b_str.get(), b_len, 0)) Abort();
-			DWORD dwHashLen;
+			DWORD dwHashLen = 0;
 			if (!::CryptGetHashParam(hHash, HP_HASHVAL, NULL, &dwHashLen, 0)) Abort();
+			if (dwHashLen==0) Abort();
 			std::unique_ptr<BYTE[]> pbHash(new BYTE[dwHashLen]);
 			if (!::CryptGetHashParam(hHash, HP_HASHVAL, pbHash.get(), &dwHashLen, 0)) Abort();
-			for (DWORD i=0; i<dwHashLen; i++) ret_str.cat_sprintf(_T("%02x"), pbHash[i]);
+			for (DWORD i=0; i<dwHashLen; i++) ret_str.cat_sprintf(L"%02x", pbHash[i]);
 		}
 		catch (...) {
 			ret_str = EmptyStr;
@@ -2389,7 +2517,7 @@ UnicodeString get_TextHashStr(
 //---------------------------------------------------------------------------
 UnicodeString get_TextHashStr(
 	UnicodeString s,
-	UnicodeString idstr)	//ƒAƒ‹ƒSƒŠƒYƒ€¯•Ê–¼
+	UnicodeString idstr)	//ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ è­˜åˆ¥å
 {
 	switch (idx_of_word_i(HASH_ID_STR, idstr)) {
 	case  0: return get_TextHashStr(s, CALG_MD5);
@@ -2402,14 +2530,14 @@ UnicodeString get_TextHashStr(
 }
 
 //---------------------------------------------------------------------------
-//ƒI[ƒfƒBƒI/ƒrƒfƒIƒtƒ@ƒCƒ‹‚Ì’·‚³(ms)‚ğæ“¾
+//ã‚ªãƒ¼ãƒ‡ã‚£ã‚ª/ãƒ“ãƒ‡ã‚ªãƒ•ã‚¡ã‚¤ãƒ«ã®é•·ã•(ms)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_duration(UnicodeString fnam)
 {
 	int t = -1;
 	UnicodeString fext = get_extension(fnam);
 
-	if (test_FileExt(fext, ".cda")) {
+	if (test_FileExt(fext, L".cda")) {
 		int len;
 		if (get_CdaInf(fnam, NULL, &len)) t = len;
 	}
@@ -2418,69 +2546,74 @@ int get_duration(UnicodeString fnam)
 		if (get_FlacInf(fnam, NULL, &len)) t = len;
 	}
 	else if (test_MciSndExt(fext)) {
-		UnicodeString cmd;
-		cmd.sprintf(_T("open \"%s\" alias GETLENSND"), fnam.c_str());
+		static volatile LONG alias_serial = 0;
+		UnicodeString alias, cmd;
+		alias.sprintf(L"GETLENSND_%08X", static_cast<unsigned int>(::InterlockedIncrement(&alias_serial)));
+		cmd.sprintf(L"open \"%s\" alias %s", fnam.c_str(), alias.c_str());
 		if (::mciSendString(cmd.c_str(), NULL, 0, NULL)==0) {
-			::mciSendString(_T("set GETLENSND time format milliseconds"), NULL, 0, NULL);
-			_TCHAR rbuf[256];
-			if (::mciSendString(_T("status GETLENSND length"), rbuf, 255, NULL)==0)
+			cmd.sprintf(L"set %s time format milliseconds", alias.c_str());
+			::mciSendString(cmd.c_str(), NULL, 0, NULL);
+			_TCHAR rbuf[256] = {};
+			cmd.sprintf(L"status %s length", alias.c_str());
+			if (::mciSendString(cmd.c_str(), rbuf, 255, NULL)==0)
 				t = UnicodeString(rbuf).ToIntDef(0);
-			::mciSendString(_T("close GETLENSND"), NULL, 0, NULL);
+			cmd.sprintf(L"close %s", alias.c_str());
+			::mciSendString(cmd.c_str(), NULL, 0, NULL);
 		}
 	}
 
-	//ƒvƒƒpƒeƒB‚©‚çæ“¾
-	if (t==-1) t = usr_SH->get_Duration(fnam) * 1000;
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£ã‹ã‚‰å–å¾—
+	if (t==-1 && usr_SH) t = usr_SH->get_Duration(fnam) * 1000;
 
 	return t;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚ÉŠÖ‚·‚éŒx‚ğæ“¾
-//  –ß‚è’l: Œx”
+//ãƒ•ã‚¡ã‚¤ãƒ«åã«é–¢ã™ã‚‹è­¦å‘Šã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: è­¦å‘Šæ•°
 //---------------------------------------------------------------------------
 int get_filename_warn(
-	UnicodeString fnam,		//(ƒpƒX•t‚«)ƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg		(default = NULL)
-	bool is_dir)			//true = ƒfƒBƒŒƒNƒgƒŠ	(default = false);
+	UnicodeString fnam,		//(ãƒ‘ã‚¹ä»˜ã)ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ		(default = NULL)
+	bool is_dir)			//true = ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª	(default = false);
 {
-	std::unique_ptr<TStringList> wlst(new TStringList());
+	auto wlst = std::make_unique<TStringList>();
 	UnicodeString tmp;
 
-	//ƒpƒX–¼
-	if (fnam.Length()>=MAX_PATH)		add_WarnLine(tmp.sprintf(_T("ƒpƒX–¼‚ª’·‚·‚¬‚Ü‚·(%u)B"), fnam.Length()), wlst.get());
+	//ãƒ‘ã‚¹å
+	if (fnam.Length()>=MAX_PATH)		add_WarnLine(tmp.sprintf(L"ãƒ‘ã‚¹åãŒé•·ã™ãã¾ã™(%u)ã€‚", fnam.Length()), wlst.get());
 
-	//–¼‘O
+	//åå‰
 	UnicodeString nnam = ExtractFileName(fnam);
-	if (nnam.Length()>=256) 			add_WarnLine(tmp.sprintf(_T("–¼‘O‚ª’·‚·‚¬‚Ü‚·(%u)B"), nnam.Length()), wlst.get());
-	if (ContainsStr(nnam, L"\u202e"))	add_WarnLine("–¼‘O‚É§Œä•¶šuRLOv‚ªŠÜ‚Ü‚ê‚Ä‚¢‚Ü‚·B", wlst.get());
+	if (nnam.Length()>=256) 			add_WarnLine(tmp.sprintf(L"åå‰ãŒé•·ã™ãã¾ã™(%u)ã€‚", nnam.Length()), wlst.get());
+	if (ContainsStr(nnam, L"\u202e"))	add_WarnLine(L"åå‰ã«åˆ¶å¾¡æ–‡å­—ã€ŒRLOã€ãŒå«ã¾ã‚Œã¦ã„ã¾ã™ã€‚", wlst.get());
 
-	//å•”
+	//ä¸»éƒ¨
 	UnicodeString bnam = is_dir? nnam : get_base_name(fnam);
-	if (StartsStr(' ', bnam))			add_WarnLine("–¼‘O‚Ìæ“ª‚É‹ó”’‚ª‚ ‚è‚Ü‚·B", 		wlst.get());
-	if (StartsStr("@", bnam))			add_WarnLine("–¼‘O‚Ìæ“ª‚É‘SŠp‹ó”’‚ª‚ ‚è‚Ü‚·B", 	wlst.get());
+	if (StartsStr(L' ', bnam))			add_WarnLine(L"åå‰ã®å…ˆé ­ã«ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚", 		wlst.get());
+	if (StartsStr(L"ã€€", bnam))			add_WarnLine(L"åå‰ã®å…ˆé ­ã«å…¨è§’ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚", 	wlst.get());
 	if (bnam.Length()>1) {
-		if (EndsStr(' ', bnam))			add_WarnLine("–¼‘O‚Ì––”ö‚É‹ó”’‚ª‚ ‚è‚Ü‚·B", 		wlst.get());
-		if (EndsStr("@", bnam))		add_WarnLine("–¼‘O‚Ì––”ö‚É‘SŠp‹ó”’‚ª‚ ‚è‚Ü‚·B", 	wlst.get());
-		if (ContainsStr(bnam, "  "))	add_WarnLine("–¼‘O‚É˜A‘±‚µ‚½‹ó”’‚ªŠÜ‚Ü‚ê‚Ä‚¢‚Ü‚·B",wlst.get());
+		if (EndsStr(L' ', bnam))			add_WarnLine(L"åå‰ã®æœ«å°¾ã«ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚", 		wlst.get());
+		if (EndsStr(L"ã€€", bnam))		add_WarnLine(L"åå‰ã®æœ«å°¾ã«å…¨è§’ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚", 	wlst.get());
+		if (ContainsStr(bnam, L"  "))	add_WarnLine(L"åå‰ã«é€£ç¶šã—ãŸç©ºç™½ãŒå«ã¾ã‚Œã¦ã„ã¾ã™ã€‚",wlst.get());
 	}
 
 	UnicodeString s = check_EnvDepandChars(bnam);
-	if (!s.IsEmpty()) add_WarnLine(tmp.sprintf(_T("–¼‘O‚ÉŠÂ‹«ˆË‘¶•¶š‚ªŠÜ‚Ü‚ê‚Ä‚¢‚Ü‚·(%s)B"), s.c_str()), wlst.get());
+	if (!s.IsEmpty()) add_WarnLine(tmp.sprintf(L"åå‰ã«ç’°å¢ƒä¾å­˜æ–‡å­—ãŒå«ã¾ã‚Œã¦ã„ã¾ã™(%s)ã€‚", s.c_str()), wlst.get());
 
 	s = check_Surrogates(bnam);
-	if (!s.IsEmpty()) add_WarnLine(tmp.sprintf(_T("–¼‘O‚ÉƒTƒƒQ[ƒgƒyƒA‚ªŠÜ‚Ü‚ê‚Ä‚¢‚Ü‚·(%s)B"), s.c_str()), wlst.get());
+	if (!s.IsEmpty()) add_WarnLine(tmp.sprintf(L"åå‰ã«ã‚µãƒ­ã‚²ãƒ¼ãƒˆãƒšã‚¢ãŒå«ã¾ã‚Œã¦ã„ã¾ã™(%s)ã€‚", s.c_str()), wlst.get());
 
-	//Šg’£q
+	//æ‹¡å¼µå­
 	if (!is_dir) {
-		UnicodeString xnam = get_tkn_r(get_extension(fnam), '.');
-		if (StartsStr(' ', xnam))		add_WarnLine("Šg’£q‚Ìæ“ª‚É‹ó”’‚ª‚ ‚è‚Ü‚·B",		wlst.get());
-		if (StartsStr("@", xnam))		add_WarnLine("Šg’£q‚Ìæ“ª‚É‘SŠp‹ó”’‚ª‚ ‚è‚Ü‚·B",	wlst.get());
+		UnicodeString xnam = get_tkn_r(get_extension(fnam), L'.');
+		if (StartsStr(L' ', xnam))		add_WarnLine(L"æ‹¡å¼µå­ã®å…ˆé ­ã«ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚",		wlst.get());
+		if (StartsStr(L"ã€€", xnam))		add_WarnLine(L"æ‹¡å¼µå­ã®å…ˆé ­ã«å…¨è§’ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚",	wlst.get());
 
 		if (xnam.Length()>1) {
-			if (EndsStr(' ', xnam))		add_WarnLine("Šg’£q‚Ì––”ö‚É‹ó”’‚ª‚ ‚è‚Ü‚·B", 		wlst.get());
-			if (EndsStr("@", xnam))	add_WarnLine("Šg’£q‚Ì––”ö‚É‘SŠp‹ó”’‚ª‚ ‚è‚Ü‚·B",	wlst.get());
-			if (ContainsStr(xnam, "  "))	add_WarnLine("Šg’£q‚É˜A‘±‚µ‚½‹ó”’‚ªŠÜ‚Ü‚ê‚Ä‚¢‚Ü‚·B", wlst.get());
+			if (EndsStr(L' ', xnam))		add_WarnLine(L"æ‹¡å¼µå­ã®æœ«å°¾ã«ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚", 		wlst.get());
+			if (EndsStr(L"ã€€", xnam))	add_WarnLine(L"æ‹¡å¼µå­ã®æœ«å°¾ã«å…¨è§’ç©ºç™½ãŒã‚ã‚Šã¾ã™ã€‚",	wlst.get());
+			if (ContainsStr(xnam, L"  "))	add_WarnLine(L"æ‹¡å¼µå­ã«é€£ç¶šã—ãŸç©ºç™½ãŒå«ã¾ã‚Œã¦ã„ã¾ã™ã€‚", wlst.get());
 		}
 	}
 
@@ -2490,7 +2623,7 @@ int get_filename_warn(
 }
 
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€‚Ì”‚ğæ“¾
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ ã®æ•°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int get_ADS_count(UnicodeString fnam)
 {
@@ -2500,7 +2633,7 @@ int get_ADS_count(UnicodeString fnam)
 	HANDLE hFS = ::FindFirstStreamW(cv_ex_filename(fnam).c_str(), FindStreamInfoStandard, &sd, 0);
 	if (hFS!=INVALID_HANDLE_VALUE) {
 		do {
-			if (!SameStr(sd.cStreamName, "::$DATA")) cnt++;
+			if (!SameStr(sd.cStreamName, L"::$DATA")) cnt++;
 		} while (::FindNextStreamW(hFS, &sd));
 		::FindClose(hFS);
 	}
@@ -2509,34 +2642,36 @@ int get_ADS_count(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€î•ñ‚ğæ“¾
+//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void get_ADS_Inf(UnicodeString fnam, TStringList *lst)
 {
+	if (!lst) return;
+
 	WIN32_FIND_STREAM_DATA sd;
-	HANDLE hFS = ::FindFirstStreamW(fnam.c_str(), FindStreamInfoStandard, &sd, 0);
+	HANDLE hFS = ::FindFirstStreamW(cv_ex_filename(fnam).c_str(), FindStreamInfoStandard, &sd, 0);
 	if (hFS!=INVALID_HANDLE_VALUE) {
 		__int64 total = 0;
 		int cnt = 0;
 		do {
-			UnicodeString snam = get_tkn(sd.cStreamName, ":$DATA");
-			remove_top_s(snam, ':');
+			UnicodeString snam = get_tkn(sd.cStreamName, L":$DATA");
+			remove_top_s(snam, L':');
 			if (!snam.IsEmpty()) {
-				__int64 sz = ((__int64)sd.StreamSize.HighPart<<32) + sd.StreamSize.LowPart;
+				__int64 sz = sd.StreamSize.QuadPart;
 				total += sz;
-				UnicodeString lbuf = get_PropTitle(UnicodeString().sprintf(_T("ƒXƒgƒŠ[ƒ€%u"), ++cnt));
-				lst->Add(lbuf.cat_sprintf(_T("%-18s  (%s)"), snam.c_str(), FormatFloat(",0", (double)sz).c_str()));
-				//Zone.Identifier ‚Ì“à—e
-				if (SameText(snam, "Zone.Identifier")) {
+				UnicodeString lbuf = get_PropTitle(UnicodeString().sprintf(L"ã‚¹ãƒˆãƒªãƒ¼ãƒ %u", ++cnt));
+				lst->Add(lbuf.cat_sprintf(L"%-18s  (%s)", snam.c_str(), FormatFloat(L",0", (double)sz).c_str()));
+				//Zone.Identifier ã®å†…å®¹
+				if (SameText(snam, L"Zone.Identifier")) {
 					try {
-						std::unique_ptr<TFileStream>   fs(new TFileStream(fnam + ":" + snam, fmOpenRead | fmShareDenyNone));
-						std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+						auto fs = std::make_unique<TFileStream>(fnam + L":" + snam, fmOpenRead | fmShareDenyNone);
+						auto ms = std::make_unique<TMemoryStream>();
 						ms->CopyFrom(fs.get(), fs->Size);
 						int code_page = get_MemoryCodePage(ms.get());
 						if (code_page>0) {
 							std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(code_page));
 							ms->Seek(0, soFromBeginning);
-							std::unique_ptr<TStringList> fbuf(new TStringList());
+							auto fbuf = std::make_unique<TStringList>();
 							fbuf->LoadFromStream(ms.get(), enc.get());
 							for (int i=0; i<fbuf->Count; i++) add_PropLine(null_TCHAR, fbuf->Strings[i], lst);
 						}
@@ -2545,16 +2680,15 @@ void get_ADS_Inf(UnicodeString fnam, TStringList *lst)
 						;
 					}
 				}
-				else if (SameText(":" + snam, THUMB_TXT_ADS)) {
+				else if (SameText(L":" + snam, THUMB_TXT_ADS)) {
 					UnicodeString lbuf = get_top_line(fnam + THUMB_TXT_ADS, 65001);
 					if (!lbuf.IsEmpty()) add_PropLine(null_TCHAR, lbuf, lst);
 				}
-				else if (SameText(":" + snam, NYANFIDEF_ADS)) {
-					std::unique_ptr<TStringList> fbuf(new TStringList());
+				else if (SameText(L":" + snam, NYANFIDEF_ADS)) {
 					UnicodeString anam = fnam + NYANFIDEF_ADS;
 					if (file_exists(anam)) {
 						try {
-							std::unique_ptr<TStringList> fbuf(new TStringList());
+							auto fbuf = std::make_unique<TStringList>();
 							fbuf->LoadFromFile(anam);
 							for (int i=0; i<fbuf->Count; i++) add_PropLine(null_TCHAR, fbuf->Strings[i], lst);
 						}
@@ -2568,20 +2702,20 @@ void get_ADS_Inf(UnicodeString fnam, TStringList *lst)
 		::FindClose(hFS);
 
 		if (cnt>1) {
-			lst->Add(get_PropTitle(_T("‡ŒvƒTƒCƒY")).cat_sprintf(_T("%s (%s)"),
+			lst->Add(get_PropTitle(L"åˆè¨ˆã‚µã‚¤ã‚º").cat_sprintf(L"%s (%s)",
 						get_size_str_G(total, 10, 2, 1).c_str(), get_size_str_B(total, 0).c_str()));
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ğg—p’†‚ÌƒvƒƒZƒXˆê——‚ğæ“¾
-//  –ß‚è’l: g—p’†‚ÌƒvƒƒZƒX”
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ä½¿ç”¨ä¸­ã®ãƒ—ãƒ­ã‚»ã‚¹ä¸€è¦§ã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: ä½¿ç”¨ä¸­ã®ãƒ—ãƒ­ã‚»ã‚¹æ•°
 //---------------------------------------------------------------------------
 int get_ProcessingInf(
-	UnicodeString fnam,		//‘ÎÛƒtƒ@ƒCƒ‹–¼
-	TStringList *lst,		//[o] î•ñƒŠƒXƒg		(default = NULL)
-	bool only_fnam)			//Àsƒtƒ@ƒCƒ‹–¼‚Ì‚İ	(default = false)
+	UnicodeString fnam,		//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *lst,		//[o] æƒ…å ±ãƒªã‚¹ãƒˆ		(default = NULL)
+	bool only_fnam)			//å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«åã®ã¿	(default = false)
 {
 	int ret_cnt = 0;
 
@@ -2594,46 +2728,51 @@ int get_ProcessingInf(
 			UINT  nProcInfoNeeded = 0;
 			UINT  nProcInfo 	  = 0;
 			if (RmGetList(dwSession, &nProcInfoNeeded, &nProcInfo, NULL, &dwReason)==ERROR_MORE_DATA) {
-				ret_cnt = nProcInfo = nProcInfoNeeded;
-				if (ret_cnt>0 && lst) {
+				nProcInfo = nProcInfoNeeded;
+				if (nProcInfo>0 && lst) {
 					std::unique_ptr<RM_PROCESS_INFO[]> rm_pi(new RM_PROCESS_INFO[nProcInfoNeeded]);
 					if (RmGetList(dwSession, &nProcInfoNeeded, &nProcInfo, rm_pi.get(), &dwReason)==ERROR_SUCCESS) {
+						ret_cnt = nProcInfo;
 						UnicodeString tmp;
 						for (unsigned int i=0; i<nProcInfo; i++) {
 							if (i>0 && !only_fnam) lst->Add(EmptyStr);
 
 							if (!only_fnam)
-								add_PropLine(tmp.sprintf(_T("%2uFƒvƒƒZƒX–¼"), i + 1), Trim(rm_pi[i].strAppName).c_str(), lst);
+								add_PropLine(tmp.sprintf(L"%2uï¼šãƒ—ãƒ­ã‚»ã‚¹å", i + 1), Trim(rm_pi[i].strAppName).c_str(), lst);
 
 							int pid = rm_pi[i].Process.dwProcessId;
 							HANDLE hProcess = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 							if (hProcess) {
 								_TCHAR sbuf[MAX_PATH];
 								DWORD sz = MAX_PATH;
-								UnicodeString fnam = ::QueryFullProcessImageName(hProcess, 0, sbuf, &sz)? sbuf : _T("");
+								UnicodeString fnam = ::QueryFullProcessImageName(hProcess, 0, sbuf, &sz)? sbuf : L"";
 								::CloseHandle(hProcess);
 								if (!fnam.IsEmpty()) {
 									if (only_fnam)
 										lst->Add(fnam);
 									else
-										add_PropLine(_T("Àsƒtƒ@ƒCƒ‹"), fnam, lst, LBFLG_PATH_FIF);
+										add_PropLine(L"å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«", fnam, lst, LBFLG_PATH_FIF);
 								}
 							}
 
+							tmp = L"Unknown";
 							switch (rm_pi[i].ApplicationType) {
-							case RmUnknownApp: 	tmp = "UnknownApp";	break;
-							case RmMainWindow:	tmp = "MainWindow";	break;
-							case RmOtherWindow:	tmp = "OtherWindow";break;
-							case RmService:		tmp = "Service"; 	break;
-							case RmExplorer:	tmp = "Explorer";	break;
-							case RmConsole:		tmp = "Console";	break;
-							case RmCritical:	tmp = "Critical";	break;
+							case RmUnknownApp: 	tmp = L"UnknownApp";	break;
+							case RmMainWindow:	tmp = L"MainWindow";	break;
+							case RmOtherWindow:	tmp = L"OtherWindow";break;
+							case RmService:		tmp = L"Service"; 	break;
+							case RmExplorer:	tmp = L"Explorer";	break;
+							case RmConsole:		tmp = L"Console";	break;
+							case RmCritical:	tmp = L"Critical";	break;
 							}
 
 							if (!only_fnam)
-								add_PropLine(_T("ƒvƒƒZƒXID"), tmp.sprintf(_T("%u (Type=%s)"), pid, tmp.c_str()), lst);
+								add_PropLine(L"ãƒ—ãƒ­ã‚»ã‚¹ID", tmp.sprintf(L"%u (Type=%s)", pid, tmp.c_str()), lst);
 						}
 					}
+				}
+				else if (!lst) {
+					ret_cnt = nProcInfoNeeded;
 				}
 			}
 		}
@@ -2643,7 +2782,7 @@ int get_ProcessingInf(
 	return ret_cnt;
 }
 //---------------------------------------------------------------------------
-//Šg’£q‚ÉŠÖ˜A•t‚¯‚ç‚ê‚½Àsƒtƒ@ƒCƒ‹‚ğæ“¾
+//æ‹¡å¼µå­ã«é–¢é€£ä»˜ã‘ã‚‰ã‚ŒãŸå®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_AssocExeName(UnicodeString fext)  
 {  
@@ -2653,7 +2792,7 @@ UnicodeString get_AssocExeName(UnicodeString fext)
 	if (::AssocQueryString(
 		ASSOCF_INIT_DEFAULTTOSTAR|ASSOCF_INIT_DEFAULTTOFOLDER,
 		ASSOCSTR_EXECUTABLE,
-		fext.c_str(), _T("open"), pszFile, &dwOut)==S_OK)
+		fext.c_str(), L"open", pszFile, &dwOut)==S_OK)
 	{
 		xnam = pszFile;
 	}

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  É^ÉXÉNÉ}ÉlÅ[ÉWÉÉ													//
+//  „Çø„Çπ„ÇØ„Éû„Éç„Éº„Ç∏„É£													//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -10,7 +10,18 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TTaskManDlg *TaskManDlg = NULL;
+TTaskManDlg *TaskManDlg = nullptr;
+
+namespace {
+int GetTaskGridTaskCount()
+{
+	int count = std::max(0, std::min(MaxTasks, MAX_TASK_THREAD));
+	for (int i=MAX_TASK_THREAD - 1; i>=0; i--) {
+		if (TaskThread[i]) return std::max(count, i + 1);
+	}
+	return count;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TTaskManDlg::TTaskManDlg(TComponent* Owner)
@@ -20,7 +31,7 @@ __fastcall TTaskManDlg::TTaskManDlg(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::FormCreate(TObject *Sender)
 {
-	GridScrPanel = new UsrScrollPanel(GridPanel, TaskGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	GridScrPanel = std::make_unique<UsrScrollPanel>(GridPanel, TaskGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 }
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::FormShow(TObject *Sender)
@@ -31,13 +42,13 @@ void __fastcall TTaskManDlg::FormShow(TObject *Sender)
 
 	TStringGrid *gp = TaskGrid;
 	InitializeListGrid(gp);
-	InitializeListHeader(TaskHeader, _T("#|É^ÉXÉN|è⁄ç◊|éc|èÛë‘|åoâﬂéûä‘"));
+	InitializeListHeader(TaskHeader, L"#|„Çø„Çπ„ÇØ|Ë©≥Á¥∞|ÊÆã|Áä∂ÊÖã|ÁµåÈÅéÊôÇÈñì");
 	IniFile->LoadGridColWidth(gp, 6, 30,80,200,60,100,100);
 	set_HeaderFromGrid(gp, TaskHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
 	RsrCellHi = get_FontHeightMgnS(gp->Font, ListInterLn);
-	int maxn  = get_MaxTaskCount();
+	int maxn  = GetTaskGridTaskCount();
 	gp->DefaultRowHeight = RsrCellHi * 2 + SCALED_THIS(4);
 	gp->RowCount = maxn + TaskReserveList->Count;
 	for (int i=0; i<gp->RowCount; i++) if (i>=maxn) gp->RowHeights[i] = RsrCellHi;
@@ -60,12 +71,6 @@ void __fastcall TTaskManDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SaveGridColWidth(TaskGrid);
 }
 //---------------------------------------------------------------------------
-void __fastcall TTaskManDlg::FormDestroy(TObject *Sender)
-{
-	delete GridScrPanel;
-}
-
-//---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	SpecialKeyProc(this, Key, Shift);
@@ -85,7 +90,7 @@ void __fastcall TTaskManDlg::TaskHeaderSectionResize(THeaderControl *HeaderContr
 	GridScrPanel->UpdateKnob();
 }
 //---------------------------------------------------------------------------
-//ÉwÉbÉ_ÇÃï`âÊ
+//„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::TaskHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -94,7 +99,7 @@ void __fastcall TTaskManDlg::TaskHeaderDrawSection(THeaderControl *HeaderControl
 }
 
 //---------------------------------------------------------------------------
-//É^ÉCÉ}Å[èàóù
+//„Çø„Ç§„Éû„ÉºÂá¶ÁêÜ
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 {
@@ -103,9 +108,14 @@ void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 	cv->Font->Assign(gp->Font);
 
 	int total_speed = 0;
-	int maxn = get_MaxTaskCount();
+	int maxn = GetTaskGridTaskCount();
+	int row_count = maxn + TaskReserveList->Count;
+	if (gp->RowCount!=row_count) {
+		gp->RowCount = row_count;
+		GridScrPanel->UpdateKnob();
+	}
 
-	//çÇÇ≥í≤êÆ
+	//È´ò„ÅïË™øÊï¥
 	bool changeed = false;
 	for (int i=0; i<gp->RowCount; i++) {
 		int r_hi = (i<maxn)? gp->DefaultRowHeight : RsrCellHi;
@@ -121,14 +131,14 @@ void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 		if (idx<maxn) {
 			TTaskThread *tp = TaskThread[idx];
 			if (tp) {
-				//ÉRÉ}ÉìÉh
+				//„Ç≥„Éû„É≥„Éâ
 				gp->Cells[1][i] = TaskCmdList->Values[tp->CmdName];
-				//è⁄ç◊
-				UnicodeString sdir = ContainsStr(tp->Config->InfStr, "\\ ---> ")? get_tkn(tp->Config->InfStr, " ---> ") :
+				//Ë©≥Á¥∞
+				UnicodeString sdir = ContainsStr(tp->Config->InfStr, L"\\ ---> ")? get_tkn(tp->Config->InfStr, L" ---> ") :
 							  SameText(tp->Config->InfStr, tp->Config->DistPath)? tp->Config->DistPath : EmptyStr;
 				UnicodeString finf = tp->CurFileName;
 				finf = (!sdir.IsEmpty() && StartsText(sdir, finf))? get_tkn_r(finf, sdir) : ExtractFileName(finf);
-				if (tp->CurTotalSize>0) finf.cat_sprintf(_T("  (%s)"), get_size_str_T(tp->CurTotalSize, SizeDecDigits).c_str());
+				if (tp->CurTotalSize>0) finf.cat_sprintf(L"  (%s)", get_size_str_T(tp->CurTotalSize, SizeDecDigits).c_str());
 				UnicodeString pnam = ExtractFilePath(finf);
 				if (!pnam.IsEmpty()) {
 					finf   = get_tkn_r(finf, pnam);
@@ -136,34 +146,34 @@ void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 					finf   = get_MiniPathName(pnam, wd, cv->Font) + finf;
 				}
 				UnicodeString cell_str;
-				cell_str.sprintf(_T("%s\t%s"), yen_to_delimiter(tp->Config->InfStr).c_str(), finf.c_str());
+				cell_str.sprintf(L"%s\t%s", yen_to_delimiter(tp->Config->InfStr).c_str(), finf.c_str());
 				gp->Cells[2][i] = cell_str;
-				//éc
+				//ÊÆã
 				cell_str = tp->Config->TaskList->Count;
-				if (tp->SubCount>0) cell_str.cat_sprintf(_T("\t%u"), tp->SubCount);
+				if (tp->SubCount>0) cell_str.cat_sprintf(L"\t%u", tp->SubCount);
 				gp->Cells[3][i] = cell_str;
-				//èÛë‘
-				cell_str = tp->TaskPause? "àÍíUí‚é~íÜ" :
-						   tp->TaskCancel? "íÜífóvãÅíÜ" :
-						   (tp->PreCount>0)? "èÄîıíÜ" :
-						   tp->TaskIsFast?  "çÇë¨é¿çsíÜ" : "é¿çsíÜ";
+				//Áä∂ÊÖã
+				cell_str = tp->TaskPause? L"‰∏ÄÊó¶ÂÅúÊ≠¢‰∏≠" :
+						  tp->TaskCancel? L"‰∏≠Êñ≠Ë¶ÅÊ±Ç‰∏≠" :
+						    (tp->PreCount>0)? L"Ê∫ñÂÇô‰∏≠" :
+						 tp->TaskIsFast?  L"È´òÈÄüÂÆüË°å‰∏≠" : L"ÂÆüË°å‰∏≠";
 				if (tp->PreCount>0) {
-					cell_str.cat_sprintf(_T("\t%u"), tp->PreCount);
+					cell_str.cat_sprintf(L"\t%u", tp->PreCount);
 				}
 				else if (!tp->CurFileName.IsEmpty() && tp->CurProgress>=0) {
-					cell_str.cat_sprintf(_T("\t%3u%%"), (int)(tp->CurProgress*100));
+					cell_str.cat_sprintf(L"\t%3u%%", (int)(tp->CurProgress*100));
 					if (tp->Speed>0) {
-						cell_str.cat_sprintf(_T("  (%s/ïb)"), get_size_str_T(tp->Speed*1000, 1).c_str());
+						cell_str.cat_sprintf(L"  (%s/Áßí)", get_size_str_T(tp->Speed*1000, 1).c_str());
 						total_speed += tp->Speed;
 					}
 				}
 				gp->Cells[4][i] = cell_str;
-				//åoâﬂéûä‘
+				//ÁµåÈÅéÊôÇÈñì
 				cell_str = mSecToTStr(::GetTickCount() - tp->StartCount, false);
 				if (tp->RemCount>0) {
 					UnicodeString rt_str = mSecToTStr(tp->RemCount, false);
-					remove_top_text(rt_str, "00:");
-					cell_str.cat_sprintf(_T("\t(écÇË %s)"), rt_str.c_str());
+					remove_top_text(rt_str, L"00:");
+					cell_str.cat_sprintf(L"\t(ÊÆã„Çä %s)", rt_str.c_str());
 				}
 				gp->Cells[5][i] = cell_str;
 			}
@@ -172,15 +182,20 @@ void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 			}
 		}
 		else {
-			//ó\ñÒ
-			idx -= (get_MaxTaskCount());
+			//‰∫àÁ¥Ñ
+			idx -= maxn;
 			if (idx<TaskReserveList->Count) {
 				TaskConfig *cp = TaskReserveList->Items[idx];
-				gp->Cells[1][i] = TaskCmdList->Values[get_pre_tab(cp->TaskList->Strings[0])];
-				gp->Cells[2][i] = cp->InfStr;
-				gp->Cells[3][i] = EmptyStr;
-				gp->Cells[4][i] = RsvSuspended? "ï€óØíÜ" : "ë“ã@íÜ";
-				gp->Cells[5][i] = EmptyStr;
+				if (cp && cp->TaskList && cp->TaskList->Count>0) {
+					gp->Cells[1][i] = TaskCmdList->Values[get_pre_tab(cp->TaskList->Strings[0])];
+					gp->Cells[2][i] = cp->InfStr;
+					gp->Cells[3][i] = EmptyStr;
+					gp->Cells[4][i] = RsvSuspended? L"‰øùÁïô‰∏≠" : L"ÂæÖÊ©ü‰∏≠";
+					gp->Cells[5][i] = EmptyStr;
+				}
+				else {
+					clear_GridRow(gp, i, 1);
+				}
 			}
 			else {
 				clear_GridRow(gp, i, 1);
@@ -188,22 +203,22 @@ void __fastcall TTaskManDlg::Timer1Timer(TObject *Sender)
 		}
 	}
 
-	UnicodeString hstr = "èÛë‘";
-	if (total_speed>0) hstr.cat_sprintf(_T("    (%s/ïb)"), get_size_str_T(total_speed*1000, 1).c_str());
+	UnicodeString hstr = "Áä∂ÊÖã";
+	if (total_speed>0) hstr.cat_sprintf(L"    (%s/Áßí)", get_size_str_T(total_speed*1000, 1).c_str());
 	TaskHeader->Sections->Items[4]->Text = hstr;
 }
 
 //---------------------------------------------------------------------------
 TTaskThread * __fastcall TTaskManDlg::get_CurTask()
 {
-	TTaskThread *tp = NULL;
+	TTaskThread *tp = nullptr;
 	int idx = TaskGrid->Row;
-	if (idx>=0 && idx<get_MaxTaskCount()) tp = TaskThread[idx];
+	if (idx>=0 && idx<GetTaskGridTaskCount()) tp = TaskThread[idx];
 	return tp;
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇÃï`âÊ
+//‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::TaskGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
@@ -215,7 +230,7 @@ void __fastcall TTaskManDlg::TaskGridDrawCell(TObject *Sender, System::LongInt A
 	cv->Font->Assign(gp->Font);
 
 	int idx  = ARow;
-	int maxn = get_MaxTaskCount();
+	int maxn = GetTaskGridTaskCount();
 
 	TColor fg;
 	if (idx<maxn) {
@@ -240,7 +255,7 @@ void __fastcall TTaskManDlg::TaskGridDrawCell(TObject *Sender, System::LongInt A
 	TRect rc = Rect;
 	UnicodeString cellstr;
 	if (ACol==0)
-		cellstr = (ACol<maxn)? UnicodeString(ARow + 1) : EmptyStr;
+		cellstr = (ARow<maxn)? UnicodeString(ARow + 1) : EmptyStr;
 	else
 		cellstr = gp->Cells[ACol][ARow];
 
@@ -248,9 +263,9 @@ void __fastcall TTaskManDlg::TaskGridDrawCell(TObject *Sender, System::LongInt A
 	for (int i=0; i<l_lst.Length; i++) {
 		if (ACol==3) xp = Rect.Right - cv->TextWidth(l_lst[i]) - SCALED_THIS(4);
 		cv->TextRect(rc, xp, yp, l_lst[i]);
-		if (ACol==4 && i==1 && ContainsStr(l_lst[i], "%")) {
-			//êiíªÉoÅ[
-			int prg = get_tkn(l_lst[i], '%').ToIntDef(-1);
+		if (ACol==4 && i==1 && ContainsStr(l_lst[i], L"%")) {
+			//ÈÄ≤Êçó„Éê„Éº
+			int prg = get_tkn(l_lst[i], L'%').ToIntDef(-1);
 			if (prg>=0) {
 				TRect rc_f	 = Rect;
 				rc_f.Left	+= SCALED_THIS(4);
@@ -263,12 +278,12 @@ void __fastcall TTaskManDlg::TaskGridDrawCell(TObject *Sender, System::LongInt A
 		rc.Top += l_hi;
 		yp	   += l_hi;
 	}
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	draw_GridCursor(gp, Rect, ARow, State);
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇ≈ÇÃÉLÅ[ëÄçÏ
+//‰∏ÄË¶ß„Åß„ÅÆ„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::TaskGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -276,18 +291,18 @@ void __fastcall TTaskManDlg::TaskGridKeyDown(TObject *Sender, WORD &Key, TShiftS
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	UnicodeString CmdStr = Key_to_CmdF(KeyStr);
 
-	//ÉJÅ[É\Éãà⁄ìÆ
+	//„Ç´„Éº„ÇΩ„É´ÁßªÂãï
 	if (GridCursorMove(CmdStr, gp))	;
-	//ï¬Ç∂ÇÈ
+	//Èñâ„Åò„Çã
 	else if (SameText(CmdStr, "ReturnList")) ModalResult = mrCancel;
-	//íÜé~
+	//‰∏≠Ê≠¢
 	else if (equal_DEL(KeyStr) || SameText(CmdStr, "Delete")) CancelTaskAction->Execute();
 
 	if (!is_DialogKey(Key)) Key = 0;
 }
 
 //---------------------------------------------------------------------------
-//É^ÉXÉNÇÃíÜé~
+//„Çø„Çπ„ÇØ„ÅÆ‰∏≠Ê≠¢
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::CancelTaskActionExecute(TObject *Sender)
 {
@@ -296,7 +311,7 @@ void __fastcall TTaskManDlg::CancelTaskActionExecute(TObject *Sender)
 		tp->TaskCancel = true;
 	}
 	else {
-		int idx = TaskGrid->Row - get_MaxTaskCount();
+		int idx = TaskGrid->Row - GetTaskGridTaskCount();
 		if (idx>=0 && idx<TaskReserveList->Count) {
 			delete TaskReserveList->Items[idx];
 			TaskReserveList->Delete(idx);
@@ -311,16 +326,16 @@ void __fastcall TTaskManDlg::CancelTaskActionUpdate(TObject *Sender)
 		((TAction*)Sender)->Enabled = !tp->TaskCancel;
 	}
 	else {
-		int idx = TaskGrid->Row - get_MaxTaskCount();
+		int idx = TaskGrid->Row - GetTaskGridTaskCount();
 		((TAction*)Sender)->Enabled = (idx>=0 && idx<TaskReserveList->Count);
 	}
 }
 //---------------------------------------------------------------------------
-//ëSÉ^ÉXÉNÇÃíÜé~
+//ÂÖ®„Çø„Çπ„ÇØ„ÅÆ‰∏≠Ê≠¢
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::CanTaskAllActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(_T("Ç∑Ç◊ÇƒÇÃÉ^ÉXÉNÇíÜé~ÇµÇ‹Ç∑Ç©?")))
+	if (msgbox_Sure(L"„Åô„Åπ„Å¶„ÅÆ„Çø„Çπ„ÇØ„Çí‰∏≠Ê≠¢„Åó„Åæ„Åô„Åã?"))
 		NyanFiForm->CancelAllTaskAction->Execute();
 }
 //---------------------------------------------------------------------------
@@ -330,7 +345,7 @@ void __fastcall TTaskManDlg::CanTaskAllActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//àÍíUí‚é~
+//‰∏ÄÊó¶ÂÅúÊ≠¢
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::PauseActionExecute(TObject *Sender)
 {
@@ -344,7 +359,7 @@ void __fastcall TTaskManDlg::PauseActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = tp? !tp->TaskPause : false;
 }
 //---------------------------------------------------------------------------
-//çƒäJ
+//ÂÜçÈñã
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::RestartActionExecute(TObject *Sender)
 {
@@ -359,7 +374,7 @@ void __fastcall TTaskManDlg::RestartActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ó\ñÒçÄñ⁄ÇÃï€óØ
+//‰∫àÁ¥ÑÈ†ÖÁõÆ„ÅÆ‰øùÁïô
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::SuspendActionExecute(TObject *Sender)
 {
@@ -368,39 +383,38 @@ void __fastcall TTaskManDlg::SuspendActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::SuspendActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Caption = RsvSuspended? "âèú(&U)" : "ï€óØ(&U)";
+	((TAction*)Sender)->Caption = RsvSuspended? L"Ëß£Èô§(&U)" : L"‰øùÁïô(&U)";
 }
 
 //---------------------------------------------------------------------------
-//ï€óØó\ñÒçÄñ⁄ÇÃäJén
+//‰øùÁïô‰∫àÁ¥ÑÈ†ÖÁõÆ„ÅÆÈñãÂßã
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::StartActionExecute(TObject *Sender)
 {
 	int idx  = TaskGrid->Row;
-	int maxn = get_MaxTaskCount();
+	int maxn = GetTaskGridTaskCount();
 	if (idx>=maxn) StartReserve(idx - maxn);
 }
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::StartActionUpdate(TObject *Sender)
 {
-	int idx = TaskGrid->Row - get_MaxTaskCount();
+	int idx = TaskGrid->Row - GetTaskGridTaskCount();
 	((TAction*)Sender)->Enabled = RsvSuspended && has_EmptyTask() && idx>=0 && idx<TaskReserveList->Count;
 }
 //---------------------------------------------------------------------------
-//ï€óØó\ñÒçÄñ⁄ÇÃäÑÇËçûÇ›é¿çs
+//‰øùÁïô‰∫àÁ¥ÑÈ†ÖÁõÆ„ÅÆÂâ≤„ÇäËæº„ÅøÂÆüË°å
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::ExtStartActionExecute(TObject *Sender)
 {
 	TStringGrid *gp = TaskGrid;
 	int idx  = gp->Row;
-	int maxn = get_MaxTaskCount();
+	int maxn = GetTaskGridTaskCount();
 	if (idx>=maxn) StartReserve(idx - maxn, true);
 }
 //---------------------------------------------------------------------------
 void __fastcall TTaskManDlg::ExtStartActionUpdate(TObject *Sender)
 {
-	int idx = TaskGrid->Row - get_MaxTaskCount();
+	int idx = TaskGrid->Row - GetTaskGridTaskCount();
 	((TAction*)Sender)->Enabled = has_EmptyTask(true) && idx>=0 && idx<TaskReserveList->Count;
 }
 //---------------------------------------------------------------------------
-

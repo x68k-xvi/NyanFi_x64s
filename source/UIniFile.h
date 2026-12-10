@@ -1,12 +1,13 @@
-/**
+Ôªø/**
  * @file UIniFile.h
- * @brief INIÉtÉ@ÉCÉãèàóùÉNÉâÉX
+ * @brief INI„Éï„Ç°„Ç§„É´Âá¶ÁêÜ„ÇØ„É©„Çπ
  */
 //---------------------------------------------------------------------------
 #ifndef UsrIniFileH
 #define UsrIniFileH
 
 //---------------------------------------------------------------------------
+#include <memory>
 #include <Vcl.Grids.hpp>
 
 //----------------------------------------------------------------------
@@ -15,26 +16,29 @@ extern UnicodeString SCT_Option;
 
 //----------------------------------------------------------------------
 /**
- * @brief INIÉtÉ@ÉCÉãèàóùÉNÉâÉX
+ * @brief INI„Éï„Ç°„Ç§„É´Âá¶ÁêÜ„ÇØ„É©„Çπ
  */
 class UsrIniFile
 {
 private:
+	UsrIniFile(const UsrIniFile&) = delete;
+	UsrIniFile& operator=(const UsrIniFile&) = delete;
+
 	TStringList *AddSection(UnicodeString sct);
-	TStringList *OfsDlgList;
+	std::unique_ptr<TStringList> OfsDlgList;
 
 	void Clear();
 	void LoadValues();
 
 public:
 	UnicodeString FileName;
-	TStringList *SectionList;
-	TStringList *MarkIdxList;
+	std::unique_ptr<TStringList> SectionList;
+	std::unique_ptr<TStringList> MarkIdxList;
 	bool Modified;
 	int PosOffsetLeft;
 	int PosOffsetTop;
 
-	UsrIniFile(UnicodeString fnam);
+	explicit UsrIniFile(UnicodeString fnam);
 	~UsrIniFile();
 
 	void Reload();
@@ -53,10 +57,10 @@ public:
 	UnicodeString ReadStrGen(const _TCHAR *key, UnicodeString def = EmptyStr, bool del_quot = true);
 
 	int  ReadInteger(UnicodeString sct, UnicodeString key, int def = 0);
-	int  ReadInt64(UnicodeString sct, UnicodeString key, __int64 def = 0);
-	int  ReadScaledInteger(UnicodeString sct, UnicodeString key, int def = 0, TControl *cp = NULL);
+	__int64 ReadInt64(UnicodeString sct, UnicodeString key, __int64 def = 0);
+	int  ReadScaledInteger(UnicodeString sct, UnicodeString key, int def = 0, TControl *cp = nullptr);
 	int  ReadIntGen(const _TCHAR *key, int def = 0);
-	int  ReadScaledIntGen(const _TCHAR *key, int def, TControl *cp = NULL);
+	int  ReadScaledIntGen(const _TCHAR *key, int def, TControl *cp = nullptr);
 
 	bool ReadBool(UnicodeString sct, UnicodeString key, bool def = false);
 	bool ReadBoolGen(const _TCHAR *key, bool def = false);
@@ -64,7 +68,7 @@ public:
 	TColor ReadColor(UnicodeString sct, UnicodeString key, TColor def = clBlack);
 	TColor ReadColGen(const _TCHAR *key, TColor def = clBlack);
 
-	TFont* ReadFontInf(const _TCHAR *sct, TFont *def = NULL, TStringList *lst = NULL, const _TCHAR *dsc = NULL);
+	TFont* ReadFontInf(const _TCHAR *sct, TFont *def = nullptr, TStringList *lst = nullptr, const _TCHAR *dsc = nullptr);
 
 	void WriteString(UnicodeString sct, UnicodeString key, UnicodeString v);
 	void WriteString(UnicodeString sct, UnicodeString key, TEdit *ep);
@@ -77,11 +81,11 @@ public:
 	void WriteInteger(UnicodeString sct, UnicodeString key, TComboBox *cp);
 	void WriteInteger(UnicodeString sct, UnicodeString key, TRadioGroup *rp);
 	void WriteInt64(UnicodeString sct, UnicodeString key, __int64 v);
-	void WriteScaledInteger(UnicodeString sct, UnicodeString key, int v, TControl *cp = NULL);
+	void WriteScaledInteger(UnicodeString sct, UnicodeString key, int v, TControl *cp = nullptr);
 	void WriteIntGen(const _TCHAR *key, int v);
 	void WriteIntGen(const _TCHAR *key, TComboBox *cp);
 	void WriteIntGen(const _TCHAR *key, TRadioGroup *rp);
-	void WriteScaledIntGen(const _TCHAR *key, int v, TControl *cp = NULL);
+	void WriteScaledIntGen(const _TCHAR *key, int v, TControl *cp = nullptr);
 
 	void WriteBool(UnicodeString sct, UnicodeString key, bool v);
 	void WriteBool(UnicodeString sct, UnicodeString key, TCheckBox *cp);
@@ -118,6 +122,7 @@ public:
 };
 //----------------------------------------------------------------------
 extern UsrIniFile  *IniFile;
+void CreateIniFile(UnicodeString fnam);
 
 //----------------------------------------------------------------------
 #endif

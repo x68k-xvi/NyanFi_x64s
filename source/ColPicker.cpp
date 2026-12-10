@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒJƒ‰[ƒsƒbƒJ[														//
+//  ã‚«ãƒ©ãƒ¼ãƒ”ãƒƒã‚«ãƒ¼														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -14,48 +14,50 @@ TColorPicker *ColorPicker;
 
 //---------------------------------------------------------------------------
 __fastcall TColorPicker::TColorPicker(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), Repeating(false), RepCount(0), ViewImage(nullptr)
 {
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::FormCreate(TObject *Sender)
 {
-	ViewImage = NULL;
-
 	set_ComboBoxText(FmtComboBox,
-		_T("R,G,B\n")
-		_T("H,S,V(B)\n")
-		_T("H,S,L\n")
-		_T("COLORREF\n")
-		_T("DelphiŒ`®\n")
-		_T("VBŒ`®\n")
-		_T("HTMLŒ`®\n")
-		_T("RGB(x,x,x)\n")
-		_T("RGB(d,d,d)\n")
-		_T("’è”ƒVƒ“ƒ{ƒ‹\n")
-		_T("BITMAP(32)\n")
-		_T("BITMAP(128)\n")
-		_T("BITMAP(256)\n"));
+		L"R,G,B\n"
+		L"H,S,V(B)\n"
+		L"H,S,L\n"
+		L"COLORREF\n"
+		L"Delphiå½¢å¼\n"
+		L"VBå½¢å¼\n"
+		L"HTMLå½¢å¼\n"
+		L"RGB(x,x,x)\n"
+		L"RGB(d,d,d)\n"
+		L"å®šæ•°ã‚·ãƒ³ãƒœãƒ«\n"
+		L"BITMAP(32)\n"
+		L"BITMAP(128)\n"
+		L"BITMAP(256)\n");
 
-	DefColCaption = "X___ Y___ (x___ y___)\nR___ G___ B___  #______\nH___ S___ V___ / H___ S___ L___";
+	DefColCaption = L"X___ Y___ (x___ y___)\nR___ G___ B___  #______\nH___ S___ V___ / H___ S___ L___";
 }
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this);
 
-	FmtComboBox->ItemIndex	 = IniFile->ReadIntGen(_T("ColorPickerFmt"));
-	Ave9pxCheckBox->Checked  = IniFile->ReadBoolGen(_T("ColorPickerAve9px"));
-	CmpColCheckBox->Checked  = IniFile->ReadBoolGen(_T("ColorPickerCmpCol"));
-	SafeColCheckBox->Checked = IniFile->ReadBoolGen(_T("ColorPickerSafeCol"));
-	RepCntEdit->Text		 = IniFile->ReadStrGen(_T("ColorPickerRepCnt"), 4);
-	RepComboBox->ItemIndex	 = IniFile->ReadIntGen(_T("ColorPickerRepMode"), 0);
+	int idx = IniFile->ReadIntGen(L"ColorPickerFmt");
+	FmtComboBox->ItemIndex = (idx>=0 && idx<FmtComboBox->Items->Count)? idx : 0;
+	Ave9pxCheckBox->Checked  = IniFile->ReadBoolGen(L"ColorPickerAve9px");
+	CmpColCheckBox->Checked  = IniFile->ReadBoolGen(L"ColorPickerCmpCol");
+	SafeColCheckBox->Checked = IniFile->ReadBoolGen(L"ColorPickerSafeCol");
+	RepCntEdit->Text		 = IniFile->ReadStrGen(L"ColorPickerRepCnt", 4);
+	idx = IniFile->ReadIntGen(L"ColorPickerRepMode", 0);
+	RepComboBox->ItemIndex = (idx>=0 && idx<RepComboBox->Items->Count)? idx : 0;
 
 	Repeating = false;
 	RepCount  = 0;
 	RepSttLabel->Caption = EmptyStr;
 	ColLabel->Caption	 = DefColCaption;
+	ColEdit->Clear();
+	Col2Panel->Color = col_bgImage;
 
 	ColImage->Picture->Bitmap->SetSize(ColImage->Width, ColImage->Width);
 	TCanvas *cv = ColImage->Canvas;
@@ -69,12 +71,12 @@ void __fastcall TColorPicker::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteIntGen(_T("ColorPickerFmt"),		FmtComboBox);
-	IniFile->WriteBoolGen(_T("ColorPickerAve9px"),	Ave9pxCheckBox);
-	IniFile->WriteBoolGen(_T("ColorPickerCmpCol"),	CmpColCheckBox);
-	IniFile->WriteBoolGen(_T("ColorPickerSafeCol"),	SafeColCheckBox);
-	IniFile->WriteStrGen(_T("ColorPickerRepCnt"),	RepCntEdit);
-	IniFile->WriteIntGen(_T("ColorPickerRepMode"),	RepComboBox->ItemIndex);
+	IniFile->WriteIntGen(L"ColorPickerFmt",			FmtComboBox);
+	IniFile->WriteBoolGen(L"ColorPickerAve9px",		Ave9pxCheckBox);
+	IniFile->WriteBoolGen(L"ColorPickerCmpCol",		CmpColCheckBox);
+	IniFile->WriteBoolGen(L"ColorPickerSafeCol",	SafeColCheckBox);
+	IniFile->WriteStrGen(L"ColorPickerRepCnt",		RepCntEdit);
+	IniFile->WriteIntGen(L"ColorPickerRepMode",		RepComboBox->ItemIndex);
 
 	if (ViewImage) ViewImage->Cursor = crDefault;
 }
@@ -105,19 +107,23 @@ void __fastcall TColorPicker::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 	if (Key==VK_ESCAPE)
 		Close();
 	else
-		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_IV) _T("#ColorPicker"));
+		SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_IV) L"#ColorPicker");
 }
 
 //---------------------------------------------------------------------------
-//•\¦‚ÌXV
+//è¡¨ç¤ºã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::UpdateStt(int x, int y, float ratio)
 {
+	if (!(ratio>0.0f)) ratio = 1.0f;
+
 	ColLabel->Color		  = get_PanelColor();
 	ColLabel->Font->Color = TStyleManager::ActiveStyle->GetSystemColor(clBtnText);
 
 	if (!ViewImage || isViewAGif) {
 		ColLabel->Caption = EmptyStr;
+		ColEdit->Clear();
+		Col2Panel->Color = col_bgImage;
 		return;
 	}
 
@@ -154,7 +160,7 @@ void __fastcall TColorPicker::UpdateStt(int x, int y, float ratio)
 			}
 		}
 
-		//Œ³F’l‚Ì•\¦
+		//å…ƒè‰²å€¤ã®è¡¨ç¤º
 		TColor c = col[4];
 		int cref = ColorToRGB(c);
 		int r = GetRValue(cref);
@@ -163,20 +169,20 @@ void __fastcall TColorPicker::UpdateStt(int x, int y, float ratio)
 		int h, s, v, l;
 		UnicodeString msg;
 		RgbToHsv(c, &h, &s, &v);
-		msg.sprintf(_T("X%d Y%d (x%d y%d)\nR%d G%d B%d  #%02x%02x%02x\nH%d S%d V%d"),
+		msg.sprintf(L"X%d Y%d (x%d y%d)\nR%d G%d B%d  #%02x%02x%02x\nH%d S%d V%d",
 						(int)(x/ratio + 0.5), (int)(y/ratio + 0.5),  x, y,  r, g, b,  r, g, b,  h, s, v);
 		RgbToHsl(c, &h, &s, &l);
-		msg.cat_sprintf(_T(" / H%d S%d L%d"), h, s, l);
+		msg.cat_sprintf(L" / H%d S%d L%d", h, s, l);
 		ColLabel->Caption = msg;
-		//‘ÎÛ˜g
+		//å¯¾è±¡æ 
 		bool same_col = true;
 		for (int i=1; i<9 && same_col; i++) same_col = (col[i]==col[i - 1]);
 		cv->Brush->Color = RatioCol((h>=90 && h<270)? clRed : clAqua, (std::min(std::max(100 - l, 25), 75))/100.0);
 		cv->FrameRect(same_col? Rect(0, 0, c_size*3, c_size*3) : Rect(c_size, c_size, c_size*2, c_size*2));
 
-		//’†ŠÔˆ—
+		//ä¸­é–“å‡¦ç†
 		int r2 = r, g2 = g, b2 = b;
-		//9“_•½‹Ï
+		//9ç‚¹å¹³å‡
 		if (Ave9pxCheckBox->Checked) {
 			int sum_r = 0, sum_g = 0, sum_b = 0;
 			for (int i=0; i<9; i++) {
@@ -189,47 +195,47 @@ void __fastcall TColorPicker::UpdateStt(int x, int y, float ratio)
 			g2 = sum_g/9;
 			b2 = sum_b/9;
 		}
-		//•âF
+		//è£œè‰²
 		if (CmpColCheckBox->Checked) {
-			int x = std::max(r, std::max(g2, b2)) + std::min(r2, std::min(g2, b2));
+			int x = std::max(r2, std::max(g2, b2)) + std::min(r2, std::min(g2, b2));
 			r2 = x - r2;
 			g2 = x - g2;
 			b2 = x - b2;
 		}
-		//ƒZ[ƒtƒJƒ‰[‹ß—
+		//ã‚»ãƒ¼ãƒ•ã‚«ãƒ©ãƒ¼è¿‘ä¼¼
 		if (SafeColCheckBox->Checked) {
 			r2 = (int)(r2/51.0 + 0.5) * 51;
 			g2 = (int)(g2/51.0 + 0.5) * 51;
 			b2 = (int)(b2/51.0 + 0.5) * 51;
 		}
 
-		//æ“¾F
+		//å–å¾—è‰²
 		TColor c2 = TColor(RGB(r2, g2, b2));
 		int cref2 = ColorToRGB(c2);
 		int h2, s2, v2;  RgbToHsv(c2, &h2, &s2, &v2);
 		int h3, s3, l2;  RgbToHsl(c2, &h3, &s3, &l2);
 		Col2Panel->Color = c2;
 
-		//ƒRƒs[•¶š—ñ
+		//ã‚³ãƒ”ãƒ¼æ–‡å­—åˆ—
 		UnicodeString colstr;
 		switch (FmtComboBox->ItemIndex) {
-		case 0: colstr.sprintf(_T("%d,%d,%d"),			r2, g2, b2);	break;
-		case 1: colstr.sprintf(_T("%d,%d,%d"),			h2, s2, v2);	break;
-		case 2: colstr.sprintf(_T("%d,%d,%d"),			h3, s3, l2);	break;
-		case 3: colstr.sprintf(_T("0x%08x"),			cref2);			break;
-		case 4: colstr.sprintf(_T("$00%02X%02X%02X"),	b2, g2, r2);	break;
-		case 5: colstr.sprintf(_T("&H00%02X%02X%02X&"),	b2, g2, r2);	break;
-		case 6: colstr.sprintf(_T("#%02x%02x%02x"),		r2, g2, b2);	break;
-		case 7: colstr.sprintf(_T("RGB(0x%02x,0x%02x,0x%02x)"), r2, g2, b2);	break;
-		case 8: colstr.sprintf(_T("RGB(%d,%d,%d)"),		r2, g2, b2);	break;
+		case 0: colstr.sprintf(L"%d,%d,%d",			r2, g2, b2);	break;
+		case 1: colstr.sprintf(L"%d,%d,%d",			h2, s2, v2);	break;
+		case 2: colstr.sprintf(L"%d,%d,%d",			h3, s3, l2);	break;
+		case 3: colstr.sprintf(L"0x%08x",			cref2);			break;
+		case 4: colstr.sprintf(L"$00%02X%02X%02X",	b2, g2, r2);	break;
+		case 5: colstr.sprintf(L"&H00%02X%02X%02X&",	b2, g2, r2);	break;
+		case 6: colstr.sprintf(L"#%02x%02x%02x",		r2, g2, b2);	break;
+		case 7: colstr.sprintf(L"RGB(0x%02x,0x%02x,0x%02x)", r2, g2, b2);	break;
+		case 8: colstr.sprintf(L"RGB(%d,%d,%d)",		r2, g2, b2);	break;
 		case 9:
 			colstr = ColorToString(c2);
-			if (StartsStr('0', colstr)) colstr = RGBToWebColorName(cref2);
-			if (StartsStr('#', colstr)) colstr.sprintf(_T("0x%08x"), cref2);
+			if (StartsStr(L'0', colstr)) colstr = RGBToWebColorName(cref2);
+			if (StartsStr(L'#', colstr)) colstr.sprintf(L"0x%08x", cref2);
 			break;
 		default:	//10..12
-			if (StartsStr("BITMAP(", FmtComboBox->Text)) {
-				colstr.sprintf(_T("R%d G%d B%d"), r2, g2, b2);
+			if (StartsStr(L"BITMAP(", FmtComboBox->Text)) {
+				colstr.sprintf(L"R%d G%d B%d", r2, g2, b2);
 			}
 		}
 
@@ -238,46 +244,50 @@ void __fastcall TColorPicker::UpdateStt(int x, int y, float ratio)
 }
 
 //---------------------------------------------------------------------------
-//Œ‹‰Ê‚ÌƒRƒs[
+//çµæœã®ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::CopyColor()
 {
+	if (ColEdit->Text.IsEmpty()) return;
+
 	UnicodeString fmt = FmtComboBox->Text;
-	//ƒrƒbƒgƒ}ƒbƒv
-	if (remove_top_s(fmt, "BITMAP(")) {
-		int size = get_tkn(fmt, ')').ToIntDef(32);
-		std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+	//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—
+	if (remove_top_s(fmt, L"BITMAP(")) {
+		int size = get_tkn(fmt, L')').ToIntDef(32);
+		if (size<=0 || size>4096) return;
+		auto bmp = std::make_unique<Graphics::TBitmap>();
 		bmp->SetSize(size, size);
 		TCanvas *cv = bmp->Canvas;
 		cv->Brush->Color = Col2Panel->Color;
 		cv->FillRect(Rect(0, 0, size, size));
 		copy_to_Clipboard(bmp.get());
 	}
-	//•¶š—ñ
+	//æ–‡å­—åˆ—
 	else {
-		//˜A‘±æ“¾
+		//é€£ç¶šå–å¾—
 		if (Repeating) {
 			if (RepCount>0) {
-				if (!RepCopyBuff.IsEmpty()) {
+				int rep_mode = RepComboBox->ItemIndex;
+				if (!RepCopyBuff.IsEmpty() && rep_mode!=3) {
 					UnicodeString sep_str;
-					switch (RepComboBox->ItemIndex) {
-					case 0:  sep_str = ",";		break;
-					case 1:  sep_str = "\t";	break;
-					case 2:  sep_str = " ";		break;
-					case 3:  sep_str = "\n";	break;
+					switch (rep_mode) {
+					case 0:  sep_str = L",";		break;
+					case 1:  sep_str = L"\t";	break;
+					case 2:  sep_str = L" ";		break;
+					case 3:  sep_str = L"\n";	break;
 					default: sep_str = EmptyStr;
 					}
 					RepCopyBuff += sep_str;
 				}
 
 				RepCopyBuff += ColEdit->Text;
-				if (RepComboBox->ItemIndex==3) RepCopyBuff += "\n";
+				if (rep_mode==3) RepCopyBuff += L"\n";
 				RepCount--;
 			}
-			if (RepCount>0) return;			//Œp‘±
+			if (RepCount>0) return;			//ç¶™ç¶š
 			copy_to_Clipboard(RepCopyBuff);
 		}
-		//1‰ñæ“¾
+		//1å›å–å¾—
 		else {
 			copy_to_Clipboard(ColEdit->Text);
 		}
@@ -287,25 +297,28 @@ void __fastcall TColorPicker::CopyColor()
 }
 
 //---------------------------------------------------------------------------
-//˜A‘±æ“¾ŠJn
+//é€£ç¶šå–å¾—é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::StartRepActionExecute(TObject *Sender)
 {
-	RepCount	= EditToInt(RepCntEdit);
+	int count = EditToInt(RepCntEdit);
+	if (count<=0) return;
+
+	RepCount	= count;
 	RepCopyBuff = EmptyStr;
 	Repeating	= true;
 }
 //---------------------------------------------------------------------------
 void __fastcall TColorPicker::StartRepActionUpdate(TObject *Sender)
 {
-	bool is_bmp = StartsStr("BITMAP(", FmtComboBox->Text);
+	bool is_bmp = StartsStr(L"BITMAP(", FmtComboBox->Text);
 	((TAction *)Sender)->Enabled = !is_bmp && !Repeating && EditToInt(RepCntEdit)>0;
 
 	RepSttLabel->Font->Color = is_bmp? col_Error : get_TextColor();
 	UnicodeString stt_str;
-	if		(is_bmp)	stt_str = "ƒrƒbƒgƒ}ƒbƒv‚ÌƒRƒs[‚Å‚Í—˜—p‚Å‚«‚Ü‚¹‚ñB";
-	else if (Repeating)	stt_str.sprintf(_T("˜A‘±æ“¾’†...@‚ ‚Æ %u ‰ñ"), RepCount);
-	else 				stt_str = "[ŠJn]‚Å˜A‘±æ“¾‚ªn‚Ü‚è‚Ü‚·B";
+	if		(is_bmp)	stt_str = L"ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ã®ã‚³ãƒ”ãƒ¼ã§ã¯åˆ©ç”¨ã§ãã¾ã›ã‚“ã€‚";
+	else if (Repeating)	stt_str.sprintf(L"é€£ç¶šå–å¾—ä¸­...ã€€ã‚ã¨ %u å›", RepCount);
+	else 				stt_str = L"[é–‹å§‹]ã§é€£ç¶šå–å¾—ãŒå§‹ã¾ã‚Šã¾ã™ã€‚";
 	RepSttLabel->Caption = stt_str;
 }
 //---------------------------------------------------------------------------

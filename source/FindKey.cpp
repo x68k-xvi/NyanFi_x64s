@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉLÅ[åüçı															//
+//  „Ç≠„ÉºÊ§úÁ¥¢															//
 //----------------------------------------------------------------------//
 #include "usr_key.h"
 #include "Global.h"
@@ -9,27 +9,23 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TFindKeyDlg *FindKeyDlg = NULL;
+TFindKeyDlg *FindKeyDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TFindKeyDlg::TFindKeyDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  KeyList(std::make_unique<TStringList>())
 {
-}
-//---------------------------------------------------------------------------
-void __fastcall TFindKeyDlg::FormCreate(TObject *Sender)
-{
-	KeyList = new TStringList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::FormShow(TObject *Sender)
 {
 	CanInPanel->Color = get_PanelColor();
-	set_BtnTextStyle(CancelBtn, "ÉLÉÉÉìÉZÉã");
+	set_BtnTextStyle(CancelBtn, L"„Ç≠„É£„É≥„Çª„É´");
 
 	KeyStr = EmptyStr;
 	KeyLabel->Caption = EmptyStr;
-	DummyBtn->SetFocus();
+	if (DummyBtn->CanFocus()) DummyBtn->SetFocus();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::FormClose(TObject *Sender, TCloseAction &Action)
@@ -40,37 +36,42 @@ void __fastcall TFindKeyDlg::FormClose(TObject *Sender, TCloseAction &Action)
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::FormDestroy(TObject *Sender)
 {
-	delete KeyList;
+	if (FindKeyDlg==this) FindKeyDlg = NULL;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::ApplicationEvents1Message(TMsg &Msg, bool &Handled)
 {
 	if (Active && Msg.message==WM_KEYDOWN) {
-		WORD Key = Msg.wParam;
+		if ((Msg.lParam & (1L << 30))!=0) {
+			Handled = true;
+			return;
+		}
+
+		WORD Key = static_cast<WORD>(Msg.wParam);
 		FormKeyDown(NULL, Key, get_Shift());
 		Handled = true;
 	}	
 }
 //---------------------------------------------------------------------------
-//2ÉXÉgÉçÅ[ÉNäJénÉLÅ[Ç©?
+//2„Çπ„Éà„É≠„Éº„ÇØÈñãÂßã„Ç≠„Éº„Åã?
 //---------------------------------------------------------------------------
 bool __fastcall TFindKeyDlg::IsFirstCmdKey(UnicodeString keystr)
 {
 	bool res = false;
 	for (int i=0; i<KeyList->Count; i++) {
 		UnicodeString fkey = KeyList->Names[i];
-		if (ContainsStr(fkey, "~")) {
-			fkey = get_tkn_m(fkey, ':', '~');
+		if (ContainsStr(fkey, L"~")) {
+			fkey = get_tkn_m(fkey, L':', L'~');
 			if (SameText(keystr, fkey)) { res = true; break; }
 		}
 	}
 
-	if (res) KeyLabel->Caption = "2ÉXÉgÉçÅ[ÉNÉLÅ[: " + KeyStr + "~";
+	if (res) KeyLabel->Caption = L"2„Çπ„Éà„É≠„Éº„ÇØ„Ç≠„Éº: " + KeyStr + L"~";
 	return res;
 }
 //---------------------------------------------------------------------------
-//ENTERà»äOÇÃÉLÅ[èàóù
+//ENTER‰ª•Â§ñ„ÅÆ„Ç≠„ÉºÂá¶ÁêÜ
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -81,7 +82,7 @@ void __fastcall TFindKeyDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 			if (!IsFirstCmdKey(KeyStr)) ModalResult = mrOk;
 		}
 		else {
-			KeyStr.cat_sprintf(_T("~%s"), key_str.c_str());
+			KeyStr.cat_sprintf(L"~%s", key_str.c_str());
 			ModalResult = mrOk;
 		}
 	}
@@ -90,11 +91,11 @@ void __fastcall TFindKeyDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 }
 
 //---------------------------------------------------------------------------
-//ENTERÉLÅ[ÇÃèàóù (DummyBtn Ç≈éÛÇØéÊÇÈ)
+//ENTER„Ç≠„Éº„ÅÆÂá¶ÁêÜ (DummyBtn „ÅßÂèó„ÅëÂèñ„Çã)
 //---------------------------------------------------------------------------
 void __fastcall TFindKeyDlg::DummyBtnClick(TObject *Sender)
 {
-	UnicodeString key_str = "ENTER";
+	UnicodeString key_str = L"ENTER";
 	UnicodeString sft_str;
 	if (is_KeyDown(VK_SHIFT))	sft_str += KeyStr_Shift;
 	if (is_KeyDown(VK_CONTROL))	sft_str += KeyStr_Ctrl;
@@ -105,7 +106,7 @@ void __fastcall TFindKeyDlg::DummyBtnClick(TObject *Sender)
 		if (!IsFirstCmdKey(KeyStr)) ModalResult = mrOk;
 	}
 	else {
-		KeyStr.cat_sprintf(_T("~%s"), key_str.c_str());
+		KeyStr.cat_sprintf(L"~%s", key_str.c_str());
 		ModalResult = mrOk;
 	}
 }

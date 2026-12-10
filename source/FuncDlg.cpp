@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ŠÖ”^ƒ†[ƒU’è‹`•¶š—ñ^ƒ}[ƒNsˆê——								//
+//  é–¢æ•°ï¼ãƒ¦ãƒ¼ã‚¶å®šç¾©æ–‡å­—åˆ—ï¼ãƒãƒ¼ã‚¯è¡Œä¸€è¦§								//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -15,7 +15,10 @@ TFuncListDlg *FuncListDlg;
 
 //---------------------------------------------------------------------------
 __fastcall TFuncListDlg::TFuncListDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  FunctionList(std::make_unique<TStringList>()),
+	  UserDefList(std::make_unique<TStringList>()),
+	  MarkLineList(std::make_unique<TStringList>())
 {
 }
 //---------------------------------------------------------------------------
@@ -23,14 +26,11 @@ void __fastcall TFuncListDlg::FormCreate(TObject *Sender)
 {
 	UserModule->SetUsrPopupMenu(this);
 
-	ListScrPanel = new UsrScrollPanel(ListPanel, FuncListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	ListScrPanel = std::make_unique<UsrScrollPanel>(
+		ListPanel, FuncListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	UserDefComboBox->Tag = CBTAG_HISTORY;
 	FuncListBox->Tag	 = LBTAG_OPT_ZOOM | LBTAG_OPT_LNNO | LBTAG_OPT_LCPY;
-
-	FunctionList = new TStringList();
-	UserDefList  = new TStringList();
-	MarkLineList = new TStringList();
 
 	ListMode   = 0;
 	LineNo     = -1;
@@ -47,20 +47,20 @@ void __fastcall TFuncListDlg::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	set_MigemoCheckBox(MigemoCheckBox, _T("FuncListMigemo"));
+	set_MigemoCheckBox(MigemoCheckBox, L"FuncListMigemo");
 
-	NameOnlyCheckBox->Checked = IniFile->ReadBoolGen(_T("FuncListNameOnly"));
-	LinkCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FuncListLinkLine"));
-	RegExCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FuncListRegEx"));
+	NameOnlyCheckBox->Checked = IniFile->ReadBoolGen(L"FuncListNameOnly");
+	LinkCheckBox->Checked	  = IniFile->ReadBoolGen(L"FuncListLinkLine");
+	RegExCheckBox->Checked	  = IniFile->ReadBoolGen(L"FuncListRegEx");
 
-	IniFile->LoadComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? _T("UserPtnHistory") : _T("UserDefHistory"));
-	UserDefComboBox->Text = !UserDefStr.IsEmpty()? UserDefStr : IniFile->ReadStrGen(_T("FuncListUserStr"));
+	IniFile->LoadComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? L"UserPtnHistory" : L"UserDefHistory");
+	UserDefComboBox->Text = !UserDefStr.IsEmpty()? UserDefStr : IniFile->ReadStrGen(L"FuncListUserStr");
 
 	TListBox *lp = FuncListBox;
 	lp->Clear();
 	ListPanel->Color = lp->Color;
 	set_StdListBox(lp);
-	set_UsrScrPanel(ListScrPanel);
+	set_UsrScrPanel(ListScrPanel.get());
 
 	set_EditColor(FilterEdit, !ToFilter);
 	FilterEdit->Text  = EmptyStr;
@@ -77,32 +77,23 @@ void __fastcall TFuncListDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	UserDefStr = EmptyStr;
 	isFuzzy = false;
-	KeyHandled = false;		//¦KeyHandled = true ‚Å•Â‚¶‚Ä‚µ‚Ü‚¤ê‡‚ª‚ ‚é‚½‚ß
+	KeyHandled = false;		//â€»KeyHandled = true ã§é–‰ã˜ã¦ã—ã¾ã†å ´åˆãŒã‚ã‚‹ãŸã‚
 
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteBoolGen(_T("FuncListMigemo"),		MigemoCheckBox);
-	IniFile->WriteBoolGen(_T("FuncListNameOnly"),	NameOnlyCheckBox);
-	IniFile->WriteBoolGen(_T("FuncListLinkLine"),	LinkCheckBox);
-	IniFile->WriteStrGen( _T("FuncListUserStr"),	UserDefComboBox->Text);
-	IniFile->WriteBoolGen(_T("FuncListRegEx"),		RegExCheckBox);
+	IniFile->WriteBoolGen(L"FuncListMigemo",		MigemoCheckBox);
+	IniFile->WriteBoolGen(L"FuncListNameOnly",	NameOnlyCheckBox);
+	IniFile->WriteBoolGen(L"FuncListLinkLine",	LinkCheckBox);
+	IniFile->WriteStrGen( L"FuncListUserStr",	UserDefComboBox->Text);
+	IniFile->WriteBoolGen(L"FuncListRegEx",		RegExCheckBox);
 
-	IniFile->SaveComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? _T("UserPtnHistory") : _T("UserDefHistory"));
+	IniFile->SaveComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? L"UserPtnHistory" : L"UserDefHistory");
 }
-//---------------------------------------------------------------------------
-void __fastcall TFuncListDlg::FormDestroy(TObject *Sender)
-{
-	delete FunctionList;
-	delete UserDefList;
-	delete MarkLineList;
-	delete ListScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(KeyStr, "Alt+E")) ReqEditAction->Execute();
+	if (SameText(KeyStr, L"Alt+E")) ReqEditAction->Execute();
 	else SpecialKeyProc(this, Key, Shift, HelpContext);
 }
 //---------------------------------------------------------------------------
@@ -115,7 +106,7 @@ void __fastcall TFuncListDlg::ClearList()
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì‰Šú‰»
+//ä¸€è¦§ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::InitializeList(int mode)
 {
@@ -131,9 +122,9 @@ void __fastcall TFuncListDlg::InitializeList(int mode)
 
 	UnicodeString cap_str;
 
-	//ƒ†[ƒU’è‹`ˆê——
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©ä¸€è¦§
 	if (ListMode==1) {
-		cap_str = "ƒ†[ƒU’è‹`•¶š—ñˆê——";
+		cap_str = L"ãƒ¦ãƒ¼ã‚¶å®šç¾©æ–‡å­—åˆ—ä¸€è¦§";
 		UserDefPanel->Visible = true;
 		if (UserDefComboBox->Text.IsEmpty()) {
 			UserDefList->Clear();
@@ -146,12 +137,12 @@ void __fastcall TFuncListDlg::InitializeList(int mode)
 			UpdateList();
 		}
 	}
-	//ƒ}[ƒNsˆê——
+	//ãƒãƒ¼ã‚¯è¡Œä¸€è¦§
 	else if (ListMode==2) {
-		cap_str = "ƒ}[ƒNsˆê——";
+		cap_str = L"ãƒãƒ¼ã‚¯è¡Œä¸€è¦§";
 		UserDefPanel->Visible = false;
 
-		//ˆê——‚ğì¬
+		//ä¸€è¦§ã‚’ä½œæˆ
 		MarkLineList->Clear();
 		TStringDynArray m_lst = split_strings_semicolon(TxtViewer->MarkListStr);
 		for (int i=0; i<m_lst.Length; i++) {
@@ -166,27 +157,27 @@ void __fastcall TFuncListDlg::InitializeList(int mode)
 		}
 		UpdateList();
 	}
-	//ŠÖ”ˆê——	(ListMode==0)
+	//é–¢æ•°ä¸€è¦§	(ListMode==0)
 	else {
-		cap_str = "ŠÖ”ˆê——";
+		cap_str = L"é–¢æ•°ä¸€è¦§";
 		UserDefPanel->Visible = false;
 
 		UnicodeString fnc_ptn = TxtViewer->GetFuncPtns(&NamePtn, &cap_str);
 		UnicodeString fext = get_extension(TxtViewer->FileName);
-		is_DFM = test_FileExt(fext, ".dfm");
+		is_DFM = test_FileExt(fext, L".dfm");
 
-		//ˆê——‚ğì¬
+		//ä¸€è¦§ã‚’ä½œæˆ
 		if (FunctionList->Count==0 && !fnc_ptn.IsEmpty()) {
-			bool has_par = (ListMode==0 && ContainsStr(fnc_ptn, "\\("));
-			bool non_tab = StartsStr('^', fnc_ptn) && !StartsStr("^\\s*", fnc_ptn);
+			bool has_par = (ListMode==0 && ContainsStr(fnc_ptn, L"\\("));
+			bool non_tab = StartsStr(L'^', fnc_ptn) && !StartsStr(L"^\\s*", fnc_ptn);
 			TRegExOptions opt; opt << roIgnoreCase;
 			for (int i=0; i<TxtViewer->MaxDispLine; i++) {
 				line_rec *rp = TxtViewer->get_LineRec(i);  if (rp->LineIdx>0) continue;
 				UnicodeString lbuf = TrimRight(TxtViewer->get_DispLine(i));
-				if (non_tab && (StartsStr('\t', lbuf) || StartsStr(' ', lbuf))) continue;
-				if (has_par && (!ContainsStr(lbuf, "(") || ContainsStr(lbuf, "="))) continue;
+				if (non_tab && (StartsStr(L'\t', lbuf) || StartsStr(L' ', lbuf))) continue;
+				if (has_par && (!ContainsStr(lbuf, L"(") || ContainsStr(lbuf, L"="))) continue;
 				if (TRegEx::IsMatch(lbuf, fnc_ptn, opt)) {
-					if (TxtViewer->isAozora) lbuf = TRegEx::Replace(lbuf, "m”u.*?v‚Í((’†|‘å)Œ©o‚µ)n", EmptyStr);
+					if (TxtViewer->isAozora) lbuf = TRegEx::Replace(lbuf, L"ï¼»ï¼ƒã€Œ.*?ã€ã¯((ä¸­|å¤§)è¦‹å‡ºã—)ï¼½", EmptyStr);
 					FunctionList->AddObject(lbuf, (TObject*)(NativeInt)rp->LineNo);
 				}
 			}
@@ -194,22 +185,24 @@ void __fastcall TFuncListDlg::InitializeList(int mode)
 		UpdateList();
 	}
 
-	Opt1Panel->Visible = (ListMode==0 && !NamePtn.IsEmpty());	//–¼‘O
+	Opt1Panel->Visible = (ListMode==0 && !NamePtn.IsEmpty());	//åå‰
 	Caption = cap_str;
 
 	cursor_Default();
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•\¦XV
+//ä¸€è¦§ã®è¡¨ç¤ºæ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::UpdateList(
-	bool link)	//ƒrƒ…[ƒAs‚ğ€–Ú‚É˜A“® (default = false)
+	bool link)	//ãƒ“ãƒ¥ãƒ¼ã‚¢è¡Œã‚’é …ç›®ã«é€£å‹• (default = false)
 {
-	std::unique_ptr<TStringList> flst(new TStringList());
-	flst->Assign((ListMode==0)? FunctionList : ((ListMode==1)? UserDefList : MarkLineList));
+	auto flst = std::make_unique<TStringList>();
+	TStringList *source = (ListMode==0)? FunctionList.get() :
+		(ListMode==1)? UserDefList.get() : MarkLineList.get();
+	flst->Assign(source);
 
-	//ƒtƒBƒ‹ƒ^
+	//ãƒ•ã‚£ãƒ«ã‚¿
 	UnicodeString ptn = (isFuzzy && !MigemoCheckBox->Checked)? FilterEdit->Text :
 							usr_Migemo->GetRegExPtn(MigemoCheckBox->Checked, FilterEdit->Text);
 	bool case_sns = contains_upper(FilterEdit->Text);
@@ -224,8 +217,8 @@ void __fastcall TFuncListDlg::UpdateList(
 				TMatch mt = TRegEx::Match(lbuf, NamePtn, opt);
 				if (mt.Success) {
 					lbuf = mt.Value;
-					remove_end_s(lbuf, '(');
-					remove_end_s(lbuf, ':');
+					remove_end_s(lbuf, L'(');
+					remove_end_s(lbuf, L':');
 				}
 			}
 			bool ok = (isFuzzy && !MigemoCheckBox->Checked)?
@@ -248,6 +241,9 @@ void __fastcall TFuncListDlg::UpdateList(
 		}
 		lp->ItemIndex = idx;
 	}
+	else {
+		lp->ItemIndex = -1;
+	}
 	lp->UnlockDrawing();
 	ListScrPanel->UpdateKnob();
 
@@ -255,7 +251,7 @@ void __fastcall TFuncListDlg::UpdateList(
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg€–Ú‚Ìs‚ÖˆÚ“®
+//ãƒªã‚¹ãƒˆé …ç›®ã®è¡Œã¸ç§»å‹•
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::ToLine()
 {
@@ -268,7 +264,7 @@ void __fastcall TFuncListDlg::ToLine()
 }
 
 //---------------------------------------------------------------------------
-//€–Ú‚Ì•`‰æ
+//é …ç›®ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Index,
 		TRect &Rect, TOwnerDrawState State)
@@ -286,7 +282,7 @@ void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Inde
 	int xp = Rect.Left;
 	int yp = Rect.Top + get_TopMargin2(cv);
 
-	//ƒ}[ƒN
+	//ãƒãƒ¼ã‚¯
 	if (ListMode!=2) {
 		rc.Right = rc.Left + SCALED_THIS(8);
 		cv->Brush->Color = col_bgLineNo;  cv->FillRect(rc);
@@ -297,13 +293,13 @@ void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Inde
 		xp += SCALED_THIS(8);
 	}
 
-	//s”Ô†
+	//è¡Œç•ªå·
 	rc = Rect;  rc.Left = xp;
 	cv->Font->Assign(lp->Font);
 	LineNoOut(cv, rc, lno);
 	xp = rc.Left + SCALED_THIS(4);
 
-	//“à—e
+	//å†…å®¹
 	cv->Brush->Color = get_ListBgCol();
 	cv->Font->Color  = get_ListFgCol();
 	if (ListMode==0) {
@@ -312,21 +308,21 @@ void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Inde
 			cv->TextOut(xp, yp, lbuf);
 		}
 		else if (!NamePtn.IsEmpty()) {
-			//s“ª‚Ì‹ó”’‚ğæ“¾
+			//è¡Œé ­ã®ç©ºç™½ã‚’å–å¾—
 			UnicodeString pre_str =
-				is_DFM? (StringOfChar(_T(' '), lbuf.Length() - TrimLeft(lbuf).Length())) : EmptyStr;
+				is_DFM? (StringOfChar(L' ', lbuf.Length() - TrimLeft(lbuf).Length())) : EmptyStr;
 
-			//ŠÖ”–¼‚ğ‹­’²
-			std::unique_ptr<TStringList> elist(new TStringList());
+			//é–¢æ•°åã‚’å¼·èª¿
+			auto elist = std::make_unique<TStringList>();
 			TRegExOptions re_opt;  re_opt << roIgnoreCase;
 			TMatch mt = TRegEx::Match(lbuf, NamePtn, re_opt);
 			if (mt.Success) {
 				UnicodeString wd = Trim(mt.Value);
-				if (ends_tchs("{([:", wd)) delete_end(wd);
+				if (ends_tchs(L"{([:", wd)) delete_end(wd);
 				if (NameOnlyCheckBox->Checked) lbuf = wd;
 				lbuf.Insert(pre_str, 1);
 				mt = TRegEx::Match(lbuf, TRegEx::Escape(wd), re_opt);
-				if (mt.Success) elist->Add(wd.cat_sprintf(_T("=%u,%u"), mt.Index, mt.Length));
+				if (mt.Success) elist->Add(wd.cat_sprintf(L"=%u,%u", mt.Index, mt.Length));
 			}
 			TxtOutOption t_opt;  t_opt << toNormal;
 			EmphasisTextOutEx(lbuf, elist.get(), cv, xp, yp, t_opt, col_Headline, cv->Brush->Color);
@@ -339,12 +335,12 @@ void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Inde
 		cv->TextOut(xp, yp, lbuf);
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_ListCursor2(lp, Rect, Index, State);
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FuncListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -359,36 +355,36 @@ void __fastcall TFuncListDlg::FuncListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 		if (equal_ENTER(KeyStr)) {
 			CloseListAction->Execute();
 		}
-		else if	(equal_ESC(KeyStr) || SameText(cmd_F, "ReturnList")) {
+		else if	(equal_ESC(KeyStr) || SameText(cmd_F, L"ReturnList")) {
 			ModalResult = mrCancel;
 		}
-		else if (SameText(cmd_F, "FileEdit") || SameText(cmd_V, "FileEdit")) {
+		else if (SameText(cmd_F, L"FileEdit") || SameText(cmd_V, L"FileEdit")) {
 			ReqEditAction->Execute();
 		}
-		else if (SameText(cmd_V, "FunctionList")) {
-			InitializeList(0);	//ŠÖ”ˆê——
+		else if (SameText(cmd_V, L"FunctionList")) {
+			InitializeList(0);	//é–¢æ•°ä¸€è¦§
 		}
-		else if (SameText(cmd_V, "UserDefList")) {
-			InitializeList(1);	//ƒ†[ƒU’è‹`•¶š—ñˆê——
+		else if (SameText(cmd_V, L"UserDefList")) {
+			InitializeList(1);	//ãƒ¦ãƒ¼ã‚¶å®šç¾©æ–‡å­—åˆ—ä¸€è¦§
 		}
-		else if (SameText(cmd_V, "MarkList")) {
-			InitializeList(2);	//ƒ}[ƒNsˆê——
+		else if (SameText(cmd_V, L"MarkList")) {
+			InitializeList(2);	//ãƒãƒ¼ã‚¯è¡Œä¸€è¦§
 		}
-		//ƒ}[ƒN
-		else if (SameText(cmd_V, "Mark")) {
+		//ãƒãƒ¼ã‚¯
+		else if (SameText(cmd_V, L"Mark")) {
 			if (ListMode!=2 && idx>=0 && idx<lp->Count) {
 				TxtViewer->MarkLine((int)lp->Items->Objects[idx]);
 				lp->Repaint();
 			}
 		}
-		//‚»‚Ì‘¼‚ÌˆÚ“®‚È‚Ç
-		else if (StartsText("IncSearch", cmd_F)) {
+		//ãã®ä»–ã®ç§»å‹•ãªã©
+		else if (StartsText(L"IncSearch", cmd_F)) {
 			FilterEdit->SetFocus();
 		}
 		else if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V)) {
 			;
 		}
-		else if (contained_wd_i("S|Ctrl+S", KeyStr) && ListMode==1) {
+		else if (contained_wd_i(L"S|Ctrl+S", KeyStr) && ListMode==1) {
 			UserDefComboBox->SetFocus();
 		}
 		else if (contained_wd_i(KeysStr_Filter, KeyStr)) {
@@ -398,7 +394,7 @@ void __fastcall TFuncListDlg::FuncListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 			show_PopupMenu(lp);
 		}
 
-		//˜A“®
+		//é€£å‹•
 		if (LinkCheckBox->Checked && idx!=-1 && idx!=lp->ItemIndex) ToLine();
 	}
 	catch (EAbort &e) {
@@ -410,7 +406,7 @@ void __fastcall TFuncListDlg::FuncListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FuncListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (_istalnum(Key) || Key==VK_SPACE) Key = 0;
 }
 
@@ -426,7 +422,7 @@ void __fastcall TFuncListDlg::FuncListBoxDblClick(TObject *Sender)
 	CloseListAction->Execute();
 }
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^‚É‚æ‚éˆê——‚ÌXV
+//ãƒ•ã‚£ãƒ«ã‚¿ã«ã‚ˆã‚‹ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FilterEditChange(TObject *Sender)
 {
@@ -445,7 +441,7 @@ void __fastcall TFuncListDlg::FilterEditExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^—“‚Å‚ÌƒL[‘€ì
+//ãƒ•ã‚£ãƒ«ã‚¿æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -483,9 +479,9 @@ void __fastcall TFuncListDlg::RegExActionExecute(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 	ap->Checked = !ap->Checked;
 
-	//ŒŸõ—š—ğ‚Ì“ü‚êŠ·‚¦
+	//æ¤œç´¢å±¥æ­´ã®å…¥ã‚Œæ›ãˆ
 	if (DlgInitialized) {
-		change_ComboBoxHistory(UserDefComboBox, _T("UserDefHistory"), _T("UserPtnHistory"), ap->Checked);
+		change_ComboBoxHistory(UserDefComboBox, L"UserDefHistory", L"UserPtnHistory", ap->Checked);
 	}
 }
 
@@ -501,7 +497,7 @@ void __fastcall TFuncListDlg::UserDefComboBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ†[ƒU’è‹`•¶š—ñˆê——‚ÌXV
+//ãƒ¦ãƒ¼ã‚¶å®šç¾©æ–‡å­—åˆ—ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::UpdUserDefActionExecute(TObject *Sender)
 {
@@ -512,7 +508,7 @@ void __fastcall TFuncListDlg::UpdUserDefActionExecute(TObject *Sender)
 	if (!mat_ptn.IsEmpty()) {
 		TRegExOptions opt; opt << roIgnoreCase;
 		TStringList *lst = ((test_HtmlExt(get_extension(TxtViewer->FileName)) && TxtViewer->isHtm2Txt) || TxtViewer->isJsonFmt)?
-								 TxtViewer->TxtBufList2 : TxtViewer->TxtBufList;
+								 TxtViewer->TxtBufList2.get() : TxtViewer->TxtBufList.get();
 		for (int i=0; i<lst->Count; i++) {
 			UnicodeString lbuf = lst->Strings[i];
 			if (TRegEx::IsMatch(lbuf, mat_ptn, opt)) UserDefList->AddObject(lbuf, (TObject*)(NativeInt)(i + 1));
@@ -520,7 +516,7 @@ void __fastcall TFuncListDlg::UpdUserDefActionExecute(TObject *Sender)
 
 		if (UserDefList->Count>0) {
 			add_ComboBox_history(UserDefComboBox);
-			IniFile->SaveComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? _T("UserPtnHistory") : _T("UserDefHistory"));
+			IniFile->SaveComboBoxItems(UserDefComboBox, RegExCheckBox->Checked? L"UserPtnHistory" : L"UserDefHistory");
 		}
 	}
 
@@ -536,7 +532,7 @@ void __fastcall TFuncListDlg::UpdUserDefActionUpdate(TObject *Sender)
 	TAction *ap = (TAction*)Sender;
 
 	if (ListMode==1) {
-		//³‹K•\Œ»ƒpƒ^[ƒ“‚Ìƒ`ƒFƒbƒN
+		//æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ã®ãƒã‚§ãƒƒã‚¯
 		UnicodeString uwd = UserDefComboBox->Text;
 		bool reg_ng = RegExCheckBox->Checked && !uwd.IsEmpty() && !chk_RegExPtn(uwd);
 		ErrMarkList->SetErrFrame(this, UserDefComboBox, reg_ng);
@@ -551,7 +547,7 @@ void __fastcall TFuncListDlg::UpdUserDefActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğ•Â‚¶‚é
+//ä¸€è¦§ã‚’é–‰ã˜ã‚‹
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::CloseListActionExecute(TObject *Sender)
 {
@@ -564,16 +560,16 @@ void __fastcall TFuncListDlg::CloseListActionExecute(TObject *Sender)
 	else beep_Warn();
 }
 //---------------------------------------------------------------------------
-//ƒeƒLƒXƒgƒGƒfƒBƒ^‚ÅŠJ‚­
+//ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::ReqEditActionExecute(TObject *Sender)
 {
-	CmdRequestList->Add("FileEditV");
+	CmdRequestList->Add(L"FileEditV");
 	CloseListAction->Execute();
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì“à—e•¶š—ñ‚ğæ“¾
+//ä¸€è¦§ã®å†…å®¹æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::GetStrList(TStringList *lst)
 {
@@ -585,7 +581,7 @@ void __fastcall TFuncListDlg::GetStrList(TStringList *lst)
 			TMatch mt = TRegEx::Match(lbuf, NamePtn, opt);
 			if (mt.Success) {
 				lbuf = mt.Value;
-				if (ends_tchs("([:", lbuf)) delete_end(lbuf);
+				if (ends_tchs(L"([:", lbuf)) delete_end(lbuf);
 			}
 		}
 
@@ -594,17 +590,17 @@ void __fastcall TFuncListDlg::GetStrList(TStringList *lst)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒRƒs[
+//ä¸€è¦§ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::CopyListActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> cbuf(new TStringList());
+	auto cbuf = std::make_unique<TStringList>();
 	GetStrList(cbuf.get());
 	copy_to_Clipboard(cbuf->Text);
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ä¸€è¦§ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::SaveListActionExecute(TObject *Sender)
 {
@@ -614,7 +610,7 @@ void __fastcall TFuncListDlg::SaveListActionExecute(TObject *Sender)
 	if (UserModule->SaveTxtDlg->Execute()) {
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		GetStrList(fbuf.get());
 		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, fbuf.get(), SaveEncIndex))
 			msgbox_ERR(LoadUsrMsg(USTR_FaildSave, USTR_List));
@@ -629,17 +625,17 @@ void __fastcall TFuncListDlg::ListActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ†[ƒU’è‹`•¶š—ñ‚ğŠg’£q‚É‘Î‚·‚éŒ©o‚µ‚Æ‚µ‚Ä“o˜^
+//ãƒ¦ãƒ¼ã‚¶å®šç¾©æ–‡å­—åˆ—ã‚’æ‹¡å¼µå­ã«å¯¾ã™ã‚‹è¦‹å‡ºã—ã¨ã—ã¦ç™»éŒ²
 //---------------------------------------------------------------------------
 void __fastcall TFuncListDlg::RegHeaderActionExecute(TObject *Sender)
 {
-	UnicodeString xstr	= get_tkn_r(get_extension(TxtViewer->FileName), '.').LowerCase();
+	UnicodeString xstr	= get_tkn_r(get_extension(TxtViewer->FileName), L'.').LowerCase();
 	UnicodeString h_ptn = UserDefComboBox->Text;
 	if (!xstr.IsEmpty()) {
 		int ix = HeadlineList->IndexOfName(xstr);
 		if (ix!=-1) HeadlineList->Delete(ix);
 		if (!h_ptn.IsEmpty()) {
-			HeadlineList->Add(xstr + "=" + h_ptn);
+			HeadlineList->Add(xstr + L"=" + h_ptn);
 			TxtViewer->HeadlinePtn = h_ptn;
 		}
 

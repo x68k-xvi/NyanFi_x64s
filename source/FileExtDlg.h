@@ -1,6 +1,6 @@
-/**
+Ôªø/**
  * @file FileExtDlg.h
- * @brief ägí£éqï àÍóó
+ * @brief Êã°ÂºµÂ≠êÂà•‰∏ÄË¶ß
  */
 //---------------------------------------------------------------------------
 #ifndef FileExtDlgH
@@ -17,26 +17,27 @@
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Menus.hpp>
 #include <Vcl.Dialogs.hpp>
+#include <memory>
 #include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 struct ext_inf_rec {
-	int 	f_count;		//!< ÉtÉ@ÉCÉãêî
-	__int64 f_size;			//!< çáåvÉTÉCÉY
-	__int64 oc_size;		//!< êËóLÉTÉCÉY
-	__int64 av_size;		//!< ïΩãœÉTÉCÉY
-	UnicodeString f_names;	//!< É^ÉuãÊêÿÇËÇÃÉtÉ@ÉCÉãñºÉäÉXÉg(ç≈ëÂêî=MAX_FLIST_CNT)
+	int 	f_count;		//!< „Éï„Ç°„Ç§„É´Êï∞
+	__int64 f_size;			//!< ÂêàË®à„Çµ„Ç§„Ç∫
+	__int64 oc_size;		//!< Âç†Êúâ„Çµ„Ç§„Ç∫
+	__int64 av_size;		//!< Âπ≥Âùá„Çµ„Ç§„Ç∫
+	UnicodeString f_names;	//!< „Çø„ÉñÂå∫Âàá„Çä„ÅÆ„Éï„Ç°„Ç§„É´Âêç„É™„Çπ„Éà(ÊúÄÂ§ßÊï∞=MAX_FLIST_CNT)
 };
 
 #define MAX_FLIST_CNT	1000
 
 //---------------------------------------------------------------------------
 /**
- * @brief ägí£éqï àÍóó
+ * @brief Êã°ÂºµÂ≠êÂà•‰∏ÄË¶ß
  */
 class TFileExtensionDlg : public TForm
 {
-__published:	// IDE Ç≈ä«óùÇ≥ÇÍÇÈÉRÉìÉ|Å[ÉlÉìÉg
+__published:	// IDE „ÅßÁÆ°ÁêÜ„Åï„Çå„Çã„Ç≥„É≥„Éù„Éº„Éç„É≥„Éà
 	TAction *FextClipCopyAction;
 	TAction *FextCsvAction;
 	TAction *FextLogOutAction;
@@ -87,7 +88,6 @@ __published:	// IDE Ç≈ä«óùÇ≥ÇÍÇÈÉRÉìÉ|Å[ÉlÉìÉg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall ListSplitterMoved(TObject *Sender);
@@ -121,9 +121,9 @@ __published:	// IDE Ç≈ä«óùÇ≥ÇÍÇÈÉRÉìÉ|Å[ÉlÉìÉg
 	void __fastcall PropertyActionExecute(TObject *Sender);
 	void __fastcall PropertyActionUpdate(TObject *Sender);
 
-private:	// ÉÜÅ[ÉUÅ[êÈåæ
-	TStringList *FextInfoList;
-	TStringList *FileItemList;
+private:	// „É¶„Éº„Ç∂„ÉºÂÆ£Ë®Ä
+	std::unique_ptr<TStringList> FextInfoList;
+	std::unique_ptr<TStringList> FileItemList;
 	int TotalFileCount;
 	__int64 TotalSize;
 	__int64 AverageSize;
@@ -136,6 +136,7 @@ private:	// ÉÜÅ[ÉUÅ[êÈåæ
 	UnicodeString ErrMesage;
 
 	void __fastcall WmFormShowed(TMessage &msg);
+	void __fastcall ClearFextInfoList();
 
 	bool __fastcall GetInfo(UnicodeString pnam);
 	void __fastcall GetResult(TStringList *lst, int mode = 0);
@@ -144,15 +145,16 @@ private:	// ÉÜÅ[ÉUÅ[êÈåæ
 	void __fastcall IniSearchList(TListBox *lp, UnicodeString ptn);
 	UnicodeString __fastcall GetCurFileItem(int idx = -1);
 
-public:		// ÉÜÅ[ÉUÅ[êÈåæ
-	UsrScrollPanel *InfoScrPanel;
-	UsrScrollPanel *FileScrPanel;
+public:		// „É¶„Éº„Ç∂„ÉºÂÆ£Ë®Ä
+	std::unique_ptr<UsrScrollPanel> InfoScrPanel;
+	std::unique_ptr<UsrScrollPanel> FileScrPanel;
 
 	UnicodeString PathName;
 	UnicodeString FileName;
 	UnicodeString FextMask;
 
 	__fastcall TFileExtensionDlg(TComponent* Owner);
+	__fastcall ~TFileExtensionDlg();
 
 	BEGIN_MESSAGE_MAP
 		VCL_MESSAGE_HANDLER(WM_FORM_SHOWED,	TMessage,	WmFormShowed)

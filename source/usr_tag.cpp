@@ -1,52 +1,133 @@
-//----------------------------------------------------------------------//
-// ƒ^ƒOŠÇ—ƒ†ƒjƒbƒg														//
+ï»¿//----------------------------------------------------------------------//
+// ã‚¿ã‚°ç®¡ç†ãƒ¦ãƒ‹ãƒƒãƒˆ														//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_file_ex.h"
 #include "usr_tag.h"
 
 //---------------------------------------------------------------------------
-TagManager *usr_TAG = NULL;
+TagManager *usr_TAG = nullptr;
+
+namespace {
+class TagReadLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit TagReadLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginRead();
+	}
+
+	~TagReadLockGuard()
+	{
+		Lock->EndRead();
+	}
+
+	TagReadLockGuard(const TagReadLockGuard&) = delete;
+	TagReadLockGuard& operator=(const TagReadLockGuard&) = delete;
+};
+
+class TagWriteLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit TagWriteLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginWrite();
+	}
+
+	~TagWriteLockGuard()
+	{
+		Lock->EndWrite();
+	}
+
+	TagWriteLockGuard(const TagWriteLockGuard&) = delete;
+	TagWriteLockGuard& operator=(const TagWriteLockGuard&) = delete;
+};
+
+class CanvasColorGuard
+{
+private:
+	TCanvas *Canvas;
+	TColor FontColor;
+	TColor BrushColor;
+
+public:
+	explicit CanvasColorGuard(TCanvas *canvas)
+		: Canvas(canvas), FontColor(canvas->Font->Color), BrushColor(canvas->Brush->Color)
+	{
+	}
+
+	~CanvasColorGuard()
+	{
+		Restore();
+	}
+
+	void Restore()
+	{
+		Canvas->Font->Color = FontColor;
+		Canvas->Brush->Color = BrushColor;
+	}
+
+	CanvasColorGuard(const CanvasColorGuard&) = delete;
+	CanvasColorGuard& operator=(const CanvasColorGuard&) = delete;
+};
+
+void BuildTagNameList(TStringList *data, TStringList *names)
+{
+	names->Sorted = true;
+	names->Duplicates = System::Classes::dupIgnore;
+	for (int i=0; i<data->Count; i++) {
+		TStringDynArray tag_lst = SplitString(get_post_tab(data->Strings[i]), L';');
+		for (int j=0; j<tag_lst.Length; j++) {
+			UnicodeString tag = tag_lst[j];
+			if (!tag.IsEmpty()) names->Add(tag);
+		}
+	}
+}
+}
 
 //---------------------------------------------------------------------------
 TagManager::TagManager(UnicodeString fnam)
+	: TagDataTime(0),
+	  Modified(false),
+	  DefColor(clWhite),
+	  TagRWLockOwner(std::make_unique<TMultiReadExclusiveWriteSynchronizer>()),
+	  TagDataListOwner(std::make_unique<TStringList>()),
+	  TagNameListOwner(std::make_unique<TStringList>()),
+	  TagColListOwner(std::make_unique<TStringList>()),
+	  FileName(fnam),
+	  SortTags(false),
+	  TagNameList(TagNameListOwner.get()),
+	  TagDataList(TagDataListOwner.get()),
+	  TagColList(TagColListOwner.get()),
+	  TagRWLock(TagRWLockOwner.get())
 {
-	TagRWLock	= new TMultiReadExclusiveWriteSynchronizer();
-	TagDataList = new TStringList();
-	TagNameList = new TStringList();
-	TagColList	= new TStringList();
-
-	DefColor = clWhite;
-	SortTags = false;
-
-	FileName = fnam;
 	if (FileExists(FileName)) {
 		TagDataTime = get_file_age(FileName);
 
-		TagRWLock->BeginWrite();
-		TagDataList->LoadFromFile(FileName);
-		TagRWLock->EndWrite();
+		{
+			TagWriteLockGuard lock(TagRWLock);
+			TagDataList->LoadFromFile(FileName);
+		}
 
-		Modified = false;
 		MakeTagNameList();
 	}
 }
-//---------------------------------------------------------------------------
-TagManager::~TagManager()
-{
-	delete TagRWLock;
-	delete TagDataList;
-	delete TagNameList;
-	delete TagColList;
-}
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹EƒCƒ“ƒfƒbƒNƒX‚ğæ“¾
-//ITagRWLock “à‚Åg—p‚·‚é‚±‚Æ
+//ãƒ•ã‚¡ã‚¤ãƒ«ãƒ»ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’å–å¾—
+//ï¼TagRWLock å†…ã§ä½¿ç”¨ã™ã‚‹ã“ã¨
 //---------------------------------------------------------------------------
 int TagManager::GetIndex(UnicodeString fnam)
 {
-	UnicodeString f_str = ExcludeTrailingPathDelimiter(fnam) + "\t";
+	if (fnam.IsEmpty()) return -1;
+
+	UnicodeString f_str = ExcludeTrailingPathDelimiter(fnam) + L"\t";
 	int idx = -1;
 
 	for (int i=0; i<TagDataList->Count; i++) {
@@ -59,16 +140,14 @@ int TagManager::GetIndex(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ğXV
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’æ›´æ–°
 //---------------------------------------------------------------------------
 bool TagManager::UpdateFile()
 {
 	try {
+		TagWriteLockGuard lock(TagRWLock);
 		if (Modified) {
-			TagRWLock->BeginRead();
 			TagDataList->SaveToFile(FileName, TEncoding::UTF8);
-			TagRWLock->EndRead();
-
 			TagDataTime = get_file_age(FileName);
 			Modified = false;
 		}
@@ -80,93 +159,90 @@ bool TagManager::UpdateFile()
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO–¼ƒŠƒXƒgì¬
+//ã‚¿ã‚°åãƒªã‚¹ãƒˆä½œæˆ
 //---------------------------------------------------------------------------
 void TagManager::MakeTagNameList()
 {
-	TagRWLock->BeginRead();
-	for (int i=0; i<TagDataList->Count; i++) {
-		TStringDynArray tag_lst = SplitString(GetDataTags(i), ';');
-		for (int j=0; j<tag_lst.Length; j++) {
-			UnicodeString tag = tag_lst[j];
-			if (TagNameList->IndexOf(tag)==-1) TagNameList->Add(tag);
-		}
-	}
-	TagRWLock->EndRead();
-
-	TagNameList->Sort();
+	auto names = std::make_unique<TStringList>();
+	TagWriteLockGuard lock(TagRWLock);
+	BuildTagNameList(TagDataList, names.get());
+	TagNameList->Assign(names.get());
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ª•Ï‰»‚µ‚Ä‚¢‚½‚çÄ“Ç‚İ‚İ
+//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ãŒå¤‰åŒ–ã—ã¦ã„ãŸã‚‰å†èª­ã¿è¾¼ã¿
 //---------------------------------------------------------------------------
 bool TagManager::Recycle()
 {
-	if (!FileExists(FileName)) return false;
+	try {
+		TagWriteLockGuard lock(TagRWLock);
+		if (!FileExists(FileName)) return false;
+		if (Modified) return false;
 
-	TDateTime ft = get_file_age(FileName);
-	if (TagDataTime!=ft) {
-		TagDataTime = ft;
+		TDateTime ft = get_file_age(FileName);
+		if (TagDataTime==ft) return false;
 
-		TagRWLock->BeginWrite();
-		TagDataList->LoadFromFile(FileName);
-		TagRWLock->EndWrite();
-
+		auto new_data = std::make_unique<TStringList>();
+		auto new_names = std::make_unique<TStringList>();
+		new_data->LoadFromFile(FileName);
+		BuildTagNameList(new_data.get(), new_names.get());
+		TagDataList->Assign(new_data.get());
+		TagNameList->Assign(new_names.get());
+		TagDataTime = get_file_age(FileName);
 		Modified = false;
-		MakeTagNameList();
 		return true;
 	}
-
-	return false;
+	catch (...) {
+		return false;
+	}
 }
 
 //---------------------------------------------------------------------------
-//‘¶İ‚µ‚È‚¢€–Ú‚Ìƒ^ƒOƒf[ƒ^‚ğ®—
+//å­˜åœ¨ã—ãªã„é …ç›®ã®ã‚¿ã‚°ãƒ‡ãƒ¼ã‚¿ã‚’æ•´ç†
 //---------------------------------------------------------------------------
 int TagManager::TrimData()
 {
 	int cnt = 0;
 	int i = 0;
 
-	TagRWLock->BeginWrite();
-	while (i<TagDataList->Count) {
-		if (!file_exists(get_pre_tab(TagDataList->Strings[i]))) {
-			TagDataList->Delete(i); cnt++;
+	{
+		TagWriteLockGuard lock(TagRWLock);
+		while (i<TagDataList->Count) {
+			if (!file_exists(get_pre_tab(TagDataList->Strings[i]))) {
+				TagDataList->Delete(i); cnt++;
+			}
+			else i++;
 		}
-		else i++;
+		if (cnt>0) Modified = true;
 	}
-	TagRWLock->EndWrite();
 
-	if (cnt>0) Modified = true;
 	UpdateFile();
 
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚ğæ“¾
+//ã‚¿ã‚°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString TagManager::GetTags(UnicodeString fnam)
 {
-	TagRWLock->BeginRead();
-	UnicodeString ret_str = GetDataTags(GetIndex(fnam));
-	TagRWLock->EndRead();
-
-	return ret_str;
+	TagReadLockGuard lock(TagRWLock);
+	return GetDataTags(GetIndex(fnam));
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ì‘å¬•¶š‚ğŠù‘¶‚Ì‚à‚Ì‚É‡‚í‚¹A‹óƒ^ƒO‚ğœ‹
-//Šù‘¶‚É‚È‚¯‚ê‚Î’Ç‰Á
+//ã‚¿ã‚°ã®å¤§å°æ–‡å­—ã‚’æ—¢å­˜ã®ã‚‚ã®ã«åˆã‚ã›ã€ç©ºã‚¿ã‚°ã‚’é™¤å»
+//æ—¢å­˜ã«ãªã‘ã‚Œã°è¿½åŠ 
 //---------------------------------------------------------------------------
 UnicodeString TagManager::NormTags(
 	UnicodeString tags,
-	bool sw_add)			//–³‚¯‚ê‚Î’Ç‰Á	(default = true)
+	bool sw_add)			//ç„¡ã‘ã‚Œã°è¿½åŠ 	(default = true)
 {
+	TagWriteLockGuard lock(TagRWLock);
 	UnicodeString ret_str;
 
 	for (;;) {
-		UnicodeString tnam = split_tkn(tags, ';');
+		UnicodeString tnam = split_tkn(tags, L';');
 		if (!tnam.IsEmpty()) {
 			int idx = TagNameList->IndexOf(tnam);
 			if (idx==-1) {
@@ -186,63 +262,70 @@ UnicodeString TagManager::NormTags(
 }
 
 //---------------------------------------------------------------------------
-//w’èƒtƒ@ƒCƒ‹‚Ìƒ^ƒOî•ñ‚ğíœ
+//æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¿ã‚°æƒ…å ±ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void TagManager::DelItem(UnicodeString fnam)
 {
-	TagRWLock->BeginWrite();
+	TagWriteLockGuard lock(TagRWLock);
 	int idx = GetIndex(fnam);
 	if (idx!=-1) {
 		TagDataList->Delete(idx);
 		Modified = true;
 	}
-	TagRWLock->EndWrite();
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ìİ’è
+//ã‚¿ã‚°ã®è¨­å®š
 //---------------------------------------------------------------------------
 void TagManager::SetTags(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹
-	UnicodeString tags)		//’Ç‰Áƒ^ƒO(;‹æØ‚è)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«
+	UnicodeString tags)		//è¿½åŠ ã‚¿ã‚°(;åŒºåˆ‡ã‚Š)
 {
 	fnam = ExcludeTrailingPathDelimiter(fnam);
+	if (fnam.IsEmpty()) return;
 
-	TagRWLock->BeginWrite();
+	TagWriteLockGuard lock(TagRWLock);
 	int idx = GetIndex(fnam);
+	bool changed = false;
 	if (idx!=-1) {
-		if (!tags.IsEmpty())
-			TagDataList->Strings[idx] = fnam + "\t" + tags;
-		else
+		if (!tags.IsEmpty()) {
+			UnicodeString new_data = fnam + L"\t" + tags;
+			if (TagDataList->Strings[idx]!=new_data) {
+				TagDataList->Strings[idx] = new_data;
+				changed = true;
+			}
+		}
+		else {
 			TagDataList->Delete(idx);
+			changed = true;
+		}
 	}
 	else if (!tags.IsEmpty()) {
-		TagDataList->Add(fnam + "\t" + tags);
+		TagDataList->Add(fnam + L"\t" + tags);
+		changed = true;
 	}
-	TagRWLock->EndWrite();
-
-	Modified = true;
+	if (changed) Modified = true;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ì’Ç‰Á
+//ã‚¿ã‚°ã®è¿½åŠ 
 //---------------------------------------------------------------------------
 void TagManager::AddTags(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹
-	UnicodeString tags)		//’Ç‰Áƒ^ƒO(;‹æØ‚è)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«
+	UnicodeString tags)		//è¿½åŠ ã‚¿ã‚°(;åŒºåˆ‡ã‚Š)
 {
 	if (tags.IsEmpty()) return;
 
 	fnam = ExcludeTrailingPathDelimiter(fnam);
+	if (fnam.IsEmpty()) return;
 
+	TagWriteLockGuard lock(TagRWLock);
 	int idx = GetIndex(fnam);
 	if (idx!=-1) {
-		TagRWLock->BeginRead();
 		UnicodeString tag_str = GetDataTags(idx);
-		TagRWLock->EndRead();
 
-		TStringDynArray tag_lst = SplitString(tag_str, ';');
-		TStringDynArray add_lst = SplitString(tags, ';');
+		TStringDynArray tag_lst = SplitString(tag_str, L';');
+		TStringDynArray add_lst = SplitString(tags, L';');
 		for (int j=0; j<add_lst.Length; j++) {
 			if (add_lst[j].IsEmpty()) continue;
 			bool found = false;
@@ -252,49 +335,52 @@ void TagManager::AddTags(
 			if (!found) cat_str_semicolon(tag_str, add_lst[j]);
 		}
 
-		TagRWLock->BeginWrite();
-		TagDataList->Strings[idx] = fnam + "\t" + tag_str;
-		TagRWLock->EndWrite();
+		UnicodeString new_data = fnam + L"\t" + tag_str;
+		if (TagDataList->Strings[idx]!=new_data) {
+			TagDataList->Strings[idx] = new_data;
+			Modified = true;
+		}
 	}
 	else {
-		TagRWLock->BeginWrite();
-		TagDataList->Add(fnam + "\t" + tags);
-		TagRWLock->EndWrite();
+		TagDataList->Add(fnam + L"\t" + tags);
+		Modified = true;
 	}
-
-	Modified = true;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹/ƒfƒBƒŒƒNƒgƒŠ–¼‚Ì•ÏX
+//ãƒ•ã‚¡ã‚¤ãƒ«/ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåã®å¤‰æ›´
 //---------------------------------------------------------------------------
 void TagManager::Rename(UnicodeString old_nam, UnicodeString new_nam)
 {
 	old_nam = ExcludeTrailingPathDelimiter(old_nam);
 	new_nam = ExcludeTrailingPathDelimiter(new_nam);
+	if (old_nam.IsEmpty() || new_nam.IsEmpty()) return;
 	bool is_dir = ::PathIsDirectory(cv_ex_filename(new_nam).c_str());
 
-	TagRWLock->BeginWrite();
+	TagWriteLockGuard lock(TagRWLock);
+	bool changed = false;
 	for (int i=0; i<TagDataList->Count; i++) {
 		UnicodeString lbuf = TagDataList->Strings[i];
 		UnicodeString fnam = get_pre_tab(lbuf);
 		if (SameText(fnam, old_nam)) {
-			TagDataList->Strings[i] = new_nam + "\t" + get_post_tab(lbuf);
+			TagDataList->Strings[i] = new_nam + L"\t" + get_post_tab(lbuf);
+			changed = true;
 		}
 		else if (is_dir) {
 			UnicodeString old_path = IncludeTrailingPathDelimiter(old_nam);
 			if (StartsText(old_path, fnam)) {
 				fnam.Delete(1, old_path.Length());
 				fnam.Insert(IncludeTrailingPathDelimiter(new_nam), 1);
-				TagDataList->Strings[i] = fnam + "\t" + get_post_tab(lbuf);
+				TagDataList->Strings[i] = fnam + L"\t" + get_post_tab(lbuf);
+				changed = true;
 			}
 		}
 	}
-	TagRWLock->EndWrite();
+	if (changed) Modified = true;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚ÌƒRƒs[
+//ã‚¿ã‚°ã®ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void TagManager::Copy(UnicodeString from_nam, UnicodeString to_nam)
 {
@@ -303,110 +389,122 @@ void TagManager::Copy(UnicodeString from_nam, UnicodeString to_nam)
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ì‰ü–¼
+//ã‚¿ã‚°ã®æ”¹å
 //---------------------------------------------------------------------------
 int TagManager::RenTag(UnicodeString old_tag, UnicodeString new_tag)
 {
-	int idx_o = TagNameList->IndexOf(old_tag);
-	int idx_c = TagColList->IndexOfName(old_tag);
-	if (idx_o!=-1) {
-		int idx_n = TagNameList->IndexOf(new_tag);
-		//“‡
-		if (idx_n!=-1 && idx_n!=idx_o) {
-			TagNameList->Delete(idx_o);
-			if (idx_c!=-1) TagColList->Delete(idx_c);
-		}
-		//‰ü–¼
-		else {
-			TagNameList->Strings[idx_o] = new_tag;
-			if (idx_c!=-1) TagColList->Strings[idx_c] = new_tag + "=" + TagColList->ValueFromIndex[idx_c];
-		}
-		TagNameList->Sort();
-	}
+	if (old_tag.IsEmpty() || new_tag.IsEmpty() || SameStr(old_tag, new_tag)) return 0;
 
-	TagRWLock->BeginWrite();
-	std::unique_ptr<TStringList> tlst(new TStringList());
+	auto tlst = std::make_unique<TStringList>();
 	int cnt = 0;
-	for (int i=0; i<TagDataList->Count; i++) {
-		UnicodeString fnam;
-		UnicodeString tags = GetDataTags(i, fnam);
-		tlst->Text = ReplaceStr(tags, ";", "\n") + "\n";
-		int idx_o = tlst->IndexOf(old_tag);
+	{
+		TagWriteLockGuard lock(TagRWLock);
+		int idx_o = TagNameList->IndexOf(old_tag);
+		int idx_c = TagColList->IndexOfName(old_tag);
 		if (idx_o!=-1) {
-			int idx_n = tlst->IndexOf(new_tag);
-			if (idx_n!=-1 && idx_n!=idx_o)
-				tlst->Delete(idx_o);
-			else
-				tlst->Strings[idx_o] = new_tag;
-
-			UnicodeString new_tags;
-			for (int j=0; j<tlst->Count; j++) cat_str_semicolon(new_tags, tlst->Strings[j]);
-			TagDataList->Strings[i] = fnam + "\t" + new_tags;
-			cnt++;
+			int idx_n = TagNameList->IndexOf(new_tag);
+			//çµ±åˆ
+			if (idx_n!=-1 && idx_n!=idx_o) {
+				TagNameList->Delete(idx_o);
+				if (idx_c!=-1) TagColList->Delete(idx_c);
+			}
+			//æ”¹å
+			else {
+				TagNameList->Strings[idx_o] = new_tag;
+				if (idx_c!=-1) TagColList->Strings[idx_c] = new_tag + L"=" + TagColList->ValueFromIndex[idx_c];
+			}
+			TagNameList->Sort();
 		}
-	}
-	TagRWLock->EndWrite();
 
-	if (cnt>0) Modified = true;
+		for (int i=0; i<TagDataList->Count; i++) {
+			UnicodeString fnam;
+			UnicodeString tags = GetDataTags(i, fnam);
+			tlst->Text = ReplaceStr(tags, L";", L"\n") + L"\n";
+			int idx_o = tlst->IndexOf(old_tag);
+			if (idx_o!=-1) {
+				int idx_n = tlst->IndexOf(new_tag);
+				if (idx_n!=-1 && idx_n!=idx_o)
+					tlst->Delete(idx_o);
+				else
+					tlst->Strings[idx_o] = new_tag;
+
+				UnicodeString new_tags;
+				for (int j=0; j<tlst->Count; j++) cat_str_semicolon(new_tags, tlst->Strings[j]);
+				TagDataList->Strings[i] = fnam + L"\t" + new_tags;
+				cnt++;
+			}
+		}
+		if (cnt>0) Modified = true;
+	}
+
 	UpdateFile();
 
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒOƒf[ƒ^‚Ìíœ
+//ã‚¿ã‚°ãƒ‡ãƒ¼ã‚¿ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 int TagManager::DelTagData(UnicodeString tag)
 {
-	int idx = TagNameList->IndexOf(tag);
-	if (idx==-1) return 0;
+	if (tag.IsEmpty()) return 0;
 
-	TagNameList->Delete(idx);
-
-	TagRWLock->BeginWrite();
-	std::unique_ptr<TStringList> tlst(new TStringList());
+	auto tlst = std::make_unique<TStringList>();
 	int cnt = 0;
 	int i = 0;
-	while (i<TagDataList->Count) {
-		UnicodeString fnam;
-		UnicodeString tags = GetDataTags(i, fnam);
-		tlst->Text = ReplaceStr(tags, ";", "\n") + "\n";
-		int idx = tlst->IndexOf(tag);
-		if (idx!=-1) {
-			tlst->Delete(idx);
-			cnt++;
+	{
+		TagWriteLockGuard lock(TagRWLock);
+		int idx = TagNameList->IndexOf(tag);
+		if (idx==-1) return 0;
+		TagNameList->Delete(idx);
 
-			UnicodeString upd_tags;
-			for (int j=0; j<tlst->Count; j++) cat_str_semicolon(upd_tags, tlst->Strings[j]);
+		while (i<TagDataList->Count) {
+			UnicodeString fnam;
+			UnicodeString tags = GetDataTags(i, fnam);
+			tlst->Text = ReplaceStr(tags, L";", L"\n") + L"\n";
+			int idx = tlst->IndexOf(tag);
+			if (idx!=-1) {
+				tlst->Delete(idx);
+				cnt++;
 
-			if (upd_tags.IsEmpty()) {
-				TagDataList->Delete(i);
+				UnicodeString upd_tags;
+				for (int j=0; j<tlst->Count; j++) cat_str_semicolon(upd_tags, tlst->Strings[j]);
+
+				if (upd_tags.IsEmpty()) {
+					TagDataList->Delete(i);
+				}
+				else {
+					TagDataList->Strings[i] = fnam + L"\t" + upd_tags;
+					i++;
+				}
 			}
-			else {
-				TagDataList->Strings[i] = fnam + "\t" + upd_tags;
-				i++;
-			}
+			else i++;
 		}
-		else i++;
+		if (cnt>0) Modified = true;
 	}
-	TagRWLock->EndWrite();
 
-	if (cnt>0) Modified = true;
 	UpdateFile();
 
 	return cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒOƒ`ƒFƒbƒNƒŠƒXƒg‚Ì‰Šú‰»
-//–ß‚è’l: ƒ^ƒO‚ÌÅ‘å•\¦•
+//ã‚¿ã‚°ãƒã‚§ãƒƒã‚¯ãƒªã‚¹ãƒˆã®åˆæœŸåŒ–
+//æˆ»ã‚Šå€¤: ã‚¿ã‚°ã®æœ€å¤§è¡¨ç¤ºå¹…
 //---------------------------------------------------------------------------
 int TagManager::IniCheckList(
 	TCheckListBox *lp,
-	UnicodeString tnam,		//‘I‘ğ‚·‚éƒ^ƒO		(default = EmptyStr)
-	bool count_sw)			//g—p”‚ğƒJƒEƒ“ƒg	(default = false)
+	UnicodeString tnam,		//é¸æŠã™ã‚‹ã‚¿ã‚°		(default = EmptyStr)
+	bool count_sw)			//ä½¿ç”¨æ•°ã‚’ã‚«ã‚¦ãƒ³ãƒˆ	(default = false)
 {
-	lp->Items->Assign(TagNameList);
+	if (!lp) return 0;
+
+	auto names = std::make_unique<TStringList>();
+	{
+		TagReadLockGuard lock(TagRWLock);
+		names->Assign(TagNameList);
+	}
+	lp->Items->Assign(names.get());
 
 	if (count_sw) CountTags(lp);
 
@@ -422,14 +520,16 @@ int TagManager::IniCheckList(
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ`ƒFƒbƒNƒ{ƒbƒNƒX‚©‚çƒ^ƒO•¶š—ñ‚Ö‚Ì”½‰f
+//ãƒªã‚¹ãƒˆãƒã‚§ãƒƒã‚¯ãƒœãƒƒã‚¯ã‚¹ã‹ã‚‰ã‚¿ã‚°æ–‡å­—åˆ—ã¸ã®åæ˜ 
 //---------------------------------------------------------------------------
 UnicodeString TagManager::CheckToTags(TCheckListBox *lp, UnicodeString tags)
 {
-	bool end_sc = EndsStr(";", tags);
+	if (!lp) return tags;
 
-	std::unique_ptr<TStringList> lst(new TStringList());
-	lst->Text = ReplaceStr(tags, ";", "\n") + "\n";
+	bool end_sc = EndsStr(L";", tags);
+
+	auto lst = std::make_unique<TStringList>();
+	lst->Text = ReplaceStr(tags, L";", L"\n") + L"\n";
 
 	for (int i=0; i<lp->Count; i++) {
 		UnicodeString tnam = lp->Items->Strings[i];
@@ -452,104 +552,117 @@ UnicodeString TagManager::CheckToTags(TCheckListBox *lp, UnicodeString tags)
 
 	cat_str_semicolon(ret_str, tag1);
 
-	if (end_sc) ret_str += ";";
+	if (end_sc) ret_str += L";";
 
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ìg—p”‚ğƒJƒEƒ“ƒg
+//ã‚¿ã‚°ã®ä½¿ç”¨æ•°ã‚’ã‚«ã‚¦ãƒ³ãƒˆ
 //---------------------------------------------------------------------------
 void TagManager::CountTags(TCheckListBox *lp,
-	bool clr_sw)	//tru = ƒNƒŠƒA‚Ì‚İ (default = false)
+	bool clr_sw)	//tru = ã‚¯ãƒªã‚¢ã®ã¿ (default = false)
 {
+	if (!lp) return;
+
 	for (int i=0; i<lp->Count; i++) lp->Items->Objects[i] = (TObject*)0;
 
 	if (!clr_sw) {
-		TagRWLock->BeginRead();
-		for (int i=0; i<TagDataList->Count; i++) {
-			UnicodeString tags = GetDataTags(i);
+		auto data = std::make_unique<TStringList>();
+		{
+			TagReadLockGuard lock(TagRWLock);
+			data->Assign(TagDataList);
+		}
+		for (int i=0; i<data->Count; i++) {
+			UnicodeString tags = get_post_tab(data->Strings[i]);
 			while (!tags.IsEmpty()) {
-				int idx = lp->Items->IndexOf(split_tkn(tags, ';'));
+				int idx = lp->Items->IndexOf(split_tkn(tags, L';'));
 				if (idx!=-1) lp->Items->Objects[idx] = (TObject*)((NativeInt)lp->Items->Objects[idx] + 1);
 			}
 		}
-		TagRWLock->EndRead();
 	}
 
 	lp->Repaint();
 }
 
 //---------------------------------------------------------------------------
-//w’èƒ^ƒO‚Éƒ}ƒbƒ`‚·‚éƒŠƒXƒg‚ğæ“¾
+//æŒ‡å®šã‚¿ã‚°ã«ãƒãƒƒãƒã™ã‚‹ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 int TagManager::GetMatchList(
-	UnicodeString tags,	//ƒ^ƒO
-	bool and_sw,		//ANDŒŸõ
-	TStringList *lst)	//Œ‹‰ÊƒŠƒXƒg
+	UnicodeString tags,	//ã‚¿ã‚°
+	bool and_sw,		//ANDæ¤œç´¢
+	TStringList *lst)	//çµæœãƒªã‚¹ãƒˆ
 {
-	TagRWLock->BeginRead();
-	for (int i=0; i<TagDataList->Count; i++) {
-		UnicodeString lbuf = TagDataList->Strings[i];
-		TStringDynArray tag_lst = split_strings_semicolon(get_post_tab(lbuf));
-		TStringDynArray key_lst = split_strings_semicolon(tags);
+	if (!lst) return 0;
 
-		bool ok = and_sw;
-		if (and_sw) {
-			for (int j=0; j<key_lst.Length && ok; j++) {
-				bool found = false;
-				for (int k=0; k<tag_lst.Length && !found; k++) found = SameText(key_lst[j], tag_lst[k]);
-				ok = found;
-			}
-		}
-		else {
-			for (int j=0; j<key_lst.Length && !ok; j++) {
-				bool found = false;
-				for (int k=0; k<tag_lst.Length && !found; k++) found = SameText(key_lst[j], tag_lst[k]);
-				ok = found;
-			}
-		}
+	TStringDynArray key_lst = split_strings_semicolon(tags);
+	auto matches = std::make_unique<TStringList>();
+	{
+		TagReadLockGuard lock(TagRWLock);
+		for (int i=0; i<TagDataList->Count; i++) {
+			UnicodeString lbuf = TagDataList->Strings[i];
+			TStringDynArray tag_lst = split_strings_semicolon(get_post_tab(lbuf));
 
-		if (ok) lst->Add(lbuf);
+			bool ok = and_sw;
+			if (and_sw) {
+				for (int j=0; j<key_lst.Length && ok; j++) {
+					bool found = false;
+					for (int k=0; k<tag_lst.Length && !found; k++) found = SameText(key_lst[j], tag_lst[k]);
+					ok = found;
+				}
+			}
+			else {
+				for (int j=0; j<key_lst.Length && !ok; j++) {
+					bool found = false;
+					for (int k=0; k<tag_lst.Length && !found; k++) found = SameText(key_lst[j], tag_lst[k]);
+					ok = found;
+				}
+			}
+
+			if (ok) matches->Add(lbuf);
+		}
 	}
-	TagRWLock->EndRead();
-
+	lst->AddStrings(matches.get());
 	return lst->Count;
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‚Ìƒ^ƒO€–Ú‚ÌƒŠƒXƒg‚ğæ“¾
+//ã™ã¹ã¦ã®ã‚¿ã‚°é …ç›®ã®ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 int TagManager::GetAllList(TStringList *lst)
 {
-	TagRWLock->BeginRead();
-	lst->Assign(TagDataList);
-	TagRWLock->EndRead();
+	if (!lst) return 0;
 
+	auto data = std::make_unique<TStringList>();
+	{
+		TagReadLockGuard lock(TagRWLock);
+		data->Assign(TagDataList);
+	}
+	lst->Assign(data.get());
 	return lst->Count;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Éƒ^ƒO‚ª•t‚¯‚ç‚ê‚Ä‚¢‚é‚©?
+//ãƒ•ã‚¡ã‚¤ãƒ«ã«ã‚¿ã‚°ãŒä»˜ã‘ã‚‰ã‚Œã¦ã„ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool TagManager::HasTag(UnicodeString fnam)
 {
-	TagRWLock->BeginRead();
-	int idx = GetIndex(fnam);
-	TagRWLock->EndRead();
-	return (idx!=-1);
+	TagReadLockGuard lock(TagRWLock);
+	return (GetIndex(fnam)!=-1);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ªw’èƒ^ƒO‚Éƒ}ƒbƒ`‚·‚é‚©?
+//ãƒ•ã‚¡ã‚¤ãƒ«ãŒæŒ‡å®šã‚¿ã‚°ã«ãƒãƒƒãƒã™ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool TagManager::Match(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	UnicodeString ktags,	//ƒ^ƒO
-	bool and_sw)			//ANDŒŸõ
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString ktags,	//ã‚¿ã‚°
+	bool and_sw)			//ANDæ¤œç´¢
 {
-	TagRWLock->BeginRead();
-	UnicodeString ftags = GetDataTags(GetIndex(fnam));
-	TagRWLock->EndRead();
+	UnicodeString ftags;
+	{
+		TagReadLockGuard lock(TagRWLock);
+		ftags = GetDataTags(GetIndex(fnam));
+	}
 	if (ftags.IsEmpty() || ktags.IsEmpty()) return false;
 
 	TStringDynArray tag_lst = split_strings_semicolon(ftags);
@@ -575,10 +688,11 @@ bool TagManager::Match(
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒO•ÊƒJƒ‰[‚ğæ“¾
+//ã‚¿ã‚°åˆ¥ã‚«ãƒ©ãƒ¼ã‚’å–å¾—
 //---------------------------------------------------------------------------
 TColor TagManager::GetColor(UnicodeString tag, TColor col_def)
 {
+	TagReadLockGuard lock(TagRWLock);
 	TColor col = Graphics::clNone;
 	if (!tag.IsEmpty()) {
 		UnicodeString vstr = TagColList->Values[tag];
@@ -588,12 +702,13 @@ TColor TagManager::GetColor(UnicodeString tag, TColor col_def)
 	return col;
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒO•ÊƒJƒ‰[‚ğİ’è
-// tag : ƒ^ƒO–¼ (EmptyStr ‚Ìê‡ DefColor ‚ğİ’è)
-// col : F
+//ã‚¿ã‚°åˆ¥ã‚«ãƒ©ãƒ¼ã‚’è¨­å®š
+// tag : ã‚¿ã‚°å (EmptyStr ã®å ´åˆ DefColor ã‚’è¨­å®š)
+// col : è‰²
 //---------------------------------------------------------------------------
 void TagManager::SetColor(UnicodeString tag, TColor col)
 {
+	TagWriteLockGuard lock(TagRWLock);
 	if (tag.IsEmpty()) {
 		DefColor = col;
 		return;
@@ -602,49 +717,55 @@ void TagManager::SetColor(UnicodeString tag, TColor col)
 	UnicodeString tmp;
 	int idx = TagColList->IndexOfName(tag);
 	if (idx!=-1)
-		TagColList->ValueFromIndex[idx] = tmp.sprintf(_T("%d"), col);
+		TagColList->ValueFromIndex[idx] = tmp.sprintf(L"%d", col);
 	else
-		TagColList->Add(tmp.sprintf(_T("%s=%d"), tag.c_str(), col));
+		TagColList->Add(tmp.sprintf(L"%s=%d", tag.c_str(), col));
 }
 //---------------------------------------------------------------------------
-//ƒ^ƒO‚Ì•`‰æ
-//  #: ‚Ån‚Ü‚éê‡ AND/OR •t‚«
+//ã‚¿ã‚°ã®æç”»
+//  #: ã§å§‹ã¾ã‚‹å ´åˆ AND/OR ä»˜ã
 //---------------------------------------------------------------------------
 void TagManager::DrawTags(
 	UnicodeString tags,
 	TCanvas *cv,
-	int x, int y,		//•\¦ˆÊ’u
-	TColor col_rev,		//w’è”wŒiF‚Å”½“]•\¦	(default = clNone : ’Êí•\¦)
-	bool blk_sw)		//ƒuƒƒbƒN‹L†‚ğ•\¦	(default = false)
+	int x, int y,		//è¡¨ç¤ºä½ç½®
+	TColor col_rev,		//æŒ‡å®šèƒŒæ™¯è‰²ã§åè»¢è¡¨ç¤º	(default = clNone : é€šå¸¸è¡¨ç¤º)
+	bool blk_sw)		//ãƒ–ãƒ­ãƒƒã‚¯è¨˜å·ã‚’è¡¨ç¤º	(default = false)
 {
-	UnicodeString tag_hd = "#:";
+	if (!cv) return;
+	CanvasColorGuard color_guard(cv);
+
+	UnicodeString tag_hd = L"#:";
 	UnicodeString tag_opt;
 	if (remove_top_s(tags, tag_hd)) {
 		cv->TextOut(x, y, tag_hd);
-		x += cv->TextWidth(tag_hd + " ");
-		tag_opt = tags.Pos('|')? "(OR)" : tags.Pos(';')? "(AND)" : "";
-		tags = ReplaceStr(tags, "|", ";");
+		x += cv->TextWidth(tag_hd + L" ");
+		tag_opt = tags.Pos(L'|')? L"(OR)" : tags.Pos(L';')? L"(AND)" : L"";
+		tags = ReplaceStr(tags, L"|", L";");
 	}
 
-	std::unique_ptr<TStringList> tlst(new TStringList());
-	UnicodeString tag = Trim(split_tkn(tags, ';'));
+	auto tlst = std::make_unique<TStringList>();
+	UnicodeString tag = Trim(split_tkn(tags, L';'));
 	while (!tag.IsEmpty()) {
 		tlst->Add(tag);
-		tag = Trim(split_tkn(tags, ';'));
+		tag = Trim(split_tkn(tags, L';'));
 	}
 
 	if (SortTags) tlst->Sort();
 
-	TColor org_fg = cv->Font->Color;
-	TColor org_bg = cv->Brush->Color;
 	bool rev = (col_rev!=Graphics::clNone);
+	TColor def_color;
+	{
+		TagReadLockGuard lock(TagRWLock);
+		def_color = DefColor;
+	}
 
 	for (int i=0; i<tlst->Count; i++) {
 		UnicodeString tag = tlst->Strings[i];
-		TColor col_tag = GetColor(tag, DefColor);
+		TColor col_tag = GetColor(tag, def_color);
 
 		if (i==0 && blk_sw) {
-			UnicodeString blk = _T("\u2588 ");
+			UnicodeString blk = L"\u2588 ";
 			cv->Font->Color = col_tag;
 			cv->TextOut(x, y, blk);
 			x += cv->TextWidth(blk);
@@ -659,12 +780,10 @@ void TagManager::DrawTags(
 		}
 
 		cv->TextOut(x, y, tag);
-		x += cv->TextWidth(tag + " ");
+		x += cv->TextWidth(tag + L" ");
 	}
 
-	cv->Font->Color  = org_fg;
-	cv->Brush->Color = org_bg;
-
+	color_guard.Restore();
 	if (!tag_opt.IsEmpty()) cv->TextOut(x, y, tag_opt);
 }
 //---------------------------------------------------------------------------

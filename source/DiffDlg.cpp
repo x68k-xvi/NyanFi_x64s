@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒfƒBƒŒƒNƒgƒŠ‚Ì”äŠrƒ_ƒCƒAƒƒO										//
+//  ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®æ¯”è¼ƒãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,7 +10,19 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TDiffDirDlg *DiffDirDlg = NULL;
+TDiffDirDlg *DiffDirDlg = nullptr;
+
+namespace
+{
+bool HasEffectiveMask(const UnicodeString &masks)
+{
+	TStringDynArray mask_list = SplitString(masks, L";");
+	for (int i=0; i<mask_list.Length; i++) {
+		if (!mask_list[i].Trim().IsEmpty()) return true;
+	}
+	return false;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TDiffDirDlg::TDiffDirDlg(TComponent* Owner)
@@ -38,23 +50,27 @@ void __fastcall TDiffDirDlg::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	IniFile->LoadComboBoxItems(IncMaskComboBox,		_T("DiffIncMaskHistory"));
-	IniFile->LoadComboBoxItems(ExcMaskComboBox,		_T("DiffExcMaskHistory"));
-	IniFile->LoadComboBoxItems(DiffExcDirComboBox,	_T("DiffExcDirHistory"));
+	IniFile->LoadComboBoxItems(IncMaskComboBox,		L"DiffIncMaskHistory");
+	IniFile->LoadComboBoxItems(ExcMaskComboBox,		L"DiffExcMaskHistory");
+	IniFile->LoadComboBoxItems(DiffExcDirComboBox,	L"DiffExcDirHistory");
 
-	IncMaskComboBox->Text	 = IniFile->ReadStrGen(_T("DiffIncMask"), "*.*");
-	ExcMaskComboBox->Text	 = IniFile->ReadStrGen(_T("DiffExcMask"));
-	DiffExcDirComboBox->Text = IniFile->ReadStrGen(_T("DiffExcDir"));
-	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(_T("DiffSubDir"));
+	IncMaskComboBox->Text	 = IniFile->ReadStrGen(L"DiffIncMask", L"*.*");
+	ExcMaskComboBox->Text	 = IniFile->ReadStrGen(L"DiffExcMask");
+	DiffExcDirComboBox->Text = IniFile->ReadStrGen(L"DiffExcDir");
+	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(L"DiffSubDir");
 
-	IncMaskComboBox->SetFocus();
-	IncMaskComboBox->SelStart = IncMaskComboBox->Text.Length();
+	if (IncMaskComboBox->CanFocus()) {
+		IncMaskComboBox->SetFocus();
+		IncMaskComboBox->SelStart = IncMaskComboBox->Text.Length();
+	}
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
 //---------------------------------------------------------------------------
 void __fastcall TDiffDirDlg::WmFormShowed(TMessage &msg)
 {
+	if (!Visible) return;
+
 	DiffExcDirComboBox->SelStart = 0;
 }
 //---------------------------------------------------------------------------
@@ -63,32 +79,33 @@ void __fastcall TDiffDirDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SavePosInfo(this);
 
 	if (ModalResult==mrOk) {
-		if (IncMaskComboBox->Text.IsEmpty()) IncMaskComboBox->Text = "*.*";
+		if (!HasEffectiveMask(IncMaskComboBox->Text)) IncMaskComboBox->Text = L"*.*";
 		add_ComboBox_history(IncMaskComboBox);
 		add_ComboBox_history(ExcMaskComboBox);
 		add_ComboBox_history(DiffExcDirComboBox);
 	}
 
-	IniFile->SaveComboBoxItems(IncMaskComboBox,		_T("DiffIncMaskHistory"));
-	IniFile->SaveComboBoxItems(ExcMaskComboBox,		_T("DiffExcMaskHistory"));
-	IniFile->SaveComboBoxItems(DiffExcDirComboBox,	_T("DiffExcDirHistory"));
+	IniFile->SaveComboBoxItems(IncMaskComboBox,		L"DiffIncMaskHistory");
+	IniFile->SaveComboBoxItems(ExcMaskComboBox,		L"DiffExcMaskHistory");
+	IniFile->SaveComboBoxItems(DiffExcDirComboBox,	L"DiffExcDirHistory");
 
-	IniFile->WriteStrGen(_T("DiffIncMask"),	IncMaskComboBox->Text);
-	IniFile->WriteStrGen(_T("DiffExcMask"),	ExcMaskComboBox->Text);
-	IniFile->WriteStrGen(_T("DiffExcDir"),	DiffExcDirComboBox->Text);
-	IniFile->WriteBoolGen(_T("DiffSubDir"),	SubDirCheckBox);
+	IniFile->WriteStrGen(L"DiffIncMask",	IncMaskComboBox->Text);
+	IniFile->WriteStrGen(L"DiffExcMask",	ExcMaskComboBox->Text);
+	IniFile->WriteStrGen(L"DiffExcDir",		DiffExcDirComboBox->Text);
+	IniFile->WriteBoolGen(L"DiffSubDir",	SubDirCheckBox);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TDiffDirDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) _T("#DiffDir"));
+	SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_FL) L"#DiffDir");
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TDiffDirDlg::StartActionUpdate(TObject *Sender)
 {
-	((TAction *)Sender)->Enabled = true;
+	TAction *ap = static_cast<TAction *>(Sender);
+	ap->Enabled = !SrcDirEdit->Text.IsEmpty() && !DstDirEdit->Text.IsEmpty();
 
 	DiffExcDirComboBox->Color = get_WinColor(!SubDirCheckBox->Checked);
 }

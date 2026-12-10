@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒoƒbƒNƒAƒbƒvƒ_ƒCƒAƒƒO												//
+//  ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—ãƒ€ã‚¤ã‚¢ãƒ­ã‚°												//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -10,7 +10,16 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TBackupDlg *BackupDlg = NULL;
+TBackupDlg *BackupDlg = nullptr;
+
+namespace
+{
+bool IsValidSetupName(const UnicodeString &name)
+{
+	return !name.IsEmpty() && name.Pos(L"=")==0 && name.Pos(L"\"")==0 &&
+		   name.Pos(L"\r")==0 && name.Pos(L"\n")==0;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TBackupDlg::TBackupDlg(TComponent* Owner)
@@ -38,33 +47,45 @@ void __fastcall TBackupDlg::FormShow(TObject *Sender)
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	IniFile->LoadComboBoxItems(BakIncMaskComboBox, _T("BackupIncMaskHistory"));
-	BakIncMaskComboBox->Text = IniFile->ReadStrGen(_T("BackupIncMask"));
-	IniFile->LoadComboBoxItems(BakExcMaskComboBox, _T("BackupExcMaskHistory"));
-	BakExcMaskComboBox->Text = IniFile->ReadStrGen(_T("BackupExcMask"));
+	IniFile->LoadComboBoxItems(BakIncMaskComboBox, L"BackupIncMaskHistory");
+	BakIncMaskComboBox->Text = IniFile->ReadStrGen(L"BackupIncMask");
+	IniFile->LoadComboBoxItems(BakExcMaskComboBox, L"BackupExcMaskHistory");
+	BakExcMaskComboBox->Text = IniFile->ReadStrGen(L"BackupExcMask");
 
-	BakSkipDirEdit->Text	 = IniFile->ReadStrGen(_T("BackupSkipDir"));
-	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(_T("BackupSubDir"));
-	MirrorCheckBox->Checked  = IniFile->ReadBoolGen(_T("BackupMirror"));
-	SyncCheckBox->Checked	 = IniFile->ReadBoolGen(_T("BackupSync"));
-	SureCheckBox->Checked	 = IniFile->ReadBoolGen(_T("BackupSureStart"), true);
+	BakSkipDirEdit->Text	 = IniFile->ReadStrGen(L"BackupSkipDir");
+	SubDirCheckBox->Checked  = IniFile->ReadBoolGen(L"BackupSubDir");
+	MirrorCheckBox->Checked  = IniFile->ReadBoolGen(L"BackupMirror");
+	SyncCheckBox->Checked	 = IniFile->ReadBoolGen(L"BackupSync");
+	SureCheckBox->Checked	 = IniFile->ReadBoolGen(L"BackupSureStart", true);
 
-	SetupComboBox->Clear();
-	for (int i=0; i<BakSetupList->Count; i++) SetupComboBox->Items->Add(BakSetupList->Names[i]);
-	SetupComboBox->ItemIndex = IniFile->ReadIntGen(_T("BakupSetupIdx"));
+	SetupComboBox->Items->BeginUpdate();
+	try {
+		SetupComboBox->Clear();
+		for (int i=0; i<BakSetupList->Count; i++) {
+			SetupComboBox->Items->Add(BakSetupList->Names[i]);
+		}
+	}
+	__finally {
+		SetupComboBox->Items->EndUpdate();
+	}
+	int idx = IniFile->ReadIntGen(L"BakupSetupIdx");
+	SetupComboBox->ItemIndex = (idx>=0 && idx<SetupComboBox->Items->Count)? idx : -1;
+	if (SetupComboBox->ItemIndex<0) BakDateCondEdit->Clear();
 	SetupComboBoxClick(SetupComboBox);
 
-	BakIncMaskComboBox->SetFocus();
-	BakIncMaskComboBox->SelStart = BakIncMaskComboBox->Text.Length();
+	if (BakIncMaskComboBox->CanFocus()) {
+		BakIncMaskComboBox->SetFocus();
+		BakIncMaskComboBox->SelStart = BakIncMaskComboBox->Text.Length();
+	}
 
-	std::unique_ptr<TStringList> dst_lst(new TStringList());
+	auto dst_lst = std::make_unique<TStringList>();
 	get_SyncDirList(DstDirEdit->Text, dst_lst.get());
-	UnicodeString s = "(“¯ŠúƒfƒBƒŒƒNƒgƒŠ: ";
+	UnicodeString s = L"(åŒæœŸãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª: ";
 	if (dst_lst->Count>1)
 		s += IntToStr(dst_lst->Count - 1);
 	else
-		s += "‚È‚µ";
-	s += ")";
+		s += L"ãªã—";
+	s += L")";
 	SyncLabel->Caption = s;
 }
 //---------------------------------------------------------------------------
@@ -77,17 +98,17 @@ void __fastcall TBackupDlg::FormClose(TObject *Sender, TCloseAction &Action)
 		add_ComboBox_history(BakExcMaskComboBox);
 	}
 
-	IniFile->SaveComboBoxItems(BakIncMaskComboBox, _T("BackupIncMaskHistory"));
-	IniFile->SaveComboBoxItems(BakExcMaskComboBox, _T("BackupExcMaskHistory"));
+	IniFile->SaveComboBoxItems(BakIncMaskComboBox, L"BackupIncMaskHistory");
+	IniFile->SaveComboBoxItems(BakExcMaskComboBox, L"BackupExcMaskHistory");
 
-	IniFile->WriteStrGen(_T("BackupIncMask"),	BakIncMaskComboBox->Text);
-	IniFile->WriteStrGen(_T("BackupExcMask"),	BakExcMaskComboBox->Text);
-	IniFile->WriteStrGen(_T("BackupSkipDir"),	BakSkipDirEdit);
-	IniFile->WriteBoolGen(_T("BackupSubDir"),	SubDirCheckBox);
-	IniFile->WriteBoolGen(_T("BackupMirror"),	MirrorCheckBox);
-	IniFile->WriteBoolGen(_T("BackupSync"),		SyncCheckBox);
-	IniFile->WriteBoolGen(_T("BackupSureStart"),SureCheckBox);
-	IniFile->WriteIntGen(_T("BakupSetupIdx"),	SetupComboBox);
+	IniFile->WriteStrGen(L"BackupIncMask",	BakIncMaskComboBox->Text);
+	IniFile->WriteStrGen(L"BackupExcMask",	BakExcMaskComboBox->Text);
+	IniFile->WriteStrGen(L"BackupSkipDir",	BakSkipDirEdit);
+	IniFile->WriteBoolGen(L"BackupSubDir",	SubDirCheckBox);
+	IniFile->WriteBoolGen(L"BackupMirror",	MirrorCheckBox);
+	IniFile->WriteBoolGen(L"BackupSync",	SyncCheckBox);
+	IniFile->WriteBoolGen(L"BackupSureStart",SureCheckBox);
+	IniFile->WriteIntGen(L"BakupSetupIdx",	SetupComboBox);
 }
 
 //---------------------------------------------------------------------------
@@ -113,14 +134,16 @@ void __fastcall TBackupDlg::SetupComboBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Ý’è‚Ì•Û‘¶
+//è¨­å®šã®ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::SaveSetupActionExecute(TObject *Sender)
 {
 	TComboBox *cp = SetupComboBox;
-	UnicodeString snam = cp->Text;
+	UnicodeString snam = cp->Text.Trim();
+	if (!IsValidSetupName(snam)) return;
+
 	UnicodeString lbuf;
-	lbuf.sprintf(_T("%s=%s,%s,%s,%s,%s,%s,%s"),
+	lbuf.sprintf(L"%s=%s,%s,%s,%s,%s,%s,%s",
 		snam.c_str(),
 		make_csv_str(BakIncMaskComboBox->Text).c_str(),
 		make_csv_str(BakExcMaskComboBox->Text).c_str(),
@@ -139,17 +162,19 @@ void __fastcall TBackupDlg::SaveSetupActionExecute(TObject *Sender)
 	else {
 		BakSetupList->Insert(0, lbuf);
 		cp->Items->Insert(0, snam);
+		cp->ItemIndex = 0;
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::SaveSetupActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !SetupComboBox->Text.IsEmpty();
+	UnicodeString snam = SetupComboBox->Text.Trim();
+	((TAction*)Sender)->Enabled = IsValidSetupName(snam);
 
 	BakSkipDirEdit->Enabled = SubDirCheckBox->Checked;
 }
 //---------------------------------------------------------------------------
-//‚±‚Ì€–Ú‚ðíœ
+//ã“ã®é …ç›®ã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::DelSetupActionExecute(TObject *Sender)
 {
@@ -158,6 +183,8 @@ void __fastcall TBackupDlg::DelSetupActionExecute(TObject *Sender)
 	if (idx!=-1) {
 		BakSetupList->Delete(idx);
 		cp->Items->Delete(idx);
+		cp->ItemIndex = -1;
+		cp->Text = EmptyStr;
 	}
 }
 //---------------------------------------------------------------------------
@@ -167,25 +194,31 @@ void __fastcall TBackupDlg::DelSetupActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä•Û‘¶
+//ã‚³ãƒžãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::MakeNbtActionExecute(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä•Û‘¶"), F_FILTER_NBT, NULL, CmdFilePath);
+	int setup_idx = SetupComboBox->Items->IndexOf(SetupComboBox->Text);
+	if (setup_idx<0) return;
+
+	UnicodeString setup_name = SetupComboBox->Items->Strings[setup_idx];
+	if (!IsValidSetupName(setup_name)) return;
+
+	UserModule->PrepareSaveDlg(L"ã‚³ãƒžãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦ä¿å­˜", F_FILTER_NBT, NULL, CmdFilePath);
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
 		CmdFilePath = ExtractFilePath(fnam);
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->Text =
-			";ƒoƒbƒNƒAƒbƒv\r\n"
-			"PushDir\r\n"
-			"PushDir_OP\r\n"
-			"ChangeDir_\"" + SrcDirEdit->Text + "\"\r\n"
-			"ChangeOppDir_\"" + DstDirEdit->Text + "\"\r\n"
-			"BackUp_\"" + SetupComboBox->Text + "\"\r\n"
-			"PopDir_OP\r\n"
-			"PopDir\r\n";
+			L";ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—\r\n"
+			L"PushDir\r\n"
+			L"PushDir_OP\r\n"
+			L"ChangeDir_\"" + SrcDirEdit->Text + L"\"\r\n"
+			L"ChangeOppDir_\"" + DstDirEdit->Text + L"\"\r\n"
+			L"BackUp_\"" + setup_name + L"\"\r\n"
+			L"PopDir_OP\r\n"
+			L"PopDir\r\n";
 
 		if (!saveto_TextUTF8(fnam, fbuf.get())) msgbox_ERR(USTR_FaildSave);
 	}
@@ -193,23 +226,24 @@ void __fastcall TBackupDlg::MakeNbtActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::MakeNbtActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !SetupComboBox->Text.IsEmpty();
+	int idx = SetupComboBox->Items->IndexOf(SetupComboBox->Text);
+	((TAction*)Sender)->Enabled = (idx>=0 && IsValidSetupName(SetupComboBox->Items->Strings[idx]));
 }
 
 //---------------------------------------------------------------------------
-//ŠJŽn
+//é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TBackupDlg::OkButtonClick(TObject *Sender)
 {
 	if (SureCheckBox->Checked) {
-		UnicodeString msg = "ƒoƒbƒNƒAƒbƒv‚ðŠJŽn‚µ‚Ü‚·‚©?\r\n\r\n";
-		msg.cat_sprintf(_T("ƒoƒbƒNƒAƒbƒvŒ³: %s\r\n"), SrcDirEdit->Text.c_str());
-		msg.cat_sprintf(_T("ƒoƒbƒNƒAƒbƒvæ: %s\r\n"), DstDirEdit->Text.c_str());
+		UnicodeString msg = L"ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—ã‚’é–‹å§‹ã—ã¾ã™ã‹?\r\n\r\n";
+		msg.cat_sprintf(L"ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—å…ƒ: %s\r\n", SrcDirEdit->Text.c_str());
+		msg.cat_sprintf(L"ãƒãƒƒã‚¯ã‚¢ãƒƒãƒ—å…ˆ: %s\r\n", DstDirEdit->Text.c_str());
 		if (SyncCheckBox->Checked) {
-			std::unique_ptr<TStringList> dst_lst(new TStringList());
+			auto dst_lst = std::make_unique<TStringList>();
 			get_SyncDirList(DstDirEdit->Text, dst_lst.get());
 			for (int i=1; i<dst_lst->Count; i++) {
-				msg.cat_sprintf(_T("“¯Šúæ%u: %s\r\n"), i, dst_lst->Strings[i].c_str());
+				msg.cat_sprintf(L"åŒæœŸå…ˆ%d: %s\r\n", i, dst_lst->Strings[i].c_str());
 			}
 		}
 		if (msgbox_Sure(msg)) ModalResult = mrOk;

@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
 //  GitGrep																//
 //----------------------------------------------------------------------//
@@ -11,30 +11,51 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TGitGrepForm *GitGrepForm = NULL;
+TGitGrepForm *GitGrepForm = nullptr;
+
+namespace {
+TRegEx& ResultLineRegex()
+{
+	static TRegEx regex = [] {
+		TRegExOptions options;
+		options << roIgnoreCase << roCompiled;
+		return TRegEx(RESLINE_MATCH_PTN, options);
+	}();
+	return regex;
+}
+}
 
 //---------------------------------------------------------------------------
 __fastcall TGitGrepForm::TGitGrepForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  MsgHint(nullptr),
+	  KeyHandled(false),
+	  MaxFileWd(0),
+	  StickyPanel(nullptr),
+	  StickyBox(nullptr),
+	  LastTopIndex(-1),
+	  FGitBusy(false)
 {
+	ResultScrPanel = std::make_unique<UsrScrollPanel>(
+		ResultPanel, ResultListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+
+	MsgHint = new UsrHintWindow(this);
+	AssignScaledFont(MsgHint->Font, HintFont, this);
+
+	ResultBuff = std::make_unique<TStringList>();
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormCreate(TObject *Sender)
 {
 	DlgInitialized = false;
-	ResultScrPanel = new UsrScrollPanel(ResultPanel,   ResultListBox,   USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 
 	PathComboBox->Tag = CBTAG_HISTORY;
 	UserModule->SetUsrPopupMenu(this);
 
-	MsgHint = new UsrHintWindow(this);
-	AssignScaledFont(MsgHint->Font, HintFont, this);
-
-	ResultBuff = new TStringList();
-
 	KeyHandled = false;
 
-	//ÉXÉeÉBÉbÉLÅ[
+	//„Çπ„ÉÜ„Ç£„ÉÉ„Ç≠„Éº
 	StickyPanel = new TPanel(this);
 	StickyPanel->Parent     = ResultListBox->Parent;
 	StickyPanel->Visible    = false;
@@ -54,19 +75,19 @@ void __fastcall TGitGrepForm::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormShow(TObject *Sender)
 {
-	Caption = yen_to_delimiter(WorkDir) + (!CommitID.IsEmpty()? ":" + CommitID.SubString(1, 7) : EmptyStr ) + " - Git GREP";
+	Caption = yen_to_delimiter(WorkDir) + (!CommitID.IsEmpty()? L":" + CommitID.SubString(1, 7) : EmptyStr ) + L" - Git GREP";
 
 	IniFile->LoadPosInfo(this, DialogCenter);
-	RegExCheckBox->Checked = IniFile->ReadBoolGen(_T("GitGrepRegEx"),	false);
-	CaseCheckBox->Checked  = IniFile->ReadBoolGen(_T("GitGrepCase"),	false);
-	WordCheckBox->Checked  = IniFile->ReadBoolGen(_T("GitGrepWord"),	false);
+	RegExCheckBox->Checked = IniFile->ReadBoolGen(L"GitGrepRegEx",	false);
+	CaseCheckBox->Checked  = IniFile->ReadBoolGen(L"GitGrepCase",	false);
+	WordCheckBox->Checked  = IniFile->ReadBoolGen(L"GitGrepWord",	false);
 
-	IniFile->LoadComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("GitGrepPtnHistory") : _T("GitGrepFindHistory"));
-	IniFile->LoadComboBoxItems(PathComboBox, _T("GitGrepPathHistory"));
-	PathComboBox->Text = IniFile->ReadStrGen(_T("GitGrepLastPath"));
+	IniFile->LoadComboBoxItems(FindComboBox, RegExCheckBox->Checked? L"GitGrepPtnHistory" : L"GitGrepFindHistory");
+	IniFile->LoadComboBoxItems(PathComboBox, L"GitGrepPathHistory");
+	PathComboBox->Text = IniFile->ReadStrGen(L"GitGrepLastPath");
 
 	set_ListBoxItemHi(ResultListBox, GrepResFont);
-	set_UsrScrPanel(ResultScrPanel);
+	set_UsrScrPanel(ResultScrPanel.get());
 
 	FindComboBox->SetFocus();
 	CloseIME(Handle);
@@ -77,20 +98,18 @@ void __fastcall TGitGrepForm::FormShow(TObject *Sender)
 void __fastcall TGitGrepForm::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("GitGrepRegEx"),	RegExCheckBox);
-	IniFile->WriteBoolGen(_T("GitGrepCase"),	CaseCheckBox);
-	IniFile->WriteBoolGen(_T("GitGrepWord"),	WordCheckBox);
+	IniFile->WriteBoolGen(L"GitGrepRegEx",	RegExCheckBox);
+	IniFile->WriteBoolGen(L"GitGrepCase",	CaseCheckBox);
+	IniFile->WriteBoolGen(L"GitGrepWord",	WordCheckBox);
 
-	IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("GitGrepPtnHistory") : _T("GitGrepFindHistory"));
-	IniFile->SaveComboBoxItems(PathComboBox, _T("GitGrepPathHistory"));
-	IniFile->WriteStrGen(_T("GitGrepLastPath"), PathComboBox->Text);
+	IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? L"GitGrepPtnHistory" : L"GitGrepFindHistory");
+	IniFile->SaveComboBoxItems(PathComboBox, L"GitGrepPathHistory");
+	IniFile->WriteStrGen(L"GitGrepLastPath", PathComboBox->Text);
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormDestroy(TObject *Sender)
 {
-	delete ResultScrPanel;
-	delete MsgHint;
-	delete ResultBuff;
+	// ResultScrPanel/ResultBuff „ÅØ unique_ptr„ÄÅ„Åù„ÅÆ‰ªñ„ÅØ TForm „ÅåÁ†¥Ê£Ñ„Åô„Çã
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormResize(TObject *Sender)
@@ -103,11 +122,11 @@ void __fastcall TGitGrepForm::FormResize(TObject *Sender)
 void __fastcall TGitGrepForm::RegExCheckBoxClick(TObject *Sender)
 {
 	if (DlgInitialized) {
-		change_ComboBoxHistory(FindComboBox, _T("GitGrepFindHistory"), _T("GitGrepPtnHistory"), RegExCheckBox->Checked);
+		change_ComboBoxHistory(FindComboBox, L"GitGrepFindHistory", L"GitGrepPtnHistory", RegExCheckBox->Checked);
 	}
 }
 //---------------------------------------------------------------------------
-//GREPäJén
+//GREPÈñãÂßã
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::GrepStartActionExecute(TObject *Sender)
 {
@@ -118,72 +137,79 @@ void __fastcall TGitGrepForm::GrepStartActionExecute(TObject *Sender)
 	}
 
 	Keyword = Trim(FindComboBox->Text);
-	UnicodeString prm = "grep -n";
+	UnicodeString prm = L"grep -n";
 	UnicodeString kwd = Keyword;
-	if (!CaseCheckBox->Checked) prm += " -i";
-	if (WordCheckBox->Checked)  prm += " -w";
+	if (!CaseCheckBox->Checked) prm += L" -i";
+	if (WordCheckBox->Checked)  prm += L" -w";
 
 	if (RegExCheckBox->Checked) {
-		prm += " -E";
-		kwd = TRegEx::Replace(kwd, "([^\\\\])?(\\\\d)", "\\1[0-9]");
+		prm += L" -E";
+		kwd = TRegEx::Replace(kwd, L"([^\\\\])?(\\\\d)", L"\\1[0-9]");
 	}
 
-	if (StartsStr("-e ", kwd)) {
-		prm += (" " + kwd);
+	if (StartsStr(L"-e ", kwd)) {
+		prm += (L" " + kwd);
 	}
 	else {
-		std::unique_ptr<TStringList> wlst(new TStringList());
+		auto wlst = std::make_unique<TStringList>();
 		get_find_wd_list(kwd, wlst.get());
 		if (wlst->Count==1) {
-			prm.cat_sprintf(_T(" \"%s\""), wlst->Strings[0].c_str());
+			prm.cat_sprintf(L" \"%s\"", wlst->Strings[0].c_str());
 		}
 		else {
 			for (int i=0; i<wlst->Count; i++) {
-				prm.cat_sprintf(_T(" -e %s"), wlst->Strings[i].c_str());
+				prm.cat_sprintf(L" -e %s", wlst->Strings[i].c_str());
 			}
 		}
 	}
 
-	if (!CommitID.IsEmpty()) prm += (" " + CommitID);
+	if (!CommitID.IsEmpty()) prm += (L" " + CommitID);
 
 	if (!PathComboBox->Text.IsEmpty()) {
 		UnicodeString mask = PathComboBox->Text;
-		prm += " -- \"" + mask +  "\"";
+		prm += L" -- \"" + mask +  L"\"";
 	}
 
 	ResultListBox->Count = 0;
 	ResultBuff->Clear();
-	StatusBar1->Panels->Items[0]->Text = "åüçıíÜ... ESCÇ≈íÜíf";
-	StatusBar1->Panels->Items[1]->Text = "git " + prm;
+	LastTopIndex = -1;
+	UpdateSticky();
+	ResultScrPanel->UpdateKnob();
+	StatusBar1->Panels->Items[0]->Text = L"Ê§úÁ¥¢‰∏≠... ESC„Åß‰∏≠Êñ≠";
+	StatusBar1->Panels->Items[1]->Text = L"git " + prm;
 	unsigned int start_cnt = GetTickCount();
 
+	bool ok = false;
 	GitBusy = true;
 	FindComboBox->Enabled = false;
 	UpdateActions();
-	bool ok = GitShellExe(prm, WorkDir, ResultBuff, NULL, NULL, &GitGrepAborted);
-	FindComboBox->Enabled = true;
-	GitBusy = false;
+	try {
+		ok = GitShellExe(prm, WorkDir, ResultBuff.get(), NULL, NULL, &GitGrepAborted);
+	}
+	__finally {
+		FindComboBox->Enabled = true;
+		GitBusy = false;
+	}
 
 	if (ok) {
 		if (ResultBuff->Count) {
 			add_ComboBox_history(FindComboBox, Keyword);
-			IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? _T("GitGrepPtnHistory") : _T("GitGrepFindHistory"));
+			IniFile->SaveComboBoxItems(FindComboBox, RegExCheckBox->Checked? L"GitGrepPtnHistory" : L"GitGrepFindHistory");
 			add_ComboBox_history(PathComboBox);
 
-			//ÉtÉ@ÉCÉãêîÇÉJÉEÉìÉg/ç≈ëÂï\é¶ïùÇéÊìæ
+			//„Éï„Ç°„Ç§„É´Êï∞„Çí„Ç´„Ç¶„É≥„Éà/ÊúÄÂ§ßË°®Á§∫ÂπÖ„ÇíÂèñÂæó
 			TCanvas *cv = ResultListBox->Canvas;
-			MaxFileWd = cv->TextWidth(StringOfChar(_T('W'), 16));
+			MaxFileWd = cv->TextWidth(StringOfChar(L'W', 16));
 			int f_cnt = 0;
 			UnicodeString fnam;
-			TRegExOptions opt; opt << roIgnoreCase;
 			for (int i=0; i<ResultBuff->Count; i++) {
-				TMatch mt = TRegEx::Match(ResultBuff->Strings[i], RESLINE_MATCH_PTN, opt);
+				TMatch mt = ResultLineRegex().Match(ResultBuff->Strings[i]);
 				if (mt.Success) {
 					UnicodeString hash = mt.Groups.Item[1].Value;
-					UnicodeString pnam = mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;;
+					UnicodeString pnam = mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
 					if (!SameText(fnam, hash + pnam)) {
 						fnam = hash + pnam;
-						if (!hash.IsEmpty()) hash = hash.SubString(1, 7) + ":";
+						if (!hash.IsEmpty()) hash = hash.SubString(1, 7) + L":";
 						MaxFileWd = std::max(cv->TextWidth(hash + pnam), MaxFileWd);
 						f_cnt++;
 					}
@@ -196,16 +222,16 @@ void __fastcall TGitGrepForm::GrepStartActionExecute(TObject *Sender)
 			ResultListBox->SetFocus();
 
 			StatusBar1->Panels->Items[0]->Text =
-				UnicodeString().sprintf(_T("%uÉtÉ@ÉCÉãÇ≈ %uçsî≠å© (%.1fïb)"),
+				UnicodeString().sprintf(L"%d„Éï„Ç°„Ç§„É´„Åß %dË°åÁô∫Ë¶ã (%.1fÁßí)",
 					f_cnt, ResultListBox->Count, (GetTickCount() - start_cnt)/1000.0);
 		}
 		else {
-			StatusBar1->Panels->Items[0]->Text = "å©Ç¬Ç©ÇËÇ‹ÇπÇÒ";
+			StatusBar1->Panels->Items[0]->Text = L"Ë¶ã„Å§„Åã„Çä„Åæ„Åõ„Çì";
 			beep_Warn();
 		}
 	}
 	else {
-		if (GitGrepAborted) StatusBar1->Panels->Items[0]->Text = "íÜífÇµÇ‹ÇµÇΩÅB";
+		if (GitGrepAborted) StatusBar1->Panels->Items[0]->Text = L"‰∏≠Êñ≠„Åó„Åæ„Åó„Åü„ÄÇ";
 	}
 }
 //---------------------------------------------------------------------------
@@ -229,9 +255,10 @@ void __fastcall TGitGrepForm::ResultListBoxDrawItem(TWinControl *Control, int In
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 
 	if (lp->TopIndex!=LastTopIndex) {
-		LastTopIndex = Index;
+		LastTopIndex = lp->TopIndex;
 		UpdateSticky();
 	}
 
@@ -244,25 +271,24 @@ void __fastcall TGitGrepForm::ResultListBoxDrawItem(TWinControl *Control, int In
 	TRect rc = Rect;
 
 	UnicodeString pnam_prv, pnam_nxt;
-	TRegExOptions opt; opt << roIgnoreCase;
 	if (Index>0) {
-		TMatch mt = TRegEx::Match(lp->Items->Strings[Index - 1], RESLINE_MATCH_PTN, opt);
+		TMatch mt = ResultLineRegex().Match(lp->Items->Strings[Index - 1]);
 		if (mt.Success && mt.Groups.Count>=4) {
 			pnam_prv = mt.Groups.Item[1].Value + mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
 		}
 	}
 	if (Index<lp->Count-1) {
-		TMatch mt = TRegEx::Match(lp->Items->Strings[Index + 1], RESLINE_MATCH_PTN, opt);
+		TMatch mt = ResultLineRegex().Match(lp->Items->Strings[Index + 1]);
 		if (mt.Success && mt.Groups.Count>=4) {
 			pnam_nxt = mt.Groups.Item[1].Value + mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
 		}
 	}
 
-	TMatch mt = TRegEx::Match(lp->Items->Strings[Index], RESLINE_MATCH_PTN, opt);
+	TMatch mt = ResultLineRegex().Match(lp->Items->Strings[Index]);
 	if (mt.Success && mt.Groups.Count==6) {
 		UnicodeString hash = mt.Groups.Item[1].Value;
 		UnicodeString pnam = hash + mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
-		if (!hash.IsEmpty()) hash = hash.SubString(1, 7) + ":";
+		if (!hash.IsEmpty()) hash = hash.SubString(1, 7) + L":";
 		if (!SameText(pnam, pnam_prv)) {
 			if (!hash.IsEmpty()) out_TextEx(cv, xp, yp, hash, col_GitHash);
 			out_TextEx(cv, xp, yp, mt.Groups.Item[2].Value, col_Folder);
@@ -270,13 +296,13 @@ void __fastcall TGitGrepForm::ResultListBoxDrawItem(TWinControl *Control, int In
 		}
 		xp = MaxFileWd + SCALED_THIS(16);
 
-		//çsî‘çÜ
+		//Ë°åÁï™Âè∑
 		rc.Left = xp;
 		LineNoOut(cv, rc, mt.Groups.Item[4].Value);
 		cv->Brush->Color = get_ListBgCol();
-		xp += cv->TextWidth("000000 ") + SCALED_THIS(4);
+		xp += cv->TextWidth(L"000000 ") + SCALED_THIS(4);
 
-		//ÉtÉ@ÉCÉãã´äE
+		//„Éï„Ç°„Ç§„É´Â¢ÉÁïå
 		if (!SameText(pnam, pnam_nxt)) {
 			cv->Pen->Style = psSolid;
 			cv->Pen->Width = ScaledInt(1);
@@ -284,15 +310,15 @@ void __fastcall TGitGrepForm::ResultListBoxDrawItem(TWinControl *Control, int In
 			cv->MoveTo(Rect.Left, Rect.Bottom - 1);
 			cv->LineTo(rc.Left, Rect.Bottom - 1);
 		}
-		//É}ÉbÉ`åÍÇÃÉäÉXÉgÇçÏê¨
+		//„Éû„ÉÉ„ÉÅË™û„ÅÆ„É™„Çπ„Éà„Çí‰ΩúÊàê
 		UnicodeString lbuf = mt.Groups.Item[5].Value;
-		std::unique_ptr<TStringList> wlist(new TStringList());
+		auto wlist = std::make_unique<TStringList>();
 		SearchOption opt;
 		opt << soGitGrep;
 		if (RegExCheckBox->Checked) opt << soRegEx;
 		if (CaseCheckBox->Checked)	opt << soCaseSens;
 		get_MatchWordListEx(lbuf, Keyword, opt, wlist.get());
-		//É}ÉbÉ`åÍÇÃã≠í≤ï\é¶
+		//„Éû„ÉÉ„ÉÅË™û„ÅÆÂº∑Ë™øË°®Á§∫
 		cv->Font->Color = get_ListFgCol();
 		TxtOutOption t_opt;  t_opt << toNormal;
 		EmphasisTextOutEx(lbuf, wlist.get(), cv, xp, yp, t_opt);
@@ -317,8 +343,8 @@ void __fastcall TGitGrepForm::ResultListBoxKeyDown(TObject *Sender, WORD &Key, T
 
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, Key_to_CmdV(KeyStr)))
 		;
-	else if	(SameText(cmd_F, "FileEdit"))	EditFileAction->Execute();
-	else if (SameText(cmd_F, "TextViewer"))	ViewFileAction->Execute();
+	else if	(SameText(cmd_F, L"FileEdit"))		EditFileAction->Execute();
+	else if (SameText(cmd_F, L"TextViewer"))	ViewFileAction->Execute();
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(PopupMenu1, lp);
 	}
@@ -333,21 +359,25 @@ void __fastcall TGitGrepForm::ResultListBoxKeyPress(TObject *Sender, System::Wid
 }
 
 //---------------------------------------------------------------------------
-//ÉXÉeÉBÉbÉLÅ[ÇçXêV
+//„Çπ„ÉÜ„Ç£„ÉÉ„Ç≠„Éº„ÇíÊõ¥Êñ∞
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::UpdateSticky()
 {
 	TListBox *lp = ResultListBox;
+	int idx = lp->TopIndex;
+	if (lp->Count<=0 || idx<0 || idx>=lp->Count) {
+		StickyPanel->Visible = false;
+		return;
+	}
+
 	StickyPanel->Top    = lp->Top;
 	StickyPanel->Left   = lp->Left;
 	StickyPanel->Height = lp->ItemHeight - CursorWidth;
 
-	int idx = lp->TopIndex;
 	int wd = 0;
 	if (idx>0) {
-		TRegExOptions opt; opt << roIgnoreCase;
-		TMatch mt1 = TRegEx::Match(lp->Items->Strings[idx], RESLINE_MATCH_PTN, opt);
-		TMatch mt2 = TRegEx::Match(lp->Items->Strings[idx - 1], RESLINE_MATCH_PTN, opt);
+		TMatch mt1 = ResultLineRegex().Match(lp->Items->Strings[idx]);
+		TMatch mt2 = ResultLineRegex().Match(lp->Items->Strings[idx - 1]);
 		if (mt1.Success && mt1.Groups.Count>=4 && mt2.Success && mt2.Groups.Count>=4
 			&& SameStr(mt1.Groups.Item[1].Value, mt2.Groups.Item[1].Value)
 			&& SameStr(mt1.Groups.Item[2].Value, mt2.Groups.Item[2].Value)
@@ -379,13 +409,14 @@ void __fastcall TGitGrepForm::onStickyPaint(TObject *Sender)
 
 	cv->Font->Assign(lp->Font);
 	int idx = lp->TopIndex;
-	TRegExOptions opt; opt << roIgnoreCase;
-	TMatch mt = TRegEx::Match(lp->Items->Strings[idx], RESLINE_MATCH_PTN, opt);
+	if (idx<0 || idx>=lp->Count) return;
+
+	TMatch mt = ResultLineRegex().Match(lp->Items->Strings[idx]);
 	if (mt.Success && mt.Groups.Count>=4) {
 		int xp = rc.Left + SCALED_THIS(4);
 		int yp = rc.Top  + SCALED_THIS(2);
 		UnicodeString hash = mt.Groups.Item[1].Value;
-		if (!hash.IsEmpty()) out_TextEx(cv, xp, yp, hash.SubString(1, 7) + ":", col_GitHash);
+		if (!hash.IsEmpty()) out_TextEx(cv, xp, yp, hash.SubString(1, 7) + L":", col_GitHash);
 		out_TextEx(cv, xp, yp, mt.Groups.Item[2].Value, col_Folder);
 		out_TextEx(cv, xp, yp, mt.Groups.Item[3].Value, get_ListFgCol());
 	}
@@ -394,9 +425,8 @@ void __fastcall TGitGrepForm::onStickyPaint(TObject *Sender)
 void __fastcall TGitGrepForm::onStickyClick(TObject *Sender)
 {
 	auto get_pnam = [](TListBox *lp, int idx) {
-		if (idx<0) return EmptyStr;
-		TRegExOptions opt; opt << roIgnoreCase;
-		TMatch mt = TRegEx::Match(lp->Items->Strings[idx], RESLINE_MATCH_PTN, opt);
+		if (idx<0 || idx>=lp->Count) return EmptyStr;
+		TMatch mt = ResultLineRegex().Match(lp->Items->Strings[idx]);
 		return (mt.Success && mt.Groups.Count>=4)?
 				mt.Groups.Item[1].Value + mt.Groups.Item[2].Value + mt.Groups.Item[3].Value : EmptyStr;
 	};
@@ -414,31 +444,32 @@ void __fastcall TGitGrepForm::onStickyClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//åüçıåãâ ÇÉNÉäÉbÉvÉ{Å[ÉhÇ…ÉRÉsÅ[
+//Ê§úÁ¥¢ÁµêÊûú„Çí„ÇØ„É™„ÉÉ„Éó„Éú„Éº„Éâ„Å´„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::ClipCopyActionExecute(TObject *Sender)
 {
 	copy_to_Clipboard(ResultBuff->Text);
 }
 //---------------------------------------------------------------------------
-//ÉJÅ[É\ÉãçsÇÉNÉäÉbÉvÉ{Å[ÉhÇ…ÉRÉsÅ[
+//„Ç´„Éº„ÇΩ„É´Ë°å„Çí„ÇØ„É™„ÉÉ„Éó„Éú„Éº„Éâ„Å´„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::LineCopyActionExecute(TObject *Sender)
 {
-	if (ResultListBox->ItemIndex!=-1) copy_to_Clipboard(ResultListBox->Items->Strings[ResultListBox->ItemIndex]);
+	int idx = ResultListBox->ItemIndex;
+	if (idx>=0 && idx<ResultListBox->Count) copy_to_Clipboard(ResultListBox->Items->Strings[idx]);
 }
 //---------------------------------------------------------------------------
-//åüçıåãâ Ç…ñºëOÇïtÇØÇƒï€ë∂
+//Ê§úÁ¥¢ÁµêÊûú„Å´ÂêçÂâç„Çí‰ªò„Åë„Å¶‰øùÂ≠ò
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::SaveAsActionExecute(TObject *Sender)
 {
-	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, _T("åüçıåãâ "));
+	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, L"Ê§úÁ¥¢ÁµêÊûú");
 	UserModule->SaveTxtDlg->InitialDir    = ExcludeTrailingPathDelimiter(SaveTxtPath);
 	UserModule->SaveTxtDlg->EncodingIndex = SaveEncIndex;
 	if (UserModule->SaveTxtDlg->Execute()) {
 		SaveTxtPath  = ExtractFilePath(UserModule->SaveTxtDlg->FileName);
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
-		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, ResultBuff, SaveEncIndex)) msgbox_ERR(USTR_FaildSave);
+		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, ResultBuff.get(), SaveEncIndex)) msgbox_ERR(USTR_FaildSave);
 	}
 }
 //---------------------------------------------------------------------------
@@ -448,25 +479,30 @@ void __fastcall TGitGrepForm::ResultActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉeÉLÉXÉgÉGÉfÉBÉ^Ç≈äJÇ≠
+//„ÉÜ„Ç≠„Çπ„Éà„Ç®„Éá„Ç£„Çø„ÅßÈñã„Åè
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::EditFileActionExecute(TObject *Sender)
 {
-	if (ResultListBox->ItemIndex!=-1) {
-		TMatch mt = TRegEx::Match(ResultListBox->Items->Strings[ResultListBox->ItemIndex], RESLINE_MATCH_PTN);
+	int idx = ResultListBox->ItemIndex;
+	if (idx>=0 && idx<ResultListBox->Count) {
+		TMatch mt = ResultLineRegex().Match(ResultListBox->Items->Strings[idx]);
 		if (mt.Success && mt.Groups.Count==6) {
-			UnicodeString hash = get_tkn(mt.Groups.Item[1].Value, ":");
+			UnicodeString hash = get_tkn(mt.Groups.Item[1].Value, L":");
 			UnicodeString fnam = mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
 			int lno = mt.Groups.Item[4].Value.ToIntDef(1);
 			if (hash.IsEmpty()) {
 				fnam = IncludeTrailingPathDelimiter(WorkDir) + slash_to_yen(fnam);
 			}
 			else {
-				MsgHint->ShowMsgHint("ÉtÉ@ÉCÉãíäèoíÜ...", this, col_bgHint);
+				MsgHint->ShowMsgHint(L"„Éï„Ç°„Ç§„É´ÊäΩÂá∫‰∏≠...", this, col_bgHint);
 				GitBusy = true;
-				fnam = save_GitRevAsTemp(hash, fnam, WorkDir);
-				GitBusy = false;
-				MsgHint->ReleaseHandle();
+				try {
+					fnam = save_GitRevAsTemp(hash, fnam, WorkDir);
+				}
+				__finally {
+					GitBusy = false;
+					MsgHint->ReleaseHandle();
+				}
 			}
 			if (!fnam.IsEmpty() && !open_by_TextEditor(fnam, lno)) msgbox_ERR(GlobalErrMsg);
 		}
@@ -476,43 +512,49 @@ void __fastcall TGitGrepForm::EditFileActionExecute(TObject *Sender)
 void __fastcall TGitGrepForm::EditFileActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
-	UnicodeString s = "ÉeÉLÉXÉgÉGÉfÉBÉ^Ç≈äJÇ≠";
-	s += (CommitID.IsEmpty()? "(&E)" : " - Temp (&E)");
+	UnicodeString s = L"„ÉÜ„Ç≠„Çπ„Éà„Ç®„Éá„Ç£„Çø„ÅßÈñã„Åè";
+	s += (CommitID.IsEmpty()? L"(&E)" : L" - Temp (&E)");
 	ap->Caption = s;
-	ap->Enabled = (ResultListBox->ItemIndex != -1);
+	ap->Enabled = !GitBusy && ResultListBox->ItemIndex>=0
+		&& ResultListBox->ItemIndex<ResultListBox->Count;
 }
 
 //---------------------------------------------------------------------------
-//Ç±ÇÃÉtÉ@ÉCÉãÇÃì‡óeÇï\é¶
+//„Åì„ÅÆ„Éï„Ç°„Ç§„É´„ÅÆÂÜÖÂÆπ„ÇíË°®Á§∫
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::ViewFileActionExecute(TObject *Sender)
 {
-	if (ResultListBox->ItemIndex!=-1) {
-		TMatch mt = TRegEx::Match(ResultListBox->Items->Strings[ResultListBox->ItemIndex], "^([0-9a-f]{7,}:)?(.+/)?(.+):(\\d+):(.+)");
+	int item_idx = ResultListBox->ItemIndex;
+	if (item_idx>=0 && item_idx<ResultListBox->Count) {
+		TMatch mt = ResultLineRegex().Match(ResultListBox->Items->Strings[item_idx]);
 		if (mt.Success && mt.Groups.Count==6) {
-			UnicodeString hash = get_tkn(mt.Groups.Item[1].Value, ":");
+			UnicodeString hash = get_tkn(mt.Groups.Item[1].Value, L":");
 			UnicodeString fnam = mt.Groups.Item[2].Value + mt.Groups.Item[3].Value;
 			int idx = mt.Groups.Item[4].Value.ToIntDef(1) - 1;
 
-			std::unique_ptr<TStringList> o_lst(new TStringList());
-			bool ok;
+			auto o_lst = std::make_unique<TStringList>();
+			bool ok = false;
 			if (hash.IsEmpty()) {
 				fnam = IncludeTrailingPathDelimiter(WorkDir) + slash_to_yen(fnam);
 				ok = load_text_ex(fnam, o_lst.get())!=0;
 			}
 			else {
-				MsgHint->ShowMsgHint("ÉtÉ@ÉCÉãíäèoíÜ...", this, col_bgHint);
+				MsgHint->ShowMsgHint(L"„Éï„Ç°„Ç§„É´ÊäΩÂá∫‰∏≠...", this, col_bgHint);
 				GitBusy = true;
-				UnicodeString prm;
-				prm.sprintf(_T("cat-file -p %s:%s"), hash.c_str(), fnam.c_str());
-				DWORD exit_code;
-				ok = (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code) && exit_code==0);
-				GitBusy = false;
-				MsgHint->ReleaseHandle();
+				try {
+					UnicodeString prm;
+					prm.sprintf(L"cat-file -p %s:%s", hash.c_str(), fnam.c_str());
+					DWORD exit_code = 0;
+					ok = (GitShellExe(prm, WorkDir, o_lst.get(), &exit_code) && exit_code==0);
+				}
+				__finally {
+					GitBusy = false;
+					MsgHint->ReleaseHandle();
+				}
 			}
 
 			if (ok) {
-				GeneralInfoDlg->Caption     = UnicodeString().sprintf(_T("ÉtÉ@ÉCÉãì‡óe - %s"), fnam.c_str());
+				GeneralInfoDlg->Caption     = UnicodeString().sprintf(L"„Éï„Ç°„Ç§„É´ÂÜÖÂÆπ - %s", fnam.c_str());
 				GeneralInfoDlg->FileName    = fnam;
 				GeneralInfoDlg->isNonFile   = !hash.IsEmpty();
 				GeneralInfoDlg->fromPopWnd  = true;
@@ -530,7 +572,8 @@ void __fastcall TGitGrepForm::ViewFileActionExecute(TObject *Sender)
 void __fastcall TGitGrepForm::ViewFileActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
-	ap->Enabled = (ResultListBox->ItemIndex != -1);
+	ap->Enabled = !GitBusy && ResultListBox->ItemIndex>=0
+		&& ResultListBox->ItemIndex<ResultListBox->Count;
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::HiddenCanBtnClick(TObject *Sender)
@@ -566,7 +609,7 @@ void __fastcall TGitGrepForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 		KeyHandled = false;
 	} while (false);
 
-	if (!KeyHandled) KeyHandled = SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_GIT) _T("#GitGrep"));
+	if (!KeyHandled) KeyHandled = SpecialKeyProc(this, Key, Shift, _T(HELPTOPIC_GIT) L"#GitGrep");
 }
 //---------------------------------------------------------------------------
 void __fastcall TGitGrepForm::FormKeyPress(TObject *Sender, System::WideChar &Key)

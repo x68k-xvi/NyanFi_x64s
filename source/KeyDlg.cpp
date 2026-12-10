@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒL[Š„‚è“–‚Äˆê——													//
+//  ã‚­ãƒ¼å‰²ã‚Šå½“ã¦ä¸€è¦§													//
 //----------------------------------------------------------------------//
 #include "UserMdl.h"
 #include "Global.h"
@@ -13,15 +13,19 @@ TKeyListDlg *KeyListDlg;
 
 //---------------------------------------------------------------------------
 __fastcall TKeyListDlg::TKeyListDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  CurList(std::make_unique<TStringList>()),
+	  KeySymbolMatches(std::make_unique<TStringList>()),
+	  KeySortMode(0),
+	  KeyHandled(false),
+	  ToFilter(false)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FormCreate(TObject *Sender)
 {
-	GridScrPanel = new UsrScrollPanel(GridPanel, KeyListGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
-
-	CurList = new TStringList();
+	GridScrPanel = std::make_unique<UsrScrollPanel>(
+		GridPanel, KeyListGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 
 	ToFilter   = false;
 	KeyHandled = false;
@@ -35,22 +39,25 @@ void __fastcall TKeyListDlg::FormShow(TObject *Sender)
 
 	TStringGrid *gp = KeyListGrid;
 	InitializeListGrid(gp);
-	InitializeListHeader(KeyListHeader, _T("ƒL[|ƒRƒ}ƒ“ƒh|à–¾"));
+	InitializeListHeader(KeyListHeader, L"ã‚­ãƒ¼|ã‚³ãƒãƒ³ãƒ‰|èª¬æ˜");
 	IniFile->LoadGridColWidth(gp, 3, 100,120,220);
 	set_HeaderFromGrid(gp, KeyListHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
-	KeySortMode 				= IniFile->ReadIntGen(_T("KeyListSortMode"));
-	ShowAllCmdCheckBox->Checked = IniFile->ReadBoolGen(_T("KeyListShowAll"));
-	CnfExeCheckBox->Checked 	= IniFile->ReadBoolGen(_T("KeyListCnfExe"));
+	KeySortMode 				= IniFile->ReadIntGen(L"KeyListSortMode");
+	if (KeySortMode<0 || KeySortMode>2) KeySortMode = 0;
+	ShowAllCmdCheckBox->Checked = IniFile->ReadBoolGen(L"KeyListShowAll");
+	CnfExeCheckBox->Checked 	= IniFile->ReadBoolGen(L"KeyListCnfExe");
 
-	set_MigemoCheckBox(MigemoCheckBox, _T("KeyListMigemo"));
+	set_MigemoCheckBox(MigemoCheckBox, L"KeyListMigemo");
 
-	if (!UnInitializing) KeyTabControlChange(NULL);
+	if (!UnInitializing) KeyTabControlChange(nullptr);
 
 	set_EditColor(FilterEdit, !ToFilter);
 	FilterEdit->Text  = EmptyStr;
-	(ToFilter? (TWinControl*)FilterEdit : (TWinControl*)gp)->SetFocus();
+	TWinControl *focus_control = ToFilter
+		? static_cast<TWinControl*>(FilterEdit) : static_cast<TWinControl*>(gp);
+	focus_control->SetFocus();
 
 	CommandStr = EmptyStr;
 }
@@ -60,31 +67,24 @@ void __fastcall TKeyListDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->SavePosInfo(this);
 	IniFile->SaveGridColWidth(KeyListGrid);
 
-	IniFile->WriteIntGen(_T("KeyListSortMode"),	KeySortMode);
-	IniFile->WriteBoolGen(_T("KeyListShowAll"),	ShowAllCmdCheckBox);
-	IniFile->WriteBoolGen(_T("KeyListMigemo"),	MigemoCheckBox);
-	IniFile->WriteBoolGen(_T("KeyListCnfExe"),	CnfExeCheckBox);
+	IniFile->WriteIntGen(L"KeyListSortMode",	KeySortMode);
+	IniFile->WriteBoolGen(L"KeyListShowAll",	ShowAllCmdCheckBox);
+	IniFile->WriteBoolGen(L"KeyListMigemo",	MigemoCheckBox);
+	IniFile->WriteBoolGen(L"KeyListCnfExe",	CnfExeCheckBox);
 }
-//---------------------------------------------------------------------------
-void __fastcall TKeyListDlg::FormDestroy(TObject *Sender)
-{
-	delete CurList;
-	delete GridScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
-	if (SameText(KeyStr, "Alt+M"))
+	if (SameText(KeyStr, L"Alt+M"))
 		MigemoAction->Execute();
 	else
 		SpecialKeyProc(this, Key, Shift);
 }
 
 //---------------------------------------------------------------------------
-//‰º•”ƒ^ƒu‚Ì•`‰æ
-//¦ƒe[ƒ}—˜—p‚É‰º•”ƒ^ƒu‚ª³‚µ‚­•`‰æ‚³‚ê‚È‚¢•s‹ï‡‚Ì‘Îô
+//ä¸‹éƒ¨ã‚¿ãƒ–ã®æç”»
+//â€»ãƒ†ãƒ¼ãƒåˆ©ç”¨æ™‚ã«ä¸‹éƒ¨ã‚¿ãƒ–ãŒæ­£ã—ãæç”»ã•ã‚Œãªã„ä¸å…·åˆã®å¯¾ç­–
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyTabControlDrawTab(TCustomTabControl *Control, int TabIndex,
 	const TRect &Rect, bool Active)
@@ -92,28 +92,28 @@ void __fastcall TKeyListDlg::KeyTabControlDrawTab(TCustomTabControl *Control, in
 	draw_OwnerTab(Control, TabIndex, Rect, Active);
 }
 //---------------------------------------------------------------------------
-//ˆê——‚ÌØ‚è‘Ö‚¦
+//ä¸€è¦§ã®åˆ‡ã‚Šæ›¿ãˆ
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyTabControlChange(TObject *Sender)
 {
-	//ŠY“–‚·‚éİ’è‚ğ’Šo
-	std::unique_ptr<TStringList> cmd_lst(new TStringList());
-	UnicodeString id_str = ScrModeIdStr.SubString(KeyTabControl->TabIndex + 1, 1) + ":";
+	//è©²å½“ã™ã‚‹è¨­å®šã‚’æŠ½å‡º
+	auto cmd_lst = std::make_unique<TStringList>(System::Classes::dupAccept, true, false);
+	UnicodeString id_str = ScrModeIdStr.SubString(KeyTabControl->TabIndex + 1, 1) + L":";
 	for (int i=0; i<CmdSetList->Count; i++) {
 		UnicodeString lbuf = CmdSetList->Strings[i];
 		if (StartsText(id_str, lbuf)) cmd_lst->Add(lbuf);
 	}
 
-	//’Ç‰Áƒƒjƒ…[/ŠO•”ƒc[ƒ‹‚ÌƒGƒCƒŠƒAƒX
+	//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼/å¤–éƒ¨ãƒ„ãƒ¼ãƒ«ã®ã‚¨ã‚¤ãƒªã‚¢ã‚¹
 	if (KeyTabControl->TabIndex==0) {
 		UnicodeString itm;
 		for (int i=0; i<ExtMenuList->Count; i++) {
 			itm = get_csv_item(ExtMenuList->Strings[i], 3);
-		 	if (!itm.IsEmpty()) cmd_lst->Add("F:$" + itm);
+			if (!itm.IsEmpty()) cmd_lst->Add(L"F:$" + itm);
 		}
 		for (int i=0; i<ExtToolList->Count; i++) {
 			itm = get_csv_item(ExtToolList->Strings[i], 4);
-		 	if (!itm.IsEmpty()) cmd_lst->Add("F:$" + itm);
+			if (!itm.IsEmpty()) cmd_lst->Add(L"F:$" + itm);
 		}
 	}
 
@@ -124,84 +124,98 @@ void __fastcall TKeyListDlg::KeyTabControlChange(TObject *Sender)
 	}
 
 	if (KeyTabControl->TabIndex==0) {
-		CurList->Add(IniSeaShift + "A`Z,_=InitialSearch");
-		if (IniSeaByNum || IniSeaBySign) CurList->Add(IniSeaShift + "0`9=InitialSearch");
+		CurList->Add(IniSeaShift + L"Aï½Z,ï¼¼=InitialSearch");
+		if (IniSeaByNum || IniSeaBySign) CurList->Add(IniSeaShift + L"0ï½9=InitialSearch");
 	}
 
-	//–¢“o˜^ƒRƒ}ƒ“ƒh‚ğ’Ç‰Á
+	//æœªç™»éŒ²ã‚³ãƒãƒ³ãƒ‰ã‚’è¿½åŠ 
 	if (ShowAllCmdCheckBox->Checked) {
 		for (int i=0; i<CurList->Count; i++) {
 			int idx = cmd_lst->IndexOf(id_str + get_CmdStr(CurList->ValueFromIndex[i]));
 			if (idx!=-1) cmd_lst->Delete(idx);
 		}
-		for (int i=0; i<cmd_lst->Count; i++) cmd_lst->Strings[i] = ReplaceStr(cmd_lst->Strings[i], ":", ":=");
+		cmd_lst->Sorted = false;
+		for (int i=0; i<cmd_lst->Count; i++) cmd_lst->Strings[i] = ReplaceStr(cmd_lst->Strings[i], L":", L":=");
 		CurList->AddStrings(cmd_lst.get());
 	}
 
-	//ƒtƒBƒ‹ƒ^
+	//ãƒ•ã‚£ãƒ«ã‚¿
 	if (!FilterEdit->Text.IsEmpty()) {
 		UnicodeString ptn = usr_Migemo->GetRegExPtn(MigemoCheckBox->Checked, FilterEdit->Text);
 		if (!ptn.IsEmpty()) {
 			TRegExOptions opt; opt << roIgnoreCase;
 			int i=0;
 			while (i<CurList->Count) {
-				UnicodeString lbuf = get_tkn_r(CurList->Strings[i], ':');
-				UnicodeString desc = get_CmdDesc(get_CmdStr(get_tkn_r(lbuf, '=')), true, NULL,NULL, SameText(id_str, "V:"));
-				lbuf.cat_sprintf(_T(" %s"), desc.c_str());
+				UnicodeString lbuf = get_tkn_r(CurList->Strings[i], L':');
+				UnicodeString desc = get_CmdDesc(
+					get_CmdStr(get_tkn_r(lbuf, L'=')), true, nullptr, nullptr, SameText(id_str, L"V:"));
+				lbuf.cat_sprintf(L" %s", desc.c_str());
 				if (!TRegEx::IsMatch(lbuf, ptn, opt)) CurList->Delete(i); else i++;
 			}
 		}
 		else if (!MigemoCheckBox->Checked) beep_Warn();
 	}
 
-	//ƒ\[ƒg
+	//ã‚½ãƒ¼ãƒˆ
 	switch (KeySortMode) {
-	case  1:	//ƒRƒ}ƒ“ƒh
+	case  1:	//ã‚³ãƒãƒ³ãƒ‰
 		CurList->CustomSort(KeyComp_Cmd);	break;
-	case  2:	//à–¾
+	case  2:	//èª¬æ˜
 		cursor_HourGlass();
-		CurList->CustomSort(KeyComp_Dsc);
-		cursor_Default();
+		try {
+			CurList->CustomSort(KeyComp_Dsc);
+		}
+		__finally {
+			cursor_Default();
+		}
 		break;
-	default:	//ƒL[
+	default:	//ã‚­ãƒ¼
 		CurList->CustomSort(KeyComp_Key);
 	}
 	KeyListHeader->Invalidate();
 
-	//ˆê——‚É•\¦
+	//ä¸€è¦§ã«è¡¨ç¤º
 	TStringGrid *gp = KeyListGrid;
-	if (CurList->Count>0) {
-		gp->RowCount = CurList->Count;
-		for (int i=0; i<CurList->Count; i++) {
-			UnicodeString kbuf = get_tkn_r(CurList->Names[i], ':');
-			int cp = 1;
-			while (cp<=kbuf.Length()) {
-				if (kbuf[cp]=='+' || kbuf[cp]=='~') {
-					if (cp>1 && kbuf[cp - 1]!='_') {
-						kbuf.Insert(" ", cp); cp += 2;
-						if (cp<=kbuf.Length()) kbuf.Insert(" ", cp++);
+	gp->Perform(WM_SETREDRAW, 0, (NativeInt)0);
+	try {
+		if (CurList->Count>0) {
+			gp->RowCount = CurList->Count;
+			for (int i=0; i<CurList->Count; i++) {
+				UnicodeString kbuf = get_tkn_r(CurList->Names[i], L':');
+				int cp = 1;
+				while (cp<=kbuf.Length()) {
+					if (kbuf[cp]==L'+' || kbuf[cp]==L'~') {
+						if (cp>1 && kbuf[cp - 1]!=L'_') {
+							kbuf.Insert(L" ", cp); cp += 2;
+							if (cp<=kbuf.Length()) kbuf.Insert(L" ", cp++);
+						}
+						else cp++;
 					}
 					else cp++;
 				}
-				else cp++;
+				gp->Cells[0][i] = kbuf;
+				UnicodeString cmd = CurList->ValueFromIndex[i];
+				gp->Cells[2][i] = get_CmdDesc(cmd, true, nullptr, nullptr, SameText(id_str, L"V:"));
+				gp->Cells[1][i] = del_CmdDesc(cmd);
 			}
-			gp->Cells[0][i] = kbuf;
-			UnicodeString cmd = CurList->ValueFromIndex[i];
-			gp->Cells[2][i] = get_CmdDesc(cmd, true, NULL,NULL, SameText(id_str, "V:"));
-			gp->Cells[1][i] = del_CmdDesc(cmd);
 		}
+		else {
+			gp->RowCount = 1;
+			clear_GridRow(gp, 0);
+		}
+
+		gp->Row = 0;
 	}
-	else {
-		gp->RowCount = 1;
-		clear_GridRow(gp, 0);
+	__finally {
+		gp->Perform(WM_SETREDRAW, 1, (NativeInt)0);
 	}
 
-	gp->Row = 0;
+	gp->Invalidate();
 	GridScrPanel->UpdateKnob();
 }
 
 //---------------------------------------------------------------------------
-//ƒwƒbƒ_‚Ì•`‰æ
+//ãƒ˜ãƒƒãƒ€ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListHeaderDrawSection(THeaderControl *HeaderControl,
 		THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -222,35 +236,37 @@ void __fastcall TKeyListDlg::KeyListHeaderSectionResize(THeaderControl *HeaderCo
 }
 
 //---------------------------------------------------------------------------
-//ƒ\[ƒg•ÏX
+//ã‚½ãƒ¼ãƒˆå¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
 	KeySortMode = Section->Index;
-	KeyTabControlChange(NULL);
+	KeyTabControlChange(nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::SortKeyActionExecute(TObject *Sender)
 {
-	TAction *ap = (TAction*)Sender;
-	KeySortMode = ap->Tag;
-	KeyTabControlChange(NULL);
+	TComponent *component = dynamic_cast<TComponent*>(Sender);
+	if (!component || component->Tag<0 || component->Tag>2) return;
+	KeySortMode = component->Tag;
+	KeyTabControlChange(nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::SortKeyActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction*)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Checked = (ap->Tag==KeySortMode);
+	SortDscItem->Checked = (KeySortMode==2);
 }
 
 //---------------------------------------------------------------------------
-//ƒZƒ‹‚Ì•`‰æ
+//ã‚»ãƒ«ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
 {
-	TStringGrid *gp = (TStringGrid*)Sender;
+	TStringGrid *gp = static_cast<TStringGrid*>(Sender);
 	TCanvas *cv = gp->Canvas;
 	cv->Font->Assign(gp->Font);
 	int xp = Rect.Left + SCALED_THIS(4);
@@ -262,16 +278,17 @@ void __fastcall TKeyListDlg::KeyListGridDrawCell(TObject *Sender, System::LongIn
 	cv->FillRect(Rect);
 	cv->Font->Color = use_fgsel? col_fgSelItem : get_ListFgCol();
 
-	//ƒL[
+	//ã‚­ãƒ¼
 	if (ACol==0) {
-		// + ‚Æ ~ ‚ğƒVƒ“ƒ{ƒ‹F‚Å‹­’²•\¦
+		// + ã¨ ~ ã‚’ã‚·ãƒ³ãƒœãƒ«è‰²ã§å¼·èª¿è¡¨ç¤º
 		SearchOption opt; opt << soRegEx;
-		std::unique_ptr<TStringList> em_lst(new TStringList());
-		get_MatchWordListEx(cellstr, "[+~]", opt, em_lst.get());
+		KeySymbolMatches->Clear();
+		get_MatchWordListEx(cellstr, L"[+~]", opt, KeySymbolMatches.get());
 		TxtOutOption t_opt;  t_opt << toNormal;
-		EmphasisTextOutEx(cellstr, em_lst.get(), cv, xp, yp, t_opt, use_fgsel? col_fgSelItem : col_Symbol, cv->Brush->Color);
+		EmphasisTextOutEx(cellstr, KeySymbolMatches.get(), cv, xp, yp, t_opt,
+			use_fgsel? col_fgSelItem : col_Symbol, cv->Brush->Color);
 	}
-	//ƒRƒ}ƒ“ƒh
+	//ã‚³ãƒãƒ³ãƒ‰
 	else if (ACol==1) {
 		cellstr = minimize_str(cellstr, gp->Canvas, gp->ColWidths[1] - 8, true);
 		if (starts_Dollar(cellstr)) {
@@ -285,15 +302,15 @@ void __fastcall TKeyListDlg::KeyListGridDrawCell(TObject *Sender, System::LongIn
 				use_fgsel? col_fgSelItem : col_Reserved, cv->Brush->Color);
 		}
 	}
-	//à–¾
+	//èª¬æ˜
 	else {
 		cv->TextRect(Rect, xp, yp, cellstr);
 	}
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_GridCursor(gp, Rect, ARow, State);
 
-	//Œó•âŠm’è
+	//å€™è£œç¢ºå®š
 	if (gp->RowCount==1 && ARow==0 && ACol==1 && !cellstr.IsEmpty()) {
 		cv->Brush->Color = col_Cursor;
 		cv->FrameRect(Rect);
@@ -303,9 +320,9 @@ void __fastcall TKeyListDlg::KeyListGridDrawCell(TObject *Sender, System::LongIn
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::MigemoActionExecute(TObject *Sender)
 {
-	TAction *ap = (TAction *)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Checked = !ap->Checked;
-	KeyTabControlChange(NULL);
+	KeyTabControlChange(nullptr);
 }
 
 //---------------------------------------------------------------------------
@@ -321,24 +338,29 @@ void __fastcall TKeyListDlg::FilterEditExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^‚É‚æ‚éˆê——‚ÌXV
+//ãƒ•ã‚£ãƒ«ã‚¿ã«ã‚ˆã‚‹ä¸€è¦§ã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FilterEditChange(TObject *Sender)
 {
-	KeyTabControlChange(NULL);
+	KeyTabControlChange(nullptr);
 
-	//Šm’è‘¦Às
+	//ç¢ºå®šå³å®Ÿè¡Œ
 	TStringGrid *gp = KeyListGrid;
 	if (CnfExeCheckBox->Checked && FilterEdit->Focused() && !FilterEdit->Text.IsEmpty()
 		&& gp->RowCount==1 && !gp->Cells[1][0].IsEmpty())
 	{
+		UnicodeString command = gp->Cells[1][0];
 		Application->ProcessMessages();  Sleep(500);
-		CommandStr	= gp->Cells[1][0];
-		ModalResult = mrOk;
+		if (ModalResult==mrNone && FilterEdit->Focused() && gp->RowCount==1
+			&& SameStr(command, gp->Cells[1][0]))
+		{
+			CommandStr	= command;
+			ModalResult = mrOk;
+		}
 	}
 }
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^—“‚Å‚ÌƒL[‘€ì
+//ãƒ•ã‚£ãƒ«ã‚¿æ¬„ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -353,7 +375,7 @@ void __fastcall TKeyListDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShif
 	Key = 0;
 }
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^‚©‚çEnterƒL[‚Å‘I‘ğ€–Ú‚ğÀs
+//ãƒ•ã‚£ãƒ«ã‚¿ã‹ã‚‰Enterã‚­ãƒ¼ã§é¸æŠé …ç›®ã‚’å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::FilterEditKeyPress(TObject *Sender, System::WideChar &Key)
 {
@@ -362,8 +384,9 @@ void __fastcall TKeyListDlg::FilterEditKeyPress(TObject *Sender, System::WideCha
 		Key = 0;
 	}
 	else if (Key==VK_RETURN) {
-		if (KeyListGrid->Row!=-1) {
-			CommandStr	= KeyListGrid->Cells[1][KeyListGrid->Row];
+		int row = KeyListGrid->Row;
+		if (row>=0 && row<KeyListGrid->RowCount && !KeyListGrid->Cells[1][row].IsEmpty()) {
+			CommandStr	= KeyListGrid->Cells[1][row];
 			ModalResult = mrOk;
 		}
 		Key = 0;
@@ -371,74 +394,85 @@ void __fastcall TKeyListDlg::FilterEditKeyPress(TObject *Sender, System::WideCha
 }
 
 //---------------------------------------------------------------------------
-//–¢“o˜^ƒRƒ}ƒ“ƒh‚à•\¦
+//æœªç™»éŒ²ã‚³ãƒãƒ³ãƒ‰ã‚‚è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::ShowAllCmdActionExecute(TObject *Sender)
 {
-	TAction *ap = (TAction *)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Checked = !ap->Checked;
 
-	KeyTabControlChange(NULL);
+	KeyTabControlChange(nullptr);
 	KeyListGrid->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Å‚ÌƒL[‘€ì
+//ä¸€è¦§ã§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	TStringGrid *gp = (TStringGrid*)Sender;
+	TStringGrid *gp = static_cast<TStringGrid*>(Sender);
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 	UnicodeString cmd_F  = Key_to_CmdF(KeyStr);
 	UnicodeString cmd_V  = Key_to_CmdV(KeyStr);
 
-	//Šm’è
+	//ç¢ºå®š
 	if (equal_ENTER(KeyStr)) {
-		CommandStr	= gp->Cells[1][gp->Row];
-		ModalResult = mrOk;
+		if (gp->Row>=0 && gp->Row<gp->RowCount && !gp->Cells[1][gp->Row].IsEmpty()) {
+			CommandStr	= gp->Cells[1][gp->Row];
+			ModalResult = mrOk;
+		}
 	}
-	//ƒJ[ƒ\ƒ‹ˆÚ“®
+	//ã‚«ãƒ¼ã‚½ãƒ«ç§»å‹•
 	else if (GridCursorMove(cmd_F, gp) || GridCursorMove(cmd_V, gp)) {
 		;
 	}
-	else if (StartsText("IncSearch", cmd_F)) {
+	else if (StartsText(L"IncSearch", cmd_F)) {
 		FilterEdit->SetFocus();
 	}
-	//•Â‚¶‚é
-	else if (SameText(cmd_F, "ReturnList")) {
+	//é–‰ã˜ã‚‹
+	else if (SameText(cmd_F, L"ReturnList")) {
 		ModalResult = mrCancel;
 	}
-	//ƒ^ƒuØ‚èŠ·‚¦
-	else if (is_ToRightOpe(KeyStr, cmd_F)) {
+	//ã‚¿ãƒ–åˆ‡ã‚Šæ›ãˆ
+	else if (is_ToRightOpe(KeyStr, cmd_F) && KeyTabControl->Tabs->Count>0) {
 		KeyTabControl->TabIndex = (KeyTabControl->TabIndex + 1) % KeyTabControl->Tabs->Count;
-		KeyTabControlChange(NULL);
+		KeyTabControlChange(nullptr);
 	}
-	else if (is_ToLeftOpe(KeyStr, cmd_F)) {
+	else if (is_ToLeftOpe(KeyStr, cmd_F) && KeyTabControl->Tabs->Count>0) {
 		KeyTabControl->TabIndex = (KeyTabControl->TabIndex>0) ? KeyTabControl->TabIndex - 1
 															  : KeyTabControl->Tabs->Count - 1;
-		KeyTabControlChange(NULL);
+		KeyTabControlChange(nullptr);
 	}
-	//sƒRƒs[
-	else if (SameText(cmd_V, "ClipCopy")) {
-		UnicodeString ibuf = get_tkn_r(CurList->Names[gp->Row], ':');
-		UnicodeString cmd  = CurList->ValueFromIndex[gp->Row];
-		UnicodeString dsc  = get_CmdDesc(cmd, true);
-		cmd = del_CmdDesc(cmd);
-		copy_to_Clipboard(ibuf.cat_sprintf(_T("\t%s\t%s"), cmd.c_str(), dsc.c_str()));
-	}
-	//“ª•¶šƒT[ƒ`
-	else if (is_IniSeaKey(KeyStr)) {	//KeyStr ‚É³‹K•\Œ»ƒpƒ^[ƒ“‚ª•Ô‚é
-		TRegExOptions opt; opt << roIgnoreCase;
-		int idx0=0, idx1=0;
-		for (int i=0; i<gp->RowCount && idx1==0; i++) {
-			if (i<=gp->Row && idx0!=0) continue;
-			if (TRegEx::IsMatch(gp->Cells[0][i], KeyStr, opt)) ((i<=gp->Row)? idx0 : idx1) = i;
+	//è¡Œã‚³ãƒ”ãƒ¼
+	else if (SameText(cmd_V, L"ClipCopy")) {
+		int row = gp->Row;
+		if (row>=0 && row<CurList->Count) {
+			UnicodeString ibuf = get_tkn_r(CurList->Names[row], L':');
+			UnicodeString cmd  = CurList->ValueFromIndex[row];
+			UnicodeString dsc  = get_CmdDesc(cmd, true);
+			cmd = del_CmdDesc(cmd);
+			copy_to_Clipboard(ibuf.cat_sprintf(L"\t%s\t%s", cmd.c_str(), dsc.c_str()));
 		}
-		int rn = (idx1>0)? idx1 : idx0;
-		if (rn>0) gp->Row = rn;
 	}
-	//‰EƒNƒŠƒbƒNƒƒjƒ…[
-	else if (StartsText("ContextMenu", cmd_F)) {
+	//é ­æ–‡å­—ã‚µãƒ¼ãƒ
+	else if (is_IniSeaKey(KeyStr)) {	//KeyStr ã«æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³ãŒè¿”ã‚‹
+		TRegExOptions opt; opt << roIgnoreCase;
+		int prev_idx = -1;
+		int next_idx = -1;
+		for (int i=0; i<gp->RowCount && next_idx<0; i++) {
+			if (!TRegEx::IsMatch(gp->Cells[0][i], KeyStr, opt)) continue;
+			if (i<=gp->Row) {
+				if (prev_idx<0) prev_idx = i;
+			}
+			else {
+				next_idx = i;
+			}
+		}
+		int row = (next_idx>=0)? next_idx : prev_idx;
+		if (row>=0) gp->Row = row;
+	}
+	//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
+	else if (StartsText(L"ContextMenu", cmd_F)) {
 		show_PopupMenu(gp);
 	}
 
@@ -447,55 +481,55 @@ void __fastcall TKeyListDlg::KeyListGridKeyDown(TObject *Sender, WORD &Key, TShi
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListGridDblClick(TObject *Sender)
 {
-	perform_Key_RETURN((TControl*)Sender);
+	perform_Key_RETURN(static_cast<TControl*>(Sender));
 }
 
 //---------------------------------------------------------------------------
-//Œ»İ‚Ìˆê——“à—e‚ğæ“¾(TAB‹æØ‚è)
+//ç¾åœ¨ã®ä¸€è¦§å†…å®¹ã‚’å–å¾—(TABåŒºåˆ‡ã‚Š)
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::GetStrList(TStringList *lst)
 {
-	lst->Add("ƒL[\tƒRƒ}ƒ“ƒh\tà–¾");
+	lst->Add(L"ã‚­ãƒ¼\tã‚³ãƒãƒ³ãƒ‰\tèª¬æ˜");
 	for (int i=0; i<CurList->Count; i++) {
-		UnicodeString ibuf = get_tkn_r(CurList->Names[i], ':');
+		UnicodeString ibuf = get_tkn_r(CurList->Names[i], L':');
 		UnicodeString cmd  = CurList->ValueFromIndex[i];
 		UnicodeString dsc  = get_CmdDesc(cmd, true);
 		cmd = del_CmdDesc(cmd);
-		lst->Add(ibuf.cat_sprintf(_T("\t%s\t%s"), cmd.c_str(), dsc.c_str()));
+		lst->Add(ibuf.cat_sprintf(L"\t%s\t%s", cmd.c_str(), dsc.c_str()));
 	}
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒRƒs[
+//ä¸€è¦§ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::CopyListItemClick(TObject *Sender)
 {
-	std::unique_ptr<TStringList> cbuf(new TStringList());
+	auto cbuf = std::make_unique<TStringList>();
 	GetStrList(cbuf.get());
 	copy_to_Clipboard(cbuf->Text);
 }
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ä¸€è¦§ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::SaveAsListItemClick(TObject *Sender)
 {
-	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, _T("ƒL[Š„‚è“–‚Äˆê——"));
+	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, L"ã‚­ãƒ¼å‰²ã‚Šå½“ã¦ä¸€è¦§");
 	UserModule->SaveTxtDlg->InitialDir	  = ExcludeTrailingPathDelimiter(SaveTxtPath);
 	UserModule->SaveTxtDlg->EncodingIndex = SaveEncIndex;
 	if (UserModule->SaveTxtDlg->Execute()) {
 		SaveTxtPath  = ExtractFilePath(UserModule->SaveTxtDlg->FileName);
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		GetStrList(fbuf.get());
 		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, fbuf.get(), SaveEncIndex))
-			msgbox_ERR(LoadUsrMsg(USTR_FaildSave, _T("ƒL[Š„‚è“–‚Äˆê——")));
+			msgbox_ERR(LoadUsrMsg(USTR_FaildSave, L"ã‚­ãƒ¼å‰²ã‚Šå½“ã¦ä¸€è¦§"));
 	}
 
 	KeyListGrid->SetFocus();
 }
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh‚ğƒRƒs[
+//ã‚³ãƒãƒ³ãƒ‰ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::CopyCmdItemClick(TObject *Sender)
 {
@@ -504,7 +538,7 @@ void __fastcall TKeyListDlg::CopyCmdItemClick(TObject *Sender)
 		copy_to_Clipboard(del_CmdDesc(CurList->ValueFromIndex[idx]));
 }
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh‚Ìƒwƒ‹ƒv
+//ã‚³ãƒãƒ³ãƒ‰ã®ãƒ˜ãƒ«ãƒ—
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::HelpCmdActionExecute(TObject *Sender)
 {
@@ -513,21 +547,21 @@ void __fastcall TKeyListDlg::HelpCmdActionExecute(TObject *Sender)
 		UnicodeString kwd = get_CmdStr(CurList->ValueFromIndex[idx]);
 		UnicodeString topic;
 		switch (KeyTabControl->TabIndex) {
-		case  1: topic = HELPTOPIC_IS;		break;	//ƒeƒLƒXƒgƒrƒ…[ƒA
-		case  2: topic = HELPTOPIC_TV;		break;	//ƒeƒLƒXƒgƒrƒ…[ƒA
-		case  3: topic = HELPTOPIC_IV;		break;	//ƒCƒ[ƒWƒrƒ…[ƒA
-		case  4: topic = HELPTOPIC_CILW;	break;	//ƒƒO
-		default: topic = HELPTOPIC_FL;		break;	//ƒtƒ@ƒCƒ‰[
+		case  1: topic = HELPTOPIC_IS;		break;	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
+		case  2: topic = HELPTOPIC_TV;		break;	//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢
+		case  3: topic = HELPTOPIC_IV;		break;	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
+		case  4: topic = HELPTOPIC_CILW;	break;	//ãƒ­ã‚°
+		default: topic = HELPTOPIC_FL;		break;	//ãƒ•ã‚¡ã‚¤ãƒ©ãƒ¼
 		}
 
-		if (topic.Pos('#')==0 && !kwd.IsEmpty()) topic.cat_sprintf(_T("#%s"), kwd.c_str());
+		if (topic.Pos(L'#')==0 && !kwd.IsEmpty()) topic.cat_sprintf(L"#%s", kwd.c_str());
 		HtmlHelpTopic(topic.c_str());
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::HelpCmdActionUpdate(TObject *Sender)
 {
-	TAction *ap = (TAction*)Sender;
+	TAction *ap = static_cast<TAction*>(Sender);
 	int idx = KeyListGrid->Row;
 	if (idx>=0 && idx<CurList->Count) {
 		UnicodeString kwd = CurList->ValueFromIndex[idx];
@@ -539,11 +573,11 @@ void __fastcall TKeyListDlg::HelpCmdActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒIƒvƒVƒ‡ƒ“İ’è‚Ö
+//ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šã¸
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::OptionItemClick(TObject *Sender)
 {
-	CommandStr	= "OptionDlg_KY";
+	CommandStr	= L"OptionDlg_KY";
 	ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------

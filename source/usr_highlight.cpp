@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// \•¶‹­’²•\¦															//
+ï»¿//----------------------------------------------------------------------//
+// æ§‹æ–‡å¼·èª¿è¡¨ç¤º															//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
@@ -8,26 +8,41 @@
 #include "usr_highlight.h"
 
 //---------------------------------------------------------------------------
-// \•¶‹­’²•\¦’è‹`ƒtƒ@ƒCƒ‹‚ÌƒNƒ‰ƒX
-//---------------------------------------------------------------------------
-HighlightFile *UserHighlight = NULL;
+namespace
+{
+bool IsRgb6Hex(const UnicodeString &value)
+{
+	if (value.Length()!=6) return false;
 
-//---------------------------------------------------------------------------
-HighlightFile::HighlightFile(UnicodeString fnam) : UsrIniFile(fnam)
-{
-	HighlightTime = get_file_age(FileName);
-	CurSection	  = EmptyStr;
-	ErrorList	  = new TStringList();
-	CheckValues();
-};
-//---------------------------------------------------------------------------
-HighlightFile::~HighlightFile()
-{
-	delete ErrorList;
+	for (int i=1; i<=value.Length(); i++) {
+		const WideChar c = value[i];
+		if (!((c>=L'0' && c<=L'9') || (c>=L'a' && c<=L'f') || (c>=L'A' && c<=L'F')))
+			return false;
+	}
+
+	return true;
+}
 }
 
 //---------------------------------------------------------------------------
-//İ’è“à—e‚Ìƒ`ƒFƒbƒN
+// æ§‹æ–‡å¼·èª¿è¡¨ç¤ºå®šç¾©ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¯ãƒ©ã‚¹
+//---------------------------------------------------------------------------
+HighlightFile *UserHighlight = nullptr;
+
+//---------------------------------------------------------------------------
+HighlightFile::HighlightFile(UnicodeString fnam)
+	: UsrIniFile(fnam),
+	  HighlightTime(0),
+	  ErrorListOwner(std::make_unique<TStringList>()),
+	  CurSection(EmptyStr),
+	  ErrorList(ErrorListOwner.get())
+{
+	HighlightTime = get_file_age(FileName);
+	CheckValues();
+}
+
+//---------------------------------------------------------------------------
+//è¨­å®šå†…å®¹ã®ãƒã‚§ãƒƒã‚¯
 //---------------------------------------------------------------------------
 void HighlightFile::CheckValues()
 {
@@ -35,30 +50,31 @@ void HighlightFile::CheckValues()
 	for (int i=0; i<SectionList->Count; i++) {
 		UnicodeString sct = SectionList->Strings[i];
 		TStringList *klist = (TStringList*)SectionList->Objects[i];
+		if (!klist) continue;
 		for (int j=0; j<klist->Count; j++) {
 			UnicodeString key  = klist->Names[j];
 			UnicodeString vstr = klist->ValueFromIndex[j];
 
 			bool err = false;
-			if (TRegEx::IsMatch(key, "Ptn\\d*$"))
+			if (TRegEx::IsMatch(key, L"Ptn\\d*$"))
 				 err = !chk_RegExPtn(vstr);
-			else if (EndsText("Col", key))
-				err = !TRegEx::IsMatch(vstr, "^[0-9a-fA-F]{6}");
-			else if (EndsText("File",key))
+			else if (EndsText(L"Col", key))
+				err = !IsRgb6Hex(vstr);
+			else if (EndsText(L"File",key))
 				err = !file_exists(to_absolute_name(vstr));
 
 			if (err) {
-				ErrorList->Add(UnicodeString().sprintf(_T("    [%s] %s=%s"),
+				ErrorList->Add(UnicodeString().sprintf(L"    [%s] %s=%s",
 					sct.c_str(), key.c_str(), vstr.c_str()));
 			}
 		}
 	}
 
-	if (ErrorList->Count>0) ErrorList->Add("    İ’è‚ÉŒë‚è‚ª‚ ‚è‚Ü‚·B");
+	if (ErrorList->Count>0) ErrorList->Add(L"    è¨­å®šã«èª¤ã‚ŠãŒã‚ã‚Šã¾ã™ã€‚");
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ª•Ï‰»‚µ‚Ä‚¢‚½‚çÄ“Ç‚İ‚İ
+//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ãŒå¤‰åŒ–ã—ã¦ã„ãŸã‚‰å†èª­ã¿è¾¼ã¿
 //---------------------------------------------------------------------------
 bool HighlightFile::Recycle()
 {
@@ -76,32 +92,35 @@ bool HighlightFile::Recycle()
 }
 
 //---------------------------------------------------------------------------
-//\•¶‹­’²•\¦’è‹`ƒtƒ@ƒCƒ‹‚©‚ç‘Î‰ƒZƒNƒVƒ‡ƒ“‚ğæ“¾
+//æ§‹æ–‡å¼·èª¿è¡¨ç¤ºå®šç¾©ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰å¯¾å¿œã‚»ã‚¯ã‚·ãƒ§ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool HighlightFile::GetSection(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	bool is_clip,			//ƒNƒŠƒbƒvƒ{[ƒh		(default = false)
-	bool is_log,			//ƒ^ƒXƒNƒƒO			(default = false)
-	bool is_h2t)			//HTML¨TEXT•ÏŠ·ƒ‚[ƒh	(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	bool is_clip,			//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰		(default = false)
+	bool is_log,			//ã‚¿ã‚¹ã‚¯ãƒ­ã‚°			(default = false)
+	bool is_h2t)			//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰	(default = false)
 {
 	CurSection = EmptyStr;
 	UnicodeString fext = get_extension(fnam);
 
 	for (int i=0; i<SectionList->Count; i++) {
 		UnicodeString sct = SectionList->Strings[i];
-		if (   (is_clip && SameText(sct, "CLIPBOARD"))
-			|| (is_log  && SameText(sct, "TASKLOG"))
-			|| (is_h2t  && test_FileExt(fext, FEXT_HTML) && SameText(sct, "HTML2TEXT"))
-			|| (fext.IsEmpty() && get_tkn(sct, ':')=='.')
-			|| (test_FileExt(fext, get_tkn(sct, ':'))))
-		{
-			CurSection = sct;
-		}
+		bool match;
+		if (is_clip)
+			match = SameText(sct, L"CLIPBOARD");
+		else if (is_log)
+			match = SameText(sct, L"TASKLOG");
+		else if (is_h2t && test_FileExt(fext, FEXT_HTML))
+			match = SameText(sct, L"HTML2TEXT");
+		else
+			match = (fext.IsEmpty() && get_tkn(sct, L':')==L'.')
+				|| test_FileExt(fext, get_tkn(sct, L':'));
+		if (match) CurSection = sct;
 		if (CurSection.IsEmpty()) continue;
 
 		if (!is_clip && !is_log) {
-			//‘ÎÛƒpƒX
-			TStringDynArray path_lst = split_strings_semicolon(ReadKeyStr(_T("TargetPath")));
+			//å¯¾è±¡ãƒ‘ã‚¹
+			TStringDynArray path_lst = split_strings_semicolon(ReadKeyStr(L"TargetPath"));
 			if (path_lst.Length>0) {
 				bool ok = false;
 				for (int i=0; i<path_lst.Length && !ok; i++) {
@@ -110,9 +129,9 @@ bool HighlightFile::GetSection(
 				}
 				if (!ok) CurSection = EmptyStr;
 			}
-			//œŠO‘ÎÛƒpƒX
+			//é™¤å¤–å¯¾è±¡ãƒ‘ã‚¹
 			if (!CurSection.IsEmpty()) {
-				TStringDynArray path_lst = split_strings_semicolon(ReadKeyStr(_T("ExcludePath")));
+				TStringDynArray path_lst = split_strings_semicolon(ReadKeyStr(L"ExcludePath"));
 				if (path_lst.Length>0) {
 					bool ok = true;
 					for (int i=0; i<path_lst.Length && ok; i++) {
@@ -122,9 +141,9 @@ bool HighlightFile::GetSection(
 					if (!ok) CurSection = EmptyStr;
 				}
 			}
-			//‘ÎÛ–¼
+			//å¯¾è±¡å
 			if (!CurSection.IsEmpty()) {
-				TStringDynArray name_lst = split_strings_semicolon(ReadKeyStr(_T("TargetName")));
+				TStringDynArray name_lst = split_strings_semicolon(ReadKeyStr(L"TargetName"));
 				if (name_lst.Length>0) {
 					bool ok = false;
 					UnicodeString bnam = get_base_name(fnam);
@@ -137,7 +156,7 @@ bool HighlightFile::GetSection(
 			}
 		}
 
-		//ƒ}ƒbƒ`
+		//ãƒãƒƒãƒ
 		if (!CurSection.IsEmpty()) break;
 	}
 
@@ -147,172 +166,174 @@ bool HighlightFile::GetSection(
 //---------------------------------------------------------------------------
 UnicodeString HighlightFile::ReadKeyStr(const _TCHAR *key)
 {
-	if (CurSection.IsEmpty()) return EmptyStr;
+	if (!key || CurSection.IsEmpty()) return EmptyStr;
 
 	return ReadString(CurSection, key);
 }
 //---------------------------------------------------------------------------
 int HighlightFile::ReadKeyInt(const _TCHAR *key,
-	int def)	//ƒfƒtƒHƒ‹ƒg’l	(default = 0)
+	int def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = 0)
 {
-	if (CurSection.IsEmpty()) return 0;
+	if (!key || CurSection.IsEmpty()) return def;
 	return ReadInteger(CurSection, key, def);
 }
 //---------------------------------------------------------------------------
 bool HighlightFile::ReadKeyBool(const _TCHAR *key,
-	bool def)	//ƒfƒtƒHƒ‹ƒg’l	(default = false)
+	bool def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = false)
 {
-	if (CurSection.IsEmpty()) return false;
+	if (!key || CurSection.IsEmpty()) return def;
 
 	return ReadBool(CurSection, key, def);
 }
 
 //---------------------------------------------------------------------------
-//³‹K•\Œ»ƒpƒ^[ƒ“
+//æ­£è¦è¡¨ç¾ãƒ‘ã‚¿ãƒ¼ãƒ³
 //---------------------------------------------------------------------------
 UnicodeString HighlightFile::ReadRegExPtn(const _TCHAR *key)
 {
-	if (CurSection.IsEmpty()) return EmptyStr;
+	if (!key || CurSection.IsEmpty()) return EmptyStr;
 
 	UnicodeString ptn = ReadString(CurSection, key);
 	return (chk_RegExPtn(ptn)? ptn : EmptyStr);
 }
 //---------------------------------------------------------------------------
-//16i2Œ…RRGGBBŒ`®‚ğ TColor ‚Æ‚µ‚Äæ“¾
+//16é€²2æ¡RRGGBBå½¢å¼ã‚’ TColor ã¨ã—ã¦å–å¾—
 //---------------------------------------------------------------------------
 TColor HighlightFile::ReadColorRGB6H(const _TCHAR *key,
-	TColor def)	//ƒfƒtƒHƒ‹ƒg’l	(default = clBlack)
+	TColor def)	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆå€¤	(default = clBlack)
 {
+	if (!key || CurSection.IsEmpty()) return def;
+
 	UnicodeString s = ReadString(CurSection, key, EmptyStr);
-	return TRegEx::IsMatch(s, "^[0-9a-fA-F]{6}")? xRRGGBB_to_col(s) : def;
+	return IsRgb6Hex(s)? xRRGGBB_to_col(s) : def;
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒƒ“ƒg¯•Ê•¶š—ñ‚ğæ“¾
+//ã‚³ãƒ¡ãƒ³ãƒˆè­˜åˆ¥æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool HighlightFile::GetCommentList(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *ln_lst,	//1sƒRƒƒ“ƒg
-	TStringList *bgn_lst,	//ƒuƒƒbƒNŠJn
-	TStringList *end_lst,	//ƒuƒƒbƒNI—¹
-	bool is_h2t,			//HTML¨TEXT•ÏŠ·ƒ‚[ƒh	(default = false)
-	bool only_def)			//ƒfƒtƒHƒ‹ƒg‚Ì‚İæ“¾	(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *ln_lst,	//1è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
+	TStringList *bgn_lst,	//ãƒ–ãƒ­ãƒƒã‚¯é–‹å§‹
+	TStringList *end_lst,	//ãƒ–ãƒ­ãƒƒã‚¯çµ‚äº†
+	bool is_h2t,			//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰	(default = false)
+	bool only_def)			//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®ã¿å–å¾—	(default = false)
 {
-	if (fnam.IsEmpty()) return false;
+	if (fnam.IsEmpty() || !ln_lst || !bgn_lst || !end_lst) return false;
 
-	//ƒ†[ƒU’è‹`‚©‚çæ“¾
-	if (!only_def && GetSection(fnam)) {
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©ã‹ã‚‰å–å¾—
+	if (!only_def && GetSection(fnam, false, false, is_h2t)) {
 		UnicodeString key;
 		for (int i=1; ; i++) {
-			UnicodeString vstr = ReadKeyStr(key.sprintf(_T("Comment%u"), i).c_str());
+			UnicodeString vstr = ReadKeyStr(key.sprintf(L"Comment%u", i).c_str());
 			if (vstr.IsEmpty()) break;
 			ln_lst->Add(vstr);
 		}
 		for (int i=1; ; i++) {
-			UnicodeString b_str = ReadKeyStr(key.sprintf(_T("CommentBgn%u"), i).c_str());
-			UnicodeString e_str = ReadKeyStr(key.sprintf(_T("CommentEnd%u"), i).c_str());
+			UnicodeString b_str = ReadKeyStr(key.sprintf(L"CommentBgn%u", i).c_str());
+			UnicodeString e_str = ReadKeyStr(key.sprintf(L"CommentEnd%u", i).c_str());
 			if (b_str.IsEmpty() || e_str.IsEmpty()) break;
 			bgn_lst->Add(b_str);
 			end_lst->Add(e_str);
 		}
 	}
-	//ƒfƒtƒHƒ‹ƒg
+	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ
 	else {
 		UnicodeString fext = get_extension(fnam);
 
 		if (test_FileExt(fext, FEXT_NRM_REM)) {
-			ln_lst->Add("//");
-			bgn_lst->Add("/*");	end_lst->Add("*/");
+			ln_lst->Add(L"//");
+			bgn_lst->Add(L"/*");	end_lst->Add(L"*/");
 		}
 		else if (test_FileExt(fext, FEXT_SMCL_REM)) {
-			ln_lst->Add(";");
+			ln_lst->Add(L";");
 		}
 		else if (test_FileExt(fext, FEXT_PASCAL)) {
-			ln_lst->Add("//");
-			bgn_lst->Add("{");	end_lst->Add("}");
-			bgn_lst->Add("(*");	end_lst->Add("*)");
+			ln_lst->Add(L"//");
+			bgn_lst->Add(L"{");		end_lst->Add(L"}");
+			bgn_lst->Add(L"(*");	end_lst->Add(L"*)");
 		}
-		//ŒÂ•Ê
-		else if (test_FileExt(fext, ".ahk")) {
-			ln_lst->Add(";");
-			bgn_lst->Add("/*");	end_lst->Add("*/");
+		//å€‹åˆ¥
+		else if (test_FileExt(fext, L".ahk")) {
+			ln_lst->Add(L";");
+			bgn_lst->Add(L"/*");	end_lst->Add(L"*/");
 		}
-		else if (test_FileExt(fext, ".au3")) {
-			ln_lst->Add(";");
-			bgn_lst->Add("#comments-start");	end_lst->Add("#comments-end");
-			bgn_lst->Add("#cs");	end_lst->Add("#ce");
+		else if (test_FileExt(fext, L".au3")) {
+			ln_lst->Add(L";");
+			bgn_lst->Add(L"#comments-start");	end_lst->Add(L"#comments-end");
+			bgn_lst->Add(L"#cs");	end_lst->Add(L"#ce");
 		}
-		else if (test_FileExt(fext, ".awk.pl.pm.pod.sh")) {
-			ln_lst->Add("#");
+		else if (test_FileExt(fext, L".awk.pl.pm.pod.sh")) {
+			ln_lst->Add(L"#");
 		}
-		else if (test_FileExt(fext, ".bat.cmd")) {
-			ln_lst->Add("@REM");
-			ln_lst->Add("REM");
-			ln_lst->Add("::");
+		else if (test_FileExt(fext, L".bat.cmd")) {
+			ln_lst->Add(L"@REM");
+			ln_lst->Add(L"REM");
+			ln_lst->Add(L"::");
 		}
-		else if (test_FileExt(fext, ".css.drc")) {
-			bgn_lst->Add("/*");	end_lst->Add("*/");
+		else if (test_FileExt(fext, L".css.drc")) {
+			bgn_lst->Add(L"/*");	end_lst->Add(L"*/");
 		}
-		else if (test_FileExt(fext, ".fs")) {
-			ln_lst->Add("//");
-			bgn_lst->Add("(*");	end_lst->Add("*)");
+		else if (test_FileExt(fext, L".fs")) {
+			ln_lst->Add(L"//");
+			bgn_lst->Add(L"(*");	end_lst->Add(L"*)");
 		}
-		else if (test_FileExt(fext, ".hs")) {
-			ln_lst->Add("--");
-			bgn_lst->Add("{-");	end_lst->Add("-}");
+		else if (test_FileExt(fext, L".hs")) {
+			ln_lst->Add(L"--");
+			bgn_lst->Add(L"{-");	end_lst->Add(L"-}");
 		}
-		else if (test_FileExt(fext, ".lisp.lsp")) {
-			ln_lst->Add(";");
-			bgn_lst->Add("#|");	end_lst->Add("|#");
+		else if (test_FileExt(fext, L".lisp.lsp")) {
+			ln_lst->Add(L";");
+			bgn_lst->Add(L"#|");	end_lst->Add(L"|#");
 		}
-		else if (test_FileExt(fext, ".lua")) {
-			ln_lst->Add("--");
+		else if (test_FileExt(fext, L".lua")) {
+			ln_lst->Add(L"--");
 		}
-		else if (test_FileExt(fext, ".m")) {
-			ln_lst->Add("%");
-			bgn_lst->Add("%{");	end_lst->Add("%}");
+		else if (test_FileExt(fext, L".m")) {
+			ln_lst->Add(L"%");
+			bgn_lst->Add(L"%{");	end_lst->Add(L"%}");
 		}
-		else if (test_FileExt(fext, ".rb")) {
-			ln_lst->Add("#");
-			bgn_lst->Add("=begin");	end_lst->Add("=end");
+		else if (test_FileExt(fext, L".rb")) {
+			ln_lst->Add(L"#");
+			bgn_lst->Add(L"=begin");	end_lst->Add(L"=end");
 		}
-		else if (test_FileExt(fext, ".sql")) {
-			ln_lst->Add("--");
-			bgn_lst->Add("/*");	end_lst->Add("*/");
+		else if (test_FileExt(fext, L".sql")) {
+			ln_lst->Add(L"--");
+			bgn_lst->Add(L"/*");	end_lst->Add(L"*/");
 		}
-		else if (test_FileExt(fext, ".bas.vb.vbs.mac")) {
-			ln_lst->Add("'");
+		else if (test_FileExt(fext, L".bas.vb.vbs.mac")) {
+			ln_lst->Add(L"'");
 		}
-		else if (test_FileExt(fext, ".php")) {
-			ln_lst->Add("//");
-			ln_lst->Add("#");
-			bgn_lst->Add("/*");		end_lst->Add("*/");
-			bgn_lst->Add("<!--");	end_lst->Add("-->");
+		else if (test_FileExt(fext, L".php")) {
+			ln_lst->Add(L"//");
+			ln_lst->Add(L"#");
+			bgn_lst->Add(L"/*");	end_lst->Add(L"*/");
+			bgn_lst->Add(L"<!--");	end_lst->Add(L"-->");
 		}
-		else if (test_FileExt(fext, ".ps1.psm1.psd1")) {
-			ln_lst->Add("#");
-			bgn_lst->Add("<#");	end_lst->Add("#>");
+		else if (test_FileExt(fext, L".ps1.psm1.psd1")) {
+			ln_lst->Add(L"#");
+			bgn_lst->Add(L"<#");	end_lst->Add(L"#>");
 		}
-		else if (test_FileExt(fext, ".py")) {
-			ln_lst->Add("#");
-			bgn_lst->Add("\"\"\""); end_lst->Add("\"\"\"");
-			bgn_lst->Add("\'\'\'"); end_lst->Add("\'\'\'");
+		else if (test_FileExt(fext, L".py")) {
+			ln_lst->Add(L"#");
+			bgn_lst->Add(L"\"\"\""); end_lst->Add(L"\"\"\"");
+			bgn_lst->Add(L"\'\'\'"); end_lst->Add(L"\'\'\'");
 		}
-		else if (test_FileExt(fext, ".st")) {
-			bgn_lst->Add("\"");	end_lst->Add("\"");
+		else if (test_FileExt(fext, L".st")) {
+			bgn_lst->Add(L"\"");	end_lst->Add(L"\"");
 		}
-		else if (test_FileExt(fext, ".vhd")) {
-			ln_lst->Add("--");
+		else if (test_FileExt(fext, L".vhd")) {
+			ln_lst->Add(L"--");
 		}
-		//‚»‚Ì‘¼
-		else if (test_FileExt(fext, ".dsp.dsw.nodoka.yml.yaml.PspScript")) {
-			ln_lst->Add("#");
+		//ãã®ä»–
+		else if (test_FileExt(fext, L".dsp.dsw.nodoka.yml.yaml.PspScript")) {
+			ln_lst->Add(L"#");
 		}
 		else if ((!is_h2t && test_FileExt(fext, FEXT_HTML)) || test_FileExt(fext, FEXT_XML)) {
-			bgn_lst->Add("<!--");	end_lst->Add("-->");
+			bgn_lst->Add(L"<!--");	end_lst->Add(L"-->");
 		}
-		else if (test_FileExt(fext, ".txt") && StartsStr("awstats", ExtractFileName(fnam))) {
-			ln_lst->Add("#");
+		else if (test_FileExt(fext, L".txt") && StartsStr(L"awstats", ExtractFileName(fnam))) {
+			ln_lst->Add(L"#");
 		}
 	}
 
@@ -320,45 +341,46 @@ bool HighlightFile::GetCommentList(
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ìw’ès‚ÌƒRƒƒ“ƒgŠJnˆÊ’u‚ğæ“¾
+//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®æŒ‡å®šè¡Œã®ã‚³ãƒ¡ãƒ³ãƒˆé–‹å§‹ä½ç½®ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int HighlightFile::GetCommentPos(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TListBox *lp, int idx,	//ƒŠƒXƒgƒ{ƒbƒNƒXAƒCƒ“ƒfƒbƒNƒX
-	bool en_mlt)			//•¡”sƒRƒƒ“ƒg‚É‘Î‰	(default = true)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TListBox *lp, int idx,	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã€ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹
+	bool en_mlt)			//è¤‡æ•°è¡Œã‚³ãƒ¡ãƒ³ãƒˆã«å¯¾å¿œ	(default = true)
 {
+	if (!lp || idx<0 || idx>=lp->Count) return 0;
+
 	int p = 0;
 
-	std::unique_ptr<TStringList> ln_lst(new TStringList());		//1sƒRƒƒ“ƒg
-	std::unique_ptr<TStringList> bg_lst(new TStringList());		//ƒuƒƒbƒNŠJn
-	std::unique_ptr<TStringList> ed_lst(new TStringList());		//ƒuƒƒbƒNI—¹
-
+	auto ln_lst = std::make_unique<TStringList>();		//1è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
+	auto bg_lst = std::make_unique<TStringList>();		//ãƒ–ãƒ­ãƒƒã‚¯é–‹å§‹
+	auto ed_lst = std::make_unique<TStringList>();		//ãƒ–ãƒ­ãƒƒã‚¯çµ‚äº†
 	if (GetCommentList(fnam, ln_lst.get(), bg_lst.get(), ed_lst.get())) {
 		UnicodeString s = lp->Items->Strings[idx];
 
-		//sƒRƒƒ“ƒg
+		//è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
 		int p_ln = 0;
 		for (int i=0; i<ln_lst->Count && p_ln==0; i++) p_ln = pos_i(ln_lst->Strings[i], s);
 
-		//ƒuƒƒbƒNƒRƒƒ“ƒg(s‘S‘Ì)
+		//ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆ(è¡Œå…¨ä½“)
 		bool flag = false;
 		if (en_mlt && p_ln!=1) {
-			for (int i=0; i<bg_lst->Count && !flag; i++) {
+			for (int i=0; i<bg_lst->Count && i<ed_lst->Count && !flag; i++) {
 				UnicodeString bg_str = bg_lst->Strings[i];
 				UnicodeString ed_str = ed_lst->Strings[i];
 				bool is_same = SameStr(bg_str, ed_str);
 				UnicodeString lbuf	 = Trim(s);
-				//ƒuƒƒbƒNƒRƒƒ“ƒg“à‚©?
+				//ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆå†…ã‹?
 				if (!ContainsStr(lbuf, bg_str) && !ContainsStr(lbuf, ed_str)) {
-					int range = 50;	//*** ƒ`ƒFƒbƒN”ÍˆÍ
+					int range = 50;	//*** ãƒã‚§ãƒƒã‚¯ç¯„å›²
 					int idxj = idx - 1;
-					//ã•ûƒ`ƒFƒbƒN
-					for (int j=0; j<range && !flag && idx>=0; j++,idxj--) {
+					//ä¸Šæ–¹ãƒã‚§ãƒƒã‚¯
+					for (int j=0; j<range && !flag && idxj>=0; j++,idxj--) {
 						UnicodeString jbuf = Trim(lp->Items->Strings[idxj]);
 						if (EndsStr(ed_str, jbuf)) break;
 						if (StartsStr(bg_str, jbuf)) flag = true;
 					}
-					//‰º•ûƒ`ƒFƒbƒN
+					//ä¸‹æ–¹ãƒã‚§ãƒƒã‚¯
 					if (flag) {
 						flag = false;
 						idxj = idx + 1;
@@ -369,11 +391,11 @@ int HighlightFile::GetCommentPos(
 						}
 					}
 				}
-				//ƒuƒƒbƒNƒRƒƒ“ƒgŠJns‚©?
+				//ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆé–‹å§‹è¡Œã‹?
 				else if (remove_top_s(lbuf, bg_str)) {
 					flag = EndsStr(ed_str, lbuf) || !ContainsStr(lbuf, ed_str);
 				}
-				//ƒuƒƒbƒNƒRƒƒ“ƒgI—¹s‚©?
+				//ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆçµ‚äº†è¡Œã‹?
 				else if (remove_end_s(lbuf, ed_str)) {
 					flag = StartsStr(bg_str, lbuf) || !ContainsStr(lbuf, bg_str);
 				}
@@ -384,9 +406,9 @@ int HighlightFile::GetCommentPos(
 			p = 1;
 		}
 		else {
-			//1s‚Éû‚Ü‚éƒuƒƒbƒNƒRƒƒ“ƒg
+			//1è¡Œã«åã¾ã‚‹ãƒ–ãƒ­ãƒƒã‚¯ã‚³ãƒ¡ãƒ³ãƒˆ
 			int p_mlt = 0;
-			for (int i=0; i<bg_lst->Count && p_mlt==0; i++) {
+			for (int i=0; i<bg_lst->Count && i<ed_lst->Count && p_mlt==0; i++) {
 				int p_end = EndsStr(ed_lst->Strings[i], s)? (s.Length() - ed_lst->Strings[i].Length() + 1) : 0;
 				if (p_end>0) {
 					p_mlt = s.Pos(bg_lst->Strings[i]);
@@ -397,11 +419,11 @@ int HighlightFile::GetCommentPos(
 			if (p_ln>0 && (p_mlt==0 || p_ln<p_mlt)) {
 				UnicodeString fext = get_extension(fnam);
 				p = p_ln;
-				if (test_FileExt(fext, FEXT_NRM_REM FEXT_PASCAL _T(".fs.php"))) {
-					int p_u = s.Pos("://");
+				if (test_FileExt(fext, FEXT_NRM_REM FEXT_PASCAL L".fs.php")) {
+					int p_u = s.Pos(L"://");
 					if (p_u>0 && p==p_u + 1) p = 0;
 				}
-				else if (test_FileExt(fext, ".ps1.psm1") && p>0 && (s.Pos("<#") || s.Pos("#>"))) {
+				else if (test_FileExt(fext, L".ps1.psm1") && p>0 && (s.Pos(L"<#") || s.Pos(L"#>"))) {
 					p = 0;
 				}
 			}
@@ -414,40 +436,40 @@ int HighlightFile::GetCommentPos(
 }
 
 //---------------------------------------------------------------------------
-//Šg’£qˆË‘¶‚ÌƒfƒtƒHƒ‹ƒgŒ©o‚µƒpƒ^[ƒ“‚ğæ“¾
+//æ‹¡å¼µå­ä¾å­˜ã®ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆè¦‹å‡ºã—ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString HighlightFile::GetDefHeadlnPtn(UnicodeString fext)
 {
 	return (
-		test_FileExt(fext, ".bat.cmd.qbt") ? "^:[^:]+" :
-		test_FileExt(fext, ".dfm")		   ? "^\\s*object\\s" :
-		test_FileExt(fext, ".eml")		   ? "^Subject:" :
-		test_FileExt(fext, ".hsp")		   ? "^\\*\\w+" :
-		test_FileExt(fext, ".md")		   ? "^#+\\s" :
-		test_FileExt(fext, ".pod.pl.pm")   ? "^=head\\d\\b" : "");
+		test_FileExt(fext, L".bat.cmd.qbt") ? L"^:[^:]+" :
+		test_FileExt(fext, L".dfm")			? L"^\\s*object\\s" :
+		test_FileExt(fext, L".eml")			? L"^Subject:" :
+		test_FileExt(fext, L".hsp")			? L"^\\*\\w+" :
+		test_FileExt(fext, L".md")			? L"^#+\\s" :
+		test_FileExt(fext, L".pod.pl.pm")	? L"^=head\\d\\b" : L"");
 }
 //---------------------------------------------------------------------------
-//Œ©o‚µƒpƒ^[ƒ“‚ğæ“¾
+//è¦‹å‡ºã—ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString HighlightFile::GetHeadlinePtn(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList *hl_lst,	//Šg’£q‘Î‰Œ©o‚µƒŠƒXƒg	(default = NULL)
-	bool only_def)			//ƒfƒtƒHƒ‹ƒg‚Ì‚İ‚ğæ“¾		(default = false)
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList *hl_lst,	//æ‹¡å¼µå­å¯¾å¿œè¦‹å‡ºã—ãƒªã‚¹ãƒˆ	(default = NULL)
+	bool only_def)			//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®ã¿ã‚’å–å¾—		(default = false)
 {
 	UnicodeString h_ptn;
 	UnicodeString fext = get_extension(fnam);
-	//ƒ†[ƒU’è‹`
-	if (!only_def && GetSection(fnam)) h_ptn = ReadRegExPtn(_T("HeadlinePtn"));
+	//ãƒ¦ãƒ¼ã‚¶å®šç¾©
+	if (!only_def && GetSection(fnam)) h_ptn = ReadRegExPtn(L"HeadlinePtn");
 
-	//Šg’£qŠÖ˜A•t‚¯
+	//æ‹¡å¼µå­é–¢é€£ä»˜ã‘
 	if (h_ptn.IsEmpty() && hl_lst && !fext.IsEmpty())
-		h_ptn = hl_lst->Values[get_tkn_r(fext, '.').LowerCase()];
+		h_ptn = hl_lst->Values[get_tkn_r(fext, L'.').LowerCase()];
 
-	//ƒfƒtƒHƒ‹ƒg
+	//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ
 	if (h_ptn.IsEmpty()) h_ptn = GetDefHeadlnPtn(fext);
 	if (h_ptn.IsEmpty()) {
-		h_ptn = test_FileExt(fext, ".ini.inf.reg.url") ? "^\\[.+?\\]" :
-				test_FileExt(fext, FEXT_HTML)		   ? "<[hH][1-6]" : "";
+		h_ptn = test_FileExt(fext, L".ini.inf.reg.url") ? L"^\\[.+?\\]" :
+				test_FileExt(fext, FEXT_HTML)		    ? L"<[hH][1-6]" : L"";
 	}
 
 	return (chk_RegExPtn(h_ptn)? h_ptn : EmptyStr);
@@ -455,323 +477,323 @@ UnicodeString HighlightFile::GetHeadlinePtn(
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-//ˆÈ‰º‚ÍƒfƒtƒHƒ‹ƒg‚Ìİ’è‚ğæ“¾
+//ä»¥ä¸‹ã¯ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®è¨­å®šã‚’å–å¾—
 //---------------------------------------------------------------------------
-//—\–ñŒêƒpƒ^[ƒ“‚ğæ“¾
+//äºˆç´„èªãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetDefReservedPtn(
-	UnicodeString fext,		//Šg’£q
-	bool &sns_case, 		//‘å¬•¶š‚ğ‹æ•Ê
-	bool is_xml,			//‘ÎÛ‚ªXML
-	bool is_log,			//‘ÎÛ‚ªƒ^ƒXƒNƒƒO
-	bool is_h2t)			//HTML¨TEXT•ÏŠ·ƒ‚[ƒh
+	UnicodeString fext,		//æ‹¡å¼µå­
+	bool &sns_case, 		//å¤§å°æ–‡å­—ã‚’åŒºåˆ¥
+	bool is_xml,			//å¯¾è±¡ãŒXML
+	bool is_log,			//å¯¾è±¡ãŒã‚¿ã‚¹ã‚¯ãƒ­ã‚°
+	bool is_h2t)			//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰
 {
 	UnicodeString ret_str;
 
 	sns_case = true;
 
 	if (is_xml) {
-		ret_str  = "<[^<>]+(>|\\s)";
+		ret_str  = L"<[^<>]+(>|\\s)";
 		sns_case = false;
 	}
 	else if (is_log) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\s(ALARM|BGIMG|CHMOD|CLIPBOARD|CMPDEL|COPY|CREATE|CVIMG|DELETE|DLEXIF|DROP|EXECUTE|EXTRACT|")
-			_T("FILEINFO|FTPGET|FTPPUT|GIFBMP|HTM2TX|JOIN|LIST|LOAD|MOVE|NOPTM|PACK|PLAY|RCVMSG|REMOVE|")
-			_T("RENAME|SAVE|TEST|TIME|TIMER|UNDO|UNPACK|WATCH|WORKLIST)\\s|\\s(OK:|SKIP:)"));
+		ret_str.sprintf(L"%s",
+			L"\\s(ALARM|BGIMG|CHMOD|CLIPBOARD|CMPDEL|COPY|CREATE|CVIMG|DELETE|DLEXIF|DROP|EXECUTE|EXTRACT|"
+			L"FILEINFO|FTPGET|FTPPUT|GIFBMP|HTM2TX|JOIN|LIST|LOAD|MOVE|NOPTM|PACK|PLAY|RCVMSG|REMOVE|"
+			L"RENAME|SAVE|TEST|TIME|TIMER|UNDO|UNPACK|WATCH|WORKLIST)\\s|\\s(OK:|SKIP:)");
 	}
-	else if (test_FileExt(fext, ".ahk")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(gosub|goto|if|else|loop)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, L".ahk")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(gosub|goto|if|else|loop)\\b|"
+			L"^\\s*#\\w+\\b");
 	}
-	else if (test_FileExt(fext, ".as")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(as|break|case|catch|class|const|continue|default|delete|do|else|extends|false|")
-			_T("finally|for|function|if|implements|import|in|instanceof|interface|internal|is|native|")
-			_T("new|null|package|private|protected|public|return|super|switch|this|throw|to|true|try|")
-			_T("typeof|use|var|void|while|with)\\b"));
+	else if (test_FileExt(fext, L".as")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(as|break|case|catch|class|const|continue|default|delete|do|else|extends|false|"
+			L"finally|for|function|if|implements|import|in|instanceof|interface|internal|is|native|"
+			L"new|null|package|private|protected|public|return|super|switch|this|throw|to|true|try|"
+			L"typeof|use|var|void|while|with)\\b");
 	}
-	else if (test_FileExt(fext, ".au3")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(ContinuelOop|Dim|Global|Local|Const|Do|Until|Exit|Exitloop|For|Next|Func|Return|")
-			_T("Endfunc|If|Then|Elseif|Else|Endif|Redim|Select|Case|Endselect|While|Wend)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, L".au3")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(ContinuelOop|Dim|Global|Local|Const|Do|Until|Exit|Exitloop|For|Next|Func|Return|"
+			L"Endfunc|If|Then|Elseif|Else|Endif|Redim|Select|Case|Endselect|While|Wend)\\b|"
+			L"^\\s*#\\w+\\b");
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".awk")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(BEGIN|break|close|continue|delete|do|else|END|exit|for|function|getline|gsub|if|index|")
-			_T("length|match|next|print|printf|return|split|sprintf|sub|substr|system|tolower|toupper|while)\\b"));
+	else if (test_FileExt(fext, L".awk")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(BEGIN|break|close|continue|delete|do|else|END|exit|for|function|getline|gsub|if|index|"
+			L"length|match|next|print|printf|return|split|sprintf|sub|substr|system|tolower|toupper|while)\\b");
 	}
-	else if (test_FileExt(fext, ".bat.cmd.qbt")) {
-		ret_str  = "(@|\\b)(call|cls|cmd|echo|errorlevel|exit|for|goto|if|pause|rem|set|shift|start)\\b";
+	else if (test_FileExt(fext, L".bat.cmd.qbt")) {
+		ret_str  = L"(@|\\b)(call|cls|cmd|echo|errorlevel|exit|for|goto|if|pause|rem|set|shift|start)\\b";
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".cs")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|as|async|await|base|bool|break|byte|case|catch|char|checked|class|")
-			_T("const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|")
-			_T("false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|")
-			_T("is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|")
-			_T("public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|")
-			_T("switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|")
-			_T("volatile|void|while)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, L".cs")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|as|async|await|base|bool|break|byte|case|catch|char|checked|class|"
+			L"const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|"
+			L"false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|"
+			L"is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|"
+			L"public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|"
+			L"switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|"
+			L"volatile|void|while)\\b|"
+			L"^\\s*#\\w+\\b");
 	}
-	else if (test_FileExt(fext, FEXT_C_SH _T(".d.idl"))) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(alignas|alignof|_{0,2}asm|auto|_automated|axiom|_Bool|bool|false|true|")
-			_T("break|case|catch|_{0,2}cdecl|char|char(16|32)_t|class|__classid|__classmethod|")
-			_T("__closure|_Complex|concept|concept_map|const|const_cast|constexpr|continue|__declspec|")
-			_T("decltype|default|delete|__delphirtti|deprecated|__dispid|do|double|dynamic_cast|")
-			_T("enum|__except|explicit|export|_export|__export|extern|_fastcall|__fastcall|final|")
-			_T("__finally|float|for|friend|goto|if|else|_{1,2}import|(__)?inline|")
-			_T("int|__int(8|16|32|64)|late_check|long|__msfastcall|__msreturn|mutable|namespace|")
-			_T("new|noreturn|nullptr|operator|_{0,2}pascal|private|__property|protected|")
-			_T("public|__published|register|reinterpret_cast|requires|restrict|return|__rtti|short|")
-			_T("signed|sizeof|static|static_assert|static_cast|_{1,2}stdcall|struct|switch|")
-			_T("template|this|thread_local|__thread|throw|(__)?try|typedef|typeid|typename|union|")
-			_T("unsigned|using|virtual|void|volatile|wchar_t|while)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, FEXT_C_SH L".d.idl")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(alignas|alignof|_{0,2}asm|auto|_automated|axiom|_Bool|bool|false|true|"
+			L"break|case|catch|_{0,2}cdecl|char|char(16|32)_t|class|__classid|__classmethod|"
+			L"__closure|_Complex|concept|concept_map|const|const_cast|constexpr|continue|__declspec|"
+			L"decltype|default|delete|__delphirtti|deprecated|__dispid|do|double|dynamic_cast|"
+			L"enum|__except|explicit|export|_export|__export|extern|_fastcall|__fastcall|final|"
+			L"__finally|float|for|friend|goto|if|else|_{1,2}import|(__)?inline|"
+			L"int|__int(8|16|32|64)|late_check|long|__msfastcall|__msreturn|mutable|namespace|"
+			L"new|noreturn|nullptr|operator|_{0,2}pascal|private|__property|protected|"
+			L"public|__published|register|reinterpret_cast|requires|restrict|return|__rtti|short|"
+			L"signed|sizeof|static|static_assert|static_cast|_{1,2}stdcall|struct|switch|"
+			L"template|this|thread_local|__thread|throw|(__)?try|typedef|typeid|typename|union|"
+			L"unsigned|using|virtual|void|volatile|wchar_t|while)\\b|"
+			L"^\\s*#\\w+\\b");
 	}
-	else if (test_FileExt(fext, ".dfm")) {
-		ret_str = "\\b(object|item|end)\\b";
+	else if (test_FileExt(fext, L".dfm")) {
+		ret_str = L"\\b(object|item|end)\\b";
 	}
-	else if (test_FileExt(fext, ".dsp")) {
-		ret_str = "^!\\w+\\b";
+	else if (test_FileExt(fext, L".dsp")) {
+		ret_str = L"^!\\w+\\b";
 	}
-	else if (test_FileExt(fext, ".eml")) {
-		ret_str  = "^(Bcc|Cc|Date|From|Subject|To):";
+	else if (test_FileExt(fext, L".eml")) {
+		ret_str  = L"^(Bcc|Cc|Date|From|Subject|To):";
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".fs")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|and|as|asr|assert|base|begin|class|default|delegate|do|done|downcast|")
-			_T("downto|elif|else|end|exception|extern|false|finally|for|fun|function|global|if|")
-			_T("in|inherit|inline|interface|internal|land|lazy|let|let!|lor|lsl|lsr|lxor|match|")
-			_T("member|mod|module|mutable|namespace|new|not|null|of|open|or|override|private|public|")
-			_T("rec|return!?|select|sig|static|struct|then|to|try|type|upcast|use!?|val|void|when|")
-			_T("while|with|yield!?)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, L".fs")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|and|as|asr|assert|base|begin|class|default|delegate|do|done|downcast|"
+			L"downto|elif|else|end|exception|extern|false|finally|for|fun|function|global|if|"
+			L"in|inherit|inline|interface|internal|land|lazy|let|let!|lor|lsl|lsr|lxor|match|"
+			L"member|mod|module|mutable|namespace|new|not|null|of|open|or|override|private|public|"
+			L"rec|return!?|select|sig|static|struct|then|to|try|type|upcast|use!?|val|void|when|"
+			L"while|with|yield!?)\\b|"
+			L"^\\s*#\\w+\\b");
 	}
-	else if (test_FileExt(fext, ".go")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|")
-			_T("if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b"));
+	else if (test_FileExt(fext, L".go")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go|goto|"
+			L"if|import|interface|map|package|range|return|select|struct|switch|type|var)\\b");
 	}
-	else if (test_FileExt(fext, ".hs")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(as|case|of|class|data|default|deriving|do|forall|foreign|hiding|if|then|else|")
-			_T("import|infix|infixl|infixr|instance|let|in|mdo|module|newtype|qualified|type|where)\\b"));
+	else if (test_FileExt(fext, L".hs")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(as|case|of|class|data|default|deriving|do|forall|foreign|hiding|if|then|else|"
+			L"import|infix|infixl|infixr|instance|let|in|mdo|module|newtype|qualified|type|where)\\b");
 	}
-	else if (test_FileExt(fext, ".hsp")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(await|break|continue|else|end|exec|exgoto|foreach|gosub|goto|if|loop|on|onclick|")
-			_T("oncmd|onerror|onexit|onkey|repeat|return|run|stop|wait|array|double|int|str|var)\\b|")
-			_T("^\\s*#\\w+\\b"));
+	else if (test_FileExt(fext, L".hsp")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(await|break|continue|else|end|exec|exgoto|foreach|gosub|goto|if|loop|on|onclick|"
+			L"oncmd|onerror|onexit|onkey|repeat|return|run|stop|wait|array|double|int|str|var)\\b|"
+			L"^\\s*#\\w+\\b");
 	}
-	else if (test_FileExt(fext, ".js.jsx.ts")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|await|boolean|break|byte|case|catch|char|class|const|continue|default|do|")
-			_T("double|else|enum|extends|false|final|finally|float|for|function|goto|if|implements|import|")
-			_T("in|instanceof|int|interface|let|long|native|new|null|package|private|protected|public|")
-			_T("return|short|static|super|switch|synchronized|this|throw|throws|transient|true|")
-			_T("try|typeof|var|void|while|with)\\b"));
+	else if (test_FileExt(fext, L".js.jsx.ts")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|await|boolean|break|byte|case|catch|char|class|const|continue|default|do|"
+			L"double|else|enum|extends|false|final|finally|float|for|function|goto|if|implements|import|"
+			L"in|instanceof|int|interface|let|long|native|new|null|package|private|protected|public|"
+			L"return|short|static|super|switch|synchronized|this|throw|throws|transient|true|"
+			L"try|typeof|var|void|while|with)\\b");
 	}
-	else if (test_FileExt(fext, ".java")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|")
-			_T("do|double|else|enum|extends|final|finally|float|for|goto|if|implements|import|instanceof|")
-			_T("int|interface|long|native|new|package|private|protected|public|return|short|static|")
-			_T("strictfp|super|switch|synchrnized|this|throw|throws|transient|try|void|volatile|while)\\b"));
+	else if (test_FileExt(fext, L".java")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|"
+			L"do|double|else|enum|extends|final|finally|float|for|goto|if|implements|import|instanceof|"
+			L"int|interface|long|native|new|package|private|protected|public|return|short|static|"
+			L"strictfp|super|switch|synchrnized|this|throw|throws|transient|try|void|volatile|while)\\b");
 	}
-	else if (test_FileExt(fext, ".json")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(true|false|null)\\b"));
+	else if (test_FileExt(fext, L".json")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(true|false|null)\\b");
 	}
-	else if (test_FileExt(fext, ".kt.kts")) {
-		ret_str.sprintf(_T("%s"),
+	else if (test_FileExt(fext, L".kt.kts")) {
+		ret_str.sprintf(L"%s",
 			//Hard
-			_T("\\b(as|break|class|continue|do|else|false|for|fun|if|in|interface|is|null|object|package|")
-			_T("return|super|this|throw|true|try|typealias|typeof|val|var|when|while|")
+			L"\\b(as|break|class|continue|do|else|false|for|fun|if|in|interface|is|null|object|package|"
+			L"return|super|this|throw|true|try|typealias|typeof|val|var|when|while|"
 			//Soft
-			_T("by|catch|constructor|delegate|dynamic|field|file|finally|get|import|init|param|property|")
-			_T("receiver|set|setparam|where)\\b|")
+			L"by|catch|constructor|delegate|dynamic|field|file|finally|get|import|init|param|property|"
+			L"receiver|set|setparam|where)\\b|"
 			//Modifier
-			_T("\\b(actual|abstract|annotation|companion|const|crossinline|data|enum|expect|external|final|")
-			_T("infix|inline|inner|internal|lateinit|noinline|open|operator|out|override|private|")
-			_T("protected|public|reified|sealed|suspend|tailrec|vararg)\\s"));
+			L"\\b(actual|abstract|annotation|companion|const|crossinline|data|enum|expect|external|final|"
+			L"infix|inline|inner|internal|lateinit|noinline|open|operator|out|override|private|"
+			L"protected|public|reified|sealed|suspend|tailrec|vararg)\\s");
 	}
-	else if (test_FileExt(fext, ".lua")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|")
-			_T("return|then|true|until|while)\\b"));
+	else if (test_FileExt(fext, L".lua")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|"
+			L"return|then|true|until|while)\\b");
 	}
 	else if (test_FileExt(fext, FEXT_PASCAL)) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(absolute|abstract|and|array|as|asm|assembler|at|automated|begin|case|cdecl|")
-			_T("class|const|constructor|default|destructor|dispid|div|do|downto|dynamic|else|end|")
-			_T("except|exports|external|file|finalization|finally|for|forward|function|goto|if|")
-			_T("implementation|in|index|inherited|initialization|inline|interface|is|label|library|")
-			_T("message|mod|name|nil|nodefault|not|object|of|on|or|override|packed|pascal|private|")
-			_T("procedure|program|property|protected|public|published|raise|read|record|register|")
-			_T("repeat|resident|set|shl|shr|stdcall|stored|string|then|threadvar|to|try|type|unit|")
-			_T("until|uses|var|virtual|while|with|write|xor)\\b"));
+		ret_str.sprintf(L"%s",
+			L"\\b(absolute|abstract|and|array|as|asm|assembler|at|automated|begin|case|cdecl|"
+			L"class|const|constructor|default|destructor|dispid|div|do|downto|dynamic|else|end|"
+			L"except|exports|external|file|finalization|finally|for|forward|function|goto|if|"
+			L"implementation|in|index|inherited|initialization|inline|interface|is|label|library|"
+			L"message|mod|name|nil|nodefault|not|object|of|on|or|override|packed|pascal|private|"
+			L"procedure|program|property|protected|public|published|raise|read|record|register|"
+			L"repeat|resident|set|shl|shr|stdcall|stored|string|then|threadvar|to|try|type|unit|"
+			L"until|uses|var|virtual|while|with|write|xor)\\b");
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".php") && !is_h2t) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|and|array|as|break|case|catch|cfunction|class|clone|const|continue|")
-			_T("declare|default|die|do|echo|else|elseif|empty|enddeclare|endfor|endforeach|endif|")
-			_T("endswitch|endwhile|eval|exception|exit|extends|extends|final|for|foreach|function|")
-			_T("global|if|implements|include|include_once|interface|isset|list|new|old_function|")
-			_T("or|php_user_filter|php_user_filter|print|private|protected|public|require|require_once|")
-			_T("return|static|switch|this|throw|try|unset|use|var|while|xor|__CLASS__|__FILE__|")
-			_T("__FUNCTION__|__LINE__|__METHOD__)\\b"));
+	else if (test_FileExt(fext, L".php") && !is_h2t) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|and|array|as|break|case|catch|cfunction|class|clone|const|continue|"
+			L"declare|default|die|do|echo|else|elseif|empty|enddeclare|endfor|endforeach|endif|"
+			L"endswitch|endwhile|eval|exception|exit|extends|extends|final|for|foreach|function|"
+			L"global|if|implements|include|include_once|interface|isset|list|new|old_function|"
+			L"or|php_user_filter|php_user_filter|print|private|protected|public|require|require_once|"
+			L"return|static|switch|this|throw|try|unset|use|var|while|xor|__CLASS__|__FILE__|"
+			L"__FUNCTION__|__LINE__|__METHOD__)\\b");
 	}
-	else if (test_FileExt(fext, ".pl.pm")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abs|accept|alarm|and|atan2|bind|binmode|bless|caller|chdir|chmod|chomp|chop|")
-			_T("chown|chr|chroot|close|closedir|cmp|connect|continue|cos|crypt|dbmclose|dbmopen|")
-			_T("defined|delete|die|do|dump|each|else|elsif|endgrent|endhostent|endnetent|endprotoent|")
-			_T("endpwent|endservent|eof|eq|eval|exec|exists|exit|exp|fcntl|fileno|flock|for|foreach|")
-			_T("fork|formline|ge|getc|getgrent|getgrgid|getgrnam|gethostby(addr|name)|gethostent|")
-			_T("getlogin|getnetby(addr|name)|getnetent|getpeername|getpgrp|getppid|getpriority|")
-			_T("getprotobyname|getprotobynumber|getprotoent|getpwent|getpwnam|getpwuid|getservbyname|")
-			_T("getservbyport|getservent|getsock(name|opt)|glob|gmtime|goto|grep|gt|hex|if|import|")
-			_T("index|int|ioctl|join|keys|kill|last|lc|lcfirst|le|length|link|listen|local|localtime|")
-			_T("log|lstat|lt|map|mkdir|msgctl|msgget|msgrcv|msgsnd|my|ne|next|no|not|oct|open|opendir|")
-			_T("or|ord|pack|pipe|pop|pos|print|printf|push|quotemeta|rand|read|readdir|readlink|")
-			_T("recv|redo|ref|rename|require|reset|return|reverse|rewinddir|rindex|rmdir|scalar|")
-			_T("seek|seekdir|select|semctl|semget|semop|send|setgrent|sethostent|setnetent|setpgrp|")
-			_T("setpriority|setprotoent|setpwent|setservent|setsockopt|shift|shmctl|shmget|shmread|")
-			_T("shmwrite|shutdown|sin|sleep|socket|socketpair|sort|splice|split|sprintf|sqrt|srand|")
-			_T("stat|study|sub|substr|symlink|syscall|sysread|system|syswrite|tell|telldir|tie|")
-			_T("time|times|truncate|uc|ucfirst|umask|undef|unless|unlink|unpack|unshift|untie|use|")
-			_T("utime|values|vec|wait|waitpid|wantarray|warn|while|write|xor|)\\b|")
-			_T("^=[a-zA-Z]+\\b"));
+	else if (test_FileExt(fext, L".pl.pm")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abs|accept|alarm|and|atan2|bind|binmode|bless|caller|chdir|chmod|chomp|chop|"
+			L"chown|chr|chroot|close|closedir|cmp|connect|continue|cos|crypt|dbmclose|dbmopen|"
+			L"defined|delete|die|do|dump|each|else|elsif|endgrent|endhostent|endnetent|endprotoent|"
+			L"endpwent|endservent|eof|eq|eval|exec|exists|exit|exp|fcntl|fileno|flock|for|foreach|"
+			L"fork|formline|ge|getc|getgrent|getgrgid|getgrnam|gethostby(addr|name)|gethostent|"
+			L"getlogin|getnetby(addr|name)|getnetent|getpeername|getpgrp|getppid|getpriority|"
+			L"getprotobyname|getprotobynumber|getprotoent|getpwent|getpwnam|getpwuid|getservbyname|"
+			L"getservbyport|getservent|getsock(name|opt)|glob|gmtime|goto|grep|gt|hex|if|import|"
+			L"index|int|ioctl|join|keys|kill|last|lc|lcfirst|le|length|link|listen|local|localtime|"
+			L"log|lstat|lt|map|mkdir|msgctl|msgget|msgrcv|msgsnd|my|ne|next|no|not|oct|open|opendir|"
+			L"or|ord|pack|pipe|pop|pos|print|printf|push|quotemeta|rand|read|readdir|readlink|"
+			L"recv|redo|ref|rename|require|reset|return|reverse|rewinddir|rindex|rmdir|scalar|"
+			L"seek|seekdir|select|semctl|semget|semop|send|setgrent|sethostent|setnetent|setpgrp|"
+			L"setpriority|setprotoent|setpwent|setservent|setsockopt|shift|shmctl|shmget|shmread|"
+			L"shmwrite|shutdown|sin|sleep|socket|socketpair|sort|splice|split|sprintf|sqrt|srand|"
+			L"stat|study|sub|substr|symlink|syscall|sysread|system|syswrite|tell|telldir|tie|"
+			L"time|times|truncate|uc|ucfirst|umask|undef|unless|unlink|unpack|unshift|untie|use|"
+			L"utime|values|vec|wait|waitpid|wantarray|warn|while|write|xor|)\\b|"
+			L"^=[a-zA-Z]+\\b");
 	}
-	else if (test_FileExt(fext, ".pod")) {
-		ret_str = "^=[a-zA-Z]+\\b";
+	else if (test_FileExt(fext, L".pod")) {
+		ret_str = L"^=[a-zA-Z]+\\b";
 	}
-	else if (test_FileExt(fext, ".py")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(access|and|break|class|continue|def|del|elif|else|expect|exec|finally|for|form|")
-			_T("global|if|import|in|is|lambda|not|or|pass|print|raise|return|try|while)\\b"));
+	else if (test_FileExt(fext, L".py")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(access|and|break|class|continue|def|del|elif|else|expect|exec|finally|for|form|"
+			L"global|if|import|in|is|lambda|not|or|pass|print|raise|return|try|while)\\b");
 	}
-	else if (test_FileExt(fext, ".ps1.psm1")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(Begin|Break|Catch|Class|Continue|Data|Define|Do|DynamicParam|Else|ElseIf|End|Exit|")
-			_T("Filter|Finally|For|ForEach|From|Function|If|In|InlineScript|Parallel|Param|Process|")
-			_T("Return|Sequence|Switch|Throw|Trap|Try|Until|Using|Var|While|Workflow)\\b"));
+	else if (test_FileExt(fext, L".ps1.psm1")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(Begin|Break|Catch|Class|Continue|Data|Define|Do|DynamicParam|Else|ElseIf|End|Exit|"
+			L"Filter|Finally|For|ForEach|From|Function|If|In|InlineScript|Parallel|Param|Process|"
+			L"Return|Sequence|Switch|Throw|Trap|Try|Until|Using|Var|While|Workflow)\\b");
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".rb")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(BEGIN|END|alias|and|begin|break|case|class|def|defined|do|else|elsif|end|ensure|")
-			_T("false|for|if|in|module|next|nil|not|or|redo|rescue|retry|return|self|super|then|")
-			_T("true|undef|unless|until|when|while|yield)\\b"));
+	else if (test_FileExt(fext, L".rb")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(BEGIN|END|alias|and|begin|break|case|class|def|defined|do|else|elsif|end|ensure|"
+			L"false|for|if|in|module|next|nil|not|or|redo|rescue|retry|return|self|super|then|"
+			L"true|undef|unless|until|when|while|yield)\\b");
 	}
-	else if (test_FileExt(fext, ".rc.drc")) {
-		ret_str = "^\\s*#\\w+\\b";
+	else if (test_FileExt(fext, L".rc.drc")) {
+		ret_str = L"^\\s*#\\w+\\b";
 	}
-	else if (test_FileExt(fext, ".rs")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|alignof|as|become|box|break|const|continue|crate|do|else|enum|extern|")
-			_T("false|final|fn|for|if|impl|in|let|loop|macro|match|mod|move|mut|offsetof|override|")
-			_T("priv|proc|pub|pure|ref|return|Self|self|sizeof|static|struct|super|trait|true|type|")
-			_T("typeof|unsafe|unsized|use|virtual|where|while|yiel)\\b"));
+	else if (test_FileExt(fext, L".rs")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|alignof|as|become|box|break|const|continue|crate|do|else|enum|extern|"
+			L"false|final|fn|for|if|impl|in|let|loop|macro|match|mod|move|mut|offsetof|override|"
+			L"priv|proc|pub|pure|ref|return|Self|self|sizeof|static|struct|super|trait|true|type|"
+			L"typeof|unsafe|unsized|use|virtual|where|while|yiel)\\b");
 	}
-	else if (test_FileExt(fext, ".scala")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abstract|case|catch|class|def|do|else|extends|false|finalfinally|for|forSome|if|")
-			_T("implicit|import|lazy|match|new|null|object|override|package|private|protected|requires|")
-			_T("return|sealed|super|this|throw|trait|try|true|type|val|var|while|with|yield|_)\\b|=>|<:|<%|>:"));
+	else if (test_FileExt(fext, L".scala")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abstract|case|catch|class|def|do|else|extends|false|finalfinally|for|forSome|if|"
+			L"implicit|import|lazy|match|new|null|object|override|package|private|protected|requires|"
+			L"return|sealed|super|this|throw|trait|try|true|type|val|var|while|with|yield|_)\\b|=>|<:|<%|>:");
 	}
-	else if (test_FileExt(fext, ".st")) {
-		ret_str = "\\b(self|super|nil|true|false|thisContext)\\b";
+	else if (test_FileExt(fext, L".st")) {
+		ret_str = L"\\b(self|super|nil|true|false|thisContext)\\b";
 	}
-	else if (test_FileExt(fext, ".swift")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(as|associativity|break|case|class|continue|default|deinit|didSet|do|dynamicType|")
-			_T("else|enum|extension|fallthrough|for|func|get|if|import|in|infix|init|inout|is|left|")
-			_T("let|mutating|new|none|nonmutating|operator|override|postfix|precedence|prefix|protocol|")
-			_T("return|right|Self|self|set|static|struct|subscript|super|switch|Type|typealias|")
-			_T("unowned|var|weak|where|while|willSet|__COLUMN__|__FILE__|__FUNCTION__|__LINE__)\\b"));
+	else if (test_FileExt(fext, L".swift")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(as|associativity|break|case|class|continue|default|deinit|didSet|do|dynamicType|"
+			L"else|enum|extension|fallthrough|for|func|get|if|import|in|infix|init|inout|is|left|"
+			L"let|mutating|new|none|nonmutating|operator|override|postfix|precedence|prefix|protocol|"
+			L"return|right|Self|self|set|static|struct|subscript|super|switch|Type|typealias|"
+			L"unowned|var|weak|where|while|willSet|__COLUMN__|__FILE__|__FUNCTION__|__LINE__)\\b");
 	}
-	else if (test_FileExt(fext, ".sh")) {
-		ret_str = "\\b(case|in|esac|for|do|done|function|if|then|fi|elif|else|select|time|until|while)\\b";
+	else if (test_FileExt(fext, L".sh")) {
+		ret_str = L"\\b(case|in|esac|for|do|done|function|if|then|fi|elif|else|select|time|until|while)\\b";
 	}
-	else if (test_FileExt(fext, ".tex")) {
-		ret_str = "\\\\\\w+\\b";
+	else if (test_FileExt(fext, L".tex")) {
+		ret_str = L"\\\\\\w+\\b";
 	}
-	else if (test_FileExt(fext, ".vb.bas")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(AddHandler|AddressOf|Alias|And|AndAlso|As|Boolean|ByRef|Byte|ByVal|Call|Case|")
-			_T("Catch|CBool|CByte|CChar|CDate|CDec|CDbl|Char|CInt|Class|CLng|CObj|Const|Continue|")
-			_T("CSByte|CShort|CSng|CStr|CType|CUInt|CULng|CUShort|Date|Decimal|Declare|Default|")
-			_T("Delegate|Dim|DirectCast|Do|Double|Each|Else|ElseIf|End|EndIf|Enum|Erase|Error|Event|")
-			_T("Exit|False|Finally|For|Friend|Function|Get|GetType|Global|GoSub|GoTo|Handles|If|")
-			_T("Implements|Imports|In|Inherits|Integer|Interface|Is|IsNot|Let|Lib|Like|Long|Loop|")
-			_T("Me|Mod|Module|MustInherit|MustOverride|MyBase|MyClass|Namespace|Narrowing|New|Next|")
-			_T("Not|Nothing|NotInheritable|NotOverridable|Object|Of|On|Operator|Option|Optional|")
-			_T("Or|OrElse|Overloads|Overridable|Overrides|ParamArray|Partial|Private|Property|Protected|")
-			_T("Public|RaiseEvent|ReadOnly|ReDim|REM|RemoveHandler|Resume|Return|SByte|Select|Set|")
-			_T("Shadows|Shared|Short|Single|Static|Step|Stop|String|Structure|Sub|SyncLock|Then|")
-			_T("Throw|To|True|Try|TryCast|TypeOf|Variant|Wend|UInteger|ULong|UShort|Using|When|")
-			_T("While|Widening|With|WithEvents|WriteOnly|Xor)\\b|(#(Const|Else|ElseIf|End|If))\\b"));
+	else if (test_FileExt(fext, L".vb.bas")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(AddHandler|AddressOf|Alias|And|AndAlso|As|Boolean|ByRef|Byte|ByVal|Call|Case|"
+			L"Catch|CBool|CByte|CChar|CDate|CDec|CDbl|Char|CInt|Class|CLng|CObj|Const|Continue|"
+			L"CSByte|CShort|CSng|CStr|CType|CUInt|CULng|CUShort|Date|Decimal|Declare|Default|"
+			L"Delegate|Dim|DirectCast|Do|Double|Each|Else|ElseIf|End|EndIf|Enum|Erase|Error|Event|"
+			L"Exit|False|Finally|For|Friend|Function|Get|GetType|Global|GoSub|GoTo|Handles|If|"
+			L"Implements|Imports|In|Inherits|Integer|Interface|Is|IsNot|Let|Lib|Like|Long|Loop|"
+			L"Me|Mod|Module|MustInherit|MustOverride|MyBase|MyClass|Namespace|Narrowing|New|Next|"
+			L"Not|Nothing|NotInheritable|NotOverridable|Object|Of|On|Operator|Option|Optional|"
+			L"Or|OrElse|Overloads|Overridable|Overrides|ParamArray|Partial|Private|Property|Protected|"
+			L"Public|RaiseEvent|ReadOnly|ReDim|REM|RemoveHandler|Resume|Return|SByte|Select|Set|"
+			L"Shadows|Shared|Short|Single|Static|Step|Stop|String|Structure|Sub|SyncLock|Then|"
+			L"Throw|To|True|Try|TryCast|TypeOf|Variant|Wend|UInteger|ULong|UShort|Using|When|"
+			L"While|Widening|With|WithEvents|WriteOnly|Xor)\\b|(#(Const|Else|ElseIf|End|If))\\b");
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".vbs.mac")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(And|As|Boolean|ByRef|Byte|ByVal|Call|Case|Class|Const|Currency|Debug|Dim|Do|")
-			_T("Double|Each|Else|ElseIf|Empty|End|EndIf|Enum|Eqv|Event|Exit|False|For|Function|")
-			_T("Get|GoTo|If|Imp|Implements|In|Integer|Is|Let|Like|Long|Loop|LSet|Me|Mod|New|Next|")
-			_T("Not|Nothing|Null|On|Option|Optional|Or|ParamArray|Preserve|Private|Public|RaiseEvent|")
-			_T("ReDim|Rem|Resume|RSet|Select|Set|Shared|Single|Static|Stop|Sub|Then|To|True|Type|")
-			_T("TypeOf|Until|Variant|Wend|While|With|Xor)\\b"));
+	else if (test_FileExt(fext, L".vbs.mac")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(And|As|Boolean|ByRef|Byte|ByVal|Call|Case|Class|Const|Currency|Debug|Dim|Do|"
+			L"Double|Each|Else|ElseIf|Empty|End|EndIf|Enum|Eqv|Event|Exit|False|For|Function|"
+			L"Get|GoTo|If|Imp|Implements|In|Integer|Is|Let|Like|Long|Loop|LSet|Me|Mod|New|Next|"
+			L"Not|Nothing|Null|On|Option|Optional|Or|ParamArray|Preserve|Private|Public|RaiseEvent|"
+			L"ReDim|Rem|Resume|RSet|Select|Set|Shared|Single|Static|Stop|Sub|Then|To|True|Type|"
+			L"TypeOf|Until|Variant|Wend|While|With|Xor)\\b");
 		sns_case = false;
 	}
-	else if (test_FileExt(fext, ".v")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(always|and|assign|begin|buf|bufif0|bufif1|case|casx|casez|cmos|deassign|default|")
-			_T("defparam|disable|edge|else|end|endcase|endmodule|endfuncion|endprimitive|endspecify|")
-			_T("endtable|endtask|event|for|force|forever|fork|function|highz0|highz1|if|ifnone|initial|")
-			_T("inout|input|integer|join|large|macromodule|medium|module|nand|negedge|nmos|nor|not|")
-			_T("notif0|notif1|output|parameter|pmos|posedge|primitive|pull0|pull1|pullup|pulldown|rcmos|")
-			_T("real|realtime|reg|release|repeat|rnmos|rpmos|rtran|rtranif0|rtranif1|scalared|small|")
-			_T("specify|specparam|strong0|strong1|supply0|supply1|table|task|time|tran|tranif0|tranif1|")
-			_T("tri|tri0|tri1|triand|trior|trireg|vectored|wait|wand|weak0|weak1|while|wire|wor|xnor|xor)\\b|")
-			_T("^\\s*`\\w+\\b"));
+	else if (test_FileExt(fext, L".v")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(always|and|assign|begin|buf|bufif0|bufif1|case|casx|casez|cmos|deassign|default|"
+			L"defparam|disable|edge|else|end|endcase|endmodule|endfuncion|endprimitive|endspecify|"
+			L"endtable|endtask|event|for|force|forever|fork|function|highz0|highz1|if|ifnone|initial|"
+			L"inout|input|integer|join|large|macromodule|medium|module|nand|negedge|nmos|nor|not|"
+			L"notif0|notif1|output|parameter|pmos|posedge|primitive|pull0|pull1|pullup|pulldown|rcmos|"
+			L"real|realtime|reg|release|repeat|rnmos|rpmos|rtran|rtranif0|rtranif1|scalared|small|"
+			L"specify|specparam|strong0|strong1|supply0|supply1|table|task|time|tran|tranif0|tranif1|"
+			L"tri|tri0|tri1|triand|trior|trireg|vectored|wait|wand|weak0|weak1|while|wire|wor|xnor|xor)\\b|"
+			L"^\\s*`\\w+\\b");
 	}
-	else if (test_FileExt(fext, ".vhd")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(abs|access|after|alias|all|and|architecture|array|assert|attribute|begin|block|")
-			_T("body|buffer|bus|case|component|configuration|constant|disconnect|downto|else|elsif|")
-			_T("end|entity|exit|file|for|function|generate|generic|group|guarded|if|impure|in|inertial|")
-			_T("inout|is|label|library|linkage|literal|loop|map|mod|nand|new|next|nor|not|null|of|on|")
-			_T("open|or|others|out|package|port|posponed|procedure|process|pure|range|record|register|")
-			_T("reject|rem|report|return|rol|ror|select|severity|shared|signal|sla|sll|sra|srl|subtype|")
-			_T("then|to|transport|type|unaffected|units|until|use|variable|wait|when|while|with|xnor|xor)\\b"));
+	else if (test_FileExt(fext, L".vhd")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(abs|access|after|alias|all|and|architecture|array|assert|attribute|begin|block|"
+			L"body|buffer|bus|case|component|configuration|constant|disconnect|downto|else|elsif|"
+			L"end|entity|exit|file|for|function|generate|generic|group|guarded|if|impure|in|inertial|"
+			L"inout|is|label|library|linkage|literal|loop|map|mod|nand|new|next|nor|not|null|of|on|"
+			L"open|or|others|out|package|port|posponed|procedure|process|pure|range|record|register|"
+			L"reject|rem|report|return|rol|ror|select|severity|shared|signal|sla|sll|sra|srl|subtype|"
+			L"then|to|transport|type|unaffected|units|until|use|variable|wait|when|while|with|xnor|xor)\\b");
 	}
 	else if (test_FileExt(fext, FEXT_HTML)) {
 		if (is_h2t)
-			ret_str = "^(Description : |Title : )";
+			ret_str = L"^(Description : |Title : )";
 		else {
-			ret_str  = "<[^<>]+>";
+			ret_str  = L"<[^<>]+>";
 			sns_case = false;
 		}
 	}
-	else if (test_FileExt(fext, ".nbt")) {
-		ret_str.sprintf(_T("%s"),
-			_T("\\b(ActivateWnd|Add|(Append|Filter|Load|Replace|Save)Buffer|Break|CallCommands|Close|Continue|")
-			_T("Debug|Download|Echo(On|Off|T?)|Edit|Else|End(If|Repeat)|Exit|FileExists|FlashWin|Format(DT|DI|FN)?|")
-			_T("Git|Goto|Grep(SetMask|Start)|Hint|If[^_]*(_(Break|Continue|Exit||Goto))?|Input|Ins|JumpCommands|")
-			_T("List(Buffer|Var)|Match(Buffer|Dir|Ext|Name)|MsgBox[YNC]*|Mid|MsgOff|Nop|PlaySound|PopupMenu|")
-			_T("(Push|Pop)(Index|TopIndex|Var)|Random|ReadINI|Redraw|Repeat|ReturnCommands|Right|SearchDown[FD]?|")
-			_T("SearchUp[FD]?|SendCommands|Set_|Set(Clipboard|CopyMode|FileTime|Index)|SetExe(File|Param|Dir|Opt)|")
-			_T("ShellExecute|Sleep|Test|Timer|Trim|WaitForKey|WaitForTask2?|Warn|WriteINI)_?"));
+	else if (test_FileExt(fext, L".nbt")) {
+		ret_str.sprintf(L"%s",
+			L"\\b(ActivateWnd|Add|(Append|Filter|Load|Replace|Save)Buffer|Break|CallCommands|Close|Continue|"
+			L"Debug|Download|Echo(On|Off|T?)|Edit|Else|End(If|Repeat)|Exit|FileExists|FlashWin|Format(DT|DI|FN)?|"
+			L"Git|Goto|Grep(SetMask|Start)|Hint|If[^_]*(_(Break|Continue|Exit||Goto))?|Input|Ins|JumpCommands|"
+			L"List(Buffer|Var)|Match(Buffer|Dir|Ext|Name)|MsgBox[YNC]*|Mid|MsgOff|Nop|PlaySound|PopupMenu|"
+			L"(Push|Pop)(Index|TopIndex|Var)|Random|ReadINI|Redraw|Repeat|ReturnCommands|Right|SearchDown[FD]?|"
+			L"SearchUp[FD]?|SendCommands|Set_|Set(Clipboard|CopyMode|FileTime|Index)|SetExe(File|Param|Dir|Opt)|"
+			L"ShellExecute|Sleep|Test|Timer|Trim|WaitForKey|WaitForTask2?|Warn|WriteINI)_?");
 		sns_case = false;
 	}
 
@@ -779,284 +801,289 @@ UnicodeString GetDefReservedPtn(
 }
 
 //---------------------------------------------------------------------------
-//”’lƒpƒ^[ƒ“‚ğæ“¾
+//æ•°å€¤ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetDefNumericPtn(UnicodeString fext)
 {
 	return (
-		test_FileExt(fext, ".css")  ? "([: ]+#[0-9a-f]+)|(\\b[0-9][0-9.]*)" :
-		test_FileExt(fext, ".dfm")  ? "\\s-?[0-9]+\\b" :
-		test_FileExt(fext, ".fs")   ? "\\b[0-9][box0-9a-f.]*\\b" :
-		test_FileExt(fext, ".json") ? "\\b-?[0-9][0-9.]*\\b" :
-		test_FileExt(fext, ".v")    ? "\\b[0-9]+('(b[01_]+|o[0-7_]+|d[0-9_]+|h[0-9a-f_]+))?" :
-		test_FileExt(fext, ".swift")?
-			"\\b([0-9][0-9._]*(e[\\+\\-]?[0-9]+)?|0x[0-9a-f.]+(p[\\+\\-]?[0-9]+)?|0b[01]+|0o[0-7]+)\\b" :
-		test_FileExt(fext, ".vb.vbs.bas.mac")?
-			"(\\b[0-9][0-9.]*\\b)|(&h[0-9a-f]+&?)" :
-		test_FileExt(fext, FEXT_PASCAL) ? "((\\b[0-9][0-9.]*)|(\\$[0-9a-f]+))\\b" :
-		test_FileExt(fext, FEXT_PROGRAM)? "\\b[0-9][x0-9a-f.]*[ul]*\\b" :
-		test_FileExt(fext, ".nbt")  ? "\\b[0-9]+\\b" : "");
+		test_FileExt(fext, L".css")  ? L"([: ]+#[0-9a-f]+)|(\\b[0-9][0-9.]*)" :
+		test_FileExt(fext, L".dfm")  ? L"\\s-?[0-9]+\\b" :
+		test_FileExt(fext, L".fs")   ? L"\\b[0-9][box0-9a-f.]*\\b" :
+		test_FileExt(fext, L".json") ? L"\\b-?[0-9][0-9.]*\\b" :
+		test_FileExt(fext, L".v")    ? L"\\b[0-9]+('(b[01_]+|o[0-7_]+|d[0-9_]+|h[0-9a-f_]+))?" :
+		test_FileExt(fext, L".swift")?
+			L"\\b([0-9][0-9._]*(e[\\+\\-]?[0-9]+)?|0x[0-9a-f.]+(p[\\+\\-]?[0-9]+)?|0b[01]+|0o[0-7]+)\\b" :
+		test_FileExt(fext, L".vb.vbs.bas.mac")?
+			L"(\\b[0-9][0-9.]*\\b)|(&h[0-9a-f]+&?)" :
+		test_FileExt(fext, FEXT_PASCAL) ? L"((\\b[0-9][0-9.]*)|(\\$[0-9a-f]+))\\b" :
+		test_FileExt(fext, FEXT_PROGRAM)? L"\\b[0-9][x0-9a-f.]*[ul]*\\b" :
+		test_FileExt(fext, L".nbt")  ? L"\\b[0-9]+\\b" : L"");
 }
 
 //---------------------------------------------------------------------------
-//ƒVƒ“ƒ{ƒ‹•¶š‚ğæ“¾
+//ã‚·ãƒ³ãƒœãƒ«æ–‡å­—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetDefSymbolChars(
-	UnicodeString fext,		//Šg’£q
-	bool is_xml,			//‘ÎÛ‚ªXML
-	bool is_h2t)			//HTML¨TEXT•ÏŠ·ƒ‚[ƒh
+	UnicodeString fext,		//æ‹¡å¼µå­
+	bool is_xml,			//å¯¾è±¡ãŒXML
+	bool is_h2t)			//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰
 {
 	return (
-		is_xml?									"{}/=<>:;?" :
-		test_FileExt(fext, ".au3")?				"{}()[]+-*/%&!~=<>,.:" :
-		test_FileExt(fext, ".css")?				"{}()*:;" :
-		test_FileExt(fext, ".dfm")?				"{}()[]<>=:" :
-		test_FileExt(fext, ".dsp.dsw")?			"{}/=<>:?" :
-		test_FileExt(fext, ".json")?			"{}[],:" :
-		test_FileExt(fext, ".ps1.psm1")?		"{}()[]+-*/%|=,:@" :
-		test_FileExt(fext, ".vb.vbs.bas.mac")?	"{}()[]+-*/%|^!~=<>,:;?" :
-		test_FileExt(fext, ".vhd")?				"{}()[]+-*/%&!=<>,:;" :
-		test_FileExt(fext, FEXT_PROGRAM)?		"{}()[]+-*/%&|^!~=<>,:;?" :
-		test_FileExt(fext, ".nbt")?				"+-*/%!=<>#_" :
-		(test_FileExt(fext, FEXT_HTML) && !is_h2t)?	"{}</>=:;" : "");
+		is_xml?										L"{}/=<>:;?" :
+		test_FileExt(fext, L".au3")?				L"{}()[]+-*/%&!~=<>,.:" :
+		test_FileExt(fext, L".css")?				L"{}()*:;" :
+		test_FileExt(fext, L".dfm")?				L"{}()[]<>=:" :
+		test_FileExt(fext, L".dsp.dsw")?			L"{}/=<>:?" :
+		test_FileExt(fext, L".json")?				L"{}[],:" :
+		test_FileExt(fext, L".ps1.psm1")?			L"{}()[]+-*/%|=,:@" :
+		test_FileExt(fext, L".vb.vbs.bas.mac")?		L"{}()[]+-*/%|^!~=<>,:;?" :
+		test_FileExt(fext, L".vhd")?				L"{}()[]+-*/%&!=<>,:;" :
+		test_FileExt(fext, FEXT_PROGRAM)?			L"{}()[]+-*/%&|^!~=<>,:;?" :
+		test_FileExt(fext, L".nbt")?				L"+-*/%!=<>#_" :
+		(test_FileExt(fext, FEXT_HTML) && !is_h2t)?	L"{}</>=:;" : L"");
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñˆø—p•„‚ğæ“¾
+//æ–‡å­—åˆ—å¼•ç”¨ç¬¦ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetDefQuotChars(
-	UnicodeString fext,		//Šg’£q
-	bool &use_esc,			//[o] ƒGƒXƒP[ƒvƒV[ƒPƒ“ƒX—L‚è
-	bool is_xml,			//‘ÎÛ‚ªXML
-	bool is_ini,			//‘ÎÛ‚ªINIƒtƒ@ƒCƒ‹‘®
-	bool is_h2t)			//HTML¨TEXT•ÏŠ·ƒ‚[ƒh
+	UnicodeString fext,		//æ‹¡å¼µå­
+	bool &use_esc,			//[o] ã‚¨ã‚¹ã‚±ãƒ¼ãƒ—ã‚·ãƒ¼ã‚±ãƒ³ã‚¹æœ‰ã‚Š
+	bool is_xml,			//å¯¾è±¡ãŒXML
+	bool is_ini,			//å¯¾è±¡ãŒINIãƒ•ã‚¡ã‚¤ãƒ«æ›¸å¼
+	bool is_h2t)			//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰
 {
-	use_esc = (!test_FileExt(fext, ".vbs.bas.vb.mac.qbt") && !is_ini);
+	use_esc = (!test_FileExt(fext, L".vbs.bas.vb.mac.qbt") && !is_ini);
 
 	return (
 		test_FileExt(fext,
 			FEXT_C_SH
-			_T(".ahk.awk.bas.bat.cbproj.cmd.cs.drc.dsp.dsw.fs.hs.hsp.idl")
-			_T(".java.json.lisp.lsp.lua.mac.qbt.qml.rc.rs.scala.swift.vb.vbs.v.vhd"))?
-														"\"" :
-		test_FileExt(fext, FEXT_PASCAL _T(".dfm.st"))?	"\'" :
-		(test_FileExt(fext, ".php") && !is_h2t)?		"\"\'" :
-		test_FileExt(fext, ".as.au3.css.js.jsx.kt.kts.pl.ps1.psm1.rb.py.sql.PspScript.ts")?
-														"\"\'" :
-		test_FileExt(fext, ".go")?						"\"`" :
-		test_FileExt(fext, ".sh")?						"\"\'`" :
-		(test_FileExt(fext, FEXT_HTML) && !is_h2t)?		"\"" :
-		(is_xml || is_ini)?								"\"" :
-		test_FileExt(fext, ".nbt")?						"\"%" : "");
+			L".ahk.awk.bas.bat.cbproj.cmd.cs.drc.dsp.dsw.fs.hs.hsp.idl"
+			L".java.json.lisp.lsp.lua.mac.qbt.qml.rc.rs.scala.swift.vb.vbs.v.vhd")?
+														L"\"" :
+		test_FileExt(fext, FEXT_PASCAL L".dfm.st")?	L"\'" :
+		(test_FileExt(fext, L".php") && !is_h2t)?		L"\"\'" :
+		test_FileExt(fext, L".as.au3.css.js.jsx.kt.kts.pl.ps1.psm1.rb.py.sql.PspScript.ts")?
+														L"\"\'" :
+		test_FileExt(fext, L".go")?						L"\"`" :
+		test_FileExt(fext, L".sh")?						L"\"\'`" :
+		(test_FileExt(fext, FEXT_HTML) && !is_h2t)?		L"\"" :
+		(is_xml || is_ini)?								L"\"" :
+		test_FileExt(fext, L".nbt")?					L"\"%" : L"");
 }
 
 //---------------------------------------------------------------------------
-//ŠÖ”ƒpƒ^[ƒ“‚ğæ“¾
+//é–¢æ•°ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString GetDefFunctionPtn(
-	UnicodeString fext,			//Šg’£q
-	UnicodeString &name_ptn,	//[o] –¼‘Oæ“¾ƒpƒ^[ƒ“
-	bool is_h2t)				//HTML¨TEXT•ÏŠ·ƒ‚[ƒh
+	UnicodeString fext,			//æ‹¡å¼µå­
+	UnicodeString &name_ptn,	//[o] åå‰å–å¾—ãƒ‘ã‚¿ãƒ¼ãƒ³
+	bool is_h2t)				//HTMLâ†’TEXTå¤‰æ›ãƒ¢ãƒ¼ãƒ‰
 {
 	UnicodeString func_ptn;
 	name_ptn = EmptyStr;
 
-	UnicodeString std_ptn = "\\b[_a-zA-Z]\\w*\\(";
+	UnicodeString std_ptn = L"\\b[_a-zA-Z]\\w*\\(";
 
-	if (test_FileExt(fext, ".ahk")) {
-		func_ptn = "^[_a-zA-Z]\\w*\\(\\w*\\)\\s*{";
-		name_ptn = "^[_a-zA-Z]\\w*\\(";
+	if (test_FileExt(fext, L".ahk")) {
+		func_ptn = L"^[_a-zA-Z]\\w*\\(\\w*\\)\\s*{";
+		name_ptn = L"^[_a-zA-Z]\\w*\\(";
 	}
-	else if (test_FileExt(fext, ".au3")) {
-		func_ptn = "^Func\\s+[_a-zA-Z]\\w*\\(";
+	else if (test_FileExt(fext, L".au3")) {
+		func_ptn = L"^Func\\s+[_a-zA-Z]\\w*\\(";
 		name_ptn = std_ptn;
 	}
 	else if (test_FileExt(fext, FEXT_C_SH)) {
-		func_ptn = "^([_a-zA-Z][^\\(=;:,]*[\\t ]+)*\\**([_a-zA-Z]\\w*::)?[~_a-zA-Z]\\w*\\([^;]*$";
-		name_ptn = "(\\b|~)[_a-zA-Z]\\w*\\(";
+		func_ptn = L"^([_a-zA-Z][^\\(=;:,]*[\\t ]+)*\\**([_a-zA-Z]\\w*::)?[~_a-zA-Z]\\w*\\([^;]*$";
+		name_ptn = L"(\\b|~)[_a-zA-Z]\\w*\\(";
 	}
-	else if (test_FileExt(fext, ".go")) {
-		func_ptn = "^func(\\s\\(.+\\))?\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".go")) {
+		func_ptn = L"^func(\\s\\(.+\\))?\\s+[_a-zA-Z]\\w*";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".hsp")) {
-		func_ptn = "^#(defcfunc|deffunc)\\s+\\w+";
-		name_ptn = "\\b\\w+\\b";
+	else if (test_FileExt(fext, L".hsp")) {
+		func_ptn = L"^#(defcfunc|deffunc)\\s+\\w+";
+		name_ptn = L"\\b\\w+\\b";
 	}
-	else if (test_FileExt(fext, ".js.jsx.ts.as.awk")) {
-		func_ptn = "^(async\\s+)?function\\s+[_a-zA-Z]\\w*\\(";
+	else if (test_FileExt(fext, L".js.jsx.ts.as.awk")) {
+		func_ptn = L"^(async\\s+)?function\\s+[_a-zA-Z]\\w*\\(";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".java")) {
-		func_ptn = "^\\s*((public|private|protected)\\s+)?[_a-zA-Z][^\\(=;:]*\\s+[_a-zA-Z]\\w*\\([^;]*$";
+	else if (test_FileExt(fext, L".java")) {
+		func_ptn = L"^\\s*((public|private|protected)\\s+)?[_a-zA-Z][^\\(=;:]*\\s+[_a-zA-Z]\\w*\\([^;]*$";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".kt.kts")) {
-		func_ptn = "^\\s*fun\\s+.+\\(.*\\)";
+	else if (test_FileExt(fext, L".kt.kts")) {
+		func_ptn = L"^\\s*fun\\s+.+\\(.*\\)";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".lua")) {
-		func_ptn = "^(local\\s)?function\\s+[_a-zA-Z][\\w\\.:]*\\(";
+	else if (test_FileExt(fext, L".lua")) {
+		func_ptn = L"^(local\\s)?function\\s+[_a-zA-Z][\\w\\.:]*\\(";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".mac")) {
-		func_ptn = "^(sub|proc|function)\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".mac")) {
+		func_ptn = L"^(sub|proc|function)\\s+[_a-zA-Z]\\w*";
 	}
-	else if (test_FileExt(fext, ".pas.dpr.dpk.inc")) {
-		func_ptn = "^(procedure|function)\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".pas.dpr.dpk.inc")) {
+		func_ptn = L"^(procedure|function)\\s+[_a-zA-Z]\\w*";
 	}
-	else if (test_FileExt(fext, ".php") && !is_h2t) {
-		func_ptn = "^(function)\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".php") && !is_h2t) {
+		func_ptn = L"^(function)\\s+[_a-zA-Z]\\w*";
 	}
-	else if (test_FileExt(fext, ".pl.pm")) {
-		func_ptn = "^(sub\\s+[_a-zA-Z]\\w*|=head\\d\\b)";
+	else if (test_FileExt(fext, L".pl.pm")) {
+		func_ptn = L"^(sub\\s+[_a-zA-Z]\\w*|=head\\d\\b)";
 	}
-	else if (test_FileExt(fext, ".ps1.psm1")) {
-		func_ptn = "^function\\s+[_a-zA-Z](\\w|-)*\\b";
-		name_ptn = "\\s[_a-zA-Z](\\w|-)*\\b";
+	else if (test_FileExt(fext, L".ps1.psm1")) {
+		func_ptn = L"^function\\s+[_a-zA-Z](\\w|-)*\\b";
+		name_ptn = L"\\s[_a-zA-Z](\\w|-)*\\b";
 	}
-	else if (test_FileExt(fext, ".rb.py"))
-		func_ptn = "^\\s*def\\s+[_a-zA-Z]\\w*";
-	else if (test_FileExt(fext, ".rs"))
-		func_ptn = "^(pub\\s)?(fn)\\s+[_a-zA-Z]\\w*";
-	else if (test_FileExt(fext, ".scala")) {
-		func_ptn = "^\\s*def\\s+[_a-zA-Z][^:]*:[^:]*";
-		name_ptn = "\\b[_a-zA-Z]\\w*[\\(\\[:]";
+	else if (test_FileExt(fext, L".rb.py"))
+		func_ptn = L"^\\s*def\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".rs"))
+		func_ptn = L"^(pub\\s)?(fn)\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".scala")) {
+		func_ptn = L"^\\s*def\\s+[_a-zA-Z][^:]*:[^:]*";
+		name_ptn = L"\\b[_a-zA-Z]\\w*[\\(\\[:]";
 	}
-	else if (test_FileExt(fext, ".sh")) {
-		func_ptn = "^(function\\s)?[_a-zA-Z]\\w*\\(";
+	else if (test_FileExt(fext, L".sh")) {
+		func_ptn = L"^(function\\s)?[_a-zA-Z]\\w*\\(";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".swift")) {
-		func_ptn = "^\\s*func\\s+[_a-zA-Z]\\w*\\(";
+	else if (test_FileExt(fext, L".swift")) {
+		func_ptn = L"^\\s*func\\s+[_a-zA-Z]\\w*\\(";
 		name_ptn = std_ptn;
 	}
-	else if (test_FileExt(fext, ".vbs.vb")) {
-		func_ptn = "^\\s*((public|private)\\s)?(shared\\s)?(sub|proc|function)\\s+[_a-zA-Z]\\w*";
+	else if (test_FileExt(fext, L".vbs.vb")) {
+		func_ptn = L"^\\s*((public|private)\\s)?(shared\\s)?(sub|proc|function)\\s+[_a-zA-Z]\\w*";
 	}
 
 	return func_ptn;
 }
 
 //---------------------------------------------------------------------------
-//SearchPair ƒRƒ}ƒ“ƒh—pŒŸõƒpƒ^[ƒ“‚ğæ“¾
+//SearchPair ã‚³ãƒãƒ³ãƒ‰ç”¨æ¤œç´¢ãƒ‘ã‚¿ãƒ¼ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool GetSearchPairPtn(UnicodeString fext, TStringList *lst)
 {
-	UnicodeString tab = "\t";
-	if (test_FileExt(fext, ".dfm")) {
-		lst->Add("^\\s*((object\\s)|item$)" + tab + "^\\s*end>?$");
+	if (!lst) return false;
+
+	UnicodeString tab = L"\t";
+	if (test_FileExt(fext, L".dfm")) {
+		lst->Add(L"^\\s*((object\\s)|item$)" + tab + L"^\\s*end>?$");
 	}
-	else if (test_FileExt(fext, ".pas")) {
-		lst->Add("(^\\s*(((else\\s)?begin)|case|try|record)\\b)|(\\w+\\s=\\s(class|interface|record)\\b)"
-					+ tab + "^\\s*end[;).]?\\b");
+	else if (test_FileExt(fext, L".pas")) {
+		lst->Add(L"(^\\s*(((else\\s)?begin)|case|try|record)\\b)|(\\w+\\s=\\s(class|interface|record)\\b)"
+					+ tab + L"^\\s*end[;).]?\\b");
 	}
 	else if (test_FileExt(fext, FEXT_C_SH)) {
-		lst->Add("^\\s*#\\s*if\\w*" + tab + "^\\s*#\\s*endif");
+		lst->Add(L"^\\s*#\\s*if\\w*" + tab + L"^\\s*#\\s*endif");
 	}
-	else if (test_FileExt(fext, ".vbs.vb.mac")) {
-		lst->Add("^\\s*sub\\s+\\w+\\b" + tab + "^\\s*end\\s+sub\\b");
-		lst->Add("^\\s*function\\s+\\w+\\b" + tab + "^\\s*end\\s+function\\b");
-		lst->Add("^\\s*proc\\s+\\w+\\b" + tab + "^\\s*end\\s+proc\\b");
-		lst->Add("^\\s*if\\s.+\\s+then\\b" + tab + "^\\s*end\\s+if\\b");
-		lst->Add("^\\s*for\\s+.+" + tab + "^\\s*next\\b");
-		lst->Add("^\\s*do(\\s+(until|while)\\s)?" + tab + "^\\s*loop\\b");
-		lst->Add("^\\s*select\\s+case\\s" + tab + "^\\s*end\\s+select\\b");
-		lst->Add("^\\s*class\\s+\\w+\\b" + tab + "^\\s*end\\s+class\\b");
+	else if (test_FileExt(fext, L".vbs.vb.mac")) {
+		lst->Add(L"^\\s*sub\\s+\\w+\\b" + tab + L"^\\s*end\\s+sub\\b");
+		lst->Add(L"^\\s*function\\s+\\w+\\b" + tab + L"^\\s*end\\s+function\\b");
+		lst->Add(L"^\\s*proc\\s+\\w+\\b" + tab + L"^\\s*end\\s+proc\\b");
+		lst->Add(L"^\\s*if\\s.+\\s+then\\b" + tab + L"^\\s*end\\s+if\\b");
+		lst->Add(L"^\\s*for\\s+.+" + tab + L"^\\s*next\\b");
+		lst->Add(L"^\\s*do(\\s+(until|while)\\s)?" + tab + L"^\\s*loop\\b");
+		lst->Add(L"^\\s*select\\s+case\\s" + tab + L"^\\s*end\\s+select\\b");
+		lst->Add(L"^\\s*class\\s+\\w+\\b" + tab + L"^\\s*end\\s+class\\b");
 	}
-	else if (test_FileExt(fext, ".pod.pl.pm")) {
-		lst->Add("^=pod\\b" + tab + "^=cut\\b");
-		lst->Add("^=over\\b" + tab + "^=back\\b");
+	else if (test_FileExt(fext, L".pod.pl.pm")) {
+		lst->Add(L"^=pod\\b" + tab + L"^=cut\\b");
+		lst->Add(L"^=over\\b" + tab + L"^=back\\b");
 	}
 
 	return (lst->Count>0);
 }
 
 //---------------------------------------------------------------------------
-//w’èŠg’£q‚É‘Î‚·‚éƒfƒtƒHƒ‹ƒg‚Ì\•¶‹­’²•\¦’è‹`‚ğæ“¾
+//æŒ‡å®šæ‹¡å¼µå­ã«å¯¾ã™ã‚‹ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®æ§‹æ–‡å¼·èª¿è¡¨ç¤ºå®šç¾©ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool GetDefaultHighlight(
-	UnicodeString fext,		//Šg’£q
-	TStringList *lst,		//[o] Œ‹‰ÊƒŠƒXƒg
-	TStringList *hl_lst)	//Šg’£q‘Î‰Œ©o‚µƒŠƒXƒg	(default = NULL)
+	UnicodeString fext,		//æ‹¡å¼µå­
+	TStringList *lst,		//[o] çµæœãƒªã‚¹ãƒˆ
+	TStringList *hl_lst)	//æ‹¡å¼µå­å¯¾å¿œè¦‹å‡ºã—ãƒªã‚¹ãƒˆ	(default = NULL)
 {
-	if (!StartsStr('.', fext)) fext.Insert(".", 1);
+	if (!lst) return false;
+	lst->Clear();
+	if (!UserHighlight || fext.IsEmpty()) return false;
+
+	if (!StartsStr(L'.', fext)) fext.Insert(L".", 1);
 
 	bool is_xml = test_FileExt(fext, FEXT_XML);
-	bool is_ini = test_FileExt(fext, ".ini.inf.reg.url");
+	bool is_ini = test_FileExt(fext, L".ini.inf.reg.url");
 
 	UnicodeString lbuf;
-	lst->Clear();
-	lst->Add(lbuf.sprintf(_T("[%s]"), fext.c_str()));
+	lst->Add(lbuf.sprintf(L"[%s]", fext.c_str()));
 
-	//ƒRƒƒ“ƒg
-	std::unique_ptr<TStringList> ln_lst(new TStringList());		//1sƒRƒƒ“ƒg
-	std::unique_ptr<TStringList> bgn_lst(new TStringList());	//ƒuƒƒbƒNŠJn
-	std::unique_ptr<TStringList> end_lst(new TStringList());	//ƒuƒƒbƒNI—¹
-	if (UserHighlight->GetCommentList("*" + fext, ln_lst.get(), bgn_lst.get(), end_lst.get(), false, true)) {
+	//ã‚³ãƒ¡ãƒ³ãƒˆ
+	auto ln_lst = std::make_unique<TStringList>();		//1è¡Œã‚³ãƒ¡ãƒ³ãƒˆ
+	auto bgn_lst = std::make_unique<TStringList>();	//ãƒ–ãƒ­ãƒƒã‚¯é–‹å§‹
+	auto end_lst = std::make_unique<TStringList>();	//ãƒ–ãƒ­ãƒƒã‚¯çµ‚äº†
+	if (UserHighlight->GetCommentList(L"*" + fext, ln_lst.get(), bgn_lst.get(), end_lst.get(), false, true)) {
 		for (int i=0; i<ln_lst->Count; i++)
-			lst->Add(lbuf.sprintf(_T("Comment%u=%s"), i + 1, ln_lst->Strings[i].c_str()));
+			lst->Add(lbuf.sprintf(L"Comment%u=%s", i + 1, ln_lst->Strings[i].c_str()));
 
 		for (int i=0; i<bgn_lst->Count && i<end_lst->Count; i++) {
 			UnicodeString s = bgn_lst->Strings[i];
 			if (s.Length()>1) {
-				if		(StartsStr("\"", s) && EndsStr("\"", s)) s = "\'" + s + "\'";
-				else if (StartsStr("\'", s) && EndsStr("\'", s)) s = "\"" + s + "\"";
+				if		(StartsStr(L"\"", s) && EndsStr(L"\"", s)) s = L"\'" + s + L"\'";
+				else if (StartsStr(L"\'", s) && EndsStr(L"\'", s)) s = L"\"" + s + L"\"";
 			}
-			lst->Add(lbuf.sprintf(_T("CommentBgn%u=%s"), i + 1, s.c_str()));
+			lst->Add(lbuf.sprintf(L"CommentBgn%u=%s", i + 1, s.c_str()));
 			s = end_lst->Strings[i];
 			if (s.Length()>1) {
-				if		(StartsStr("\"", s) && EndsStr("\"", s)) s = "\'" + s + "\'";
-				else if (StartsStr("\'", s) && EndsStr("\'", s)) s = "\"" + s + "\"";
+				if		(StartsStr(L"\"", s) && EndsStr(L"\"", s)) s = L"\'" + s + L"\'";
+				else if (StartsStr(L"\'", s) && EndsStr(L"\'", s)) s = L"\"" + s + L"\"";
 			}
-			lst->Add(lbuf.sprintf(_T("CommentEnd%u=%s"), i + 1, s.c_str()));
+			lst->Add(lbuf.sprintf(L"CommentEnd%u=%s", i + 1, s.c_str()));
 		}
 	}
 
-	//Œ©o‚µ
-	UnicodeString hl_ptn = UserHighlight->GetHeadlinePtn("*" + fext, hl_lst, true);
-	if (!hl_ptn.IsEmpty()) lst->Add("HeadlinePtn=" + hl_ptn);
+	//è¦‹å‡ºã—
+	UnicodeString hl_ptn = UserHighlight->GetHeadlinePtn(L"*" + fext, hl_lst, true);
+	if (!hl_ptn.IsEmpty()) lst->Add(L"HeadlinePtn=" + hl_ptn);
 
-	//—\–ñŒê
+	//äºˆç´„èª
 	bool sns_case;
 	UnicodeString res_str = GetDefReservedPtn(fext, sns_case, is_xml, false, false);
 	if (!res_str.IsEmpty()) {
-		lst->Add("ReservedPtn=" + res_str);
-		lst->Add(lbuf.sprintf(_T("ReservedCase=%u"), sns_case? 1 : 0));
+		lst->Add(L"ReservedPtn=" + res_str);
+		lst->Add(lbuf.sprintf(L"ReservedCase=%u", sns_case? 1 : 0));
 	}
-	//”’l
+	//æ•°å€¤
 	res_str = GetDefNumericPtn(fext);
-	if (!res_str.IsEmpty()) lst->Add("NumericPtn=" + res_str);
-	//ƒVƒ“ƒ{ƒ‹
+	if (!res_str.IsEmpty()) lst->Add(L"NumericPtn=" + res_str);
+	//ã‚·ãƒ³ãƒœãƒ«
 	res_str = GetDefSymbolChars(fext, is_xml, false);
-	if (!res_str.IsEmpty()) lst->Add("Symbol=" + res_str);
-	//•¶š—ñ
+	if (!res_str.IsEmpty()) lst->Add(L"Symbol=" + res_str);
+	//æ–‡å­—åˆ—
 	bool use_esc;
 	res_str = GetDefQuotChars(fext, use_esc, is_xml, is_ini, false);
 	if (!res_str.IsEmpty()) {
-		lst->Add("Strings=" + res_str);
-		lst->Add(lbuf.sprintf(_T("UseEsc=%u"), use_esc? 1 : 0));
+		lst->Add(L"Strings=" + res_str);
+		lst->Add(lbuf.sprintf(L"UseEsc=%u", use_esc? 1 : 0));
 	}
 
-	//ŠÖ”
+	//é–¢æ•°
 	UnicodeString name_ptn;
 	res_str = GetDefFunctionPtn(fext, name_ptn, false);
 	if (!res_str.IsEmpty()) {
-		lst->Add("FunctionPtn=" + res_str);
-		if (!name_ptn.IsEmpty()) lst->Add("FuncNamePtn=" + name_ptn);
+		lst->Add(L"FunctionPtn=" + res_str);
+		if (!name_ptn.IsEmpty()) lst->Add(L"FuncNamePtn=" + name_ptn);
 	}
 
-	//SearchPair —pƒpƒ^[ƒ“
-	std::unique_ptr<TStringList> ptn_lst(new TStringList());
+	//SearchPair ç”¨ãƒ‘ã‚¿ãƒ¼ãƒ³
+	auto ptn_lst = std::make_unique<TStringList>();
 	if (GetSearchPairPtn(fext, ptn_lst.get())) {
 		for (int i=0; i<ptn_lst->Count; i++) {
 			UnicodeString ptn = ptn_lst->Strings[i];
 			UnicodeString tmp;
-			lst->Add(tmp.sprintf(_T("PairBeginPtn%u=%s"), i + 1, get_pre_tab(ptn).c_str()));
-			lst->Add(tmp.sprintf(_T("PairEndPtn%u=%s"),   i + 1, get_post_tab(ptn).c_str()));
+			lst->Add(tmp.sprintf(L"PairBeginPtn%u=%s", i + 1, get_pre_tab(ptn).c_str()));
+			lst->Add(tmp.sprintf(L"PairEndPtn%u=%s",   i + 1, get_post_tab(ptn).c_str()));
 		}
 	}
 
-	return (lst->Count>0);
+	return (lst->Count>1);
 }
 //---------------------------------------------------------------------------

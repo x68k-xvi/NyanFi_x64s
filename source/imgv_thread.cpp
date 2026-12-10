@@ -1,7 +1,8 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ‰æ‘œƒrƒ…[ˆ—ƒXƒŒƒbƒh												//
+//  ç”»åƒãƒ“ãƒ¥ãƒ¼å‡¦ç†ã‚¹ãƒ¬ãƒƒãƒ‰												//
 //----------------------------------------------------------------------//
+#include "imgv_thread.h"
 #include "usr_wic.h"
 #include "usr_exif.h"
 #include "usr_id3.h"
@@ -11,19 +12,150 @@
 #include "HistFrm.h"
 #include "MainFrm.h"
 #include "PrnImgDlg.h"
+#include <memory>
 
 #pragma package(smart_init)
 
+namespace
+{
+class TaskReadLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit TaskReadLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginRead();
+	}
+
+	~TaskReadLockGuard()
+	{
+		Lock->EndRead();
+	}
+
+	TaskReadLockGuard(const TaskReadLockGuard&) = delete;
+	TaskReadLockGuard& operator=(const TaskReadLockGuard&) = delete;
+};
+
+class TaskWriteLockGuard
+{
+private:
+	TMultiReadExclusiveWriteSynchronizer *Lock;
+
+public:
+	explicit TaskWriteLockGuard(TMultiReadExclusiveWriteSynchronizer *lock) : Lock(lock)
+	{
+		Lock->BeginWrite();
+	}
+
+	~TaskWriteLockGuard()
+	{
+		Lock->EndWrite();
+	}
+
+	TaskWriteLockGuard(const TaskWriteLockGuard&) = delete;
+	TaskWriteLockGuard& operator=(const TaskWriteLockGuard&) = delete;
+};
+
+class CanvasLockGuard
+{
+private:
+	TCanvas *Canvas;
+
+public:
+	explicit CanvasLockGuard(TCanvas *canvas) : Canvas(canvas)
+	{
+		Canvas->Lock();
+	}
+
+	~CanvasLockGuard()
+	{
+		Canvas->Unlock();
+	}
+
+	CanvasLockGuard(const CanvasLockGuard&) = delete;
+	CanvasLockGuard& operator=(const CanvasLockGuard&) = delete;
+};
+
+class PrivateFontGuard
+{
+private:
+	const UnicodeString &FileName;
+	bool Added;
+
+public:
+	PrivateFontGuard(const UnicodeString &file_name, bool added) : FileName(file_name), Added(added)
+	{
+	}
+
+	~PrivateFontGuard()
+	{
+		if (Added) ::RemoveFontResourceEx(FileName.c_str(), FR_PRIVATE, NULL);
+	}
+
+	PrivateFontGuard(const PrivateFontGuard&) = delete;
+	PrivateFontGuard& operator=(const PrivateFontGuard&) = delete;
+};
+
+class IconHandleGuard
+{
+private:
+	HICON Handle;
+
+public:
+	explicit IconHandleGuard(HICON handle) : Handle(handle)
+	{
+	}
+
+	~IconHandleGuard()
+	{
+		if (Handle) ::DestroyIcon(Handle);
+	}
+
+	HICON Get() const
+	{
+		return Handle;
+	}
+
+	IconHandleGuard(const IconHandleGuard&) = delete;
+	IconHandleGuard& operator=(const IconHandleGuard&) = delete;
+};
+
+class ComInitializationGuard
+{
+private:
+	HRESULT Result;
+
+public:
+	ComInitializationGuard() : Result(::CoInitialize(NULL))
+	{
+	}
+
+	~ComInitializationGuard()
+	{
+		if (SUCCEEDED(Result)) ::CoUninitialize();
+	}
+
+	ComInitializationGuard(const ComInitializationGuard&) = delete;
+	ComInitializationGuard& operator=(const ComInitializationGuard&) = delete;
+};
+}
+
 //---------------------------------------------------------------------------
-//ƒXƒŒƒbƒh‚Ì‰Šú‰»
+//ã‚¹ãƒ¬ãƒƒãƒ‰ã®åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(CreateSuspended)
 {
 	Priority		= tpLowest;
-	FreeOnTerminate = true;
+	FreeOnTerminate = false;
 
-	TaskRWLock	= new TMultiReadExclusiveWriteSynchronizer();
-	RequestList = new TStringList();
+	auto task_lock    = std::make_unique<TMultiReadExclusiveWriteSynchronizer>();
+	auto request_list = std::make_unique<TStringList>();
+	auto img_buff     = std::make_unique<Graphics::TBitmap>();
+	auto view_buff    = std::make_unique<Graphics::TBitmap>();
+	auto chg_buff     = std::make_unique<Graphics::TBitmap>();
+	auto meta_buff    = std::make_unique<TMetafile>();
 
 	Rotation   = 0;
 	ExifOri	   = 0;
@@ -33,17 +165,12 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 	ShowGrid   = false;
 	GrayScaled = false;
 
-	ImgBuff    = new Graphics::TBitmap();
-	ViewBuff   = new Graphics::TBitmap();
-	ChgBuff    = new Graphics::TBitmap();
-	MetaBuff   = new TMetafile();
-
 	Img_f_size	= 0;
 	Img_f_time	= 0;
 	ImgIsWmf	= false;
 	ChgPrvCur	= false;
 
-	TaskBusy	= false;
+	FTaskBusy	= false;
 	ReqRedraw	= false;
 	ReqReload	= false;
 	ReqClear	= false;
@@ -52,45 +179,62 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 
 	UseViewBuff = false;
 	MsgIsErr	= false;
+
+	TaskRWLock  = task_lock.release();
+	RequestList = request_list.release();
+	ImgBuff     = img_buff.release();
+	ViewBuff    = view_buff.release();
+	ChgBuff     = chg_buff.release();
+	MetaBuff    = meta_buff.release();
 }
 
 //---------------------------------------------------------------------------
 bool __fastcall TImgViewThread::IsReady()
 {
-	TaskRWLock->BeginRead();
-	bool ret = !FTaskBusy && (RequestList->Count==0);
-	TaskRWLock->EndRead();
-	return ret;
+	TaskReadLockGuard lock(TaskRWLock);
+	return !FTaskBusy && (RequestList->Count==0);
 }
 //---------------------------------------------------------------------------
 bool __fastcall TImgViewThread::IsWaiting()
 {
-	TaskRWLock->BeginRead();
+	TaskReadLockGuard lock(TaskRWLock);
 	bool ret = (ReqRedraw || ReqReload || ReqClear);
 	if (!ret) {
 		for (int i=0; i<RequestList->Count && !ret; i++) {
 			UnicodeString cmd = get_pre_tab(RequestList->Strings[i]);
-			ret = contains_wd_i(cmd, "REDRAW|RELOAD|CLEAR");
+			ret = contains_wd_i(cmd, L"REDRAW|RELOAD|CLEAR");
 		}
 	}
-	TaskRWLock->EndRead();
 	return ret;
 }
 
 //---------------------------------------------------------------------------
-//ƒLƒ…[‚Éˆ——v‹‚ğ’Ç‰Á
+bool __fastcall TImgViewThread::GetTaskBusy()
+{
+	TaskReadLockGuard lock(TaskRWLock);
+	return FTaskBusy;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TImgViewThread::SetTaskBusy(bool Value)
+{
+	TaskWriteLockGuard lock(TaskRWLock);
+	FTaskBusy = Value;
+}
+
+//---------------------------------------------------------------------------
+//ã‚­ãƒ¥ãƒ¼ã«å‡¦ç†è¦æ±‚ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::AddRequest(const _TCHAR *cmd, UnicodeString prm1, UnicodeString prm2)
 {
 	UnicodeString lbuf = cmd;
 	if (!prm1.IsEmpty()) {
-		lbuf.cat_sprintf(_T("\t%s"), prm1.c_str());
-		if (!prm2.IsEmpty()) lbuf.cat_sprintf(_T("\t%s"), prm2.c_str());
+		lbuf.cat_sprintf(L"\t%s", prm1.c_str());
+		if (!prm2.IsEmpty()) lbuf.cat_sprintf(L"\t%s", prm2.c_str());
 	}
 
-	TaskRWLock->BeginWrite();
+	TaskWriteLockGuard lock(TaskRWLock);
 	RequestList->Add(lbuf);
-	TaskRWLock->EndWrite();
 }
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::AddRequest(const _TCHAR *cmd, int prm)
@@ -99,17 +243,17 @@ void __fastcall TImgViewThread::AddRequest(const _TCHAR *cmd, int prm)
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œ‚ğƒNƒŠƒA(Synchronize ‚ÅŒÄ‚Ño‚·‚±‚Æ)
+//ç”»åƒã‚’ã‚¯ãƒªã‚¢(Synchronize ã§å‘¼ã³å‡ºã™ã“ã¨)
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::ClearImage()
 {
-	TImage *v_img = NULL;
+	TImage *v_img = nullptr;
 
-	//ƒCƒ[ƒWƒrƒ…[ƒA
+	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 	if (NyanFiForm->ImgViewPanel->Visible) {
 		v_img = NyanFiForm->ViewerImage;
 	}
-	//ƒvƒŒƒrƒ…[
+	//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 	else if (NyanFiForm->PreviewPanel->Visible) {
 		v_img = NyanFiForm->PreviewImage;
 		v_img->Cursor = crDefault;
@@ -121,10 +265,9 @@ void __fastcall TImgViewThread::ClearImage()
 	if (v_img) {
 		v_img->Picture->Bitmap->SetSize(v_img->ClientWidth, v_img->ClientHeight);
 		TCanvas *cv = v_img->Picture->Bitmap->Canvas;
-		cv->Lock();
+		CanvasLockGuard lock(cv);
 		cv->Brush->Color = col_bgImage;
 		cv->FillRect(v_img->ClientRect);
-		cv->Unlock();
 	}
 
 	Img_f_name = EmptyStr;  Img_f_size = 0;  Img_f_time = 0;
@@ -136,22 +279,22 @@ void __fastcall TImgViewThread::ClearImage()
 }
 
 //---------------------------------------------------------------------------
-//‰æ‘œ‚ğ•\¦ (Synchronize ‚ÅŒÄ‚Ño‚·‚±‚Æ)
+//ç”»åƒã‚’è¡¨ç¤º (Synchronize ã§å‘¼ã³å‡ºã™ã“ã¨)
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawImage()
 {
 	if (ImgIsWmf && MetaBuff->Empty) return;
 	if (!ImgIsWmf && ImgBuff->Empty) return;
 
-	TImage *v_img	= NULL;
-	TPanel *v_panel = NULL;
+	TImage *v_img	= nullptr;
+	TPanel *v_panel = nullptr;
 
-	//ƒCƒ[ƒWƒrƒ…[ƒA
+	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 	if (NyanFiForm->ImgViewPanel->Visible) {
 		v_img	= NyanFiForm->ViewerImage;
 		v_panel = NyanFiForm->ImgScrollPanel;
 	}
-	//ƒvƒŒƒrƒ…[
+	//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 	else if (NyanFiForm->PreviewPanel->Visible) {
 		v_img	= NyanFiForm->PreviewImage;
 		v_img->Transparent = false;
@@ -160,9 +303,9 @@ void __fastcall TImgViewThread::DrawImage()
 
 	if (!v_img) return;
 
-	bool is_viewer = SameStr(v_img->Name, "ViewerImage");
+	bool is_viewer = SameStr(v_img->Name, L"ViewerImage");
 
-	//‰ñ“]
+	//å›è»¢
 	if (!ImgBuff->Empty && Rotation>0) {
 		WIC_rotate_image(ImgBuff, Rotation);
 		Rotation = 0;
@@ -176,21 +319,21 @@ void __fastcall TImgViewThread::DrawImage()
 		if (iw==0 || ih==0) return;
 
 		double r = 1.0;
-		//ƒvƒŒƒrƒ…[‚Ü‚½‚ÍƒtƒBƒbƒg•\¦
+		//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã¾ãŸã¯ãƒ•ã‚£ãƒƒãƒˆè¡¨ç¤º
 		if (!is_viewer || Fitted) {
 			r = get_ZoomRatio(v_panel->ClientWidth, v_panel->ClientHeight, iw, ih,
 				is_viewer? ImgFrameMargin : 0,
 				Fitted? (std::max(ImgFitMaxZoom, 100)/100.0) : 1.0);
 			if (is_viewer) ZoomRatio = r * 100;
 		}
-		//ƒY[ƒ€
+		//ã‚ºãƒ¼ãƒ 
 		else if (is_viewer && ZoomRatio!=100) {
 			r = ZoomRatio / 100.0;
 		}
 
 		ZoomRatioF = r;
 
-		//ƒƒ^ƒtƒ@ƒCƒ‹
+		//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 		if (ImgIsWmf) {
 			if (r!=1.0) {
 				iw *= r;  ih *= r;
@@ -198,69 +341,67 @@ void __fastcall TImgViewThread::DrawImage()
 			ViewBuff->SetSize(iw, ih);
 			TRect rc = Rect(0, 0, iw, ih);
 			TCanvas *cv = ViewBuff->Canvas;
-			cv->Lock();
+			CanvasLockGuard lock(cv);
 			cv->Brush->Color = col_bgWMF;
 			cv->FillRect(rc);
 			cv->StretchDraw(rc, MetaBuff);
-			cv->Unlock();
-			//‰ñ“]E”½“]
+			//å›è»¢ãƒ»åè»¢
 			if (Rotation>0) {
-				Img_rot_str.cat_sprintf(_T("%u"), Rotation);
+				Img_rot_str.cat_sprintf(L"%u", Rotation);
 				Rotation = 0;
 			}
 			for (int i=1; i<=Img_rot_str.Length(); i++) {
 				WIC_rotate_image(ViewBuff, Img_rot_str.SubString(i, 1).ToIntDef(0));
 			}
-			//ç’·‚Èˆ——š—ğ‚ğíœ
+			//å†—é•·ãªå‡¦ç†å±¥æ­´ã‚’å‰Šé™¤
 			if (Img_rot_str.Length()>1)
-				Img_rot_str = TRegEx::Replace(Img_rot_str, "13|31|44|55|1111|3333", EmptyStr);
+				Img_rot_str = TRegEx::Replace(Img_rot_str, L"13|31|44|55|1111|3333", EmptyStr);
 		}
-		//‰æ‘œƒtƒ@ƒCƒ‹
+		//ç”»åƒãƒ•ã‚¡ã‚¤ãƒ«
 		else {
 			if (r!=1.0) {
-				//Šg‘åEk¬
+				//æ‹¡å¤§ãƒ»ç¸®å°
 				if (WicScaleOpt>=0 && WicScaleOpt<=4) {
 					WIC_resize_image(ImgBuff, ViewBuff, r, 0, 0, WicScaleOpt);
 				}
 				else {
 					iw *= r;  ih *= r;
-					ViewBuff->Canvas->Lock();
+					CanvasLockGuard lock(ViewBuff->Canvas);
 					ViewBuff->PixelFormat = pf24bit;
 					ViewBuff->SetSize(iw, ih);
 					ViewBuff->Canvas->StretchDraw(Rect(0, 0, iw, ih), ImgBuff);
-					ViewBuff->Canvas->Unlock();
 				}
 			}
 			else {
-				//“™”{
+				//ç­‰å€
 				ViewBuff->Assign(ImgBuff);
 			}
 		}
 
-		//ƒOƒŒ[ƒXƒP[ƒ‹‰»
+		//ã‚°ãƒ¬ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«åŒ–
 		if (GrayScaled) WIC_grayscale_image(ViewBuff);
 
 		if (is_viewer) {
-			UnicodeString sttstr; sttstr.sprintf(_T("%3u%"), ZoomRatio);
-			if (ZoomRatio!=100) sttstr += (" " + UnicodeString("NLCFHX").SubString(WicScaleOpt + 1, 1));
+			UnicodeString sttstr; sttstr.sprintf(L"%3d%%", ZoomRatio);
+			if (ZoomRatio!=100) sttstr += (L" " + UnicodeString(L"NLCFHX").SubString(WicScaleOpt + 1, 1));
 			if (NyanFiForm->ImgSttHeader->Visible) NyanFiForm->ImgSttHeader->Panels->Items[3]->Text = sttstr;
-			if (NyanFiForm->ImgInfBar->Visible)    NyanFiForm->ImgInfBar->Panels->Items[1]->Text 	= sttstr;
+			if (NyanFiForm->ImgInfBar->Visible)    NyanFiForm->ImgInfBar->Panels->Items[1]->Text = sttstr;
 		}
 	}
 
-	//•`‰æ
+	//æç”»
 	v_img->Center = true;
 
-	//ƒCƒ[ƒWƒrƒ…[ƒA
+	//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 	if (is_viewer) {
 		TControlScrollBar *hbar = NyanFiForm->ImgScrollBox->HorzScrollBar;
 		TControlScrollBar *vbar = NyanFiForm->ImgScrollBox->VertScrollBar;
 
 		if (ViewBuff->Width>v_panel->ClientWidth || ViewBuff->Height>v_panel->ClientHeight) {
-			//ƒXƒNƒ[ƒ‹ƒo[İ’è
+			//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼è¨­å®š
 			hbar->Range = ViewBuff->Width;
 			vbar->Range = ViewBuff->Height;
-			//ƒZƒ“ƒ^[‚ÉˆÚ“®
+			//ã‚»ãƒ³ã‚¿ãƒ¼ã«ç§»å‹•
 			hbar->Position = (hbar->Range - v_panel->ClientWidth)/2;
 			vbar->Position = (vbar->Range - v_panel->ClientHeight)/2;
 		}
@@ -272,18 +413,18 @@ void __fastcall TImgViewThread::DrawImage()
 		NyanFiForm->ImgScrollBox->Color = ImgIsWmf? col_bgWMF : col_bgImage;
 		v_img->Picture->Bitmap->Assign(ViewBuff);
 
-		//•ªŠ„ƒOƒŠƒbƒh
+		//åˆ†å‰²ã‚°ãƒªãƒƒãƒ‰
 		if (is_viewer && ShowGrid) draw_ImgGrid(v_img->Picture->Bitmap->Canvas, ViewBuff);
 
 		NyanFiForm->SetSttBarInf();
 
-		//ƒqƒXƒgƒOƒ‰ƒ€
+		//ãƒ’ã‚¹ãƒˆã‚°ãƒ©ãƒ 
 		if (HistForm->Visible) HistForm->DrawHistogram(ImgBuff);
 
-		//ˆóüİ’è
+		//å°åˆ·è¨­å®š
 		if (PrintImgDlg && PrintImgDlg->Visible) PrintImgDlg->DrawImage();
 	}
-	//ƒvƒŒƒrƒ…[•\¦
+	//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼è¡¨ç¤º
 	else {
 		NyanFiForm->PreviewSttLabel->Visible = false;
 		NyanFiForm->PreviewSttLabel->Caption = EmptyStr;
@@ -298,7 +439,7 @@ void __fastcall TImgViewThread::DrawImage()
 }
 
 //---------------------------------------------------------------------------
-//ƒCƒ[ƒWƒvƒŒƒrƒ…[‚É ViewBuff ‚ğ•\¦ (Synchronize ‚ÅŒÄ‚Ño‚·‚±‚Æ)
+//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã« ViewBuff ã‚’è¡¨ç¤º (Synchronize ã§å‘¼ã³å‡ºã™ã“ã¨)
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawViewBuff()
 {
@@ -321,7 +462,7 @@ void __fastcall TImgViewThread::DrawViewBuff()
 }
 
 //---------------------------------------------------------------------------
-//ƒƒbƒZ[ƒW‚ğ•\¦ (Synchronize ‚ÅŒÄ‚Ño‚·‚±‚Æ)
+//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚’è¡¨ç¤º (Synchronize ã§å‘¼ã³å‡ºã™ã“ã¨)
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawMessage()
 {
@@ -338,7 +479,7 @@ void __fastcall TImgViewThread::DrawMessage()
 		}
 	}
 	else {
-		//ƒCƒ[ƒWƒrƒ…[ƒA
+		//ã‚¤ãƒ¡ãƒ¼ã‚¸ãƒ“ãƒ¥ãƒ¼ã‚¢
 		if (NyanFiForm->ImgViewPanel->Visible) {
 			if (ShowSttBar) {
 				NyanFiForm->StatusBar1->Panels->Items[0]->Text = MsgStr;
@@ -349,7 +490,7 @@ void __fastcall TImgViewThread::DrawMessage()
 				NyanFiForm->ShowMessageHint(MsgStr, col_bgWarn, true);
 			}
 		}
-		//ƒvƒŒƒrƒ…[
+		//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 		else if (NyanFiForm->PreviewPanel->Visible) {
 			TLabel *lp = NyanFiForm->PreviewSttLabel;
 			lp->Caption 	= MsgStr;
@@ -364,61 +505,75 @@ void __fastcall TImgViewThread::DrawMessage()
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::Execute()
 {
-	::CoInitialize(NULL);
+	ComInitializationGuard com;
+	auto task_lock    = std::unique_ptr<TMultiReadExclusiveWriteSynchronizer>(TaskRWLock);
+	auto request_list = std::unique_ptr<TStringList>(RequestList);
+	auto img_buff     = std::unique_ptr<Graphics::TBitmap>(ImgBuff);
+	auto view_buff    = std::unique_ptr<Graphics::TBitmap>(ViewBuff);
+	auto chg_buff     = std::unique_ptr<Graphics::TBitmap>(ChgBuff);
+	auto meta_buff    = std::unique_ptr<TMetafile>(MetaBuff);
+	auto request_buf  = std::make_unique<TStringList>();
 
 	while (!Terminated) {
-		//ˆ—ƒLƒ…[‚©‚çæ‚èo‚µ
-		TaskRWLock->BeginWrite();
-		while (RequestList->Count>0) {
-			TStringDynArray r_buf = SplitString(RequestList->Strings[0], "\t");
-			RequestList->Delete(0);
-			if (r_buf.Length>0) {
-				UnicodeString cmd = r_buf[0];
-				if		(SameStr(cmd, "CLEAR"))  ReqClear	= true;
-				else if (SameStr(cmd, "REDRAW")) ReqRedraw = true;
-				else if (SameStr(cmd, "RELOAD")) ReqReload = true;
-				else if (SameStr(cmd, "WAIT"))   ReqWait	= true;
-				else if (SameStr(cmd, "EMPTY"))  FileName	= FileName2 = EmptyStr;
-				else if (contains_wd_i(cmd, "FILE|VIDEO|USEBUF")) {
-					ReqVideo	= SameStr(cmd, "VIDEO");
-					UseViewBuff = SameStr(cmd, "USEBUF");
-					if (r_buf.Length>1) FileName  = r_buf[1];
-					FileName2 = (r_buf.Length>2)? r_buf[2] : EmptyStr;
-				}
-				else if (r_buf.Length>1) {
-					if		(SameStr(cmd, "FITTED"))	Fitted	   = SameStr(r_buf[1], "1");
-					else if (SameStr(cmd, "GRAY"))		GrayScaled = SameStr(r_buf[1], "1");
-					else if (SameStr(cmd, "GRID"))		ShowGrid   = SameStr(r_buf[1], "1");
-					else if (SameStr(cmd, "ZOOM"))		ZoomRatio  = r_buf[1].ToIntDef(100);
-					else if (SameStr(cmd, "ROTATION"))	Rotation   = r_buf[1].ToIntDef(0);
-					else if (SameStr(cmd, "EXIFORI"))	ExifOri    = r_buf[1].ToIntDef(0);
+		//å‡¦ç†ã‚­ãƒ¥ãƒ¼ã‹ã‚‰å–ã‚Šå‡ºã—
+		{
+			TaskWriteLockGuard lock(TaskRWLock);
+			//å…ˆé ­ã‹ã‚‰ Delete(0) ã‚’ç¹°ã‚Šè¿”ã™ã¨ã€é€£ç¶šå…¥åŠ›æ™‚ã«ãƒªã‚¹ãƒˆå…¨ä½“ãŒ
+			//æ¯å›ã‚·ãƒ•ãƒˆã™ã‚‹ã€‚ä¸€æ‹¬å–ã‚Šå‡ºã—å¾Œã«åŒã˜é †åºã§å‡¦ç†ã™ã‚‹ã€‚
+			request_buf->Assign(RequestList);
+			RequestList->Clear();
+			for (int request_index=0; request_index<request_buf->Count; request_index++) {
+				TStringDynArray r_buf = SplitString(request_buf->Strings[request_index], L"\t");
+				if (r_buf.Length>0) {
+					UnicodeString cmd = r_buf[0];
+					if		(SameStr(cmd, L"CLEAR"))  ReqClear	= true;
+					else if (SameStr(cmd, L"REDRAW")) ReqRedraw = true;
+					else if (SameStr(cmd, L"RELOAD")) ReqReload = true;
+					else if (SameStr(cmd, L"WAIT"))   ReqWait	= true;
+					else if (SameStr(cmd, L"EMPTY"))  FileName	= FileName2 = EmptyStr;
+					else if (contains_wd_i(cmd, L"FILE|VIDEO|USEBUF")) {
+						ReqVideo	= SameStr(cmd, L"VIDEO");
+						UseViewBuff = SameStr(cmd, L"USEBUF");
+						if (r_buf.Length>1) FileName  = r_buf[1];
+						FileName2 = (r_buf.Length>2)? r_buf[2] : EmptyStr;
+					}
+					else if (r_buf.Length>1) {
+						if		(SameStr(cmd, L"FITTED"))	Fitted	   = SameStr(r_buf[1], L"1");
+						else if (SameStr(cmd, L"GRAY"))		GrayScaled = SameStr(r_buf[1], L"1");
+						else if (SameStr(cmd, L"GRID"))		ShowGrid   = SameStr(r_buf[1], L"1");
+						else if (SameStr(cmd, L"ZOOM"))		ZoomRatio  = r_buf[1].ToIntDef(100);
+						else if (SameStr(cmd, L"ROTATION"))	Rotation   = r_buf[1].ToIntDef(0);
+						else if (SameStr(cmd, L"EXIFORI"))	ExifOri    = r_buf[1].ToIntDef(0);
+					}
 				}
 			}
+			//ã‚­ãƒ¥ãƒ¼ãŒç©ºã«ãªã£ã¦ã‹ã‚‰å‡¦ç†é–‹å§‹ã¾ã§ IsReady() ãŒ true ã«ãªã‚‹ç«¶åˆã‚’é˜²ã
+			FTaskBusy = ReqWait || !FileName.IsEmpty();
 		}
-		TaskRWLock->EndWrite();
 
-		//•`‰æ—v‹
+		//æç”»è¦æ±‚
 		if (ReqRedraw || ReqReload) {
 			Synchronize(&DrawImage);
-			TaskRWLock->BeginWrite();
+			TaskWriteLockGuard lock(TaskRWLock);
 			ReqRedraw = ReqReload = false;
-			TaskRWLock->EndWrite();
 		}
-		//ƒNƒŠƒA—v‹
+		//ã‚¯ãƒªã‚¢è¦æ±‚
 		else if (ReqClear) {
 			Synchronize(&ClearImage);
 			ImgBuff->Handle  = NULL;
 			ViewBuff->Handle = NULL;
-			TaskRWLock->BeginWrite();  ReqClear = false;  TaskRWLock->EndWrite();
+			TaskWriteLockGuard lock(TaskRWLock);
+			ReqClear = false;
 		}
-		//‘Ò‚¿—v‹
+		//å¾…ã¡è¦æ±‚
 		else if (ReqWait) {
 			TaskBusy = true;
 			Sleep(MinShowTime);
 			TaskBusy = false;
-			TaskRWLock->BeginWrite();  ReqWait = false;  TaskRWLock->EndWrite();
+			TaskWriteLockGuard lock(TaskRWLock);
+			ReqWait = false;
 		}
-		//ƒtƒ@ƒCƒ‹‚©‚ç“Ç‚İ‚İ
+		//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰èª­ã¿è¾¼ã¿
 		else if (!FileName.IsEmpty()) {
 			TaskBusy = true;
 			try {
@@ -429,7 +584,7 @@ void __fastcall TImgViewThread::Execute()
 				TDateTime f_time = get_file_age(fnam);
 				bool is_prv_buf = false;
 
-				//ƒAƒCƒRƒ“/ƒtƒHƒ“ƒg‚ÌƒvƒŒƒrƒ…[
+				//ã‚¢ã‚¤ã‚³ãƒ³/ãƒ•ã‚©ãƒ³ãƒˆã®ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 				if (UseViewBuff) {
 					UseViewBuff = false;
 					is_prv_buf	= true;
@@ -438,39 +593,40 @@ void __fastcall TImgViewThread::Execute()
 					ImgBuff->Handle = NULL;
 					ChgPrvCur = false;
 
-					std::unique_ptr<Graphics::TBitmap> bg_bmp(new Graphics::TBitmap());
+					auto bg_bmp = std::make_unique<Graphics::TBitmap>();
 					bg_bmp->SetSize(ViewBuff->Width, ViewBuff->Height);
 					TCanvas *cv = bg_bmp->Canvas;
-					cv->Lock();
+					CanvasLockGuard lock(cv);
 					try {
 						AssignScaledFont(cv->Font, FileInfFont, Application->MainForm, 9, SelectWorB(col_bgImage));
 						int s_2 = SCALED_MAIN(2);
 						int s_8 = SCALED_MAIN(8);
-						int fh = cv->TextHeight("Q") + s_2;
+						int fh = cv->TextHeight(L"Q") + s_2;
 
-						//”wŒi
+						//èƒŒæ™¯
 						cv->Brush->Color = col_bgImage;
 						cv->FillRect(Rect(0, 0, bg_bmp->Width, bg_bmp->Height));
 
-						//ƒtƒHƒ“ƒg
+						//ãƒ•ã‚©ãƒ³ãƒˆ
 						if (test_FontExt(fext)) {
 							UnicodeString fnt_name = get_FontInf(Img_f_name);
 							if (!fnt_name.IsEmpty()) {
-								//ƒ†[ƒUw’èF
+								//ãƒ¦ãƒ¼ã‚¶æŒ‡å®šè‰²
 								if (FontSampleBgCol!=col_None) {
 									cv->Brush->Color = FontSampleBgCol;
 									cv->FillRect(Rect(0, 0, bg_bmp->Width, bg_bmp->Height));
 								}
 								if (FontSampleFgCol!=col_None) cv->Font->Color = FontSampleFgCol;
 
-								//ƒtƒHƒ“ƒg–¼
+								//ãƒ•ã‚©ãƒ³ãƒˆå
 								cv->TextOut(s_2, s_2, fnt_name);
 
 								bool tmp_flag = (Screen->Fonts->IndexOf(fnt_name)==-1)?
 												(::AddFontResourceEx(fnam.c_str(), FR_PRIVATE, NULL)>0) : false;
+								PrivateFontGuard font_guard(fnam, tmp_flag);
 
-								//ƒTƒ“ƒvƒ‹•\¦
-								std::unique_ptr<TFont> tmp_font(new TFont());
+								//ã‚µãƒ³ãƒ—ãƒ«è¡¨ç¤º
+								auto tmp_font = std::make_unique<TFont>();
 								tmp_font->Name	= fnt_name;
 								tmp_font->Color = cv->Font->Color;
 								AssignScaledFont(cv->Font, tmp_font.get(), Application->MainForm, FontSampleSize);
@@ -480,18 +636,18 @@ void __fastcall TImgViewThread::Execute()
 									TRect rc = Rect(0, 0, bg_bmp->Width, bg_bmp->Height);
 									rc.Left = s_2;
 									rc.Top  = SCALED_MAIN(4) + fh;
-									//•¶š/ƒVƒ“ƒ{ƒ‹
+									//æ–‡å­—/ã‚·ãƒ³ãƒœãƒ«
 									UnicodeString lbuf = (tm.tmCharSet==SYMBOL_CHARSET)? FontSampleSym : FontSampleTxt;
 									::DrawText(cv->Handle, lbuf.c_str(), -1, &rc, DT_LEFT);
 
-									//Šî€ü‚Ì•`‰æ
+									//åŸºæº–ç·šã®æç”»
 									if (FontSampleShowGrid && FontSampleGridCol!=col_None) {
 										DynamicArray<int> y_lst;
 										y_lst.Length = 4;
-										y_lst[0] = rc.Top;							//ã’[
-										y_lst[1] = y_lst[0] + tm.tmInternalLeading;	//“à•”ƒŒƒfƒBƒ“ƒO
-										y_lst[2] = y_lst[0] + tm.tmAscent;			//ƒx[ƒXƒ‰ƒCƒ“(ƒAƒZƒ“ƒg)
-										y_lst[3] = y_lst[2] + tm.tmDescent;			//‰º’[
+										y_lst[0] = rc.Top;							//ä¸Šç«¯
+										y_lst[1] = y_lst[0] + tm.tmInternalLeading;	//å†…éƒ¨ãƒ¬ãƒ‡ã‚£ãƒ³ã‚°
+										y_lst[2] = y_lst[0] + tm.tmAscent;			//ãƒ™ãƒ¼ã‚¹ãƒ©ã‚¤ãƒ³(ã‚¢ã‚»ãƒ³ãƒˆ)
+										y_lst[3] = y_lst[2] + tm.tmDescent;			//ä¸‹ç«¯
 
 										cv->Pen->Style = psSolid;
 										cv->Pen->Width = ScaledInt(1);
@@ -502,10 +658,9 @@ void __fastcall TImgViewThread::Execute()
 									}
 								}
 
-								if (tmp_flag) ::RemoveFontResourceEx(fnam.c_str(), FR_PRIVATE, NULL);
 							}
 						}
-						//FŒ©–{
+						//è‰²è¦‹æœ¬
 						else if (IsSwatchbook(fnam)) {
 							if (LoadSwatchbook(fnam, true)>0) {
 								TRect rc = Rect(0,0, std::min(bg_bmp->Width - s_8, 280), std::min(bg_bmp->Height - s_8, 144));
@@ -513,7 +668,7 @@ void __fastcall TImgViewThread::Execute()
 								DrawSwatchbook(cv, rc, true);
 							}
 						}
-						//ƒAƒCƒRƒ“
+						//ã‚¢ã‚¤ã‚³ãƒ³
 						else {
 							int x = s_2;
 							int y = s_2;
@@ -524,11 +679,10 @@ void __fastcall TImgViewThread::Execute()
 								int top_i = ends_PathDlmtr(Img_f_name)? 1: test_FileExt(fext, FEXT_ICONVIEW)? 0 : 3;
 								for (int i=top_i; i<5; i++) {
 									int size = size_lst[i];
-									HICON hIcon = usr_SH->get_Icon(Img_f_name, size);
-									if (hIcon && size==size_lst[i]) {
+									IconHandleGuard icon(usr_SH->get_Icon(Img_f_name, size));
+									if (icon.Get() && size==size_lst[i]) {
 										cv->TextOut(x + s_2, y, size);
-										::DrawIconEx(cv->Handle, x, y + fh, hIcon, size, size, 0, NULL, DI_NORMAL);
-										::DestroyIcon(hIcon);
+										::DrawIconEx(cv->Handle, x, y + fh, icon.Get(), size, size, 0, NULL, DI_NORMAL);
 										if (size+fh > h) h = size + fh;
 										if (size==64 && x>128)
 											y += (64 + SCALED_MAIN(4) + fh);
@@ -538,7 +692,7 @@ void __fastcall TImgViewThread::Execute()
 								}
 							}
 
-							//’ŠoƒAƒCƒRƒ“
+							//æŠ½å‡ºã‚¢ã‚¤ã‚³ãƒ³
 							if (test_FileExt(fext, FEXT_ICONVIEW)) {
 								int ixn = (int)::ExtractIcon(HInstance, Img_f_name.c_str(), -1);
 								if (ixn>1) {
@@ -546,10 +700,9 @@ void __fastcall TImgViewThread::Execute()
 									int i_size = 32;
 									if (h>0) y = h + SCALED_MAIN(12);
 									for (int i=0; i<ixn; i++) {
-										HICON hIcon = ::ExtractIcon(HInstance, fnam.c_str(), i);
-										if (!hIcon) continue;
-										::DrawIconEx(cv->Handle, x, y, hIcon, i_size, i_size, 0, NULL, DI_NORMAL);
-										::DestroyIcon(hIcon);
+										IconHandleGuard icon(::ExtractIcon(HInstance, fnam.c_str(), i));
+										if (!icon.Get()) continue;
+										::DrawIconEx(cv->Handle, x, y, icon.Get(), i_size, i_size, 0, NULL, DI_NORMAL);
 										if ((x + 2*i_size) > bg_bmp->Width) {
 											x = s_2;
 											y += i_size + s_2;
@@ -573,25 +726,24 @@ void __fastcall TImgViewThread::Execute()
 					catch (...) {
 						ViewBuff->Handle = NULL;
 					}
-					cv->Unlock();
 				}
-				//‚»‚Ì‘¼‚Ìƒtƒ@ƒCƒ‹
+				//ãã®ä»–ã®ãƒ•ã‚¡ã‚¤ãƒ«
 				else if (Img_f_name!=fnam || Img_f_size!=f_size || Img_f_time!=f_time) {
 					Img_f_name = fnam; Img_f_size = f_size; Img_f_time = f_time;
 					ImgIsWmf = test_MetaExt(fext);
 					ImgBuff->Handle  = NULL;
 					ViewBuff->Handle = NULL;
 
-					MsgStr	 = "“Ç’†...";
+					MsgStr	 = L"èª­è¾¼ä¸­...";
 					MsgIsErr = false;
 					Synchronize(&DrawMessage);
 
-					//“®‰æ
+					//å‹•ç”»
 					if (ReqVideo || test_FileExt(fext, FEXT_VIDEO)) {
 						ReqVideo = false;
-						if (!usr_SH->get_Thumbnail(Img_f_name, ImgBuff, 2048)) TextAbort(_T("ƒTƒ€ƒlƒCƒ‹‚ªæ“¾‚Å‚«‚Ü‚¹‚ñ"));
+						if (!usr_SH->get_Thumbnail(Img_f_name, ImgBuff, 2048)) TextAbort(L"ã‚µãƒ ãƒã‚¤ãƒ«ãŒå–å¾—ã§ãã¾ã›ã‚“");
 					}
-					//ƒƒ^ƒtƒ@ƒCƒ‹
+					//ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
 					else if (ImgIsWmf) {
 						MetaBuff->LoadFromFile(Img_f_name);
 						Img_rot_str = EmptyStr;
@@ -599,78 +751,84 @@ void __fastcall TImgViewThread::Execute()
 					//PSP
 					else if (test_PspExt(fext)) {
 						if (!get_PspThumbnail(Img_f_name, ImgBuff)) {
-							TaskRWLock->BeginWrite();  ReqClear = false;  TaskRWLock->EndWrite();
+							TaskWriteLockGuard lock(TaskRWLock);
+							ReqClear = false;
 						}
 					}
 					//MP3
 					else if (test_Mp3Ext(fext)) {
 						if (!ID3_GetImage(Img_f_name, ImgBuff)) {
-							TaskRWLock->BeginWrite();  ReqClear = false;  TaskRWLock->EndWrite();
+							TaskWriteLockGuard lock(TaskRWLock);
+							ReqClear = false;
 						}
 					}
 					//FLAC
 					else if (test_FlacExt(fext)) {
 						if (!get_FlacImage(Img_f_name, ImgBuff)) {
-							TaskRWLock->BeginWrite(); ReqClear = false;  TaskRWLock->EndWrite();
+							TaskWriteLockGuard lock(TaskRWLock);
+							ReqClear = false;
 						}
 					}
-					//ƒfƒBƒŒƒNƒgƒŠ‚Ì“Á‘åƒAƒCƒRƒ“
+					//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ç‰¹å¤§ã‚¢ã‚¤ã‚³ãƒ³
 					else if (ends_PathDlmtr(Img_f_name) && ShowDirJumboIco) {
 						UnicodeString dnam = ExcludeTrailingPathDelimiter(Img_f_name);
 						int size = 256;
-						std::unique_ptr<Graphics::TBitmap> bg_bmp(new Graphics::TBitmap());
+						auto bg_bmp = std::make_unique<Graphics::TBitmap>();
 						bg_bmp->SetSize(size, size);
 						TCanvas *cv = bg_bmp->Canvas;
-						cv->Lock();
+						CanvasLockGuard lock(cv);
 						{
 							cv->Brush->Color = get_WinColor();
 							cv->FillRect(Rect(0, 0, size, size));
-							//ƒTƒ€ƒlƒCƒ‹
-							std::unique_ptr<Graphics::TBitmap> bmp(new Graphics::TBitmap());
+							//ã‚µãƒ ãƒã‚¤ãƒ«
+							auto bmp = std::make_unique<Graphics::TBitmap>();
 							if (usr_SH->get_Thumbnail(dnam, bmp.get(), size)) {
 								bmp->AlphaFormat = afDefined;
 								cv->Draw(0, 0, bmp.get());
 							}
-							//ƒAƒCƒRƒ“
+							//ã‚¢ã‚¤ã‚³ãƒ³
 							else {
 								HICON hIcon = usr_SH->get_Icon(dnam, size);
-								if (hIcon) {
-									::DrawIconEx(cv->Handle, 0, 0, hIcon, size, size, 0, NULL, DI_NORMAL);
-									::DestroyIcon(hIcon);
+								IconHandleGuard icon(hIcon);
+								if (icon.Get()) {
+									::DrawIconEx(cv->Handle, 0, 0, icon.Get(), size, size, 0, NULL, DI_NORMAL);
 								}
 							}
 							ImgBuff->Assign(bg_bmp.get());
 						}
-						cv->Unlock();
 						Rotation = 0;
 					}
-					//ZIP“à‰æ‘œ
+					//ZIPå†…ç”»åƒ
 					else if (test_FileExt(fext, FEXT_ZIPIMG)) {
 						int res = 0;
 						UnicodeString tmp_name = ExtractInZipImg(Img_f_name, get_img_fext());
 						if (!tmp_name.IsEmpty()) {
-							res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
-							DeleteFile(tmp_name);
+							try {
+								res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
+							}
+							__finally {
+								DeleteFile(tmp_name);
+							}
 						}
 						if (res==0) UserAbort(USTR_FaildLoad);
 						Rotation = 0;
 					}
-					//‰æ‘œ
+					//ç”»åƒ
 					else if (test_FileExt(fext, FEXT_META + get_img_fext())
 						|| (EndsText(FAVICON_ADS, Img_f_name) && test_Png(Img_f_name)))
 					{
 						int res = load_ImageFile(Img_f_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
 						if (res==0) UserAbort(USTR_FaildLoad);
-						//Œ©ŠJ‚«ƒ‚[ƒh
+						//è¦‹é–‹ããƒ¢ãƒ¼ãƒ‰
 						if (DoublePage) {
 							if (!FileName2.IsEmpty()) {
-								std::unique_ptr<Graphics::TBitmap> i2buf(new Graphics::TBitmap());
+								auto i2buf = std::make_unique<Graphics::TBitmap>();
 								if (load_ImageFile(FileName2, i2buf.get(), WICIMG_PREVIEW, col_bgImage)==0)
 									UserAbort(USTR_FaildLoad);
 
 								int i_h1 = ImgBuff->Height;
 								int i_h2 = i2buf->Height;
-								//Œ©ŠJ‚«ŠÔŠu‚ÌŒvZ
+								//è¦‹é–‹ãé–“éš”ã®è¨ˆç®—
 								int w_dp = 0;
 								if (ImgDblMargin>0) {
 									int vw = NyanFiForm->ImgScrollPanel->ClientWidth - ImgFrameMargin*2 - ImgDblMargin;
@@ -687,17 +845,17 @@ void __fastcall TImgViewThread::Execute()
 									if (r>1.0) r = 1.0;
 									if (r>0) w_dp = ImgDblMargin / r;
 								}
-								//‰æ‘œ‚ÌŒ‹‡
-								std::unique_ptr<Graphics::TBitmap> wbuf(new Graphics::TBitmap());
+								//ç”»åƒã®çµåˆ
+								auto wbuf = std::make_unique<Graphics::TBitmap>();
 								wbuf->SetSize(
 									ImgBuff->Width + i2buf->Width + w_dp, std::max(ImgBuff->Height, i2buf->Height));
 								TCanvas *w_cv = wbuf->Canvas;
-								w_cv->Lock();
+								CanvasLockGuard lock(w_cv);
 								{
 									w_cv->Brush->Color = col_bgDblPg;
 									w_cv->FillRect(Rect(0, 0, wbuf->Width, wbuf->Height));
 									int xp = 0, yp;
-									//‰E’Ô‚¶
+									//å³ç¶´ã˜
 									if (RightBind) {
 										yp = (i_h2<i_h1)? (i_h1 - i_h2)/2 : 0;
 										w_cv->Draw(xp, yp, i2buf.get());
@@ -705,7 +863,7 @@ void __fastcall TImgViewThread::Execute()
 										yp = (i_h1<i_h2)? (i_h2 - i_h1)/2 : 0;
 										w_cv->Draw(xp, yp, ImgBuff);
 									}
-									//¶’Ô‚¶
+									//å·¦ç¶´ã˜
 									else {
 										yp = (i_h1<i_h2)? (i_h2 - i_h1)/2 : 0;
 										w_cv->Draw(xp, yp, ImgBuff);
@@ -715,11 +873,10 @@ void __fastcall TImgViewThread::Execute()
 									}
 									ImgBuff->Assign(wbuf.get());
 								}
-								w_cv->Unlock();
 							}
 							Rotation = 0;
 						}
-						//’Êíƒ‚[ƒh
+						//é€šå¸¸ãƒ¢ãƒ¼ãƒ‰
 						else {
 							if (RotViewImg && ExifOri>0 && res!=LOADED_BY_WIC) {
 								if		(ExifOri==6) Rotation = 1;
@@ -733,7 +890,7 @@ void __fastcall TImgViewThread::Execute()
 					Synchronize(&DrawMessage);
 				}
 
-				//•\¦
+				//è¡¨ç¤º
 				if (is_prv_buf) {
 					Synchronize(&DrawViewBuff);
 				}
@@ -769,14 +926,5 @@ void __fastcall TImgViewThread::Execute()
 			Sleep(10);
 		}
 	}
-	
-	delete ImgBuff;
-	delete ViewBuff;
-	delete ChgBuff;
-	delete MetaBuff;
-	delete RequestList;
-	delete TaskRWLock;
-
-	::CoUninitialize();
 }
 //---------------------------------------------------------------------------

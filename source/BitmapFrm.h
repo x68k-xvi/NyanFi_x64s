@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file BitmapFrm.h
- * @brief ƒrƒbƒgƒ}ƒbƒvƒrƒ…[
+ * @brief ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼
  */
 //---------------------------------------------------------------------------
 #ifndef BitmapFrmH
@@ -16,14 +16,15 @@
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Menus.hpp>
 #include <Vcl.Buttons.hpp>
+#include <Vcl.Graphics.hpp>
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒrƒbƒgƒ}ƒbƒvƒrƒ…[
+ * @brief ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼
  */
 class TBitmapForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *SetEndAdrAction;
 	TAction *SetNextAdrAction;
 	TAction *SetPreAdrAction;
@@ -75,14 +76,14 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall SetEndAdrActionExecute(TObject *Sender);
 	void __fastcall SetEndAdrActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TColor BitPallet[256];		//ƒrƒbƒgƒ}ƒbƒvƒrƒ…[—pƒpƒŒƒbƒg
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	TRGBTriple BitPalette[256];	//ãƒ“ãƒƒãƒˆãƒãƒƒãƒ—ãƒ“ãƒ¥ãƒ¼ç”¨ RGB ãƒ‘ãƒ¬ãƒƒãƒˆ
 
 	void __fastcall SetMapWidth(int w);
 	__int64 __fastcall GetMapAddr(int X, int Y);
 
-public:		// ƒ†[ƒU[éŒ¾
-	int MapWidth;				//!< ƒ}ƒbƒv‚Ì•
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	int MapWidth;				//!< ãƒãƒƒãƒ—ã®å¹…
 
 	__fastcall TBitmapForm(TComponent* Owner);
 };

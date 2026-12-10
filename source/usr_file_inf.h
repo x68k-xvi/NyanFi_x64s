@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file usr_file_inf.h
- * @brief ŠeíƒtƒH[ƒ}ƒbƒg‚Ìƒtƒ@ƒCƒ‹î•ñ‚ğæ“¾
+ * @brief å„ç¨®ãƒ•ã‚©ãƒ¼ãƒãƒƒãƒˆã®ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’å–å¾—
  */
 //---------------------------------------------------------------------------
 #ifndef UsrFileInfH
@@ -10,69 +10,69 @@
 #include "usr_arc.h"
 
 //---------------------------------------------------------------------------
-#define FILE_RBUF_SIZE	32768			//!< ƒtƒ@ƒCƒ‹“Ç‚İ‚İ—pƒoƒbƒtƒ@ƒTƒCƒY(32KB)
-#define TXT_DETECT_SIZE	0x10000			//!< ƒeƒLƒXƒg”»’è‚Ì“Ç‚İ‚İƒTƒCƒY(64KB)
+#define FILE_RBUF_SIZE	32768			//!< ãƒ•ã‚¡ã‚¤ãƒ«èª­ã¿è¾¼ã¿ç”¨ãƒãƒƒãƒ•ã‚¡ã‚µã‚¤ã‚º(32KB)
+#define TXT_DETECT_SIZE	0x10000			//!< ãƒ†ã‚­ã‚¹ãƒˆåˆ¤å®šã®èª­ã¿è¾¼ã¿ã‚µã‚¤ã‚º(64KB)
 
 //---------------------------------------------------------------------------
-//ƒXƒgƒŠ[ƒ€–¼
-#define NYANFIDEF_ADS ":nyanfi.def"		//!< İ’èî•ñ
-#define THUMB_JPG_ADS ":thumbnail.jpg"	//!< ƒTƒ€ƒlƒCƒ‹‰æ‘œ
-#define THUMB_TXT_ADS ":thumbnail.txt"	//!< ƒTƒ€ƒlƒCƒ‹î•ñ
-#define FAVICON_ADS   ":favicon"
+//ã‚¹ãƒˆãƒªãƒ¼ãƒ å
+#define NYANFIDEF_ADS L":nyanfi.def"		//!< è¨­å®šæƒ…å ±
+#define THUMB_JPG_ADS L":thumbnail.jpg"	//!< ã‚µãƒ ãƒã‚¤ãƒ«ç”»åƒ
+#define THUMB_TXT_ADS L":thumbnail.txt"	//!< ã‚µãƒ ãƒã‚¤ãƒ«æƒ…å ±
+#define FAVICON_ADS   L":favicon"
 
-#define DROPBOX_ADS   ":com.dropbox.attrs"
+#define DROPBOX_ADS   L":com.dropbox.attrs"
 
 //---------------------------------------------------------------------------
-//Šg’£q
-#define FEXT_ARCHIVE	FEXT_ZIP FEXT_7Z FEXT_TAR FEXT_RAR						//!< ƒA[ƒJƒCƒu
-#define FEXT_EXECUTE	_T(".exe.com.bat.cmd.msi.msu.lnk.scr")					//!< Às‰Â”\
-#define FEXT_JPEG		_T(".jpg.jpeg.jpe.jif.jfif")							//!< Jpeg
-#define FEXT_META		_T(".wmf.emf")											//!< ƒƒ^ƒtƒ@ƒCƒ‹
-#define FEXT_RAW		_T(".3fr.arw.cr2.crw.dng.erf.mef.nef.nrw.orf.pef.raf.raw.rw2.sr2.srw.x3f")
+//æ‹¡å¼µå­
+#define FEXT_ARCHIVE	FEXT_ZIP FEXT_7Z FEXT_TAR FEXT_RAR						//!< ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
+#define FEXT_EXECUTE	L".exe.com.bat.cmd.msi.msu.lnk.scr"					//!< å®Ÿè¡Œå¯èƒ½
+#define FEXT_JPEG		L".jpg.jpeg.jpe.jif.jfif"							//!< Jpeg
+#define FEXT_META		L".wmf.emf"											//!< ãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«
+#define FEXT_RAW		L".3fr.arw.cr2.crw.dng.erf.mef.nef.nrw.orf.pef.raf.raw.rw2.sr2.srw.x3f"
 																				//!< RAW
-#define FEXT_PSP		_T(".psp.pspimage")										//!< Paint Shop Pro
-#define FEXT_WICSTD		FEXT_JPEG _T(".bmp.png.gif.tif.wdp.hdp")				//!< WIC‚ª•W€‚Å•\¦‰Â”\
-#define FEXT_EXIF		FEXT_JPEG FEXT_RAW _T(".heic")							//!< Exifî•ñæ“¾‰Â”\
-#define FEXT_IMAGE		FEXT_WICSTD FEXT_RAW FEXT_META _T(".heic.webp")			//!< ‰æ‘œ
-#define FEXT_WEBIMG		FEXT_JPEG _T(".gif.png.webp.ico")						//!< Web‚Å—p‚¢‚ç‚ê‚é‰æ‘œ
-#define FEXT_FONT		_T(".ttf.ttc.fon.otf")									//!< ƒtƒHƒ“ƒg
-#define FEXT_MCISND		_T(".wav.wma.mp3.mid.rmi")								//!< MCI‘Î‰ƒTƒEƒ“ƒh
-#define FEXT_VIDEO		_T(".avi.asf.flv.mkv.mov.mp4.mpg.mts.ogm.ts.m2ts.vob.webm.wmv")
-																				//!< “®‰æ
+#define FEXT_PSP		L".psp.pspimage"										//!< Paint Shop Pro
+#define FEXT_WICSTD		FEXT_JPEG L".bmp.png.gif.tif.wdp.hdp"				//!< WICãŒæ¨™æº–ã§è¡¨ç¤ºå¯èƒ½
+#define FEXT_EXIF		FEXT_JPEG FEXT_RAW L".heic"							//!< Exifæƒ…å ±å–å¾—å¯èƒ½
+#define FEXT_IMAGE		FEXT_WICSTD FEXT_RAW FEXT_META L".heic.webp"			//!< ç”»åƒ
+#define FEXT_WEBIMG		FEXT_JPEG L".gif.png.webp.ico"						//!< Webã§ç”¨ã„ã‚‰ã‚Œã‚‹ç”»åƒ
+#define FEXT_FONT		L".ttf.ttc.fon.otf"									//!< ãƒ•ã‚©ãƒ³ãƒˆ
+#define FEXT_MCISND		L".wav.wma.mp3.mid.rmi"								//!< MCIå¯¾å¿œã‚µã‚¦ãƒ³ãƒ‰
+#define FEXT_VIDEO		L".avi.asf.flv.mkv.mov.mp4.mpg.mts.ogm.ts.m2ts.vob.webm.wmv"
+																				//!< å‹•ç”»
 
-#define FEXT_DURATION	FEXT_MCISND FEXT_VIDEO _T(".cda.opus.flac")				//!< ’·‚³‚ğ‚Â
-#define FEXT_ICONVIEW	_T(".exe.dll.bpl.dpl.cpl.ico.cur.ani")					//!< ƒAƒCƒRƒ“’Šo‰Â”\
-#define FEXT_ICON_CNT	_T(".exe.dll.bpl.dpl.cpl.ico.cur")						//!< ƒAƒCƒRƒ“”æ“¾‰Â”\
-#define FEXT_APPINFO	_T(".exe.dll.ax.rll.bpl.dpl.cpl.ocx.spi.sph.scr")		//!< ƒAƒvƒŠî•ñæ“¾‰Â”\
-#define FEXT_INDIVICO	_T(".exe.ico.cur.ani.lnk.url.library-ms")				//!< ŒÅ—L‚ÌƒAƒCƒRƒ“‚ğ‚Â
+#define FEXT_DURATION	FEXT_MCISND FEXT_VIDEO L".cda.opus.flac"				//!< é•·ã•ã‚’æŒã¤
+#define FEXT_ICONVIEW	L".exe.dll.bpl.dpl.cpl.ico.cur.ani"					//!< ã‚¢ã‚¤ã‚³ãƒ³æŠ½å‡ºå¯èƒ½
+#define FEXT_ICON_CNT	L".exe.dll.bpl.dpl.cpl.ico.cur"						//!< ã‚¢ã‚¤ã‚³ãƒ³æ•°å–å¾—å¯èƒ½
+#define FEXT_APPINFO	L".exe.dll.ax.rll.bpl.dpl.cpl.ocx.spi.sph.scr"		//!< ã‚¢ãƒ—ãƒªæƒ…å ±å–å¾—å¯èƒ½
+#define FEXT_INDIVICO	L".exe.ico.cur.ani.lnk.url.library-ms"				//!< å›ºæœ‰ã®ã‚¢ã‚¤ã‚³ãƒ³ã‚’æŒã¤
 
-#define FEXT_CSV		_T(".csv.tsv")											//!< CSV
+#define FEXT_CSV		L".csv.tsv"											//!< CSV
 
-#define FEXT_TEXT		FEXT_PROGRAM FEXT_HTML FEXT_XML FEXT_CSV _T(".txt.ini.md.inf.json.def.log.nbt.bat.cmd.reg.cbproj.dfm.dsp.dsw.css.hhp.hex.m3u.m3u8.mot.wpl.yml.yaml")
-																				//!< ƒeƒLƒXƒgƒtƒ@ƒCƒ‹
+#define FEXT_TEXT		FEXT_PROGRAM FEXT_HTML FEXT_XML FEXT_CSV L".txt.ini.md.inf.json.def.log.nbt.bat.cmd.reg.cbproj.dfm.dsp.dsw.css.hhp.hex.m3u.m3u8.mot.wpl.yml.yaml"
+																				//!< ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«
 
-#define FEXT_NONTEXT	_T(".ani.bin.chm.cur.hlp.ico.lnk.pdf.res.swf") FEXT_APPINFO FEXT_ARCHIVE FEXT_IMAGE FEXT_VIDEO FEXT_MCISND FEXT_FONT
-																				//!< ”ñƒeƒLƒXƒgƒtƒ@ƒCƒ‹
+#define FEXT_NONTEXT	L".ani.bin.chm.cur.hlp.ico.lnk.pdf.res.swf" FEXT_APPINFO FEXT_ARCHIVE FEXT_IMAGE FEXT_VIDEO FEXT_MCISND FEXT_FONT
+																				//!< éãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«
 
-#define FEXT_ARCVIEW	FEXT_TEXT _T(".ico.cur.wav.mp3")						//!< ƒA[ƒJƒCƒu“à•\¦
+#define FEXT_ARCVIEW	FEXT_TEXT L".ico.cur.wav.mp3"						//!< ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å†…è¡¨ç¤º
 
 //---------------------------------------------------------------------------
-#define FEXT_C_SRC	_T(".c.cc.cpp.cxx")
-#define FEXT_C_HDR	_T(".h.hh.hpp.hxx")
+#define FEXT_C_SRC	L".c.cc.cpp.cxx"
+#define FEXT_C_HDR	L".h.hh.hpp.hxx"
 #define FEXT_C_SH	FEXT_C_SRC FEXT_C_HDR
-#define FEXT_PASCAL	_T(".pas.dpr.dpk.inc")
+#define FEXT_PASCAL	L".pas.dpr.dpk.inc"
 
-#define FEXT_PROGRAM	FEXT_C_SH FEXT_PASCAL _T(".ahk.as.asm.awk.bas.bsh.cgi.cs.d.fs.go.hs.hsp.inc.java.js.jsx.kt.kts.lisp.lsp.lua.mac.php.pl.pm.ps1.psm1.py.qml.rb.rc.drc.rs.sh.swift.scala.sql.st.vb.vbs.v.vhd.ts.PspScript")
-															//!< ƒvƒƒOƒ‰ƒ€
+#define FEXT_PROGRAM	FEXT_C_SH FEXT_PASCAL L".ahk.as.asm.awk.bas.bsh.cgi.cs.d.fs.go.hs.hsp.inc.java.js.jsx.kt.kts.lisp.lsp.lua.mac.php.pl.pm.ps1.psm1.py.qml.rb.rc.drc.rs.sh.swift.scala.sql.st.vb.vbs.v.vhd.ts.PspScript"
+															//!< ãƒ—ãƒ­ã‚°ãƒ©ãƒ 
 
-#define FEXT_HTML	_T(".htm.html.sht.shtm.shtml.hta.xhtml.xht.hhc.hhk.php")
-															//!< HTML•¶‘
-#define FEXT_XML	_T(".xml.xsd.xsl.xslt.dtd.svg.rdf.manifest.library-ms.cdxml.ps1xml.ptxml.csproj.vbproj.vcxproj.cbproj.xaml")
+#define FEXT_HTML	L".htm.html.sht.shtm.shtml.hta.xhtml.xht.hhc.hhk.php"
+															//!< HTMLæ–‡æ›¸
+#define FEXT_XML	L".xml.xsd.xsl.xslt.dtd.svg.rdf.manifest.library-ms.cdxml.ps1xml.ptxml.csproj.vbproj.vcxproj.cbproj.xaml"
 															//!< XML
 
-#define FEXT_NRM_REM	FEXT_C_SH _T(".as.cs.css.d.go.idl.java.js.jsx.kt.qml.rc.rs.scala.swift.ts.v")	
-															//!< ƒRƒƒ“ƒg‚ª // or /*`*/
-#define FEXT_SMCL_REM	_T(".as.asm.h51.h32.hsp.nbt.qbt")	//!< ƒRƒƒ“ƒg‚ª ;
+#define FEXT_NRM_REM	FEXT_C_SH L".as.cs.css.d.go.idl.java.js.jsx.kt.qml.rc.rs.scala.swift.ts.v"
+															//!< ã‚³ãƒ¡ãƒ³ãƒˆãŒ // or /*ï½*/
+#define FEXT_SMCL_REM	L".as.asm.h51.h32.hsp.nbt.qbt"	//!< ã‚³ãƒ¡ãƒ³ãƒˆãŒ ;
 
 //---------------------------------------------------------------------------
 bool test_ExifExt(UnicodeString fext);
@@ -104,15 +104,15 @@ UnicodeString get_top_line(UnicodeString fnam, int code_page = 0);
 
 UnicodeString get_id_str4(TFileStream *fs);
 bool sea_chunk(TFileStream *fs, const char *s);
-UnicodeString get_chunk_hdr(TFileStream *fs, unsigned int *size = NULL);
+UnicodeString get_chunk_hdr(TFileStream *fs, unsigned int *size = nullptr);
 UnicodeString get_chunk_list(TFileStream *fs, __int64 p = 12);
 UnicodeString get_chunk_list(UnicodeString fnam, __int64 p = 12);
 
 //---------------------------------------------------------------------------
 void get_WavInf(UnicodeString fnam, TStringList *lst);
 void get_OpusInf(UnicodeString fnam, TStringList *lst);
-bool get_CdaInf(UnicodeString fnam, TStringList *lst, int *len = NULL);
-bool get_FlacInf(UnicodeString fnam, TStringList *lst = NULL, int *len = NULL, bool id_min = false);
+bool get_CdaInf(UnicodeString fnam, TStringList *lst, int *len = nullptr);
+bool get_FlacInf(UnicodeString fnam, TStringList *lst = nullptr, int *len = nullptr, bool id_min = false);
 bool get_FlacImage(UnicodeString fnam, Graphics::TBitmap *bmpimg, UnicodeString o_fnam = EmptyStr);
 
 //---------------------------------------------------------------------------
@@ -121,25 +121,25 @@ UnicodeString get_img_size_str(int w, int h, UnicodeString name = EmptyStr);
 
 void get_JpgExInf(UnicodeString fnam, TStringList *lst);
 
-bool get_ExifInf(UnicodeString fnam, TStringList *lst, int *ori = NULL, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
-UnicodeString get_ExifInfStr(UnicodeString fnam, int *ori = NULL, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
+bool get_ExifInf(UnicodeString fnam, TStringList *lst, int *ori = nullptr, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
+UnicodeString get_ExifInfStr(UnicodeString fnam, int *ori = nullptr, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
 UnicodeString get_ExifInfThumb(UnicodeString fnam, int *ori);
 bool get_GpsInf(UnicodeString fnam, double *lat, double *lng);
 
 void get_MetafileInf(UnicodeString fnam, TStringList *lst);
 bool test_Png(UnicodeString fnam);
-bool get_PngInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
-UnicodeString get_PngInfStr(UnicodeString fnam, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
-bool get_GifInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL, int *i_cnt = NULL);
-bool get_WebpInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
-UnicodeString get_WebpInfStr(UnicodeString fnam, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
+bool get_PngInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
+UnicodeString get_PngInfStr(UnicodeString fnam, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
+bool get_GifInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr, int *i_cnt = nullptr);
+bool get_WebpInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
+UnicodeString get_WebpInfStr(UnicodeString fnam, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
 
-bool get_PspInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = NULL, unsigned int *i_hi = NULL);
+bool get_PspInf(UnicodeString fnam, TStringList *lst, unsigned int *i_wd = nullptr, unsigned int *i_hi = nullptr);
 bool get_PspThumbnail(UnicodeString fnam, Graphics::TBitmap *bmpimg);
 
 //---------------------------------------------------------------------------
 bool test_Icon(UnicodeString fnam, int size = 0);
-void get_IconInf(UnicodeString fnam, TStringList* lst, int *ico_n = NULL);
+void get_IconInf(UnicodeString fnam, TStringList* lst, int *ico_n = nullptr);
 bool get_AniInf(UnicodeString fnam, TStringList *lst);
 
 //---------------------------------------------------------------------------
@@ -156,7 +156,7 @@ UnicodeString get_html_header(UnicodeString fnam, int code_page = 0);
 void get_HtmlInf(UnicodeString fnam, TStringList *lst);
 
 //---------------------------------------------------------------------------
-#define HASH_ID_STR	_T("MD5|SHA1|SHA256|SHA384|SHA512|CRC32")
+#define HASH_ID_STR	L"MD5|SHA1|SHA256|SHA384|SHA512|CRC32"
 
 UnicodeString get_CRC32_str(UnicodeString fnam, bool only_1blk = false, bool prc_msg = false);
 UnicodeString get_HashStr(UnicodeString fnam, ALG_ID algid, bool only_1blk = false, bool prc_msg = false);
@@ -168,14 +168,14 @@ UnicodeString get_TextHashStr(UnicodeString s, UnicodeString idstr);
 //---------------------------------------------------------------------------
 int get_duration(UnicodeString fnam);
 
-int get_filename_warn(UnicodeString fnam, TStringList *lst = NULL, bool is_dir = false);
+int get_filename_warn(UnicodeString fnam, TStringList *lst = nullptr, bool is_dir = false);
 
 //---------------------------------------------------------------------------
 int get_ADS_count(UnicodeString fnam);
 void get_ADS_Inf(UnicodeString fnam, TStringList *lst);
 
 //---------------------------------------------------------------------------
-int get_ProcessingInf(UnicodeString fnam, TStringList *lst = NULL, bool only_fnam = false);
+int get_ProcessingInf(UnicodeString fnam, TStringList *lst = nullptr, bool only_fnam = false);
 
 UnicodeString get_AssocExeName(UnicodeString fext);
 

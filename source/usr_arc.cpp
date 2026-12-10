@@ -1,13 +1,89 @@
-//----------------------------------------------------------------------//
-// ƒA[ƒJƒCƒuˆ—														//
+ï»¿//----------------------------------------------------------------------//
+// ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å‡¦ç†														//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
 #include "usr_file_ex.h"
 #include "usr_arc.h"
 
+#include <limits>
+
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
+
+namespace {
+class BoolFlagGuard
+{
+private:
+	bool &Flag;
+	bool Previous;
+
+public:
+	BoolFlagGuard(bool &flag, bool value) : Flag(flag), Previous(flag)
+	{
+		Flag = value;
+	}
+
+	~BoolFlagGuard()
+	{
+		Flag = Previous;
+	}
+
+	BoolFlagGuard(const BoolFlagGuard&) = delete;
+	BoolFlagGuard& operator=(const BoolFlagGuard&) = delete;
+};
+
+class ArcCloseGuard
+{
+private:
+	UserArcUnit *Owner;
+
+public:
+	explicit ArcCloseGuard(UserArcUnit *owner) : Owner(owner) {}
+	~ArcCloseGuard()
+	{
+		if (Owner != nullptr) Owner->CloseArc();
+	}
+
+	ArcCloseGuard(const ArcCloseGuard&) = delete;
+	ArcCloseGuard& operator=(const ArcCloseGuard&) = delete;
+};
+
+class PathRestoreGuard
+{
+private:
+	UnicodeString TemporaryPath;
+	UnicodeString OriginalPath;
+	UnicodeString &ErrorMessage;
+	bool Active;
+
+public:
+	PathRestoreGuard(UnicodeString temporary_path, UnicodeString original_path, UnicodeString &error_message) :
+		TemporaryPath(temporary_path), OriginalPath(original_path), ErrorMessage(error_message), Active(false) {}
+
+	~PathRestoreGuard()
+	{
+		try {
+			Restore();
+		}
+		catch (...) {
+		}
+	}
+
+	void Activate() { Active = true; }
+
+	void Restore()
+	{
+		if (!Active) return;
+		Active = false;
+		if (!rename_Path(TemporaryPath, OriginalPath))
+			ErrorMessage += L"\r\nè§£å‡å…ˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåã®å¾©å¸°ã«å¤±æ•—";
+	}
+
+	PathRestoreGuard(const PathRestoreGuard&) = delete;
+	PathRestoreGuard& operator=(const PathRestoreGuard&) = delete;
+};
+}
 
 //---------------------------------------------------------------------------
 UserArcUnit::UserArcUnit(HWND hWnd)
@@ -29,21 +105,45 @@ UserArcUnit::UserArcUnit(HWND hWnd)
 	TarPrm_z   = 6;
 	CabPrm_z   = 0;
 
-	for (int i=0; i<MAX_ARC_DLL; i++) {
+	for (int i=0; i<MAX_ARC_DLL; i++) ArcFunc[i].hDll = NULL;
+	try {
+		for (int i=0; i<MAX_ARC_DLL; i++) {
 		arc_func *fp  = &ArcFunc[i];
+		fp->Command = NULL;
+		fp->GetVersion = NULL;
+		fp->GetRunning = NULL;
+		fp->GetFileCount = NULL;
+		fp->OpenArchive = NULL;
+		fp->CloseArchive = NULL;
+		fp->FindFirst = NULL;
+		fp->FindNext = NULL;
+		fp->GetOriginalSizeEx = NULL;
+		fp->GetAttribute = NULL;
+		fp->SetUnicodeMode = NULL;
+		fp->SetBackGroundMode = NULL;
+		fp->CheckArchive = NULL;
+		fp->GetLastError = NULL;
+		fp->GetArchiveType = NULL;
+		fp->Exists7zdll = NULL;
+		fp->hDll = NULL;
 		fp->Available = false;
+		fp->IsUnicode = false;
+		fp->hasRename = false;
+		fp->use7zdll = false;
+		fp->err7zdll = false;
 		fp->FileName  = EmptyStr;
 		fp->VerStr	  = EmptyStr;
-		fp->Prefix	  = get_word_i_idx("SevenZip|Unlha|Cab|Tar|Unrar|UnIso", i);
+		fp->Prefix	  = get_word_i_idx(L"SevenZip|Unlha|Cab|Tar|Unrar|UnIso", i);
 		fp->dll7zName = EmptyStr;
 
-		fp->DllName = get_word_i_idx("7-zip64.dll|unlha64.dll|cab64.dll|tar64.dll|unrar64j.dll|uniso64.dll", i);
-		//unlha64.dll cab64.dll uniso64.dll ‚ÍŒ»‘¶‚µ‚È‚¢
+		fp->DllName = get_word_i_idx(L"7-zip64.dll|unlha64.dll|cab64.dll|tar64.dll|unrar64j.dll|uniso64.dll", i);
+		//unlha64.dll cab64.dll uniso64.dll ã¯ç¾å­˜ã—ãªã„
 
 		fp->hDll = ::LoadLibrary(fp->DllName.c_str());
 		if (fp->hDll) {
-			_TCHAR szFname[MAX_PATH];
-			if (::GetModuleFileName(fp->hDll, szFname, MAX_PATH)>0) fp->FileName = szFname;
+			_TCHAR szFname[MAX_PATH] = {};
+			DWORD len = ::GetModuleFileName(fp->hDll, szFname, MAX_PATH);
+			if (len>0 && len<MAX_PATH) fp->FileName = szFname;
 
 			fp->Command 	 = (FUNC_Arc)GetProcAdr(fp, EmptyStr);
 			fp->GetVersion	 = (FUNC_ArcGetVersion)GetProcAdr(fp,	"GetVersion");
@@ -60,7 +160,7 @@ UserArcUnit::UserArcUnit(HWND hWnd)
 			fp->GetFileCount	  = NULL;
 			fp->SetBackGroundMode = NULL;
 
-			fp->IsUnicode = (fp->SetUnicodeMode!=NULL);
+			fp->IsUnicode = (fp->SetUnicodeMode!=nullptr);
 			fp->hasRename = false;
 			fp->use7zdll  = false;
 			fp->err7zdll  = false;
@@ -68,7 +168,7 @@ UserArcUnit::UserArcUnit(HWND hWnd)
 			fp->Available = fp->Command && fp->GetVersion && fp->GetRunning && fp->CheckArchive
 					&& fp->OpenArchive && fp->CloseArchive && fp->FindFirst && fp->FindNext;
 
-			//“Æ©API
+			//ç‹¬è‡ªAPI
 			switch (i) {
 			case 0: case 5: //ZIP, ISO
 				fp->GetAttribute = (FUNC_ArcGetAttribute)GetProcAdr(fp, "GetAttribute");
@@ -82,10 +182,10 @@ UserArcUnit::UserArcUnit(HWND hWnd)
 						Use7zDll	 = fp->Exists7zdll();
 						fp->err7zdll = !Use7zDll;
 						if (fp->Available && fp->use7zdll && Use7zDll) {
-							//7z.dll ‚Ìƒtƒ‹ƒpƒX–¼‚ğæ“¾
+							//7z.dll ã®ãƒ•ãƒ«ãƒ‘ã‚¹åã‚’å–å¾—
 							if (::GetModuleFileName(::GetModuleHandle(NULL), szFname, MAX_PATH)>0) {
-								fp->CheckArchive(UTF8String(szFname).c_str(), 0);	//¦ƒ[ƒh‚·‚é‚½‚ß‚ÉÀsƒtƒ@ƒCƒ‹‚ğƒ`ƒFƒbƒN
-								HINSTANCE h7z = ::GetModuleHandle(_T("7z.dll"));
+								fp->CheckArchive(UTF8String(szFname).c_str(), 0);	//â€»ãƒ­ãƒ¼ãƒ‰ã™ã‚‹ãŸã‚ã«å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ã‚’ãƒã‚§ãƒƒã‚¯
+								HINSTANCE h7z = ::GetModuleHandle(L"7z.dll");
 								if (h7z && ::GetModuleFileName(h7z, szFname, MAX_PATH)>0) fp->dll7zName = szFname;
 							}
 						}
@@ -109,58 +209,75 @@ UserArcUnit::UserArcUnit(HWND hWnd)
 				fp->SetBackGroundMode = (FUNC_ArcSetBackGroundMode)GetProcAdr(fp, "SetBackGroundMode");
 				fp->Available = fp->Available && fp->GetFileCount && fp->SetBackGroundMode;
 				if (fp->Available && fp->SetUnicodeMode) fp->Available = fp->SetUnicodeMode(TRUE);
-				if (fp->Available) fp->SetBackGroundMode(FALSE);	//”ñƒoƒbƒNƒOƒ‰ƒEƒ“ƒhƒ‚[ƒh‚Éİ’è
+				if (fp->Available) fp->SetBackGroundMode(FALSE);	//éãƒãƒƒã‚¯ã‚°ãƒ©ã‚¦ãƒ³ãƒ‰ãƒ¢ãƒ¼ãƒ‰ã«è¨­å®š
 				break;
 			}
 
 			if (fp->Available) {
 				int v = fp->GetVersion();
-				fp->VerStr.sprintf(_T("v%u.%02u"), v/100, v%100);
+				fp->VerStr.sprintf(L"v%u.%02u", v/100, v%100);
 
-				//7-zipXX.dll „‰Æ”Åƒ`ƒFƒbƒN
+				//7-zipXX.dll ç§å®¶ç‰ˆãƒã‚§ãƒƒã‚¯
 				if (i==0) {
-					fp->hasRename = v>=1500;	//Rename ‘Î‰ - •¶š‰»‚¯‘Îô”Å(V15.`)
+					fp->hasRename = v>=1500;	//Rename å¯¾å¿œ - æ–‡å­—åŒ–ã‘å¯¾ç­–ç‰ˆ(V15.ï½)
 				}
 			}
 		}
+		}
+	}
+	catch (...) {
+		for (int i=0; i<MAX_ARC_DLL; i++) {
+			if (ArcFunc[i].hDll) {
+				::FreeLibrary(ArcFunc[i].hDll);
+				ArcFunc[i].hDll = NULL;
+			}
+		}
+		throw;
 	}
 }
 //---------------------------------------------------------------------------
 UserArcUnit::~UserArcUnit()
 {
-	for (int i=0; i<MAX_ARC_DLL; i++) if (ArcFunc[i].hDll) ::FreeLibrary(ArcFunc[i].hDll);
+	CloseArc();
+	for (int i=0; i<MAX_ARC_DLL; i++) {
+		if (ArcFunc[i].hDll) {
+			::FreeLibrary(ArcFunc[i].hDll);
+			ArcFunc[i].hDll = NULL;
+		}
+	}
 }
 
 //---------------------------------------------------------------------------
-//DLL‚ÌŠÖ”‚ÌƒAƒhƒŒƒX‚ğæ“¾B
+//DLLã®é–¢æ•°ã®ã‚¢ãƒ‰ãƒ¬ã‚¹ã‚’å–å¾—ã€‚
 //---------------------------------------------------------------------------
 FARPROC UserArcUnit::GetProcAdr(arc_func *fp, UnicodeString pnam)
 {
+	if (!fp || !fp->hDll) return nullptr;
 	return ::GetProcAddress(fp->hDll, AnsiString(fp->Prefix + pnam).c_str());
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚©‚çí•Ê‚ğ”»’è
-//IAPI‚É‚æ‚é”»’è‚ÍŠÔ‚ª‚©‚©‚éê‡‚ª‚ ‚é‚Ì‚Å—v’ˆÓ
+//ãƒ•ã‚¡ã‚¤ãƒ«åã‹ã‚‰ç¨®åˆ¥ã‚’åˆ¤å®š
+//ï¼APIã«ã‚ˆã‚‹åˆ¤å®šã¯æ™‚é–“ãŒã‹ã‹ã‚‹å ´åˆãŒã‚ã‚‹ã®ã§è¦æ³¨æ„
 //---------------------------------------------------------------------------
 int UserArcUnit::GetArcType(UnicodeString arc_file,
-	bool ex_sw)		//7z.dll‘Î‰‚Ì‚à‚Ì‚ğŠÜ‚Ş	(default = false)
+	bool ex_sw)		//7z.dllå¯¾å¿œã®ã‚‚ã®ã‚’å«ã‚€	(default = false)
 {
 	int arc_t = 0;
 	UnicodeString fext = get_extension(arc_file);
 
-	//Šg’£q‚É‚æ‚é”»’è
+	//æ‹¡å¼µå­ã«ã‚ˆã‚‹åˆ¤å®š
 	if		(test_FileExt(fext, FEXT_ZIP))	arc_t = UARCTYP_ZIP;
 	else if (test_FileExt(fext, FEXT_7Z) || (Use7zDll && test_FileExt(fext, FExt7zDll)))
 											arc_t = UARCTYP_7Z;
 	else if (test_FileExt(fext, FEXT_TAR))	arc_t = UARCTYP_TAR;
 	else if (test_FileExt(fext, FEXT_RAR))	arc_t = UARCTYP_RAR;
-	//ˆÈ‰º‚ÍŒ»‘¶‚µ‚È‚¢
+	//ä»¥ä¸‹ã¯ç¾å­˜ã—ãªã„
 	else if (test_FileExt(fext, FEXT_LHA))	arc_t = UARCTYP_LHA;
 	else if (test_FileExt(fext, FEXT_CAB))	arc_t = UARCTYP_CAB;
 	else if (test_FileExt(fext, FEXT_ISO))	arc_t = UARCTYP_ISO;
 
-	//API‚É‚æ‚é”»’è
+	//APIã«ã‚ˆã‚‹åˆ¤å®š
 	if (arc_t==0) {
 		arc_func *fp = GetArcFunc(UARCTYP_ZIP);
 		if (fp && fp->Available && fp->GetArchiveType) {
@@ -169,7 +286,7 @@ int UserArcUnit::GetArcType(UnicodeString arc_file,
 						fp->GetArchiveType(AnsiString(arc_file).c_str());
 			if		(sub_t==1)			arc_t = UARCTYP_ZIP;
 			else if (sub_t==2)			arc_t = UARCTYP_7Z;
-			else if (ex_sw && sub_t>0)	arc_t = UARCTYP_ZIP;	//7z.dll‘Î‰
+			else if (ex_sw && sub_t>0)	arc_t = UARCTYP_ZIP;	//7z.dllå¯¾å¿œ
 		}
 	}
 	if (arc_t==0) {
@@ -185,7 +302,7 @@ int UserArcUnit::GetArcType(UnicodeString arc_file,
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚©‚çŒ`®‚ğæ“¾ (ZIP,7Z,TAR ‚Ì‚İ)
+//ãƒ•ã‚¡ã‚¤ãƒ«åã‹ã‚‰å½¢å¼ã‚’å–å¾— (ZIP,7Z,TAR ã®ã¿)
 //---------------------------------------------------------------------------
 UnicodeString UserArcUnit::GetSubTypeStr(UnicodeString arc_file)
 {
@@ -197,8 +314,8 @@ UnicodeString UserArcUnit::GetSubTypeStr(UnicodeString arc_file)
 				fp->GetArchiveType(UTF8String(arc_file).c_str()) :
 				fp->GetArchiveType(AnsiString(arc_file).c_str());
 		switch (sub_t) {
-		case 1: ret_str = "ZIP";	break;
-		case 2: ret_str = "7Z";		break;
+		case 1: ret_str = L"ZIP";	break;
+		case 2: ret_str = L"7Z";		break;
 		}
 	}
 
@@ -209,13 +326,13 @@ UnicodeString UserArcUnit::GetSubTypeStr(UnicodeString arc_file)
 					fp->GetArchiveType(UTF8String(arc_file).c_str()) :
 					fp->GetArchiveType(AnsiString(arc_file).c_str());
 			switch (sub_t) {
-			case 1: ret_str = "TAR";			break;
-			case 2: ret_str = "TAR.GZ(TGZ)";	break;
-			case 3: ret_str = "TAR.Z(TAZ)";		break;
-			case 4: ret_str = "GZ";				break;
-			case 5: ret_str = "Z";				break;
-			case 6: ret_str = "TAR.BZ2";		break;
-			case 7: ret_str = "BZ2";			break;
+			case 1: ret_str = L"TAR";			break;
+			case 2: ret_str = L"TAR.GZ(TGZ)";	break;
+			case 3: ret_str = L"TAR.Z(TAZ)";		break;
+			case 4: ret_str = L"GZ";				break;
+			case 5: ret_str = L"Z";				break;
+			case 6: ret_str = L"TAR.BZ2";		break;
+			case 7: ret_str = L"BZ2";			break;
 			}
 		}
 	}
@@ -232,14 +349,14 @@ arc_func * UserArcUnit::GetArcFunc(int typ)
 		(typ==UARCTYP_CAB)? &ArcFunc[2] :
 		(typ==UARCTYP_TAR)? &ArcFunc[3] :
 		(typ==UARCTYP_RAR)? &ArcFunc[4] :
-		(typ==UARCTYP_ISO)? &ArcFunc[5] : NULL;
+		(typ==UARCTYP_ISO)? &ArcFunc[5] : nullptr;
 
 	if (fp && !fp->Available) fp = NULL;
 	return fp;
 }
 
 //---------------------------------------------------------------------------
-//“®ì’†‚©H
+//å‹•ä½œä¸­ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool UserArcUnit::IsRunning(UnicodeString arc_file)
 {
@@ -255,35 +372,53 @@ bool UserArcUnit::IsUnicode(int typ)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ğˆ—‰Â”\‚©H
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’å‡¦ç†å¯èƒ½ã‹ï¼Ÿ
 //---------------------------------------------------------------------------
 bool UserArcUnit::IsAvailable(int typ)
 {
 	ErrMsg = EmptyStr;
-	arc_func *fp = GetArcFunc(typ);
-	if (fp) {
-		if (!fp->Available) ErrMsg.sprintf(_T("%s ‚ª—˜—p‚Å‚«‚Ü‚¹‚ñ"), fp->DllName.c_str());
-		return fp->Available;
-	}
-	else {
-		ErrMsg = "‘Î‰‚µ‚Ä‚¢‚È‚¢Œ`®‚Å‚·";
+
+	// GetArcFunc() intentionally returns nullptr for an unavailable DLL.  Map
+	// the format here so that such a DLL is reported accurately instead of as
+	// an unsupported archive format.
+	arc_func *fp = nullptr;
+	if (typ==UARCTYP_ZIP || typ==UARCTYP_7Z)
+		fp = &ArcFunc[0];
+	else if (typ==UARCTYP_LHA)
+		fp = &ArcFunc[1];
+	else if (typ==UARCTYP_CAB)
+		fp = &ArcFunc[2];
+	else if (typ==UARCTYP_TAR)
+		fp = &ArcFunc[3];
+	else if (typ==UARCTYP_RAR)
+		fp = &ArcFunc[4];
+	else if (typ==UARCTYP_ISO)
+		fp = &ArcFunc[5];
+
+	if (fp==nullptr) {
+		ErrMsg = L"å¯¾å¿œã—ã¦ã„ãªã„å½¢å¼ã§ã™";
 		return false;
 	}
+	if (!fp->Available) {
+		ErrMsg.sprintf(L"%s ãŒåˆ©ç”¨ã§ãã¾ã›ã‚“", fp->DllName.c_str());
+		return false;
+	}
+	return true;
 }
 
 //---------------------------------------------------------------------------
 bool UserArcUnit::IsAvailable(UnicodeString arc_file,
-	bool ex_sw)		//7z.dll‘Î‰‚Ì‚à‚Ì‚ğŠÜ‚Ş	(default = false)
+	bool ex_sw)		//7z.dllå¯¾å¿œã®ã‚‚ã®ã‚’å«ã‚€	(default = false)
 {
 	return IsAvailable(GetArcType(arc_file, ex_sw));
 }
 
 //---------------------------------------------------------------------------
-//Raneme ‹@”\‚ğ‚Â‚©?
+//Raneme æ©Ÿèƒ½ã‚’æŒã¤ã‹?
 //---------------------------------------------------------------------------
 bool UserArcUnit::HasRename(UnicodeString arc_file)
 {
-	if (test_FileExt(get_extension(arc_file), ".mobi")) return false;
+	if (test_FileExt(get_extension(arc_file), L".mobi")) return false;
 
 	arc_func *fp = GetArcFunc(UARCTYP_ZIP);
 	if (!fp || !fp->Available || !fp->GetArchiveType) return false;
@@ -292,34 +427,39 @@ bool UserArcUnit::HasRename(UnicodeString arc_file)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh‚ÌÀs
-//–ß‚è’l : 0 = ¬Œ÷
-// ResMsgAErrMsg ‚ğİ’è
+//ã‚³ãƒãƒ³ãƒ‰ã®å®Ÿè¡Œ
+//æˆ»ã‚Šå€¤ : 0 = æˆåŠŸ
+// ResMsgã€ErrMsg ã‚’è¨­å®š
 //---------------------------------------------------------------------------
 int UserArcUnit::ExeCommand(
 	int arc_t,
 	arc_func *fp,
-	UnicodeString cmd,	//ƒRƒ}ƒ“ƒh
-	bool large_buf)		//ƒoƒbƒtƒ@ƒTƒCƒY‚ğ‘å‚«‚­‚Æ‚é (default = false)
+	UnicodeString cmd,	//ã‚³ãƒãƒ³ãƒ‰
+	bool large_buf)		//ãƒãƒƒãƒ•ã‚¡ã‚µã‚¤ã‚ºã‚’å¤§ããã¨ã‚‹ (default = false)
 {
+	if (!fp || !fp->Available || !fp->Command) {
+		ErrMsg = L"ã‚¢ãƒ¼ã‚«ã‚¤ãƒDLLãŒåˆ©ç”¨ã§ãã¾ã›ã‚“";
+		return ERROR_PROC_NOT_FOUND;
+	}
 	if (fpAddDebugLog) fpAddDebugLog(fp->Prefix, cmd, EmptyStr);
 
 	DWORD buf_size = large_buf? 1048576 : 4096;
-	std::unique_ptr<char[]> buf(new char[buf_size]);
-	strcpy(buf.get(), "\0");
+	std::unique_ptr<char[]> buf(new char[buf_size + 1]());
 
-	Busy = true;
-	int res = (fp->IsUnicode)?
-		fp->Command(MainHandle, UTF8String(cmd).c_str(), buf.get(), buf_size) :
-		fp->Command(MainHandle, AnsiString(cmd).c_str(), buf.get(), buf_size);
-	Busy = false;
+	int res;
+	{
+		BoolFlagGuard busy_guard(Busy, true);
+		res = (fp->IsUnicode)?
+			fp->Command(MainHandle, UTF8String(cmd).c_str(), buf.get(), buf_size) :
+			fp->Command(MainHandle, AnsiString(cmd).c_str(), buf.get(), buf_size);
+	}
 
 	ResMsg = GetDispStr(buf.get(), arc_t);
 	if (fpAddDebugLog) fpAddDebugLog(EmptyStr, EmptyStr, ResMsg);
 
 	if (res!=0) {
 		if (res==ERROR_USER_CANCEL)
-			ErrMsg = "ˆ—‚ğ’†’f‚µ‚Ü‚µ‚½";
+			ErrMsg = L"å‡¦ç†ã‚’ä¸­æ–­ã—ã¾ã—ãŸ";
 		else
 			ErrMsg = ResMsg;
 	}
@@ -329,16 +469,16 @@ int UserArcUnit::ExeCommand(
 }
 
 //---------------------------------------------------------------------------
-//ˆ³k
+//åœ§ç¸®
 //---------------------------------------------------------------------------
 bool UserArcUnit::Pack(
-	int arc_t,					//ƒA[ƒJƒCƒuí•Ê
+	int arc_t,					//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ç¨®åˆ¥
 	UnicodeString arc_file,
 	UnicodeString src_dir,
-	UnicodeString src_files,	//‘ÎÛƒtƒ@ƒCƒ‹–¼‚Ì•À‚Ñ
-								//  –¼‘O‚ª‹ó”’‚ğŠÜ‚Şê‡‚ÍA‚»‚ê‚¼‚êˆø—p•„‚ÅˆÍ‚ñ‚Å‚¨‚­‚±‚Æ
-								//  @‚Ån‚Ü‚éê‡‚ÍAƒŒƒXƒ|ƒ“ƒXƒtƒ@ƒCƒ‹‚Æ‚İ‚È‚·
-	UnicodeString password)		//ƒpƒXƒ[ƒh
+	UnicodeString src_files,	//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«åã®ä¸¦ã³
+								//  åå‰ãŒç©ºç™½ã‚’å«ã‚€å ´åˆã¯ã€ãã‚Œãã‚Œå¼•ç”¨ç¬¦ã§å›²ã‚“ã§ãŠãã“ã¨
+								//  @ã§å§‹ã¾ã‚‹å ´åˆã¯ã€ãƒ¬ã‚¹ãƒãƒ³ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã¿ãªã™
+	UnicodeString password)		//ãƒ‘ã‚¹ãƒ¯ãƒ¼ãƒ‰
 {
 	ErrMsg = EmptyStr;
 
@@ -347,86 +487,86 @@ bool UserArcUnit::Pack(
 	if (!fp || !fp->Available || fp->GetRunning()) return false;
 
 	if		(arc_file.Length()>=MAX_PATH)				ErrMsg = SysErrorMessage(ERROR_BUFFER_OVERFLOW);
-	else if (arc_t==UARCTYP_RAR || arc_t==UARCTYP_ISO)	ErrMsg = "ˆ³k‚É‚Í‘Î‰‚µ‚Ä‚¢‚Ü‚¹‚ñ";
+	else if (arc_t==UARCTYP_RAR || arc_t==UARCTYP_ISO)	ErrMsg = L"åœ§ç¸®ã«ã¯å¯¾å¿œã—ã¦ã„ã¾ã›ã‚“";
 	if (!ErrMsg.IsEmpty()) return false;
 
 	if (!src_dir.IsEmpty()) src_dir = IncludeTrailingPathDelimiter(src_dir);
 
 	UnicodeString cmd;
 	if (arc_t==UARCTYP_ZIP) {
-		cmd = "a -tzip -r-";
+		cmd = L"a -tzip -r-";
 	}
 	else if (arc_t==UARCTYP_7Z) {
-		cmd = "a -t7z";
-		if (ZipPrm_sfx) cmd += " -sfx";
-		cmd += " -r-";
+		cmd = L"a -t7z";
+		if (ZipPrm_sfx) cmd += L" -sfx";
+		cmd += L" -r-";
 	}
-	else if (arc_t==UARCTYP_LHA) cmd = "a -d1";
-	else if (arc_t==UARCTYP_CAB) cmd = "-a";
-	else if (arc_t==UARCTYP_TAR) cmd = "-c";
+	else if (arc_t==UARCTYP_LHA) cmd = L"a -d1";
+	else if (arc_t==UARCTYP_CAB) cmd = L"-a";
+	else if (arc_t==UARCTYP_TAR) cmd = L"-c";
 
-	//ƒpƒXƒ[ƒh
+	//ãƒ‘ã‚¹ãƒ¯ãƒ¼ãƒ‰
 	if ((arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z) && !password.IsEmpty())
-		cmd.cat_sprintf(_T(" -p%s"), password.c_str());
+		cmd.cat_sprintf(L" -p%s", password.c_str());
 
-	//ˆ³kƒŒƒxƒ‹
+	//åœ§ç¸®ãƒ¬ãƒ™ãƒ«
 	if (arc_t==UARCTYP_ZIP && ZipPrm_x!=5) {
-		cmd.cat_sprintf(_T(" -mx=%u"), ZipPrm_x);
+		cmd.cat_sprintf(L" -mx=%u", ZipPrm_x);
 	}
 	if (arc_t==UARCTYP_7Z && SevenPrm_x!=5) {
-		cmd.cat_sprintf(_T(" -mx=%u"), SevenPrm_x);
+		cmd.cat_sprintf(L" -mx=%u", SevenPrm_x);
 	}
 	else if (arc_t==UARCTYP_CAB) {
 		if (CabPrm_z>=15 && CabPrm_z<=21)
-			cmd.cat_sprintf(_T(" -ml:%u"), CabPrm_z);
+			cmd.cat_sprintf(L" -ml:%u", CabPrm_z);
 		else
-			cmd += " -mz";
+			cmd += L" -mz";
 	}
 	else if (arc_t==UARCTYP_TAR && TarPrm_z>0) {
-		cmd.cat_sprintf(_T(" -z%u"), TarPrm_z);
+		cmd.cat_sprintf(L" -z%u", TarPrm_z);
 	}
 
-	//7z.dll‘Î‰”Å‚Ö‚Ì‘Î‰
+	//7z.dllå¯¾å¿œç‰ˆã¸ã®å¯¾å¿œ
 	if (fp->use7zdll && starts_AT(exclude_quot(src_files))) {
-		cmd.cat_sprintf(_T(" -i%s"), src_files.c_str());
+		cmd.cat_sprintf(L" -i%s", src_files.c_str());
 		src_files = EmptyStr;
 	}
 
-	//’Ç‰ÁƒIƒvƒVƒ‡ƒ“
-	if		(arc_t==UARCTYP_ZIP && !ExSw_Zip.IsEmpty())	cmd.cat_sprintf(_T(" %s"), ExSw_Zip.c_str());
-	else if (arc_t==UARCTYP_7Z  && !ExSw_7z.IsEmpty())	cmd.cat_sprintf(_T(" %s"), ExSw_7z.c_str());
-	else if (arc_t==UARCTYP_LHA && !ExSw_Lha.IsEmpty())	cmd.cat_sprintf(_T(" %s"), ExSw_Lha.c_str());
-	else if (arc_t==UARCTYP_CAB && !ExSw_Cab.IsEmpty())	cmd.cat_sprintf(_T(" %s"), ExSw_Cab.c_str());
-	else if (arc_t==UARCTYP_TAR && !ExSw_Tar.IsEmpty())	cmd.cat_sprintf(_T(" %s"), ExSw_Tar.c_str());
+	//è¿½åŠ ã‚ªãƒ—ã‚·ãƒ§ãƒ³
+	if		(arc_t==UARCTYP_ZIP && !ExSw_Zip.IsEmpty())	cmd.cat_sprintf(L" %s", ExSw_Zip.c_str());
+	else if (arc_t==UARCTYP_7Z  && !ExSw_7z.IsEmpty())	cmd.cat_sprintf(L" %s", ExSw_7z.c_str());
+	else if (arc_t==UARCTYP_LHA && !ExSw_Lha.IsEmpty())	cmd.cat_sprintf(L" %s", ExSw_Lha.c_str());
+	else if (arc_t==UARCTYP_CAB && !ExSw_Cab.IsEmpty())	cmd.cat_sprintf(L" %s", ExSw_Cab.c_str());
+	else if (arc_t==UARCTYP_TAR && !ExSw_Tar.IsEmpty())	cmd.cat_sprintf(L" %s", ExSw_Tar.c_str());
 
-	//‚±‚êˆÈ~A\•¶‰ğÍ’â~
-	if		(arc_t==UARCTYP_LHA) cmd += " --3";
-	else if (arc_t!=UARCTYP_CAB) cmd += " --";
-	cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(arc_file).c_str());
-	if (!src_dir.IsEmpty())   cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(src_dir).c_str());
-	if (!src_files.IsEmpty()) cmd.cat_sprintf(_T(" %s"), src_files.c_str());
+	//ã“ã‚Œä»¥é™ã€æ§‹æ–‡è§£æåœæ­¢
+	if		(arc_t==UARCTYP_LHA) cmd += L" --3";
+	else if (arc_t!=UARCTYP_CAB) cmd += L" --";
+	cmd.cat_sprintf(L" %s", add_quot_if_spc(arc_file).c_str());
+	if (!src_dir.IsEmpty())   cmd.cat_sprintf(L" %s", add_quot_if_spc(src_dir).c_str());
+	if (!src_files.IsEmpty()) cmd.cat_sprintf(L" %s", src_files.c_str());
 
 	return (ExeCommand(arc_t, fp, cmd)==0);
 }
 
 //---------------------------------------------------------------------------
-//‰ğ“€
+//è§£å‡
 //---------------------------------------------------------------------------
 bool UserArcUnit::UnPack(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString dst_dir,		//‰ğ“€æƒfƒBƒŒƒNƒgƒŠ–¼
-	UnicodeString fnam,			//‘ÎÛƒtƒ@ƒCƒ‹–¼ (default = EmptyStr)
-								//  –¼‘O‚É‹ó”’‚ªŠÜ‚Ü‚ê‚éê‡‚Íˆø—p•„‚ÅˆÍ‚Ş
-								//  •¡”‚Ìê‡‚Í‹ó”’‚Å‹æØ‚Á‚Äw’è
-								//  @‚Ån‚Ü‚éê‡‚ÍƒŒƒXƒ|ƒ“ƒXƒtƒ@ƒCƒ‹‚Æ‚İ‚È‚·
-	bool dir_sw,				//ƒfƒBƒŒƒNƒgƒŠ•t‚«‚Å‰ğ“€	(default = true)
-	bool hide_sw,				//ˆ—ó‹µƒ_ƒCƒAƒƒO”ñ•\¦	(default = false)
-	bool ow_sw)					//Šm”F–³‚µ‚Åã‘‚«			(default = false)
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString dst_dir,		//è§£å‡å…ˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	UnicodeString fnam,			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å (default = EmptyStr)
+								//  åå‰ã«ç©ºç™½ãŒå«ã¾ã‚Œã‚‹å ´åˆã¯å¼•ç”¨ç¬¦ã§å›²ã‚€
+								//  è¤‡æ•°ã®å ´åˆã¯ç©ºç™½ã§åŒºåˆ‡ã£ã¦æŒ‡å®š
+								//  @ã§å§‹ã¾ã‚‹å ´åˆã¯ãƒ¬ã‚¹ãƒãƒ³ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã¿ãªã™
+	bool dir_sw,				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä»˜ãã§è§£å‡	(default = true)
+	bool hide_sw,				//å‡¦ç†çŠ¶æ³ãƒ€ã‚¤ã‚¢ãƒ­ã‚°éè¡¨ç¤º	(default = false)
+	bool ow_sw)					//ç¢ºèªç„¡ã—ã§ä¸Šæ›¸ã			(default = false)
 {
 	ErrMsg = EmptyStr;
 
 	if		(arc_file.Length()>=MAX_PATH)	ErrMsg = SysErrorMessage(ERROR_BUFFER_OVERFLOW);
-	else if (dst_dir.Length()>=MAX_PATH)	ErrMsg = "‰ğ“€æ‚ÌƒpƒX–¼‚ª’·‚·‚¬‚Ü‚·";
+	else if (dst_dir.Length()>=MAX_PATH)	ErrMsg = L"è§£å‡å…ˆã®ãƒ‘ã‚¹åãŒé•·ã™ãã¾ã™";
 	else if (!FileExists(arc_file))			ErrMsg = SysErrorMessage(ERROR_FILE_NOT_FOUND);
 	if (!ErrMsg.IsEmpty()) return false;
 
@@ -438,14 +578,15 @@ bool UserArcUnit::UnPack(
 
 	if (!DirectoryExists(dst_dir))	return false;
 
-	//7-zipXX.dll ‚ª‰ğ“€æƒfƒBƒŒƒNƒgƒŠ–¼“à‚Ì˜A‘±‹ó”’‚ğˆµ‚¦‚È‚¢–â‘è‚É‘Îˆ
+	//7-zipXX.dll ãŒè§£å‡å…ˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåå†…ã®é€£ç¶šç©ºç™½ã‚’æ‰±ãˆãªã„å•é¡Œã«å¯¾å‡¦
 	UnicodeString org_dir = dst_dir;
-	if ((arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z) && ContainsStr(dst_dir, "  ")) {
+	std::unique_ptr<PathRestoreGuard> path_restore;
+	if ((arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z) && ContainsStr(dst_dir, L"  ")) {
 		TStringDynArray o_plst = split_path(org_dir);
 		UnicodeString rep_str;
-		for (int i=_T('A'); i <= _T('Z'); i++) {
-			rep_str.sprintf(_T("~%c~"), i);
-			dst_dir = ReplaceStr(org_dir, "  ", rep_str);
+		for (int i=L'A'; i <= L'Z'; i++) {
+			rep_str.sprintf(L"~%c~", i);
+			dst_dir = ReplaceStr(org_dir, L"  ", rep_str);
 			TStringDynArray t_plst = split_path(dst_dir);
 			bool ok = true;
 			UnicodeString tmp_dir;
@@ -456,16 +597,18 @@ bool UserArcUnit::UnPack(
 			if (ok) break;
 		}
 
+		path_restore = std::make_unique<PathRestoreGuard>(dst_dir, org_dir, ErrMsg);
 		if (!rename_Path(org_dir, dst_dir)) {
-			ErrMsg = "‰ğ“€æ‚Ìˆê‰ü–¼‚É¸”s";
+			ErrMsg = L"è§£å‡å…ˆã®ä¸€æ™‚æ”¹åã«å¤±æ•—";
 			return false;
 		}
+		path_restore->Activate();
 
-		//•K—v‚È‚çƒA[ƒJƒCƒu‚ÌƒfƒBƒŒƒNƒgƒŠ–¼‚àˆê•ÏX
+		//å¿…è¦ãªã‚‰ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã®ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåã‚‚ä¸€æ™‚å¤‰æ›´
 		TStringDynArray a_plst = split_path(ExtractFileDir(arc_file));
 		for (int i=0; i<a_plst.Length && i<o_plst.Length; i++) {
 			if (!SameText(a_plst[i], o_plst[i])) break;
-			a_plst[i] = ReplaceStr(a_plst[i], "  ", rep_str);
+			a_plst[i] = ReplaceStr(a_plst[i], L"  ", rep_str);
 		}
 		UnicodeString a_pnam;
 		for (int i=0; i<a_plst.Length; i++) a_pnam += IncludeTrailingPathDelimiter(a_plst[i]);
@@ -474,93 +617,91 @@ bool UserArcUnit::UnPack(
 
 	UnicodeString cmd;
 	if (arc_t==UARCTYP_CAB) {
-		cmd.sprintf(_T("%s"), dir_sw? _T("-x") : _T("-x -j"));
+		cmd.sprintf(L"%s", dir_sw? L"-x" : L"-x -j");
 	}
 	else if (arc_t==UARCTYP_TAR) {
-		cmd.sprintf(_T("%s"), dir_sw? _T("-x") : _T("-x --use-directory=0"));
-		cmd += " --confirm-overwrite=1";
+		cmd.sprintf(L"%s", dir_sw? L"-x" : L"-x --use-directory=0");
+		cmd += L" --confirm-overwrite=1";
 	}
 	else if (arc_t==UARCTYP_RAR) {
-		cmd.sprintf(_T("%s"), dir_sw? _T("-x") : _T("-e"));
+		cmd.sprintf(L"%s", dir_sw? L"-x" : L"-e");
 	}
 	else {
-		cmd.sprintf(_T("%s"), dir_sw? _T("x") : _T("e"));
+		cmd.sprintf(L"%s", dir_sw? L"x" : L"e");
 	}
 
-	//ˆ—ó‹µƒ_ƒCƒAƒƒO”ñ•\¦
+	//å‡¦ç†çŠ¶æ³ãƒ€ã‚¤ã‚¢ãƒ­ã‚°éè¡¨ç¤º
 	if (hide_sw) {
 		if		(arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z || arc_t==UARCTYP_ISO)
-									 cmd += " -hide";
-		else if (arc_t==UARCTYP_LHA) cmd += " -n1";
-		else if (arc_t==UARCTYP_CAB) cmd += " -i";
-		else if (arc_t==UARCTYP_TAR) cmd += " --display-dialog=0";
-		else if (arc_t==UARCTYP_RAR) cmd += " -q";
+									 cmd += L" -hide";
+		else if (arc_t==UARCTYP_LHA) cmd += L" -n1";
+		else if (arc_t==UARCTYP_CAB) cmd += L" -i";
+		else if (arc_t==UARCTYP_TAR) cmd += L" --display-dialog=0";
+		else if (arc_t==UARCTYP_RAR) cmd += L" -q";
 	}
 
 	if (!fnam.IsEmpty()) {
-		//ƒtƒ@ƒCƒ‹–¼‚ğƒtƒ‹ƒpƒX‚Å”äŠr
-		if		(arc_t==UARCTYP_RAR) cmd += " -s";
-		else if (arc_t==UARCTYP_LHA) cmd += " -p";
+		//ãƒ•ã‚¡ã‚¤ãƒ«åã‚’ãƒ•ãƒ«ãƒ‘ã‚¹ã§æ¯”è¼ƒ
+		if		(arc_t==UARCTYP_RAR) cmd += L" -s";
+		else if (arc_t==UARCTYP_LHA) cmd += L" -p";
 	}
 
-	//Šm”F–³‚µ‚Åã‘‚«
+	//ç¢ºèªç„¡ã—ã§ä¸Šæ›¸ã
 	if (ow_sw) {
 		if		(arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z || arc_t==UARCTYP_ISO)
-									 cmd += " -aoa";
-		else if (arc_t==UARCTYP_LHA) cmd += " -jyo";
+									 cmd += L" -aoa";
+		else if (arc_t==UARCTYP_LHA) cmd += L" -jyo";
 		else if (arc_t==UARCTYP_CAB || arc_t==UARCTYP_RAR)
-									 cmd += " -o";
+									 cmd += L" -o";
 	}
 
-	//ƒA[ƒJƒCƒu
-	cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(arc_file).c_str());
+	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–
+	cmd.cat_sprintf(L" %s", add_quot_if_spc(arc_file).c_str());
 
-	//o—ÍæƒfƒBƒŒƒNƒgƒŠ
+	//å‡ºåŠ›å…ˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 	if (!dst_dir.IsEmpty()) {
 		if (arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z || arc_t==UARCTYP_ISO)
-			cmd.cat_sprintf(_T(" -o%s"), add_quot_if_spc(dst_dir).c_str());
+			cmd.cat_sprintf(L" -o%s", add_quot_if_spc(dst_dir).c_str());
 		else
-			cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(dst_dir).c_str());
+			cmd.cat_sprintf(L" %s", add_quot_if_spc(dst_dir).c_str());
 	}
 
-	//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚Ì•¶šƒR[ƒh
+	//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®æ–‡å­—ã‚³ãƒ¼ãƒ‰
 	if (fp->IsUnicode) {
 		if (arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z || arc_t==UARCTYP_ISO)
-			cmd += " -scsUTF-8";
+			cmd += L" -scsUTF-8";
 	}
 
-	//ƒtƒ@ƒCƒ‹–¼
+	//ãƒ•ã‚¡ã‚¤ãƒ«å
 	if (!fnam.IsEmpty()) {
 		if (!starts_AT(exclude_quot(fnam))) {
-			//ƒŒƒXƒ|ƒ“ƒXƒtƒ@ƒCƒ‹‚Å‚È‚¢ê‡A‚±‚êˆÈ~A\•¶‰ğÍ’â~
-			if		(arc_t==UARCTYP_LHA) cmd += " --3";
-			else if (arc_t!=UARCTYP_CAB) cmd += " --";
+			//ãƒ¬ã‚¹ãƒãƒ³ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã§ãªã„å ´åˆã€ã“ã‚Œä»¥é™ã€æ§‹æ–‡è§£æåœæ­¢
+			if		(arc_t==UARCTYP_LHA) cmd += L" --3";
+			else if (arc_t!=UARCTYP_CAB) cmd += L" --";
 		}
-		cmd.cat_sprintf(_T(" %s"), fnam.c_str());
+		cmd.cat_sprintf(L" %s", fnam.c_str());
 	}
 
-	RarUnpacking	= (arc_t==UARCTYP_RAR);
 	HWND hLastFocus = ::GetFocus();
-	ExeCommand(arc_t, fp, cmd);
+	{
+		BoolFlagGuard unpack_guard(RarUnpacking, arc_t==UARCTYP_RAR);
+		ExeCommand(arc_t, fp, cmd);
+	}
 
-	//¦ RAR ÀsŒã‚ÉƒAƒNƒeƒBƒu‰»‚³‚ê‚È‚¢Œ»Û‚Ì‘Îô
+	//â€» RAR å®Ÿè¡Œå¾Œã«ã‚¢ã‚¯ãƒ†ã‚£ãƒ–åŒ–ã•ã‚Œãªã„ç¾è±¡ã®å¯¾ç­–
 	if (hLastFocus) ::SetFocus(hLastFocus);
-	RarUnpacking = false;
-
-	//‰ğ“€æ‚ğ‰ü–¼‚µ‚Ä‚¢‚½‚çŒ³‚É–ß‚·
-	if (!SameText(dst_dir, org_dir) && !rename_Path(dst_dir, org_dir))
-		ErrMsg += "\r\n‰ğ“€æƒfƒBƒŒƒNƒgƒŠ–¼‚Ì•œ‹A‚É¸”s";
+	if (path_restore) path_restore->Restore();
 
 	return ErrMsg.IsEmpty();
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ì’Ç‰Á
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®è¿½åŠ 
 //---------------------------------------------------------------------------
 bool UserArcUnit::AddFile(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString fnam)			//‘ÎÛƒtƒ@ƒCƒ‹–¼ (‹ó”’‚ğŠÜ‚ñ‚Å‚¢‚Ä‚àˆø—p•„‚ÅˆÍ‚Ü‚È‚¢‚±‚Æ)
-								// @‚Ån‚Ü‚éê‡‚ÍAƒŒƒXƒ|ƒ“ƒXƒtƒ@ƒCƒ‹‚Æ‚İ‚È‚·
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString fnam)			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å (ç©ºç™½ã‚’å«ã‚“ã§ã„ã¦ã‚‚å¼•ç”¨ç¬¦ã§å›²ã¾ãªã„ã“ã¨)
+								// @ã§å§‹ã¾ã‚‹å ´åˆã¯ã€ãƒ¬ã‚¹ãƒãƒ³ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã¿ãªã™
 {
 	ErrMsg = EmptyStr;
 
@@ -570,41 +711,41 @@ bool UserArcUnit::AddFile(
 	if		(arc_file.Length()>=MAX_PATH)	ErrMsg = SysErrorMessage(ERROR_BUFFER_OVERFLOW);
 	else if (!FileExists(arc_file))			ErrMsg = SysErrorMessage(ERROR_FILE_NOT_FOUND);
 	else if (arc_t==UARCTYP_CAB || arc_t==UARCTYP_TAR || arc_t==UARCTYP_RAR || arc_t==UARCTYP_ISO)
-											ErrMsg = "’Ç‰Á‚É‚Í‘Î‰‚µ‚Ä‚¢‚Ü‚¹‚ñ";
+											ErrMsg = L"è¿½åŠ ã«ã¯å¯¾å¿œã—ã¦ã„ã¾ã›ã‚“";
 	if (!ErrMsg.IsEmpty()) return false;
 
 	arc_func *fp = GetArcFunc(arc_t);
 	if (!fp || !fp->Available || fp->GetRunning()) return false;
 
-	//ƒRƒ}ƒ“ƒh
-	UnicodeString cmd = "a";
-	if		(arc_t==UARCTYP_ZIP) cmd += " -tzip";
-	else if (arc_t==UARCTYP_7Z)  cmd += " -t7z";
-	if		(arc_t==UARCTYP_7Z)  cmd += " -ms=off";
+	//ã‚³ãƒãƒ³ãƒ‰
+	UnicodeString cmd = L"a";
+	if		(arc_t==UARCTYP_ZIP) cmd += L" -tzip";
+	else if (arc_t==UARCTYP_7Z)  cmd += L" -t7z";
+	if		(arc_t==UARCTYP_7Z)  cmd += L" -ms=off";
 
-	//7z.dll‘Î‰”Å‚Ö‚Ì‘Î‰
+	//7z.dllå¯¾å¿œç‰ˆã¸ã®å¯¾å¿œ
 	if (fp->use7zdll && starts_AT(fnam)) {
-		cmd.cat_sprintf(_T(" -i%s"), add_quot_if_spc(fnam).c_str());
+		cmd.cat_sprintf(L" -i%s", add_quot_if_spc(fnam).c_str());
 		fnam = EmptyStr;
 	}
 
-	//‚±‚êˆÈ~A\•¶‰ğÍ’â~
-	if		(arc_t==UARCTYP_LHA) cmd += " --3";
-	else if (arc_t!=UARCTYP_CAB) cmd += " --";
+	//ã“ã‚Œä»¥é™ã€æ§‹æ–‡è§£æåœæ­¢
+	if		(arc_t==UARCTYP_LHA) cmd += L" --3";
+	else if (arc_t!=UARCTYP_CAB) cmd += L" --";
 
-	cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(arc_file).c_str());
-	if (!fnam.IsEmpty()) cmd += " " + add_quot_if_spc(fnam);
+	cmd.cat_sprintf(L" %s", add_quot_if_spc(arc_file).c_str());
+	if (!fnam.IsEmpty()) cmd += L" " + add_quot_if_spc(fnam);
 
 	return (ExeCommand(arc_t, fp, cmd, true)==0);
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ìíœ
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®å‰Šé™¤
 //---------------------------------------------------------------------------
 bool UserArcUnit::DelFile(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString fnam, 		//‘ÎÛƒtƒ@ƒCƒ‹–¼ (‹ó”’‚ğŠÜ‚ñ‚Å‚¢‚Ä‚àˆø—p•„‚ÅˆÍ‚Ü‚È‚¢‚±‚Æ)
-								//  @‚Ån‚Ü‚éê‡‚ÍAƒŒƒXƒ|ƒ“ƒXƒtƒ@ƒCƒ‹‚Æ‚İ‚È‚·
-	bool hide_sw)				//ˆ—ó‹µƒ_ƒCƒAƒƒO•\¦‚Ì—}~
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString fnam, 		//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«å (ç©ºç™½ã‚’å«ã‚“ã§ã„ã¦ã‚‚å¼•ç”¨ç¬¦ã§å›²ã¾ãªã„ã“ã¨)
+								//  @ã§å§‹ã¾ã‚‹å ´åˆã¯ã€ãƒ¬ã‚¹ãƒãƒ³ã‚¹ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã¿ãªã™
+	bool hide_sw)				//å‡¦ç†çŠ¶æ³ãƒ€ã‚¤ã‚¢ãƒ­ã‚°è¡¨ç¤ºã®æŠ‘æ­¢
 {
 	ErrMsg = EmptyStr;
 
@@ -617,39 +758,39 @@ bool UserArcUnit::DelFile(
 	if 		(arc_file.Length()>=MAX_PATH)	ErrMsg = SysErrorMessage(ERROR_BUFFER_OVERFLOW);
 	else if (!FileExists(arc_file))			ErrMsg = SysErrorMessage(ERROR_FILE_NOT_FOUND);
 	else if (arc_t==UARCTYP_CAB || arc_t==UARCTYP_TAR || arc_t==UARCTYP_RAR || arc_t==UARCTYP_ISO)
-											ErrMsg = "íœ‚É‚Í‘Î‰‚µ‚Ä‚¢‚Ü‚¹‚ñ";
+											ErrMsg = L"å‰Šé™¤ã«ã¯å¯¾å¿œã—ã¦ã„ã¾ã›ã‚“";
 	if (!ErrMsg.IsEmpty()) return false;
 
-	//ƒRƒ}ƒ“ƒh
-	UnicodeString cmd = "d";
-	if (arc_t==UARCTYP_7Z) cmd += " -ms=off";
+	//ã‚³ãƒãƒ³ãƒ‰
+	UnicodeString cmd = L"d";
+	if (arc_t==UARCTYP_7Z) cmd += L" -ms=off";
 
 	if (hide_sw) {
 		if (arc_t==UARCTYP_ZIP || arc_t==UARCTYP_7Z)
-									 cmd += " -hide";
-		else if (arc_t==UARCTYP_LHA) cmd += " -n1";
-		else if (arc_t==UARCTYP_CAB) cmd += " -i";
-		else if (arc_t==UARCTYP_TAR) cmd += " --display-dialog=0";
+									 cmd += L" -hide";
+		else if (arc_t==UARCTYP_LHA) cmd += L" -n1";
+		else if (arc_t==UARCTYP_CAB) cmd += L" -i";
+		else if (arc_t==UARCTYP_TAR) cmd += L" --display-dialog=0";
 	}
 
-	//7z.dll‘Î‰”Å‚Ö‚Ì‘Î‰
+	//7z.dllå¯¾å¿œç‰ˆã¸ã®å¯¾å¿œ
 	if (fp->use7zdll && starts_AT(fnam)) {
-		cmd.cat_sprintf(_T(" -i%s"), add_quot_if_spc(fnam).c_str());
+		cmd.cat_sprintf(L" -i%s", add_quot_if_spc(fnam).c_str());
 		fnam = EmptyStr;
 	}
 
-	//‚±‚êˆÈ~A\•¶‰ğÍ’â~
-	if		(arc_t==UARCTYP_LHA) cmd += " --3";
-	else if (arc_t!=UARCTYP_CAB) cmd += " --";
+	//ã“ã‚Œä»¥é™ã€æ§‹æ–‡è§£æåœæ­¢
+	if		(arc_t==UARCTYP_LHA) cmd += L" --3";
+	else if (arc_t!=UARCTYP_CAB) cmd += L" --";
 
-	cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(arc_file).c_str());
-	if (!fnam.IsEmpty()) cmd += " " + add_quot_if_spc(fnam);
+	cmd.cat_sprintf(L" %s", add_quot_if_spc(arc_file).c_str());
+	if (!fnam.IsEmpty()) cmd += L" " + add_quot_if_spc(fnam);
 
 	return (ExeCommand(arc_t, fp, cmd, true)==0);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚Ì•ÏX
+//ãƒ•ã‚¡ã‚¤ãƒ«åã®å¤‰æ›´
 //---------------------------------------------------------------------------
 bool UserArcUnit::RenFile(UnicodeString arc_file, UnicodeString onam, UnicodeString nnam)
 {
@@ -658,15 +799,15 @@ bool UserArcUnit::RenFile(UnicodeString arc_file, UnicodeString onam, UnicodeStr
 	arc_func *fp = GetArcFunc(arc_t);
 	if (!fp || !fp->Available || !fp->hasRename || fp->GetRunning()) return false;
 
-	//ƒRƒ}ƒ“ƒh
-	UnicodeString cmd = "rn";
-	cmd.cat_sprintf(_T(" %s"), add_quot_if_spc(arc_file).c_str());
-	cmd.cat_sprintf(_T(" -- %s %s"), add_quot_if_spc(onam).c_str(), add_quot_if_spc(nnam).c_str());
+	//ã‚³ãƒãƒ³ãƒ‰
+	UnicodeString cmd = L"rn";
+	cmd.cat_sprintf(L" %s", add_quot_if_spc(arc_file).c_str());
+	cmd.cat_sprintf(L" -- %s %s", add_quot_if_spc(onam).c_str(), add_quot_if_spc(nnam).c_str());
 	return (ExeCommand(arc_t, fp, cmd, true)==0);
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu‚ğŠJ‚­
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã‚’é–‹ã
 //---------------------------------------------------------------------------
 bool UserArcUnit::OpenArc(UnicodeString arc_file)
 {
@@ -682,31 +823,40 @@ bool UserArcUnit::OpenArc(UnicodeString arc_file)
 		arc_func *fp = GetArcFunc(CurType);	if (!fp) Abort();
 
 		if (fp->Available) {
-			//‘ŒÉ‚Ìƒ`ƒFƒbƒN
+			//æ›¸åº«ã®ãƒã‚§ãƒƒã‚¯
 			bool res = fp->IsUnicode?
 				fp->CheckArchive(UTF8String(arc_file).c_str(), 0) :
 				fp->CheckArchive(AnsiString(arc_file).c_str(), 0);
 			if (!res) Abort();
 
-			//RAR:uƒ{ƒŠƒ…[ƒ€‚ÌŒğŠ·vƒ_ƒCƒAƒƒO‚ÌƒLƒƒƒ“ƒZƒ‹‚É‘Î‰
+			//RAR:ã€Œãƒœãƒªãƒ¥ãƒ¼ãƒ ã®äº¤æ›ã€ãƒ€ã‚¤ã‚¢ãƒ­ã‚°ã®ã‚­ãƒ£ãƒ³ã‚»ãƒ«ã«å¯¾å¿œ
 			if (CurType==UARCTYP_RAR) {
-				Busy = true;
-				int cnt = fp->IsUnicode?
-					fp->GetFileCount(UTF8String(arc_file).c_str()) :
-					fp->GetFileCount(AnsiString(arc_file).c_str());
-				Busy = false;
+				int cnt;
+				{
+					BoolFlagGuard busy_guard(Busy, true);
+					cnt = fp->IsUnicode?
+						fp->GetFileCount(UTF8String(arc_file).c_str()) :
+						fp->GetFileCount(AnsiString(arc_file).c_str());
+				}
 				if (cnt==-1) Abort();
 			}
 
-			//ƒI[ƒvƒ“
+			//ã‚ªãƒ¼ãƒ—ãƒ³
 			if (fp->IsUnicode)
 				hCurArc = fp->OpenArchive(MainHandle, UTF8String(arc_file).c_str(), M_ERROR_MESSAGE_OFF);
 			else
 				hCurArc = fp->OpenArchive(MainHandle, AnsiString(arc_file).c_str(), M_ERROR_MESSAGE_OFF);
 		}
-		return (hCurArc!=NULL);
+		if (hCurArc==nullptr) {
+			// A failed OpenArchive() must not leave stale archive metadata behind;
+			// callers normally return immediately without calling CloseArc().
+			CurType    = 0;
+			CurArcFile = EmptyStr;
+		}
+		return (hCurArc!=nullptr);
 	}
 	catch (...) {
+		CloseArc();
 		hCurArc	   = NULL;
 		CurType    = 0;
 		CurArcFile = EmptyStr;
@@ -715,48 +865,54 @@ bool UserArcUnit::OpenArc(UnicodeString arc_file)
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu‚ğ•Â‚¶‚é
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã‚’é–‰ã˜ã‚‹
 //---------------------------------------------------------------------------
 void UserArcUnit::CloseArc()
 {
-	if (hCurArc) {
-		arc_func *fp = GetArcFunc(CurType);
-		if (fp) fp->CloseArchive(hCurArc);
-	}
-
+	HARC arc = hCurArc;
+	arc_func *fp = GetArcFunc(CurType);
 	hCurArc    = NULL;
 	CurType    = 0;
 	CurArcFile = EmptyStr;
+
+	if (arc && fp && fp->CloseArchive) {
+		try {
+			fp->CloseArchive(arc);
+		}
+		catch (...) {
+			// DLLçµ‚äº†å‡¦ç†ã®ä¾‹å¤–ã‚’ãƒ‡ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ã¸ä¼æ’­ã•ã›ãªã„
+		}
+	}
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõî•ñ‚ğİ’è (FindFirstEx, FindNextEx ‚Åg—p)
+//æ¤œç´¢æƒ…å ±ã‚’è¨­å®š (FindFirstEx, FindNextEx ã§ä½¿ç”¨)
 //---------------------------------------------------------------------------
 void UserArcUnit::SetFindInf(arc_find_inf *inf,
-	bool sub_dir)		//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àŠÜ‚Ş (default = false);
+	bool sub_dir)		//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚å«ã‚€ (default = false);
 {
 	if (!inf) return;
 	arc_func *fp = GetArcFunc(CurType);  if (!fp) return;
 
-	//‰Šú‰»
+	//åˆæœŸåŒ–
 	inf->f_name = EmptyStr;
 	inf->is_dir = false;
 	inf->f_size = -1;
 	inf->f_attr = 0;
 	inf->f_time = 0;
 
-	//–¼‘O
+	//åå‰
 	UnicodeString pnam = GetDispStr(FindInf.szFileName);
 	pnam = slash_to_yen(pnam);
 	UnicodeString atrstr = UnicodeString(FindInf.szAttribute).UpperCase();
-	if (ContainsText(atrstr, "D")) pnam = IncludeTrailingPathDelimiter(pnam);	//(dll ‚É‚æ‚éˆá‚¢‚ğ‹zû)
+	if (ContainsText(atrstr, L"D")) pnam = IncludeTrailingPathDelimiter(pnam);	//(dll ã«ã‚ˆã‚‹é•ã„ã‚’å¸å)
 	if (!FindDir.IsEmpty() && !StartsText(FindDir, pnam)) return;
 
 	UnicodeString fnam = pnam;
 	remove_top_text(fnam, FindDir);
 	if (!sub_dir) {
 		if (contains_PathDlmtr(fnam)) {
-			fnam = get_tkn(fnam, '\\');
+			fnam = get_tkn(fnam, L'\\');
 			inf->is_dir = true;
 		}
 	}
@@ -765,7 +921,7 @@ void UserArcUnit::SetFindInf(arc_find_inf *inf,
 	}
 	inf->f_name = ExcludeTrailingPathDelimiter(fnam);
 
-	//ƒTƒCƒY‚ÌŒvZ(4GB’´‚É‘Î‰)
+	//ã‚µã‚¤ã‚ºã®è¨ˆç®—(4GBè¶…ã«å¯¾å¿œ)
 	if (!inf->is_dir) {
 		__int64 org_size = -1;
 
@@ -774,16 +930,16 @@ void UserArcUnit::SetFindInf(arc_find_inf *inf,
 		}
 		else if (CurType==UARCTYP_RAR) {
 			if (FindInf.dwOriginalSize==0xffffffff) {
-				//4GB’´‚Ìê‡ -l ƒRƒ}ƒ“ƒh‚Åæ“¾
-				UnicodeString cmd = "-l " + add_quot_if_spc(CurArcFile) + " " + add_quot_if_spc(pnam);
+				//4GBè¶…ã®å ´åˆ -l ã‚³ãƒãƒ³ãƒ‰ã§å–å¾—
+				UnicodeString cmd = L"-l " + add_quot_if_spc(CurArcFile) + L" " + add_quot_if_spc(pnam);
 				if (ExeCommand(CurType, fp, cmd)==0) {
-					std::unique_ptr<TStringList> r_lst(new TStringList());
+					auto r_lst = std::make_unique<TStringList>();
 					r_lst->Text = ResMsg;
 					for (int i=0; i<r_lst->Count; i++) {
 						UnicodeString lbuf = r_lst->Strings[i];
 						if (StartsText(pnam, lbuf)) {
 							lbuf.Delete(1, pnam.Length());
-							lbuf = get_tkn(Trim(lbuf), ' ');
+							lbuf = get_tkn(Trim(lbuf), L' ');
 							org_size = StrToInt64Def(lbuf, 0);
 							break;
 						}
@@ -798,86 +954,101 @@ void UserArcUnit::SetFindInf(arc_find_inf *inf,
 			org_size = FindInf.dwOriginalSize;
 		}
 
-		//ƒTƒCƒY
+		//ã‚µã‚¤ã‚º
 		inf->f_size = org_size;
 	}
 
-	//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv
+	//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—
 	FILETIME f_tm;
 	SYSTEMTIME s_tm;
 	if (::DosDateTimeToFileTime(FindInf.wDate, FindInf.wTime, &f_tm)) {
 		if (::FileTimeToSystemTime(&f_tm, &s_tm)) inf->f_time = SystemTimeToDateTime(s_tm);
 	}
-	//‘®«
+	//å±æ€§
 	inf->f_attr = 0;
 	if (inf->is_dir) {
 		inf->f_attr |= faDirectory;
 	}
 	else {
-		//‘®«
-		if (ContainsText(atrstr, "A")) inf->f_attr |= faArchive;
-		if (ContainsText(atrstr, "S")) inf->f_attr |= faSysFile;
-		if (ContainsText(atrstr, "H")) inf->f_attr |= faHidden;
-		if (ContainsText(atrstr, "R")) inf->f_attr |= faReadOnly;
+		//å±æ€§
+		if (ContainsText(atrstr, L"A")) inf->f_attr |= faArchive;
+		if (ContainsText(atrstr, L"S")) inf->f_attr |= faSysFile;
+		if (ContainsText(atrstr, L"H")) inf->f_attr |= faHidden;
+		if (ContainsText(atrstr, L"R")) inf->f_attr |= faReadOnly;
 	}
 }
 
 //---------------------------------------------------------------------------
-//Å‰‚ÌŠi”[ƒtƒ@ƒCƒ‹î•ñ‚ğæ“¾
+//æœ€åˆã®æ ¼ç´ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::FindFirst(UnicodeString mask, INDIVIDUALINFO *inf)
 {
-	if (!hCurArc) return false;
+	if (!hCurArc || !inf) return false;
 	arc_func *fp = GetArcFunc(CurType);  if (!fp) return false;
 
+	int res;
 	if (CurType!=UARCTYP_ISO && fp->IsUnicode)
-		return (fp->FindFirst(hCurArc, UTF8String(mask).c_str(), inf) == 0);
+		res = fp->FindFirst(hCurArc, UTF8String(mask).c_str(), inf);
 	else
-		return (fp->FindFirst(hCurArc, AnsiString(mask).c_str(), inf) == 0);
-	//¦unisoXX.dll ‚¾‚ÆUnicodeƒ‚[ƒh‚É‚µ‚Ä‚àUTF-8‚Ìƒ}ƒXƒN‚ğó‚¯•t‚¯‚Ä‚­‚ê‚È‚¢?
+		res = fp->FindFirst(hCurArc, AnsiString(mask).c_str(), inf);
+	if (res==0) {
+		inf->szFileName[FNAME_MAX32] = '\0';
+		inf->szAttribute[sizeof(inf->szAttribute) - 1] = '\0';
+	}
+	return (res==0);
+	//â€»unisoXX.dll ã ã¨Unicodeãƒ¢ãƒ¼ãƒ‰ã«ã—ã¦ã‚‚UTF-8ã®ãƒã‚¹ã‚¯ã‚’å—ã‘ä»˜ã‘ã¦ãã‚Œãªã„?
 }
 
 //---------------------------------------------------------------------------
 bool UserArcUnit::FindFirstEx(
-	UnicodeString dnam,	//Šî€ƒfƒBƒŒƒNƒgƒŠ
+	UnicodeString dnam,	//åŸºæº–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªï¿¥
 	arc_find_inf *inf,
-	bool sub_dir)		//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àŠÜ‚Ş (default = false);
+	bool sub_dir)		//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚å«ã‚€ (default = false);
 {
+	if (!inf) return false;
 	FindDir = dnam;
-	if (!FindFirst(add_quot_if_spc(dnam + "*"), &FindInf)) return false;
+	if (!FindFirst(add_quot_if_spc(dnam + L"*"), &FindInf)) return false;
 	SetFindInf(inf, sub_dir);
 	return true;
 }
 
 //---------------------------------------------------------------------------
-//Ÿ‚ÌŠi”[ƒtƒ@ƒCƒ‹î•ñ‚ğæ“¾
+//æ¬¡ã®æ ¼ç´ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::FindNext(INDIVIDUALINFO *inf)
 {
-	if (!hCurArc) return false;
+	if (!hCurArc || !inf) return false;
 	arc_func *fp = GetArcFunc(CurType);  if (!fp) return false;
-	return (fp->FindNext(hCurArc, inf) == 0);
+	int res = fp->FindNext(hCurArc, inf);
+	if (res==0) {
+		inf->szFileName[FNAME_MAX32] = '\0';
+		inf->szAttribute[sizeof(inf->szAttribute) - 1] = '\0';
+	}
+	return (res==0);
 }
 //---------------------------------------------------------------------------
 bool UserArcUnit::FindNextEx(arc_find_inf *inf,
-	bool sub_dir)	//ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚àŠÜ‚Ş (default = false);
+	bool sub_dir)	//ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚‚å«ã‚€ (default = false);
 {
+	if (!inf) return false;
 	if (!FindNext(&FindInf)) return false;
 	SetFindInf(inf, sub_dir);
 	return true;
 }
 
 //---------------------------------------------------------------------------
-//•\¦—p‚Ì•¶š—ñ‚ğæ“¾
-// (dll ‚É‚æ‚éˆá‚¢‚ğ‹zû)
+//è¡¨ç¤ºç”¨ã®æ–‡å­—åˆ—ã‚’å–å¾—
+// (dll ã«ã‚ˆã‚‹é•ã„ã‚’å¸å)
 //---------------------------------------------------------------------------
 UnicodeString UserArcUnit::GetDispStr(
 	char *s,
 	int arc_t)	// default = 0 : CurType
 {
 	UnicodeString rstr;
+	if (!s) return rstr;
 	if (arc_t==0) arc_t = CurType;
 	arc_func *fp = GetArcFunc(arc_t);
+	if (!fp) return rstr;
 	if (fp->IsUnicode)
 		rstr = UTF8String(s);
 	else
@@ -886,14 +1057,15 @@ UnicodeString UserArcUnit::GetDispStr(
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu‚Ìƒ‹[ƒg€–Ú”‚ğæ“¾
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã®ãƒ«ãƒ¼ãƒˆé …ç›®æ•°ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int UserArcUnit::GetRootCount(UnicodeString arc_file)
 {
 	int i_cnt = -1;
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		arc_find_inf inf;
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		if (FindFirstEx(EmptyStr, &inf)) {
 			i_cnt = 0;
 			do {
@@ -903,21 +1075,23 @@ int UserArcUnit::GetRootCount(UnicodeString arc_file)
 				i_cnt++;
 			} while (FindNextEx(&inf));
 		}
-		CloseArc();
 	}
 	return i_cnt;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹î•ñ‚Ìæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã®å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::GetFileInf(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString fnam,			//‘ÎÛ€–Ú–¼
-	arc_find_inf *inf)			//[0] ƒtƒ@ƒCƒ‹î•ñ
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString fnam,			//å¯¾è±¡é …ç›®å
+	arc_find_inf *inf)			//[0] ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
 {
+	if (!inf) return false;
+
 	bool res = false;
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		if (!fnam.IsEmpty()) fnam = ExcludeTrailingPathDelimiter(fnam);
 		UnicodeString dnam = ExtractFilePath(fnam);
 		fnam = ExtractFileName(fnam);
@@ -928,20 +1102,21 @@ bool UserArcUnit::GetFileInf(
 				}
 			} while (FindNextEx(inf));
 		}
-		CloseArc();
 	}
 	return res;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹ˆê——‚Ìæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ä¸€è¦§ã®å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::GetFileList(UnicodeString arc_file, TStringList *lst)
 {
-	if (arc_file.Length()>=MAX_PATH) return false;		//MAX_PATH’´‚ÌƒA[ƒJƒCƒu‚Íƒ_ƒ
+	if (!lst || arc_file.Length()>=MAX_PATH) return false;		//MAX_PATHè¶…ã®ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã¯ãƒ€ãƒ¡
 
-	bool ret = true;
+	bool ret = false;
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
+		ret = true;
 		try {
 			arc_find_inf inf;
 			if (FindFirstEx(EmptyStr, &inf, true)) {
@@ -959,19 +1134,19 @@ bool UserArcUnit::GetFileList(UnicodeString arc_file, TStringList *lst)
 		catch (...) {
 			ret = false;
 		}
-		CloseArc();
 	}
 	return ret;
 }
 
 //---------------------------------------------------------------------------
-//w’èŠg’£q‚Éƒ}ƒbƒ`‚·‚éÅ‰‚Ìƒtƒ@ƒCƒ‹–¼‚ğæ“¾
-//–ß‚è’l : ƒA[ƒJƒCƒu–¼/ƒtƒ@ƒCƒ‹–¼
+//æŒ‡å®šæ‹¡å¼µå­ã«ãƒãƒƒãƒã™ã‚‹æœ€åˆã®ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å–å¾—
+//æˆ»ã‚Šå€¤ : ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å/ãƒ•ã‚¡ã‚¤ãƒ«å
 //---------------------------------------------------------------------------
 UnicodeString UserArcUnit::GetFirstFile(UnicodeString arc_file, UnicodeString xlist)
 {
 	UnicodeString ret_nam;
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		arc_find_inf inf;
 		if (FindFirstEx(EmptyStr, &inf, true)) {
 			arc_func *fp = GetArcFunc(CurType);
@@ -979,26 +1154,28 @@ UnicodeString UserArcUnit::GetFirstFile(UnicodeString arc_file, UnicodeString xl
 				do {
 					if (!inf.is_dir) {
 						if (test_FileExt(get_extension(inf.f_name), xlist)) {
-							ret_nam = arc_file + "/" + inf.f_name;
+							ret_nam = arc_file + L"/" + inf.f_name;
 							break;
 						}
 					}
 				} while (FindNextEx(&inf, true));
 			}
 		}
-		CloseArc();
 	}
 	return ret_nam;
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu“à‚Ì‘SƒfƒBƒŒƒNƒgƒŠ‚ÌƒŠƒXƒg‚ğæ“¾
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å†…ã®å…¨ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã®ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 void UserArcUnit::GetDirList(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒu‚Ìƒtƒ@ƒCƒ‹–¼
-	TStrings *d_lst)		//[o] (‹ó)ƒfƒBƒŒƒNƒgƒŠ–¼ƒŠƒXƒg
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã®ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStrings *d_lst)		//[o] (ç©º)ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåãƒªã‚¹ãƒˆ
 {
+	if (!d_lst) return;
+
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		arc_find_inf inf;
 		if (FindFirstEx(EmptyStr, &inf, true)) {
 			do {
@@ -1006,19 +1183,21 @@ void UserArcUnit::GetDirList(
 				if (!dnam.IsEmpty() && d_lst->IndexOf(dnam)==-1) d_lst->Add(dnam);
 			} while (FindNextEx(&inf, true));
 		}
-		CloseArc();
 	}
 }
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒu‚©‚çw’èƒfƒBƒŒƒNƒgƒŠˆÈ‰º‚Ì‘S€–Ú‚ÌƒŠƒXƒg‚ğæ“¾
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ã‹ã‚‰æŒ‡å®šãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä»¥ä¸‹ã®å…¨é …ç›®ã®ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 void UserArcUnit::GetItemList(
-	UnicodeString arc_file,	//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString dnam,		//‘ÎÛƒfƒBƒŒƒNƒgƒŠ–¼
-	TStrings *f_lst,		//[o] ƒtƒ@ƒCƒ‹–¼ƒŠƒXƒg
-	TStrings *d_lst)		//[o] (‹ó)ƒfƒBƒŒƒNƒgƒŠ–¼ƒŠƒXƒg
+	UnicodeString arc_file,	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString dnam,		//å¯¾è±¡ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	TStrings *f_lst,		//[o] ãƒ•ã‚¡ã‚¤ãƒ«åãƒªã‚¹ãƒˆ
+	TStrings *d_lst)		//[o] (ç©º)ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåãƒªã‚¹ãƒˆ
 {
+	if (!f_lst && !d_lst) return;
+
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		dnam = !dnam.IsEmpty()? IncludeTrailingPathDelimiter(dnam) : EmptyStr;
 		arc_find_inf inf;
 		if (FindFirstEx(EmptyStr, &inf, true)) {
@@ -1028,32 +1207,32 @@ void UserArcUnit::GetItemList(
 					if (!StartsText(dnam, fnam)) continue;
 					fnam.Delete(1, dnam.Length());
 				}
-				//ƒfƒBƒŒƒNƒgƒŠ
+				//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª
 				if (inf.is_dir || fnam.IsEmpty()) {
 					if (d_lst && d_lst->IndexOf(inf.f_name)==-1) d_lst->Add(inf.f_name);
 				}
-				//ƒtƒ@ƒCƒ‹
+				//ãƒ•ã‚¡ã‚¤ãƒ«
 				else if (f_lst) {
 					f_lst->Add(inf.f_name);
 				}
 			} while (FindNextEx(&inf, true));
 		}
-		CloseArc();
 	}
 }
 
 //---------------------------------------------------------------------------
-//ZIP ƒA[ƒJƒCƒu“à‚É‰æ‘œ‚ª‚ ‚é‚©?
-//  Àsƒtƒ@ƒCƒ‹‚È‚Ç‚ªŠÜ‚Ü‚ê‚Ä‚¢‚éê‡‚Í–³Œø
+//ZIP ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–å†…ã«ç”»åƒãŒã‚ã‚‹ã‹?
+//  å®Ÿè¡Œãƒ•ã‚¡ã‚¤ãƒ«ãªã©ãŒå«ã¾ã‚Œã¦ã„ã‚‹å ´åˆã¯ç„¡åŠ¹
 //---------------------------------------------------------------------------
 bool UserArcUnit::HasZipImg(
-	UnicodeString arc_file,	//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString xlist)	//‘Î‰‰æ‘œŠg’£q
+	UnicodeString arc_file,	//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString xlist)	//å¯¾å¿œç”»åƒæ‹¡å¼µå­
 {
 	if (!test_FileExt(get_extension(arc_file), FEXT_ZIPIMG)) return false;
 
 	bool ret = false;
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		arc_find_inf inf;
 		if (FindFirstEx(EmptyStr, &inf, true)) {
 			arc_func *fp = GetArcFunc(CurType);
@@ -1061,7 +1240,7 @@ bool UserArcUnit::HasZipImg(
 				do {
 					if (!inf.is_dir && !starts_AT(inf.f_name)) {
 						UnicodeString fext = get_extension(inf.f_name);
-						if (test_FileExt(fext, ".exe.com.msi.msu.scr.dll.rll.cpl.ocx")) {
+						if (test_FileExt(fext, L".exe.com.msi.msu.scr.dll.rll.cpl.ocx")) {
 							ret = false;  break;
 						}
 						if (test_FileExt(fext, xlist)) {
@@ -1071,22 +1250,23 @@ bool UserArcUnit::HasZipImg(
 				} while (FindNextEx(&inf, true));
 			}
 		}
-		CloseArc();
 	}
 	return ret;
 }
 
 //---------------------------------------------------------------------------
-//ƒA[ƒJƒCƒuî•ñ‚Ìæ“¾
+//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–æƒ…å ±ã®å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::GetArcInfo(
 	UnicodeString arc_file,
-	int *f_cnt,			//ƒtƒ@ƒCƒ‹”
-	__int64 *org_size,	//Œ³ƒTƒCƒY
-	float *ratio,		//ˆ³k—¦			(default = NULL)
-	bool *is_enc,		//ƒpƒXƒ[ƒh•ÛŒì	(default = NULL)
-	TStringList *lst)	//ƒtƒ@ƒCƒ‹–¼ƒŠƒXƒg	(default = NULL)
+	int *f_cnt,			//ãƒ•ã‚¡ã‚¤ãƒ«æ•°
+	__int64 *org_size,	//å…ƒã‚µã‚¤ã‚º
+	float *ratio,		//åœ§ç¸®ç‡			(default = NULL)
+	bool *is_enc,		//ãƒ‘ã‚¹ãƒ¯ãƒ¼ãƒ‰ä¿è­·	(default = NULL)
+	TStringList *lst)	//ãƒ•ã‚¡ã‚¤ãƒ«åãƒªã‚¹ãƒˆ	(default = NULL)
 {
+	if (!f_cnt || !org_size) return false;
+
 	*f_cnt	  = 0;
 	*org_size = 0;
 	if (ratio)  *ratio	= 0.0;
@@ -1094,9 +1274,10 @@ bool UserArcUnit::GetArcInfo(
 
 	if (arc_file.Length()>=MAX_PATH) return false;
 	if (!OpenArc(arc_file)) return false;
+	ArcCloseGuard close_guard(this);
 	arc_func *fp = GetArcFunc(CurType);  if (!fp) return false;
 
-	bool is_rar_part = (CurType==UARCTYP_RAR)? ContainsText(get_extension(get_base_name(arc_file)), "part") : false;
+	bool is_rar_part = (CurType==UARCTYP_RAR)? ContainsText(get_extension(get_base_name(arc_file)), L"part") : false;
 
 	bool ret = true;
 	__int64 o_size = 0;
@@ -1109,6 +1290,8 @@ bool UserArcUnit::GetArcInfo(
 
 			do {
 				if (!inf.is_dir) {
+					if (inf.f_size<0 || o_size>(std::numeric_limits<__int64>::max)() - inf.f_size)
+						Abort();
 					o_size += inf.f_size;
 					(*f_cnt)++;
 					if (lst) lst->Add(inf.f_name);
@@ -1125,8 +1308,7 @@ bool UserArcUnit::GetArcInfo(
 		ret = false;
 	}
 	CloseArc();
-
-	//ˆ³k—¦‚ÌŒvZ
+	//åœ§ç¸®ç‡ã®è¨ˆç®—
 	if (ret) {
 		__int64 a_size = get_file_size(arc_file);
 		*org_size = o_size;
@@ -1137,30 +1319,31 @@ bool UserArcUnit::GetArcInfo(
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚ğæ“¾
+//ãƒªã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool UserArcUnit::GetArcList(
-	UnicodeString arc_file,		//ƒA[ƒJƒCƒuƒtƒ@ƒCƒ‹–¼
-	UnicodeString cmd,	 		//ƒRƒ}ƒ“ƒh (l ‚Ü‚½‚Í t)
+	UnicodeString arc_file,		//ã‚¢ãƒ¼ã‚«ã‚¤ãƒ–ãƒ•ã‚¡ã‚¤ãƒ«å
+	UnicodeString cmd,	 		//ã‚³ãƒãƒ³ãƒ‰ (l ã¾ãŸã¯ t)
 	TStringList *lst)
 {
-	if (cmd.IsEmpty()) return false;
+	if (!lst || cmd.IsEmpty()) return false;
 
 	int arc_t = GetArcType(arc_file, true);
 	if (arc_t==0) return false;
 
 	arc_func *fp = GetArcFunc(arc_t);
-	if (!fp) return false;
+	if (!fp || !fp->Available || !fp->Command) return false;
 
-	if (arc_t==UARCTYP_CAB || arc_t==UARCTYP_TAR || arc_t==UARCTYP_RAR) cmd = "-" + cmd;
-	cmd += (" " + add_quot_if_spc(arc_file) + " *");
+	if (arc_t==UARCTYP_CAB || arc_t==UARCTYP_TAR || arc_t==UARCTYP_RAR) cmd = L"-" + cmd;
+	cmd += (L" " + add_quot_if_spc(arc_file) + L" *");
 
 	HWND hLastFocus = ::GetFocus();
 
-	ExeCommand(arc_t, fp, cmd, true);
+	int res = ExeCommand(arc_t, fp, cmd, true);
 
-	//¦ RAR ÀsŒã‚ÉƒAƒNƒeƒBƒu‰»‚³‚ê‚È‚¢Œ»Û‚Ì‘Îô
+	//â€» RAR å®Ÿè¡Œå¾Œã«ã‚¢ã‚¯ãƒ†ã‚£ãƒ–åŒ–ã•ã‚Œãªã„ç¾è±¡ã®å¯¾ç­–
 	if (hLastFocus) ::SetFocus(hLastFocus);
+	if (res!=0) return false;
 
 	lst->Text = ResMsg;
 
@@ -1168,13 +1351,14 @@ bool UserArcUnit::GetArcList(
 }
 
 //---------------------------------------------------------------------------
-//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒv‚ğÅVƒtƒ@ƒCƒ‹‚Ì‚à‚Ì‚Éİ’è
+//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—ã‚’æœ€æ–°ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚‚ã®ã«è¨­å®š
 //---------------------------------------------------------------------------
 bool UserArcUnit::SetArcTime(UnicodeString arc_file, bool force)
 {
 	bool ret = false;
 
 	if (OpenArc(arc_file)) {
+		ArcCloseGuard close_guard(this);
 		TDateTime dt = 0.0;
 		arc_find_inf inf;
 		if (FindFirstEx(EmptyStr, &inf, true)) {
@@ -1184,11 +1368,11 @@ bool UserArcUnit::SetArcTime(UnicodeString arc_file, bool force)
 		}
 		CloseArc();
 
-		//ƒ^ƒCƒ€ƒXƒ^ƒ“ƒvİ’è
+		//ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—è¨­å®š
 		if (set_file_age(arc_file, dt, force)) ret = true;
 	}
 
-	ErrMsg = !ret? "ƒ^ƒCƒ€ƒXƒ^ƒ“ƒvİ’è‚É¸”s‚µ‚Ü‚µ‚½" : "";
+	ErrMsg = !ret? L"ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—è¨­å®šã«å¤±æ•—ã—ã¾ã—ãŸ" : L"";
 	return ret;
 }
 //---------------------------------------------------------------------------

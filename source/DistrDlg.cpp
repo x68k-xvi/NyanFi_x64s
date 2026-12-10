@@ -1,21 +1,49 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  U‚è•ª‚¯ƒ_ƒCƒAƒƒO													//
+//  æŒ¯ã‚Šåˆ†ã‘ãƒ€ã‚¤ã‚¢ãƒ­ã‚°													//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
 #include "UserMdl.h"
 #include "DistrDlg.h"
+#include <vector>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TDistributionDlg *DistributionDlg = NULL;
+TDistributionDlg *DistributionDlg = nullptr;
+
+namespace {
+class ProgressScope
+{
+private:
+	SttProgressBar *Bar;
+	bool Finished;
+
+public:
+	ProgressScope(SttProgressBar *bar, const _TCHAR *message)
+		: Bar(bar), Finished(false)
+	{
+		Bar->Begin(message);
+	}
+
+	~ProgressScope()
+	{
+		if (!Finished) Bar->End(EmptyStr, 0);
+	}
+
+	void Finish(const UnicodeString &message)
+	{
+		Finished = true;
+		Bar->End(message);
+	}
+};
+}
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[ˆê——ƒ\[ƒg—p”äŠrŠÖ”
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ä¸€è¦§ã‚½ãƒ¼ãƒˆç”¨æ¯”è¼ƒé–¢æ•°
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼
+//ãƒ•ã‚¡ã‚¤ãƒ«å
 int __fastcall DistrCmp_Name(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString name1 = get_dir_name(get_pre_tab(List->Strings[Index1]));
@@ -23,7 +51,7 @@ int __fastcall DistrCmp_Name(TStringList *List, int Index1, int Index2)
 	return StrCmpLogicalW(name1.c_str(), name2.c_str());
 }
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯æ
+//æŒ¯ã‚Šåˆ†ã‘å…ˆ
 int __fastcall DistrCmp_Dest(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString dst1 = get_post_tab(List->Strings[Index1]);
@@ -33,10 +61,14 @@ int __fastcall DistrCmp_Dest(TStringList *List, int Index1, int Index2)
 }
 
 //---------------------------------------------------------------------------
-// TDistributionDlg ƒNƒ‰ƒX
+// TDistributionDlg ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 __fastcall TDistributionDlg::TDistributionDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	ItemList(nullptr),
+	DistrList(nullptr),
+	  RegTitleWidth(0),
+	  RegMaskWidth(0)
 {
 }
 //---------------------------------------------------------------------------
@@ -46,16 +78,18 @@ void __fastcall TDistributionDlg::FormCreate(TObject *Sender)
 
 	DistrDirEdit->Tag = EDTAG_DST_FMT;
 
-	ItemList  = new TStringList();
-	DistrList = new TStringList();
+	ItemListOwner  = std::make_unique<TStringList>();
+	DistrListOwner = std::make_unique<TStringList>();
+	ItemList  = ItemListOwner.get();
+	DistrList = DistrListOwner.get();
 
 	set_ComboBoxText(SameNameComboBox,
-		_T("‹­§ã‘‚«\n")
-		_T("ÅV‚È‚çã‘‚«\n")
-		_T("ƒXƒLƒbƒv\n")
-		_T("©“®“I‚É–¼‘O‚ğ•ÏX\n"));
+		L"å¼·åˆ¶ä¸Šæ›¸ã\n"
+		L"æœ€æ–°ãªã‚‰ä¸Šæ›¸ã\n"
+		L"ã‚¹ã‚­ãƒƒãƒ—\n"
+		L"è‡ªå‹•çš„ã«åå‰ã‚’å¤‰æ›´\n");
 
-	SttPrgBar = new SttProgressBar(StatusBar1, 2);
+	SttPrgBar = std::make_unique<SttProgressBar>(StatusBar1, 2);
 	SttPrgBar->MsgIndex = 1;
 	ImmediateExe = false;
 }
@@ -64,20 +98,21 @@ void __fastcall TDistributionDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	UnicodeString tit = "U‚è•ª‚¯ - ";
+	UnicodeString tit = L"æŒ¯ã‚Šåˆ†ã‘ - ";
 
-	//“o˜^ƒtƒ@ƒCƒ‹‚ª‚ ‚ê‚Î‚»‚ê‚ğ“Ç‚İ‚Ş
-	DistrFile = to_absolute_name(IniFile->ReadStrGen(_T("DistrDlgFileName"),	DISTR_FILE));
+	//ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ãŒã‚ã‚Œã°ãã‚Œã‚’èª­ã¿è¾¼ã‚€
+	RegEnabled = false;
+	DistrFile = to_absolute_name(IniFile->ReadStrGen(L"DistrDlgFileName",	DISTR_FILE));
 	if (file_exists(DistrFile)) {
-		LoadDistrFile();
+		if (!LoadDistrFile()) DistrDefList->Clear();
 		tit += ExtractFileName(DistrFile);
 	}
 	else {
-		//“o˜^ƒtƒ@ƒCƒ‹‚ª‚È‚¢ê‡A“ñd‹N“®‘¤‚Å‚ÍŒ»“_‚ÌINIƒtƒ@ƒCƒ‹‚©‚çæ“¾
+		//ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ãŒãªã„å ´åˆã€äºŒé‡èµ·å‹•å´ã§ã¯ç¾æ™‚ç‚¹ã®INIãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰å–å¾—
 		if (!IsPrimary) {
-			std::unique_ptr<UsrIniFile> tmp_ini_file(new UsrIniFile(IniFile->FileName));
+			auto tmp_ini_file = std::make_unique<UsrIniFile>(IniFile->FileName);
 			DistrDefList->Clear();
-			tmp_ini_file->LoadListItems("DistrDefList", DistrDefList, 200, false);
+			tmp_ini_file->LoadListItems(L"DistrDefList", DistrDefList, 200, false);
 			RegEnabled = false;
 		}
 		else {
@@ -89,12 +124,13 @@ void __fastcall TDistributionDlg::FormShow(TObject *Sender)
 	Caption = tit;
 	ListListBox->Clear();
 
-	MainPanel->Height			 = IniFile->ReadScaledIntGen( _T("DistrDlgPanelHeight"), 260, this);
-	ListListBox->Width			 = IniFile->ReadScaledIntGen( _T("DistrDlgPrvLstWidth"), 150, this);
-	SameNameComboBox->ItemIndex  = IniFile->ReadIntGen( _T("DistrDlgCopyMode"));
-	CreDistrDirCheckBox->Checked = IniFile->ReadBoolGen(_T("DistrDlgCreDir"),	true);
-	GroupCheckAction->Checked	 = IniFile->ReadBoolGen(_T("DistrDlgGroupChek"));
-	PrvListAction->Checked		 = IniFile->ReadBoolGen(_T("DistrDlgPrvLstFile"));
+	MainPanel->Height			 = IniFile->ReadScaledIntGen( L"DistrDlgPanelHeight", 260, this);
+	ListListBox->Width			 = IniFile->ReadScaledIntGen( L"DistrDlgPrvLstWidth", 150, this);
+	int copy_mode = IniFile->ReadIntGen(L"DistrDlgCopyMode");
+	SameNameComboBox->ItemIndex  = std::min(std::max(copy_mode, 0), SameNameComboBox->Items->Count - 1);
+	CreDistrDirCheckBox->Checked = IniFile->ReadBoolGen(L"DistrDlgCreDir",	true);
+	GroupCheckAction->Checked	 = IniFile->ReadBoolGen(L"DistrDlgGroupChek");
+	PrvListAction->Checked		 = IniFile->ReadBoolGen(L"DistrDlgPrvLstFile");
 
 	set_ListBoxItemHi(RegListBox);
 	set_ListBoxItemHi(ListListBox);
@@ -115,11 +151,13 @@ void __fastcall TDistributionDlg::FormShow(TObject *Sender)
 		ListSplitter->Align   = alRight;
 	}
 
-	InitializeListHeader(PrvListHeader, _T("ƒtƒ@ƒCƒ‹–¼|U‚è•ª‚¯æ"));
-	PrvListHeader->Sections->Items[0]->Width = IniFile->ReadScaledIntGen(_T("DistrDlgPrvHdrW0"), 300, this);
-	PrvListHeader->Sections->Items[1]->Width = ClientWidth - PrvListHeader->Sections->Items[0]->Width;
-	PrvSortMode = IniFile->ReadIntGen(_T("DistrDlgSortMode"));
-	LastDistDir = IniFile->ReadStrGen(_T("DistrDlgLastDir"),	CurPathName);
+	InitializeListHeader(PrvListHeader, L"ãƒ•ã‚¡ã‚¤ãƒ«å|æŒ¯ã‚Šåˆ†ã‘å…ˆ");
+	int header_width = IniFile->ReadScaledIntGen(L"DistrDlgPrvHdrW0", 300, this);
+	PrvListHeader->Sections->Items[0]->Width = std::min(std::max(header_width, 0), ClientWidth);
+	PrvListHeader->Sections->Items[1]->Width =
+		std::max(ClientWidth - PrvListHeader->Sections->Items[0]->Width, 0);
+	PrvSortMode = std::min(std::max(IniFile->ReadIntGen(L"DistrDlgSortMode"), 0), 1);
+	LastDistDir = IniFile->ReadStrGen(L"DistrDlgLastDir",	CurPathName);
 
 	AssignScaledFont(StatusBar1, SttBarFont);
 
@@ -137,10 +175,12 @@ void __fastcall TDistributionDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::WmFormShowed(TMessage &msg)
 {
+	if (!Visible) return;
+
 	Repaint();
 	UpdatePreview();
 
-	//’¼‚¿‚ÉÀs
+	//ç›´ã¡ã«å®Ÿè¡Œ
 	if (ImmediateExe) {
 		ImmediateExe = false;
 		ModalResult  = mrOk;
@@ -159,39 +199,31 @@ void __fastcall TDistributionDlg::FormClose(TObject *Sender, TCloseAction &Actio
 
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteScaledIntGen( _T("DistrDlgPanelHeight"),	MainPanel->Height, this);
-	IniFile->WriteScaledIntGen( _T("DistrDlgPrvLstWidth"),	ListListBox->Width, this);
-	IniFile->WriteIntGen( _T("DistrDlgCopyMode"),		SameNameComboBox);
-	IniFile->WriteBoolGen(_T("DistrDlgCreDir"),			CreDistrDirCheckBox);
-	IniFile->WriteBoolGen(_T("DistrDlgGroupChek"),		GroupCheckAction);
-	IniFile->WriteBoolGen(_T("DistrDlgPrvLstFile"),		PrvListAction);
-	IniFile->WriteScaledIntGen(_T("DistrDlgPrvHdrW0"),	PrvListHeader->Sections->Items[0]->Width, this);
-	IniFile->WriteIntGen( _T("DistrDlgSortMode"),		PrvSortMode);
-	IniFile->WriteStrGen( _T("DistrDlgLastDir"),		LastDistDir);
+	IniFile->WriteScaledIntGen( L"DistrDlgPanelHeight",	MainPanel->Height, this);
+	IniFile->WriteScaledIntGen( L"DistrDlgPrvLstWidth",	ListListBox->Width, this);
+	IniFile->WriteIntGen( L"DistrDlgCopyMode",		SameNameComboBox);
+	IniFile->WriteBoolGen(L"DistrDlgCreDir",		CreDistrDirCheckBox);
+	IniFile->WriteBoolGen(L"DistrDlgGroupChek",		GroupCheckAction);
+	IniFile->WriteBoolGen(L"DistrDlgPrvLstFile",	PrvListAction);
+	IniFile->WriteScaledIntGen(L"DistrDlgPrvHdrW0",	PrvListHeader->Sections->Items[0]->Width, this);
+	IniFile->WriteIntGen( L"DistrDlgSortMode",		PrvSortMode);
+	IniFile->WriteStrGen( L"DistrDlgLastDir",		LastDistDir);
 
-	//“o˜^ƒtƒ@ƒCƒ‹‚ª‚ ‚ê‚Î‚»‚ê‚ğXV
+	//ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ãŒã‚ã‚Œã°ãã‚Œã‚’æ›´æ–°
 	if (file_exists(DistrFile)) {
-		SaveDistrFile();
+		if (RegEnabled) SaveDistrFile();
 	}
-	//“o˜^ƒtƒ@ƒCƒ‹‚ª‚È‚¢ê‡AƒƒCƒ“‘¤‚Å‚ÍINIƒtƒ@ƒCƒ‹‚É•Û‘¶
+	//ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ãŒãªã„å ´åˆã€ãƒ¡ã‚¤ãƒ³å´ã§ã¯INIãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 	else if (IsPrimary) {
 		SaveOptions();
 		UpdateIniFile(IniFile);
 	}
 }
 //---------------------------------------------------------------------------
-void __fastcall TDistributionDlg::FormDestroy(TObject *Sender)
-{
-	delete ItemList;
-	delete DistrList;
-
-	delete SttPrgBar;
-}
-
-//---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::FormResize(TObject *Sender)
 {
-	PrvListHeader->Sections->Items[1]->Width = ClientWidth - PrvListHeader->Sections->Items[0]->Width;
+	PrvListHeader->Sections->Items[1]->Width =
+		std::max(ClientWidth - PrvListHeader->Sections->Items[0]->Width, 0);
 	PrvListBox->Invalidate();
 }
 
@@ -201,9 +233,9 @@ void __fastcall TDistributionDlg::FormKeyDown(TObject *Sender, WORD &Key, TShift
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚Ì•`‰æ
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
-//“o˜^“à—e‚ğƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä
+//ç™»éŒ²å†…å®¹ã‚’ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::AssignRegListBox()
 {
@@ -211,36 +243,54 @@ void __fastcall TDistributionDlg::AssignRegListBox()
 	lp->Tag = RegEnabled? 0 : LBTAG_OPT_INHI;
 	lp->Items->Assign(DistrDefList);
 	for (int i=0; i<lp->Count; i++) {
-		//ƒ^ƒCƒgƒ‹,—LŒø,ƒ}ƒXƒN,U‚è•ª‚¯æ
+		//ã‚¿ã‚¤ãƒˆãƒ«,æœ‰åŠ¹,ãƒã‚¹ã‚¯,æŒ¯ã‚Šåˆ†ã‘å…ˆ
 		lp->Checked[i] = equal_1(get_csv_item(lp->Items->Strings[i], 1));
 	}
 	lp->ItemIndex = -1;
+	UpdateRegColumnWidths();
 }
 
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚Ì“Ç‚İ‚İ
+void __fastcall TDistributionDlg::UpdateRegColumnWidths()
+{
+	TCheckListBox *lp = RegListBox;
+	TCanvas *cv = lp->Canvas;
+	cv->Font->Assign(lp->Font);
+
+	RegTitleWidth = SCALED_THIS(50);
+	RegMaskWidth = SCALED_THIS(100);
+	for (int i=0; i<lp->Count; i++) {
+		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[i], DISTRLS_CSVITMCNT, true);
+		RegTitleWidth = std::max(cv->TextWidth(itm_buf[0]), RegTitleWidth);
+		if (!starts_AT(itm_buf[2]))
+			RegMaskWidth = std::max(cv->TextWidth(itm_buf[2]), RegMaskWidth);
+	}
+}
+
+//---------------------------------------------------------------------------
+//æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿è¾¼ã¿
 //---------------------------------------------------------------------------
 bool __fastcall TDistributionDlg::LoadDistrFile()
 {
-	std::unique_ptr<UsrIniFile> distr_file(new UsrIniFile(DistrFile));
-	if (distr_file->SectionList->Count==1 && distr_file->SectionExists("DistrDefList")) {
+	auto distr_file = std::make_unique<UsrIniFile>(DistrFile);
+	if (distr_file->SectionList->Count==1 && distr_file->SectionExists(L"DistrDefList")) {
 		DistrDefList->Clear();
-		distr_file->LoadListItems("DistrDefList", DistrDefList, 200, false);
+		distr_file->LoadListItems(L"DistrDefList", DistrDefList, 200, false);
 		RegEnabled = true;
-		IniFile->WriteStrGen(_T("DistrDlgFileName"), to_relative_name(DistrFile));
+		IniFile->WriteStrGen(L"DistrDlgFileName", to_relative_name(DistrFile));
 		return true;
 	}
 
-	msgbox_ERR("•s³‚ÈU‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚Å‚·B");
+	msgbox_ERR(L"ä¸æ­£ãªæŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã§ã™ã€‚");
 	return false;
 }
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚Ì•Û‘¶
+//æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã®ä¿å­˜
 //---------------------------------------------------------------------------
 bool __fastcall TDistributionDlg::SaveDistrFile()
 {
-	std::unique_ptr<UsrIniFile> distr_file(new UsrIniFile(DistrFile));
-	distr_file->SaveListItems("DistrDefList", DistrDefList, 200);
+	auto distr_file = std::make_unique<UsrIniFile>(DistrFile);
+	distr_file->SaveListItems(L"DistrDefList", DistrDefList, 200);
 	if (distr_file->UpdateFile()) return true;
 
 	msgbox_ERR(USTR_FaildSave);
@@ -248,7 +298,7 @@ bool __fastcall TDistributionDlg::SaveDistrFile()
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[‚Ìƒwƒbƒ_
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®ãƒ˜ãƒƒãƒ€
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::PrvListHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -259,13 +309,15 @@ void __fastcall TDistributionDlg::PrvListHeaderDrawSection(THeaderControl *Heade
 void __fastcall TDistributionDlg::PrvListHeaderSectionResize(THeaderControl *HeaderControl,
 	THeaderSection *Section)
 {
-	PrvListHeader->Sections->Items[1]->Width = ClientWidth - PrvListHeader->Sections->Items[0]->Width;
+	PrvListHeader->Sections->Items[1]->Width =
+		std::max(ClientWidth - PrvListHeader->Sections->Items[0]->Width, 0);
 	PrvListBox->Invalidate();
 }
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::PrvListHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
+	if (Section==nullptr || Section->Index<0 || Section->Index>1) return;
 	PrvSortMode = Section->Index;
 	PrvListHeader->Invalidate();
 	DistrList->CustomSort((PrvSortMode==1)? DistrCmp_Dest : DistrCmp_Name);
@@ -273,14 +325,14 @@ void __fastcall TDistributionDlg::PrvListHeaderSectionClick(THeaderControl *Head
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[•\¦‚ÌXV
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼è¡¨ç¤ºã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 {
 	SkipCount = 0;
 
 	StatusBar1->Panels->Items[0]->Text =
-		UnicodeString().sprintf(_T("“o˜^:%u/%u"), get_CheckListCount(RegListBox), RegListBox->Count);
+		UnicodeString().sprintf(L"ç™»éŒ²:%u/%u", get_CheckListCount(RegListBox), RegListBox->Count);
 
 	if (!upd) return;
 
@@ -292,20 +344,19 @@ void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 
 	UnicodeString tmp;
 
-	cursor_HourGlass();
-	SttPrgBar->Begin(_T("ŒŸõ’†..."));
+	ProgressScope progress(SttPrgBar.get(), L"æ¤œç´¢ä¸­...");
 
-	//“K—pƒ‹[ƒ‹‚Ì’Šo
+	//é©ç”¨ãƒ«ãƒ¼ãƒ«ã®æŠ½å‡º
 	TCheckListBox *cp = RegListBox;
-	std::unique_ptr<TList> def_lst(new TList());
+	std::vector<def_rec> def_list;
 	for (int i=0; i<cp->Count; i++) {
 		if (!cp->Checked[i]) continue;
 		TStringDynArray itm_buf = get_csv_array(cp->Items->Strings[i], DISTRLS_CSVITMCNT, true);
 		UnicodeString mask = itm_buf[2];
 		UnicodeString dnam = itm_buf[3];
-		//ƒŠƒXƒgƒtƒ@ƒCƒ‹
+		//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«
 		if (remove_top_AT(mask)) {
-			std::unique_ptr<TStringList> fbuf(new TStringList());
+			auto fbuf = std::make_unique<TStringList>();
 			if (load_text_ex(to_absolute_name(mask), fbuf.get())==0) continue;
 			for (int j=0; j<fbuf->Count; j++) {
 				TStringDynArray l_buf = split_strings_tab(fbuf->Strings[j]);
@@ -318,30 +369,22 @@ void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 						l_mask = exclude_top_end(l_mask);
 						if (!chk_RegExPtn(l_mask)) continue;
 					}
-					def_rec *dp = new def_rec;
-					dp->mask = l_mask;
-					dp->dnam = l_dnam;
-					dp->is_regex = is_regex;
-					def_lst->Add((void*)dp);
+					def_list.push_back(def_rec{l_mask, l_dnam, is_regex});
 				}
 			}
 		}
-		//’Êí€–Ú
+		//é€šå¸¸é …ç›®
 		else {
 			bool is_regex = is_regex_slash(mask);
 			if (is_regex) {
 				mask = exclude_top_end(mask);
 				if (!chk_RegExPtn(mask)) continue;
 			}
-			def_rec *dp = new def_rec;
-			dp->mask = mask;
-			dp->dnam = dnam;
-			dp->is_regex = is_regex;
-			def_lst->Add((void*)dp);
+			def_list.push_back(def_rec{mask, dnam, is_regex});
 		}
 	}
 
-	//ƒŠƒXƒg‚ğƒNƒŠƒA
+	//ãƒªã‚¹ãƒˆã‚’ã‚¯ãƒªã‚¢
 	TListBox *lp = PrvListBox;
 	lp->Count = 0;
 	TStringList *lst = DistrList;
@@ -350,6 +393,7 @@ void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 	int m_cnt = 0;
 	int f_cnt = 0;
 	int d_cnt = 0;
+	TRegExOptions opt; opt << roIgnoreCase;
 	for (int i=0; i<ItemList->Count; i++) {
 		SttPrgBar->SetPosI(i, ItemList->Count);
 
@@ -357,29 +401,27 @@ void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 		UnicodeString pnam = ExtractFilePath(fnam);
 		UnicodeString nnam = get_dir_name(fnam);
 
-		TRegExOptions opt; opt << roIgnoreCase;
-		for (int j=0; j<def_lst->Count; j++) {
-			def_rec *dp = (def_rec*)def_lst->Items[j];
-			UnicodeString dnam = dp->dnam;
-			//³‹K•\Œ»
-			if (dp->is_regex) {
-				TMatch mt = TRegEx::Match(nnam, dp->mask, opt);
+		for (const auto &def : def_list) {
+			UnicodeString dnam = def.dnam;
+			//æ­£è¦è¡¨ç¾
+			if (def.is_regex) {
+				TMatch mt = TRegEx::Match(nnam, def.mask, opt);
 				if (!mt.Success) continue;
-				//\1,\2...‚ğ’uŠ·
-				for (int k=1; k<mt.Groups.Count; k++) {
+				//\1,\2...ã‚’ç½®æ›
+				// \1 ãŒ \10 ã®ä¸€éƒ¨ã«å…ˆã«ä¸€è‡´ã—ãªã„ã‚ˆã†ã€å¤§ãã„ç•ªå·ã‹ã‚‰ç½®æ›ã™ã‚‹
+				for (int k=mt.Groups.Count - 1; k>=1; k--) {
 					if (mt.Groups.Item[k].Success) {
-						UnicodeString v = mt.Groups.Item[k].Value;
-						dnam = ReplaceStr(dnam, tmp.sprintf(_T("\\%u"), k), mt.Groups.Item[k].Value);
+						dnam = ReplaceStr(dnam, tmp.sprintf(L"\\%u", k), mt.Groups.Item[k].Value);
 					}
 				}
 			}
-			//ƒ}ƒXƒNƒ}ƒbƒ`
-			else if (!str_match(dp->mask, nnam)) {
+			//ãƒã‚¹ã‚¯ãƒãƒƒãƒ
+			else if (!str_match(def.mask, nnam)) {
 				continue;
 			}
 
 			dnam = format_FileName(dnam, ExcludeTrailingPathDelimiter(fnam));
-			lst->Add(tmp.sprintf(_T("%s\t%s"), fnam.c_str(), dnam.c_str()));
+			lst->Add(tmp.sprintf(L"%s\t%s", fnam.c_str(), dnam.c_str()));
 			UnicodeString anam = IncludeTrailingPathDelimiter(dnam.IsEmpty()? OppPath : to_absolute_name(dnam, OppPath));
 			m_cnt++;
 			if (SameText(pnam, anam) || (!CreDistrDirCheckBox->Checked && !dir_exists(anam)))
@@ -392,37 +434,27 @@ void __fastcall TDistributionDlg::UpdatePreview(bool upd)
 		}
 	}
 
-	for (int i=0; i<def_lst->Count; i++) delete (def_rec*)def_lst->Items[i];
+	//ã‚½ãƒ¼ãƒˆçŠ¶æ…‹ã‚’ç¶­æŒã—ã¦ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦(ä»®æƒ³)
+	lst->CustomSort((PrvSortMode==1)? DistrCmp_Dest : DistrCmp_Name);
+	lp->Count = lst->Count;
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä(‰¼‘z)
-	lp->Count = DistrList->Count;
-
-	//ó‘Ô•\¦
-	tmp.sprintf(_T("ƒ}ƒbƒ`:%u/%u (%u Dirs/ %u Files"), m_cnt, ItemList->Count, d_cnt, f_cnt);
-	if (SkipCount>0) tmp.cat_sprintf(_T("  Skip:%u"), SkipCount);
-	tmp += ")";
-	SttPrgBar->End(tmp);
-
-	cursor_Default();
+	//çŠ¶æ…‹è¡¨ç¤º
+	tmp.sprintf(L"ãƒãƒƒãƒ:%u/%u (%u Dirs/ %u Files", m_cnt, ItemList->Count, d_cnt, f_cnt);
+	if (SkipCount>0) tmp.cat_sprintf(L"  Skip:%u", SkipCount);
+	tmp += L")";
+	progress.Finish(tmp);
 }
 
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯’è‹`ƒŠƒXƒg‚Ì•`‰æ
+//æŒ¯ã‚Šåˆ†ã‘å®šç¾©ãƒªã‚¹ãƒˆã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::RegListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TCheckListBox *lp = (TCheckListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
-
-	int w_tit = SCALED_THIS(50);
-	int w_msk = SCALED_THIS(100);
-	for (int i=0; i<lp->Count; i++) {
-		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[i], DISTRLS_CSVITMCNT, true);
-		w_tit = std::max(cv->TextWidth(itm_buf[0]), w_tit);
-		if (!starts_AT(itm_buf[2])) w_msk = std::max(cv->TextWidth(itm_buf[2]), w_msk);
-	}
 
 	TStringDynArray cur_buf = get_csv_array(lp->Items->Strings[Index], DISTRLS_CSVITMCNT, true);
 
@@ -432,22 +464,22 @@ void __fastcall TDistributionDlg::RegListBoxDrawItem(TWinControl *Control, int I
 	int xp = Rect.Left + SCALED_THIS(4);
 	int yp = Rect.Top  + get_TopMargin(cv);
 	cv->Font->Color = get_TextColor(State.Contains(odSelected));
-	cv->TextOut(xp, yp, cur_buf[0]);	xp += w_tit + SCALED_THIS(8);
-	cv->TextOut(xp, yp, cur_buf[2]);	xp += w_msk + SCALED_THIS(4);
+	cv->TextOut(xp, yp, cur_buf[0]);	xp += RegTitleWidth + SCALED_THIS(8);
+	cv->TextOut(xp, yp, cur_buf[2]);	xp += RegMaskWidth + SCALED_THIS(4);
 	if (!starts_AT(cur_buf[2])) {
-		out_Text(cv, xp, yp, _T("¨"));	xp += cv->TextWidth("¨") + SCALED_THIS(4);
+		out_Text(cv, xp, yp, L"â†’");	xp += cv->TextWidth(L"â†’") + SCALED_THIS(4);
 		cv->TextOut(xp, yp, cur_buf[3]);
 	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::RegListBoxClickCheck(TObject *Sender)
 {
-	//ƒ`ƒFƒbƒNó‘Ô‚ğ”½‰f
+	//ãƒã‚§ãƒƒã‚¯çŠ¶æ…‹ã‚’åæ˜ 
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		UpdateListItem(idx);
-		//“¯ˆêƒ^ƒCƒgƒ‹‚ğ“¯‚Éƒ`ƒFƒbƒN
+		//åŒä¸€ã‚¿ã‚¤ãƒˆãƒ«ã‚’åŒæ™‚ã«ãƒã‚§ãƒƒã‚¯
 		if (GroupCheckAction->Checked) {
 			TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[idx], DISTRLS_CSVITMCNT, true);
 			UnicodeString tit = itm_buf[0];
@@ -469,13 +501,13 @@ void __fastcall TDistributionDlg::RegListBoxClick(TObject *Sender)
 {
 	TCheckListBox *cp = RegListBox;
 	int idx = cp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<cp->Count) {
 		TStringDynArray itm_buf = get_csv_array(cp->Items->Strings[idx], DISTRLS_CSVITMCNT, true);
 		TitleEdit->Text 	= itm_buf[0];
 		DistrMaskEdit->Text = itm_buf[2];
 		DistrDirEdit->Text	= itm_buf[3];
 
-		//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚ÌƒvƒŒƒrƒ…[
+		//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼
 		TListBox *lp = ListListBox;
 		lp->Clear();
 		if (lp->Visible) {
@@ -484,7 +516,7 @@ void __fastcall TDistributionDlg::RegListBoxClick(TObject *Sender)
 				try {
 					lnam = to_absolute_name(lnam);
 					if (file_exists(lnam)) {
-						std::unique_ptr<TStringList> fbuf(new TStringList());
+						auto fbuf = std::make_unique<TStringList>();
 						if (load_text_ex(lnam, fbuf.get())!=0) {
 							lp->Items->Assign(fbuf.get());
 							int ok_cnt = 0;
@@ -495,14 +527,14 @@ void __fastcall TDistributionDlg::RegListBoxClick(TObject *Sender)
 								if (split_strings_tab(lbuf).Length==2) ok_cnt++; else ng_cnt++;
 							}
 							if (ng_cnt>0)
-								TextAbort(_T("ƒŠƒXƒgƒtƒ@ƒCƒ‹‚Ì‘®‚ªŠÔˆá‚Á‚Ä‚¢‚Ü‚·B\n")
-										  _T("ƒ}ƒXƒN/ƒpƒ^[ƒ“‚ÆU‚è•ª‚¯æ‚ğƒ^ƒu‚Å‹æØ‚Á‚Ä‹Lq‚µ‚Ä‚­‚¾‚³‚¢B"));
+								TextAbort(L"ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®æ›¸å¼ãŒé–“é•ã£ã¦ã„ã¾ã™ã€‚\n"
+										  L"ãƒã‚¹ã‚¯/ãƒ‘ã‚¿ãƒ¼ãƒ³ã¨æŒ¯ã‚Šåˆ†ã‘å…ˆã‚’ã‚¿ãƒ–ã§åŒºåˆ‡ã£ã¦è¨˜è¿°ã—ã¦ãã ã•ã„ã€‚");
 							else if (ok_cnt==0)
-								TextAbort(_T("ƒŠƒXƒgƒtƒ@ƒCƒ‹‚É—LŒø‚È“o˜^“à—e‚ª‚ ‚è‚Ü‚¹‚ñB"));
+								TextAbort(L"ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã«æœ‰åŠ¹ãªç™»éŒ²å†…å®¹ãŒã‚ã‚Šã¾ã›ã‚“ã€‚");
 						}
 						else UserAbort(USTR_FaildLoad);
 					}
-					else throw EAbort(LoadUsrMsg(USTR_NotFound, _T("ƒŠƒXƒgƒtƒ@ƒCƒ‹")));
+					else throw EAbort(LoadUsrMsg(USTR_NotFound, L"ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«"));
 				}
 				catch (EAbort &e) {
 					lp->EndDrag(false);
@@ -523,7 +555,7 @@ void __fastcall TDistributionDlg::RegListBoxKeyDown(TObject *Sender, WORD &Key, 
 	int last_idx = lp->ItemIndex;
 	bool handled = true;
 	if		(ExeCmdListBox(lp, cmd_F))				;
-	else if (SameText(cmd_F, "FileEdit"))			EditListAction->Execute();
+	else if (SameText(cmd_F, L"FileEdit"))			EditListAction->Execute();
 	else if (equal_DEL(KeyStr)) 					DelRegAction->Execute();
 	else if (UserModule->ListBoxOpeItem(KeyStr))	;
 	else if (ListListBox->Visible && is_ToRightOpe(KeyStr, cmd_F))
@@ -536,12 +568,13 @@ void __fastcall TDistributionDlg::RegListBoxKeyDown(TObject *Sender, WORD &Key, 
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚ÌƒvƒŒƒrƒ…[‚ğ•`‰æ
+//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã‚’æç”»
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::ListListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 	TCanvas  *cv = lp->Canvas;
 
 	SetHighlight(cv, State.Contains(odSelected));
@@ -564,7 +597,7 @@ void __fastcall TDistributionDlg::ListListBoxKeyDown(TObject *Sender, WORD &Key,
 
 	bool handled = true;
 	if		(ExeCmdListBox(lp, cmd_F))		;
-	else if (SameText(cmd_F, "FileEdit"))	EditListAction->Execute();
+	else if (SameText(cmd_F, L"FileEdit"))	EditListAction->Execute();
 	else if (is_ToLeftOpe(KeyStr, cmd_F))	RegListBox->SetFocus();
 	else handled = false;
 
@@ -572,12 +605,13 @@ void __fastcall TDistributionDlg::ListListBoxKeyDown(TObject *Sender, WORD &Key,
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒrƒ…[‚Ì•`‰æ
+//ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::PrvListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	int xp = Rect.Left + SCALED_THIS(4);
@@ -597,8 +631,8 @@ void __fastcall TDistributionDlg::PrvListBoxDrawItem(TWinControl *Control, int I
 	int wd = sp->Items[0]->Width;
 	cv->TextOut(xp, yp, minimize_str(fnam, cv, wd, OmitEndOfName));
 	xp += wd + SCALED_THIS(4);
-	out_Text(cv, xp, yp, _T("¨"));
-	xp += cv->TextWidth("¨") + SCALED_THIS(4);
+	out_Text(cv, xp, yp, L"â†’");
+	xp += cv->TextWidth(L"â†’") + SCALED_THIS(4);
 
 	cv->Font->Color = (SameText(pnam, anam) || (!CreDistrDirCheckBox->Checked && !dir_exists(anam)))? col_Error : get_TextColor();
 	cv->TextOut(xp, yp, yen_to_delimiter(dnam));
@@ -612,7 +646,7 @@ void __fastcall TDistributionDlg::PrvListBoxData(TWinControl *Control, int Index
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::PrvListBoxDblClick(TObject *Sender)
 {
-	//ŠY“–‚·‚é“o˜^€–Ú‚ğŒŸõ
+	//è©²å½“ã™ã‚‹ç™»éŒ²é …ç›®ã‚’æ¤œç´¢
 	UnicodeString nnam = get_dir_name(get_pre_tab(ListBoxGetStr(PrvListBox)));
 	if (!nnam.IsEmpty()) {
 		TCheckListBox *cp = RegListBox;
@@ -620,10 +654,10 @@ void __fastcall TDistributionDlg::PrvListBoxDblClick(TObject *Sender)
 		for (int i=0; i<cp->Count && cp->ItemIndex==-1; i++) {
 			if (!cp->Checked[i]) continue;
 			UnicodeString mask = get_csv_item(cp->Items->Strings[i], 2);
-			//ƒŠƒXƒgƒtƒ@ƒCƒ‹
+			//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«
 			if (remove_top_AT(mask)) {
 				UnicodeString lnam = to_absolute_name(mask);
-				std::unique_ptr<TStringList> fbuf(new TStringList());
+				auto fbuf = std::make_unique<TStringList>();
 				if (load_text_ex(lnam, fbuf.get())!=0) {
 					for (int j=0; j<fbuf->Count; j++) {
 						TStringDynArray l_buf = split_strings_tab(fbuf->Strings[j]);
@@ -636,7 +670,7 @@ void __fastcall TDistributionDlg::PrvListBoxDblClick(TObject *Sender)
 					}
 				}
 			}
-			//’Êí€–Ú
+			//é€šå¸¸é …ç›®
 			else if (MatchRegMask(mask, nnam)) {
 				cp->ItemIndex = i;
 				RegListBoxClick(NULL);
@@ -645,11 +679,11 @@ void __fastcall TDistributionDlg::PrvListBoxDblClick(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚ªƒ}ƒXƒN‚Éƒ}ƒbƒ`‚·‚é‚©?
+//ãƒ•ã‚¡ã‚¤ãƒ«åãŒãƒã‚¹ã‚¯ã«ãƒãƒƒãƒã™ã‚‹ã‹?
 //---------------------------------------------------------------------------
 bool __fastcall TDistributionDlg::MatchRegMask(
-	UnicodeString mask,		//ƒ}ƒXƒN
-	UnicodeString nnam)		//ƒtƒ@ƒCƒ‹–¼
+	UnicodeString mask,		//ãƒã‚¹ã‚¯
+	const UnicodeString &nnam)	//ãƒ•ã‚¡ã‚¤ãƒ«å
 {
 	if (is_regex_slash(mask)) {
 		mask = exclude_top_end(mask);
@@ -662,13 +696,14 @@ bool __fastcall TDistributionDlg::MatchRegMask(
 }
 
 //---------------------------------------------------------------------------
-//ƒ`ƒFƒbƒNó‘Ô‚ğƒf[ƒ^‚É”½‰f
+//ãƒã‚§ãƒƒã‚¯çŠ¶æ…‹ã‚’ãƒ‡ãƒ¼ã‚¿ã«åæ˜ 
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::UpdateListItem(int idx)
 {
 	TCheckListBox *lp = RegListBox;
+	if (idx<0 || idx>=lp->Count) return;
 	TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[idx], DISTRLS_CSVITMCNT, true);
-	itm_buf[1].sprintf(_T("%s"), lp->Checked[idx]? _T("1") : _T("0"));
+	itm_buf[1].sprintf(L"%s", lp->Checked[idx]? L"1" : L"0");
 	lp->Items->Strings[idx] = make_csv_rec_str(itm_buf);
 }
 
@@ -685,30 +720,33 @@ void __fastcall TDistributionDlg::CheckBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//“o˜^€–Ú•¶š—ñ‚ğì¬
+//ç™»éŒ²é …ç›®æ–‡å­—åˆ—ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TDistributionDlg::MakeRegItem(int idx)
 {
-	return (UnicodeString().cat_sprintf(_T("%s,\"%u\",%s,%s"),
+	bool checked = (idx>=0 && idx<RegListBox->Count && RegListBox->Checked[idx]);
+	return (UnicodeString().cat_sprintf(L"%s,\"%u\",%s,%s",
 				make_csv_str(TitleEdit->Text).c_str(),
-				((idx!=-1 && RegListBox->Checked[idx])? 1 : 0),
+				(checked? 1 : 0),
 				make_csv_str(DistrMaskEdit->Text).c_str(),
 				make_csv_str(!starts_AT(DistrMaskEdit->Text)? DistrDirEdit->Text : EmptyStr).c_str()));
 }
 
 //---------------------------------------------------------------------------
-//“o˜^
+//ç™»éŒ²
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::AddRegActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
+	UnicodeString dnam = starts_AT(DistrMaskEdit->Text)? EmptyStr : DistrDirEdit->Text;
 	bool found = false;
 	for (int i=0; i<lp->Count && !found; i++) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[i], DISTRLS_CSVITMCNT, true);
-		found = (SameText(DistrMaskEdit->Text, itm_buf[2]) && SameText(DistrDirEdit->Text, itm_buf[3]));
+		found = (SameText(DistrMaskEdit->Text, itm_buf[2]) && SameText(dnam, itm_buf[3]));
 	}
 	if (!found) {
 		lp->ItemIndex = lp->Items->Add(MakeRegItem());
+		UpdateRegColumnWidths();
 		UpdatePreview();
 	}
 	else {
@@ -733,27 +771,29 @@ void __fastcall TDistributionDlg::AddRegActionUpdate(TObject *Sender)
 		(RegEnabled && !TitleEdit->Text.IsEmpty() && !mask.IsEmpty() && !regex_ng && !lstfl_ng && RegListBox->Count<200);	//***
 }
 //---------------------------------------------------------------------------
-//•ÏX
+//å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::ChgRegActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		lp->Items->Strings[idx] = MakeRegItem(idx);
+		UpdateRegColumnWidths();
 		UpdatePreview(lp->Checked[idx]);
 	}
 }
 //---------------------------------------------------------------------------
-//íœ
+//å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::DelRegActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		bool is_chk = lp->Checked[idx];
 		delete_ListItem(RegListBox);
+		UpdateRegColumnWidths();
 		if (is_chk) RegListBoxClick(NULL);
 		UpdatePreview(is_chk);
 	}
@@ -761,23 +801,31 @@ void __fastcall TDistributionDlg::DelRegActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::ChgRegActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (RegEnabled && RegListBox->ItemIndex!=-1);
+	UnicodeString mask = DistrMaskEdit->Text;
+	bool regex_ng = (is_regex_slash(mask) && !chk_RegExPtn(exclude_top_end(mask)));
+	bool is_lstfl = starts_AT(mask);
+	bool lstfl_ng = is_lstfl? !file_exists(to_absolute_name(get_tkn_r(mask, '@'))) : false;
+
+	((TAction*)Sender)->Enabled = (RegEnabled && RegListBox->ItemIndex>=0
+		&& RegListBox->ItemIndex<RegListBox->Count
+		&& !TitleEdit->Text.IsEmpty() && !mask.IsEmpty() && !regex_ng && !lstfl_ng);
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚Ì•ÒW
+//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ç·¨é›†
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::EditListActionExecute(TObject *Sender)
 {
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	if (idx!=-1) {
+	if (idx>=0 && idx<lp->Count) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[idx], DISTRLS_CSVITMCNT, true);
 		UnicodeString lnam = itm_buf[2];
 		if (remove_top_AT(lnam)) {
 			lnam = to_absolute_name(lnam);
 			if (file_exists(lnam)) {
-				open_by_TextEditor(lnam, ListListBox->Focused()? ListListBox->ItemIndex + 1 : 1);
+				int line = ListListBox->Focused()? std::max(ListListBox->ItemIndex + 1, 1) : 1;
+				open_by_TextEditor(lnam, line);
 			}
 		}
 	}
@@ -788,7 +836,7 @@ void __fastcall TDistributionDlg::EditListActionUpdate(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 	TCheckListBox *lp = RegListBox;
 	int idx = lp->ItemIndex;
-	ap->Enabled = (idx!=-1);
+	ap->Enabled = (idx>=0 && idx<lp->Count);
 	if (ap->Enabled) {
 		TStringDynArray itm_buf = get_csv_array(lp->Items->Strings[idx], DISTRLS_CSVITMCNT, true);
 		UnicodeString lnam = itm_buf[2];
@@ -796,28 +844,28 @@ void __fastcall TDistributionDlg::EditListActionUpdate(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚ÌQÆ
+//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::RefListBtnClick(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒŠƒXƒgƒtƒ@ƒCƒ‹‚Ìw’è"), F_FILTER_TXT, NULL);
+	UserModule->PrepareOpenDlg(L"ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®æŒ‡å®š", F_FILTER_TXT, NULL);
 	UnicodeString fnam;
 	if (UserModule->OpenDlgToStr(fnam, true)) {
-		DistrMaskEdit->Text = "@" + fnam;
+		DistrMaskEdit->Text = L"@" + fnam;
 		DistrDirEdit->Text	= EmptyStr;
 	}
 }
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯æ‚ÌQÆ
+//æŒ¯ã‚Šåˆ†ã‘å…ˆã®å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::RefDirButtonClick(TObject *Sender)
 {
-	if (UserModule->SelectDirEx(_T("U‚è•ª‚¯æ"), LastDistDir))
-		DistrDirEdit->Text = ReplaceStr(ExcludeTrailingPathDelimiter(LastDistDir), "\\", "\\\\");
+	if (UserModule->SelectDirEx(L"æŒ¯ã‚Šåˆ†ã‘å…ˆ", LastDistDir))
+		DistrDirEdit->Text = ReplaceStr(ExcludeTrailingPathDelimiter(LastDistDir), L"\\", L"\\\\");
 }
 
 //---------------------------------------------------------------------------
-//“o˜^€–Ú‚ÌŒŸõ
+//ç™»éŒ²é …ç›®ã®æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TDistributionDlg::MatchRegItem(int idx)
 {
@@ -846,7 +894,7 @@ void __fastcall TDistributionDlg::FindEditKeyDown(TObject *Sender, WORD &Key, TS
 	else if (Key==VK_DOWN)	{ FindDownAction->Execute();	Key = 0; }
 }
 //---------------------------------------------------------------------------
-//‰º•ûŒü‚ÉŒŸõ
+//ä¸‹æ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::FindDownActionExecute(TObject *Sender)
 {
@@ -868,7 +916,7 @@ void __fastcall TDistributionDlg::FindDownActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = (idx!=-1 && idx>lp->ItemIndex);
 }
 //---------------------------------------------------------------------------
-//ã•ûŒü‚ÉŒŸõ
+//ä¸Šæ–¹å‘ã«æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::FindUpActionExecute(TObject *Sender)
 {
@@ -897,21 +945,21 @@ void __fastcall TDistributionDlg::CreDistrDirCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒs[ŠJn
+//ã‚³ãƒ”ãƒ¼é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::ExeCopyActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(_T("U‚è•ª‚¯(ƒRƒs[)‚ğŠJn‚µ‚Ü‚·‚©?"), SureCopy)) {
+	if (msgbox_Sure(L"æŒ¯ã‚Šåˆ†ã‘(ã‚³ãƒ”ãƒ¼)ã‚’é–‹å§‹ã—ã¾ã™ã‹?", SureCopy)) {
 		IsMove		= false;
 		ModalResult = mrOk;
 	}
 }
 //---------------------------------------------------------------------------
-//ˆÚ“®ŠJn
+//ç§»å‹•é–‹å§‹
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::ExeMoveActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(_T("U‚è•ª‚¯(ˆÚ“®)‚ğŠJn‚µ‚Ü‚·‚©?"), SureMove)) {
+	if (msgbox_Sure(L"æŒ¯ã‚Šåˆ†ã‘(ç§»å‹•)ã‚’é–‹å§‹ã—ã¾ã™ã‹?", SureMove)) {
 		IsMove		= true;
 		ModalResult = mrOk;
 	}
@@ -923,41 +971,52 @@ void __fastcall TDistributionDlg::ExeActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚ğì¬
+//æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ä½œæˆ
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::MakeFileActionExecute(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚Ìì¬"), F_FILTER_INI, _T(DISTR_FILE));
+	UserModule->PrepareSaveDlg(L"æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã®ä½œæˆ", F_FILTER_INI, DISTR_FILE);
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty()) {
+		UnicodeString old_file = DistrFile;
+		DistrDefList->Assign(RegListBox->Items);
 		DistrFile = fnam;
 		if (SaveDistrFile()) {
-			IniFile->WriteStrGen(_T("DistrDlgFileName"),	to_relative_name(DistrFile));
-			Caption = "U‚è•ª‚¯ - " + ExtractFileName(DistrFile);
+			RegEnabled = true;
+			RegListBox->Tag = 0;
+			IniFile->WriteStrGen(L"DistrDlgFileName",	to_relative_name(DistrFile));
+			Caption = L"æŒ¯ã‚Šåˆ†ã‘ - " + ExtractFileName(DistrFile);
 			msgbox_OK(UnicodeString().sprintf(
-				_T("U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹ %s ‚ğì¬‚µ‚Ü‚µ‚½B"), ExtractFileName(DistrFile).c_str()));
+				L"æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ« %s ã‚’ä½œæˆã—ã¾ã—ãŸã€‚", ExtractFileName(DistrFile).c_str()));
+		}
+		else {
+			DistrFile = old_file;
 		}
 	}
 }
 //---------------------------------------------------------------------------
-//U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚ğ‘I‘ğ
+//æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã‚’é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::SelFileActionExecute(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("U‚è•ª‚¯“o˜^ƒtƒ@ƒCƒ‹‚Ì‘I‘ğ"), F_FILTER_INI, _T("*.INI"));
+	UserModule->PrepareOpenDlg(L"æŒ¯ã‚Šåˆ†ã‘ç™»éŒ²ãƒ•ã‚¡ã‚¤ãƒ«ã®é¸æŠ", F_FILTER_INI, L"*.INI");
 	UnicodeString fnam = UserModule->OpenDlgExecute();
 	if (!fnam.IsEmpty()) {
+		UnicodeString old_file = DistrFile;
 		DistrFile = fnam;
 		if (LoadDistrFile()) {
-			Caption = "U‚è•ª‚¯ - " + ExtractFileName(DistrFile);
+			Caption = L"æŒ¯ã‚Šåˆ†ã‘ - " + ExtractFileName(DistrFile);
 			AssignRegListBox();
 			UpdatePreview();
+		}
+		else {
+			DistrFile = old_file;
 		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//“¯ˆêƒ^ƒCƒgƒ‹‚ğ“¯‚Éİ’è
+//åŒä¸€ã‚¿ã‚¤ãƒˆãƒ«ã‚’åŒæ™‚ã«è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::GroupCheckActionExecute(TObject *Sender)
 {
@@ -965,7 +1024,7 @@ void __fastcall TDistributionDlg::GroupCheckActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒgƒtƒ@ƒCƒ‹‚ÌƒvƒŒƒrƒ…[‚ğ•\¦
+//ãƒªã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒ—ãƒ¬ãƒ“ãƒ¥ãƒ¼ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TDistributionDlg::PrvListActionExecute(TObject *Sender)
 {

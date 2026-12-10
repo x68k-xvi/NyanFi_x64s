@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒ‹[ƒy																//
+//  ãƒ«ãƒ¼ãƒš																//
 //----------------------------------------------------------------------//
 #include "usr_wic.h"
 #include "Global.h"
@@ -15,6 +15,25 @@ TLoupeForm *LoupeForm;
 //---------------------------------------------------------------------------
 __fastcall TLoupeForm::TLoupeForm(TComponent* Owner)
 	: TForm(Owner)
+{
+}
+//---------------------------------------------------------------------------
+void __fastcall TLoupeForm::DockTrackNoTarget(TDragDockObject *Source, int X, int Y)
+{
+	TForm::DockTrackNoTarget(Source, X, Y);
+	if (!Floating) return;
+
+	TRect rc = Source->DockRect;
+	SetWindowPos(Handle, 0, rc.Left, rc.Top, 0, 0,
+				 SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOZORDER);
+}
+//---------------------------------------------------------------------------
+void __fastcall TLoupeForm::DrawDragDockImage(TDragDockObject *)
+{
+	//ä»®æƒ³ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ä¸Šã§åº§æ¨™ãŒãšã‚Œã‚‹VCLã®ãƒ‰ãƒƒã‚­ãƒ³ã‚°æ ã¯æç”»ã—ãªã„
+}
+//---------------------------------------------------------------------------
+void __fastcall TLoupeForm::EraseDragDockImage(TDragDockObject *)
 {
 }
 //---------------------------------------------------------------------------
@@ -34,8 +53,12 @@ void __fastcall TLoupeForm::FormShow(TObject *Sender)
 	ImgPanel->Color = col_bgImage;
 
 	int n = IniFile->ReadIntGen(_T("LoupeMag"),	1);
-	for (int i=0; i<MagToolBar->ButtonCount; i++)
+	bool selected = false;
+	for (int i=0; i<MagToolBar->ButtonCount; i++) {
 		MagToolBar->Buttons[i]->Down = (MagToolBar->Buttons[i]->Tag==n);
+		selected |= MagToolBar->Buttons[i]->Down;
+	}
+	if (!selected && MagToolBar->ButtonCount>0) MagToolBar->Buttons[0]->Down = true;
 }
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::FormHide(TObject *Sender)
@@ -43,7 +66,7 @@ void __fastcall TLoupeForm::FormHide(TObject *Sender)
 	if (Floating) IniFile->SavePosInfo(this);
 	SaveOption();
 
-	if (!Floating) ShowLoupe = false;
+	if (!Floating && !UnInitializing) ShowLoupe = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -72,6 +95,8 @@ void __fastcall TLoupeForm::SaveOption()
 	if (!Floating) {
 		TPanel *pp = NyanFiForm->LoupeDockPanel;
 		IniFile->WriteScaledIntGen(_T("LoupeHeight"), pp->Height, this);
+		if (UnInitializing) return;
+
 		pp->Constraints->MinHeight = 1;
 		pp->Constraints->MaxHeight = 1;
 		NyanFiForm->SideDockPanel->Height = NyanFiForm->HistDockPanel->Height;
@@ -82,42 +107,45 @@ void __fastcall TLoupeForm::SaveOption()
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::ToolBtnClick(TObject *Sender)
 {
-	DrawImage();
+	NyanFiForm->UpdateLoupe();
 	Application->MainForm->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//•`‰æ
+//æç”»
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::DrawImage(Graphics::TBitmap *bmp, int x, int y)
 {
-	if (!ImgViewThread) return;
-
-	if (bmp) {
-		int n = 1;
-		for (int i=0; i<MagToolBar->ButtonCount; i++)
-			if (MagToolBar->Buttons[i]->Down) n = MagToolBar->Buttons[i]->Tag;
-		int vw = LoupeImage->Width / n;
-		int vh = LoupeImage->Height/ n;
-		TRect irc = Rect(x - vw/2, y - vh/2, x + vw/2, y + vh/2);
-
-		std::unique_ptr<Graphics::TBitmap> tmp_bmp(new Graphics::TBitmap());
-		tmp_bmp->SetSize(LoupeImage->Width, LoupeImage->Height);
-		tmp_bmp->Canvas->Lock();
-		tmp_bmp->Canvas->Brush->Color = col_bgImage;
-		tmp_bmp->Canvas->FillRect(LoupeImage->ClientRect);
-		tmp_bmp->Canvas->CopyRect(LoupeImage->ClientRect, bmp->Canvas, irc);
-		if (ImgViewThread->GrayScaled) WIC_grayscale_image(tmp_bmp.get());
-		LoupeImage->Picture->Bitmap->Assign(tmp_bmp.get());
-		tmp_bmp->Canvas->Unlock();
-	}
-	else {
+	if (!bmp || bmp->Empty) {
 		LoupeImage->Picture->Bitmap->Handle = NULL;
+		return;
 	}
+	if (!ImgViewThread || LoupeImage->Width<=0 || LoupeImage->Height<=0) return;
+
+	int n = 1;
+	for (int i=0; i<MagToolBar->ButtonCount; i++)
+		if (MagToolBar->Buttons[i]->Down) n = MagToolBar->Buttons[i]->Tag;
+	n = std::max(n, 1);
+	int vw = std::max(LoupeImage->Width / n, 1);
+	int vh = std::max(LoupeImage->Height/ n, 1);
+	TRect irc = Rect(x - vw/2, y - vh/2, x + vw/2, y + vh/2);
+
+	Graphics::TBitmap *target_bmp = LoupeImage->Picture->Bitmap;
+	target_bmp->SetSize(LoupeImage->Width, LoupeImage->Height);
+	target_bmp->Canvas->Lock();
+	try {
+		target_bmp->Canvas->Brush->Color = col_bgImage;
+		target_bmp->Canvas->FillRect(LoupeImage->ClientRect);
+		target_bmp->Canvas->CopyRect(LoupeImage->ClientRect, bmp->Canvas, irc);
+	}
+	__finally {
+		target_bmp->Canvas->Unlock();
+	}
+	if (ImgViewThread->GrayScaled) WIC_grayscale_image(target_bmp);
 }
 
 //---------------------------------------------------------------------------
-//“Ë‚«”²‚¯•\¦
+//çªãæŠœã‘è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::LoupeImageMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
 {
@@ -125,22 +153,26 @@ void __fastcall TLoupeForm::LoupeImageMouseMove(TObject *Sender, TShiftState Shi
 }
 
 //---------------------------------------------------------------------------
-//”{—¦
+//å€ç‡
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::MagActionExecute(TObject *Sender)
 {
+	int idx = ((TAction *)Sender)->Tag;
+	if (idx<0 || idx>=MagToolBar->ButtonCount) return;
+
 	for (int i=0; i<MagToolBar->ButtonCount; i++)
-		MagToolBar->Buttons[i]->Down = (i==((TAction *)Sender)->Tag);
+		MagToolBar->Buttons[i]->Down = (i==idx);
 }
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::MagActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction *)Sender;
-	ap->Checked = MagToolBar->Buttons[ap->Tag]->Down;
+	ap->Checked = (ap->Tag>=0 && ap->Tag<MagToolBar->ButtonCount)
+				&& MagToolBar->Buttons[ap->Tag]->Down;
 }
 
 //---------------------------------------------------------------------------
-//”{—¦ƒ{ƒ^ƒ“‚Ì•\¦
+//å€ç‡ãƒœã‚¿ãƒ³ã®è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TLoupeForm::ShowBtnActionExecute(TObject *Sender)
 {

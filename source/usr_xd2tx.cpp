@@ -1,4 +1,4 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // xdoc2txt2															//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
@@ -9,44 +9,70 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 
-//---------------------------------------------------------------------------
-bool xd2tx_Available;			//óòópâ¬î\
-UnicodeString xd2tx_FileName;	//dllÇÃÉpÉXïtÇ´ÉtÉ@ÉCÉãñº
+namespace {
+class ModuleGuard
+{
+private:
+	HMODULE Handle;
+
+public:
+	explicit ModuleGuard(HMODULE handle) : Handle(handle)
+	{
+	}
+
+	~ModuleGuard()
+	{
+		if (Handle) ::FreeLibrary(Handle);
+	}
+
+	HMODULE Get() const
+	{
+		return Handle;
+	}
+
+	ModuleGuard(const ModuleGuard&) = delete;
+	ModuleGuard& operator=(const ModuleGuard&) = delete;
+};
+}
 
 //---------------------------------------------------------------------------
-//èâä˙âª
-// ñﬂÇËíl : true = xd2txlib.dll Ç™óòópâ¬î\
+bool xd2tx_Available;			//Âà©Áî®ÂèØËÉΩ
+UnicodeString xd2tx_FileName;	//dll„ÅÆ„Éë„Çπ‰ªò„Åç„Éï„Ç°„Ç§„É´Âêç
+
+//---------------------------------------------------------------------------
+//ÂàùÊúüÂåñ
+// Êàª„ÇäÂÄ§ : true = xd2txlib.dll „ÅåÂà©Áî®ÂèØËÉΩ
 //---------------------------------------------------------------------------
 bool xd2tx_Initialize()
 {
 	xd2tx_Available = false;
 	xd2tx_FileName	= EmptyStr;
 
-	HMODULE hXdoc2txt = ::LoadLibrary(_T("xd2txlib.dll"));
-	if (hXdoc2txt) {
-		xd2tx_Available = ((FUNC_ExtractText)::GetProcAddress(hXdoc2txt, "ExtractText")!=NULL);
+	ModuleGuard module(::LoadLibrary(L"xd2txlib.dll"));
+	if (module.Get()) {
+		xd2tx_Available = ((FUNC_ExtractText)::GetProcAddress(module.Get(), "ExtractText")!=nullptr);
 
 		_TCHAR szFname[MAX_PATH];
-		if (::GetModuleFileName(hXdoc2txt, szFname, MAX_PATH)>0) xd2tx_FileName = szFname;
-
-		::FreeLibrary(hXdoc2txt);
+		DWORD len = ::GetModuleFileName(module.Get(), szFname, MAX_PATH);
+		if (len>0 && len<MAX_PATH) xd2tx_FileName = szFname;
 	}
+	xd2tx_Available = (xd2tx_Available && !xd2tx_FileName.IsEmpty());
 
 	return xd2tx_Available;
 }
 
 //---------------------------------------------------------------------------
-//ëŒâûägí£éqÇ©?
+//ÂØæÂøúÊã°ÂºµÂ≠ê„Åã?
 //---------------------------------------------------------------------------
 bool xd2tx_TestExt(UnicodeString fext,
-	bool inc_rtf)	//.rtf .wri Çä‹Çﬁ	(default = false)
+	bool inc_rtf)	//.rtf .wri „ÇíÂê´„ÇÄ	(default = false)
 {
 	return (xd2tx_Available
-				&& (test_FileExt(fext, FEXT_XD2TX) || (inc_rtf && test_FileExt(fext, ".rtf.wri"))));
+				&& (test_FileExt(fext, FEXT_XD2TX) || (inc_rtf && test_FileExt(fext, L".rtf.wri"))));
 }
 
 //---------------------------------------------------------------------------
-//ÉvÉçÉpÉeÉBéÊìæâ¬î\Ç©?
+//„Éó„É≠„Éë„ÉÜ„Ç£ÂèñÂæóÂèØËÉΩ„Åã?
 //---------------------------------------------------------------------------
 bool xd2tx_PropExt(UnicodeString fext)
 {
@@ -54,25 +80,29 @@ bool xd2tx_PropExt(UnicodeString fext)
 }
 
 //---------------------------------------------------------------------------
-//ÉeÉLÉXÉgÇÃíäèo
+//„ÉÜ„Ç≠„Çπ„Éà„ÅÆÊäΩÂá∫
 //---------------------------------------------------------------------------
 bool xd2tx_Extract(UnicodeString fnam, TStringList *lst, bool prop)
 {
+	if (!lst || fnam.IsEmpty() || !xd2tx_Available || xd2tx_FileName.IsEmpty() || !file_exists_x(fnam)) return false;
+
 	bool ok = false;
 
-	HINSTANCE hXdoc2txt = NULL;
-
 	try {
-		hXdoc2txt = ::LoadLibrary(_T("xd2txlib.dll"));
-		if (hXdoc2txt) {
-			FUNC_ExtractText f_ExtractText = (FUNC_ExtractText)::GetProcAddress(hXdoc2txt, "ExtractText");
+		ModuleGuard module(::LoadLibrary(xd2tx_FileName.c_str()));
+		if (module.Get()) {
+			FUNC_ExtractText f_ExtractText = (FUNC_ExtractText)::GetProcAddress(module.Get(), "ExtractText");
 			if (f_ExtractText) {
-				BSTR fileText = ::SysAllocString(null_TCHAR);
-				if (f_ExtractText(fnam.c_str(), prop, &fileText)>0) {
-					lst->Text = (LPCTSTR)fileText;
-					ok = true;
+				BSTR fileText = nullptr;
+				try {
+					if (f_ExtractText(fnam.c_str(), prop, &fileText)>0 && fileText) {
+						lst->Text = UnicodeString(fileText);
+						ok = true;
+					}
 				}
-				::SysFreeString(fileText);
+				__finally {
+					::SysFreeString(fileText);
+				}
 			}
 		}
 	}
@@ -80,25 +110,25 @@ bool xd2tx_Extract(UnicodeString fnam, TStringList *lst, bool prop)
 		ok = false;
 	}
 
-	if (hXdoc2txt) ::FreeLibrary(hXdoc2txt);
-
 	return ok;
 }
 
 //---------------------------------------------------------------------------
-//ÉvÉçÉpÉeÉBéÊìæ
+//„Éó„É≠„Éë„ÉÜ„Ç£ÂèñÂæó
 //---------------------------------------------------------------------------
 bool xd2tx_GetInfo(UnicodeString fnam, TStringList *lst)
 {
+	if (!lst) return false;
+
 	bool ok = false;
 
-	std::unique_ptr<TStringList> i_lst(new TStringList());
+	auto i_lst = std::make_unique<TStringList>();
 	if (xd2tx_Extract(fnam, i_lst.get(), true)) {
 		for (int i=0; i<i_lst->Count; i++) {
 			UnicodeString lbuf = i_lst->Strings[i];
-			if (remove_top_s(lbuf, '<')) {
-				UnicodeString vnam = split_tkn(lbuf, '>');
-				add_PropLine(vnam, get_tkn(lbuf, "</"), lst);
+			if (remove_top_s(lbuf, L'<')) {
+				UnicodeString vnam = split_tkn(lbuf, L'>');
+				add_PropLine(vnam, get_tkn(lbuf, L"</"), lst);
 				ok = true;
 			}
 		}

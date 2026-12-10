@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file InspectFrm.h
- * @brief ƒCƒ“ƒXƒyƒNƒ^
+ * @brief ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿
  */
 //---------------------------------------------------------------------------
 #ifndef InspectFrmH
 #define InspectFrmH
 
 //---------------------------------------------------------------------------
+#include <memory>
+
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <Vcl.Controls.hpp>
@@ -23,11 +25,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒCƒ“ƒXƒyƒNƒ^
+ * @brief ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿
  */
 class TInspectForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *BigEndianAction;
 	TAction *UnsignedAction;
 	TActionList *ActionList1;
@@ -53,7 +55,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormHide(TObject *Sender);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall InsStatusBarDrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel, const TRect &Rect);
 	void __fastcall InspectHeaderDrawSection(THeaderControl *HeaderControl, THeaderSection *Section,
@@ -71,15 +72,15 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall UnsignedActionExecute(TObject *Sender);
 	void __fastcall BigEndianActionExecute(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	TColor ColorRef;
 
-public:		// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *InspectScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *CodeScrPanel;
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> InspectScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> CodeScrPanel;
 
-	__int64 Address;	//!< ƒAƒhƒŒƒX
-	TBytes  Bytes;		//!< ƒoƒCƒgƒf[ƒ^
+	__int64 Address;	//!< ã‚¢ãƒ‰ãƒ¬ã‚¹
+	TBytes  Bytes;		//!< ãƒã‚¤ãƒˆãƒ‡ãƒ¼ã‚¿
 
 	__fastcall TInspectForm(TComponent* Owner);
 

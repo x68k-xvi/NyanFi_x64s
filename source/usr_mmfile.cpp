@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// ƒƒ‚ƒŠƒ}ƒbƒvƒhƒtƒ@ƒCƒ‹ƒNƒ‰ƒX											//
+ï»¿//----------------------------------------------------------------------//
+// ãƒ¡ãƒ¢ãƒªãƒãƒƒãƒ—ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã‚¯ãƒ©ã‚¹											//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_file_ex.h"
@@ -8,6 +8,7 @@
 //---------------------------------------------------------------------------
 MemMapFile::MemMapFile()
 {
+	MapEnabled = true;
 	Initialize();
 }
 //---------------------------------------------------------------------------
@@ -17,20 +18,49 @@ MemMapFile::~MemMapFile()
 }
 
 //---------------------------------------------------------------------------
-//“Ç‚İæ‚èê—p‚Ì(MapEnabled=true‚È‚ç)ƒƒ‚ƒŠƒ}ƒbƒvƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚ÄŠJ‚­
-//ŠJ‚¯‚È‚¢ê‡‚Íƒƒ‚ƒŠ‚É’Êí“Ç‚İ‚İ
+//èª­ã¿å–ã‚Šå°‚ç”¨ã®(MapEnabled=trueãªã‚‰)ãƒ¡ãƒ¢ãƒªãƒãƒƒãƒ—ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦é–‹ã
+//é–‹ã‘ãªã„å ´åˆã¯ãƒ¡ãƒ¢ãƒªã«é€šå¸¸èª­ã¿è¾¼ã¿
 //---------------------------------------------------------------------------
 bool MemMapFile::OpenRO(UnicodeString fnam, __int64 top_adr, unsigned int max_size)
 {
 	Close();
+	if (top_adr<0) {
+		ErrMsg = L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­è¾¼é–‹å§‹ä½ç½®ãŒä¸æ­£ã§ã™ã€‚";
+		return false;
+	}
 
-	FileSize = get_file_size(fnam);
+	hFile = ::CreateFile(cv_ex_filename(fnam).c_str(), GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile==INVALID_HANDLE_VALUE) {
+		ErrMsg = SysErrorMessage(::GetLastError());
+		return false;
+	}
+
+	LARGE_INTEGER file_size;
+	if (!::GetFileSizeEx(hFile, &file_size)) {
+		DWORD err = ::GetLastError();
+		::CloseHandle(hFile);
+		hFile = INVALID_HANDLE_VALUE;
+		ErrMsg = SysErrorMessage(err);
+		return false;
+	}
+	FileSize = file_size.QuadPart;
 	if (FileSize==0) {
+		::CloseHandle(hFile);
+		hFile = INVALID_HANDLE_VALUE;
 		BuffSize = 0;
 		ByteBuff.Length = 0;
-		return true;
+		if (top_adr==0) return true;
+		ErrMsg = L"ç©ºãƒ•ã‚¡ã‚¤ãƒ«ã«ã¯0ä»¥å¤–ã®èª­è¾¼é–‹å§‹ä½ç½®ã‚’æŒ‡å®šã§ãã¾ã›ã‚“ã€‚";
+		return false;
 	}
-	else if (top_adr>=FileSize) return false;
+	else if (top_adr>=FileSize) {
+		::CloseHandle(hFile);
+		hFile = INVALID_HANDLE_VALUE;
+		ErrMsg = L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­è¾¼é–‹å§‹ä½ç½®ãŒãƒ•ã‚¡ã‚¤ãƒ«ã‚µã‚¤ã‚ºä»¥ä¸Šã§ã™ã€‚";
+		return false;
+	}
 
 	SYSTEM_INFO si;
 	::GetSystemInfo(&si);
@@ -38,65 +68,74 @@ bool MemMapFile::OpenRO(UnicodeString fnam, __int64 top_adr, unsigned int max_si
 	if (max_size>MAX_MEMMAP_SIZE) max_size = MAX_MEMMAP_SIZE;
 	BuffSize = (unsigned int)std::min<__int64>(FileSize - top_adr, max_size);
 
-	try {
-		if (!MapEnabled) Abort();
-
-		hFile = ::CreateFile(cv_ex_filename(fnam).c_str(), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
-		if (hFile==INVALID_HANDLE_VALUE) Abort();
-
+	if (MapEnabled) {
 		hMap = ::CreateFileMapping(hFile, NULL, PAGE_READONLY, 0, 0, NULL);
-		if (!hMap) {
-			::CloseHandle(hFile);
-			hFile = INVALID_HANDLE_VALUE;
-			Abort();
+		if (hMap) {
+			//ãƒãƒƒãƒ—é–‹å§‹ä½ç½®ã‚’ã‚¢ãƒ­ã‚±ãƒ¼ã‚·ãƒ§ãƒ³ç²’åº¦ã«åˆã‚ã›ã‚‹
+			DWORD offset = (DWORD)(top_adr % si.dwAllocationGranularity);
+			__int64 map_top = top_adr - offset;
+			DWORD top_adr_hi = (DWORD)((map_top >> 32) & 0xffffffffLL);
+			DWORD top_adr_lo = (DWORD)(map_top & 0xffffffffLL);
+			SIZE_T map_size = (SIZE_T)BuffSize + offset;
+			pMapBase = (BYTE*)::MapViewOfFile(hMap, FILE_MAP_READ,
+				top_adr_hi, top_adr_lo, map_size);
+			if (pMapBase) {
+				pPointer = pMapBase + offset;
+				isMaped = true;
+				return true;
+			}
+			ErrMsg = SysErrorMessage(::GetLastError());
 		}
-
-		//ƒ|ƒCƒ“ƒ^‚ğæ“¾
-		DWORD offset = top_adr%si.dwAllocationGranularity;
-		top_adr -= offset;
-		DWORD top_adr_hi = (top_adr >> 32) & 0xffffffffLL;
-		DWORD top_adr_lo = top_adr & 0xffffffffLL;
-		DWORD map_size   = BuffSize + offset;
-		pPointer = (BYTE*)::MapViewOfFile(hMap, FILE_MAP_READ, top_adr_hi, top_adr_lo, map_size);
-		if (!pPointer) {
-			::CloseHandle(hMap);
-			::CloseHandle(hFile);
-			hMap   = 0;
-			hFile  = INVALID_HANDLE_VALUE;
-			ErrMsg = SysErrorMessage(GetLastError());
-			Abort();
+		else {
+			ErrMsg = SysErrorMessage(::GetLastError());
 		}
-		pPointer += offset;
-		isMaped = true;
-		return true;
 	}
-	catch (...) {
-		isMaped = false;
-		//MapEnabled=false ‚Ü‚½‚Íƒƒ‚ƒŠƒ}ƒbƒvƒhƒtƒ@ƒCƒ‹‚ÌƒI[ƒvƒ“‚É¸”s‚µ‚½ê‡‚Íƒƒ‚ƒŠ‚É’Êí“Ç
-		try {
-			if (MapEnabled && BuffSize>FAILED_BUF_SIZE) BuffSize = FAILED_BUF_SIZE;	//¸”s‚µ‚½‚ç8MBˆÈ‰º‚Å“Ç
-			std::unique_ptr<TFileStream> fs(
-				new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-			ByteBuff.Length = BuffSize;
-			fs->Seek(top_adr, (TSeekOrigin)soFromBeginning);
-			BuffSize = fs->Read(ByteBuff, (System::LongInt)BuffSize);
-			return true;
-		}
-		catch (...) {
+
+	if (hMap) {
+		::CloseHandle(hMap);
+		hMap = NULL;
+	}
+	::CloseHandle(hFile);
+	hFile = INVALID_HANDLE_VALUE;
+	isMaped = false;
+
+	//MapEnabled=false ã¾ãŸã¯ãƒ¡ãƒ¢ãƒªãƒãƒƒãƒ—ã«å¤±æ•—ã—ãŸå ´åˆã¯ãƒ¡ãƒ¢ãƒªã«é€šå¸¸èª­è¾¼
+	try {
+		if (MapEnabled && BuffSize>FAILED_BUF_SIZE) BuffSize = FAILED_BUF_SIZE;	//å¤±æ•—ã—ãŸã‚‰8MBä»¥ä¸‹ã§èª­è¾¼
+		auto fs = std::make_unique<TFileStream>(cv_ex_filename(fnam), fmOpenRead | fmShareDenyNone);
+		ByteBuff.Length = BuffSize;
+		fs->Seek(top_adr, (TSeekOrigin)soFromBeginning);
+		System::LongInt read_size = fs->Read(ByteBuff, static_cast<System::LongInt>(BuffSize));
+		if (read_size<=0) {
 			BuffSize = 0;
 			ByteBuff.Length = 0;
+			ErrMsg = L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿è¾¼ã¿ã«å¤±æ•—ã—ã¾ã—ãŸã€‚";
 			return false;
 		}
+		BuffSize = static_cast<unsigned int>(read_size);
+		ByteBuff.Length = BuffSize;
+		ErrMsg = EmptyStr;
+		return true;
 	}
+	catch (Exception &e) {
+		ErrMsg = e.Message;
+	}
+	catch (...) {
+		ErrMsg = L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿è¾¼ã¿ã«å¤±æ•—ã—ã¾ã—ãŸã€‚";
+	}
+	BuffSize = 0;
+	ByteBuff.Length = 0;
+	return false;
 }
 
 //---------------------------------------------------------------------------
-//‰Šú‰»
+//åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void MemMapFile::Initialize()
 {
 	hFile	 = INVALID_HANDLE_VALUE;
 	hMap	 = NULL;
+	pMapBase = NULL;
 	pPointer = NULL;
 	FileSize = 0;
 	BuffSize = 0;
@@ -106,11 +145,11 @@ void MemMapFile::Initialize()
 }
 
 //---------------------------------------------------------------------------
-//•Â‚¶‚Ä‰Šú‰»
+//é–‰ã˜ã¦åˆæœŸåŒ–
 //---------------------------------------------------------------------------
 void MemMapFile::Close()
 {
-	if (pPointer) ::UnmapViewOfFile(pPointer);
+	if (pMapBase) ::UnmapViewOfFile(pMapBase);
 	if (hMap)     ::CloseHandle(hMap);
 	if (hFile!=INVALID_HANDLE_VALUE) ::CloseHandle(hFile);
 

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉtÉ@ÉCÉãñºåüçı														//
+//  „Éï„Ç°„Ç§„É´ÂêçÊ§úÁ¥¢														//
 //----------------------------------------------------------------------//
 #include "usr_wic.h"
 #include "usr_xd2tx.h"
@@ -13,11 +13,52 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TFindFileDlg *FindFileDlg = NULL;
+TFindFileDlg *FindFileDlg = nullptr;
+
+namespace {
+
+int valid_item_index(TRadioGroup *group, int index)
+{
+	return (index>=0 && index<group->Items->Count)? index : 0;
+}
+
+}
 
 //---------------------------------------------------------------------------
 __fastcall TFindFileDlg::TFindFileDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  FindDir(false),
+	  FindBoth(false),
+	  Narrow(false),
+	  NoMask(false),
+	  ToKeywd(false),
+	  FindDate(0),
+	  FindDateRel(0),
+	  FindTime(0),
+	  FindAttr(0),
+	  FindRate(0),
+	  FindFps(0),
+	  FindFrWd(0),
+	  FindFrHi(0),
+	  FindImgWd(0),
+	  FindImgHi(0),
+	  FindSmpl(0),
+	  FindIcon(0),
+	  FindLnkCnt(0),
+	  hasTime(false),
+	  hasRate(false),
+	  hasFrame(false),
+	  hasFormat(false),
+	  hasImage(false),
+	  hasExif(false),
+	  hasProp(false),
+	  hasText(false),
+	  hasIcon(false),
+	  hasCode(false),
+	  hasTags(false),
+	  hasLCnt(false),
+	  hasOther(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -46,18 +87,18 @@ void __fastcall TFindFileDlg::FormCreate(TObject *Sender)
 	SkipDirComboBox->Hint = LoadUsrMsg(USTR_HintMltSepSC);
 
 	set_ComboBoxText(CodePageComboBox,
-		_T("\n")
-		_T("  932: Shift_JIS\n")
-		_T(" 1252: ISO-8859-1 (Latin-1)\n")
-		_T(" 1200: UTF-16\n")
-		_T(" 1201: UTF-16(BE)\n")
-		_T("20127: US-ASCII\n")
-		_T("20932: EUC-JP\n")
-		_T("50220: ISO-2022-JP (JIS)\n")
-		_T("65000: UTF-7\n")
-		_T("65001: UTF-8\n"));
+		L"\n"
+		L"  932: Shift_JIS\n"
+		L" 1252: ISO-8859-1 (Latin-1)\n"
+		L" 1200: UTF-16\n"
+		L" 1201: UTF-16(BE)\n"
+		L"20127: US-ASCII\n"
+		L"20932: EUC-JP\n"
+		L"50220: ISO-2022-JP (JIS)\n"
+		L"65000: UTF-7\n"
+		L"65001: UTF-8\n");
 
-	set_ComboBoxText(LineBrkComboBox, _T("\nCR/LF\nLF\nCR\nç¨ç›\n"));
+	set_ComboBoxText(LineBrkComboBox, L"\nCR/LF\nLF\nCR\nÊ∑∑Âú®\n");
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::FormShow(TObject *Sender)
@@ -66,22 +107,23 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 
 	DlgInitialized = false;
 
-	Caption = ( FindDir? _T("ÉfÉBÉåÉNÉgÉäñºåüçı") :
-			   FindBoth? _T("ÉtÉ@ÉCÉã/ÉfÉBÉåÉNÉgÉäñºåüçı") : _T("ÉtÉ@ÉCÉãñºåüçı")) + SubTitle;
+	Caption = ( FindDir? L"„Éá„Ç£„É¨„ÇØ„Éà„É™ÂêçÊ§úÁ¥¢" :
+			   FindBoth? L"„Éï„Ç°„Ç§„É´/„Éá„Ç£„É¨„ÇØ„Éà„É™ÂêçÊ§úÁ¥¢" : L"„Éï„Ç°„Ç§„É´ÂêçÊ§úÁ¥¢") + SubTitle;
 	HelpContext = FindDir? 53 : 52;
 
-	ClientHeight = 500;	//*** çÇÇ≥ñ¢íËÇ≈ Top à íuÇ™ïœÇÌÇ¡ÇƒÇµÇ‹Ç§ÇÃÇñhÇÆ
+	ClientHeight = 500;	//*** È´ò„ÅïÊú™ÂÆö„Åß Top ‰ΩçÁΩÆ„ÅåÂ§â„Çè„Å£„Å¶„Åó„Åæ„ÅÜ„ÅÆ„ÇíÈò≤„Åê
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	IniFile->LoadComboBoxItems(MaskComboBox, FindDir? _T("FindDirHistory") : _T("FindHistory"));
-	MaskComboBox->Text = IniFile->ReadStrGen(FindDir? _T("FindDirLastMask") : _T("FindLastMask"));
+	IniFile->LoadComboBoxItems(MaskComboBox, FindDir? L"FindDirHistory" : L"FindHistory");
+	MaskComboBox->Text = IniFile->ReadStrGen(FindDir? L"FindDirLastMask" : L"FindLastMask");
 
-	IniFile->LoadComboBoxItems(SkipDirComboBox, _T("FindSkipHistory"));
-	SkipDirComboBox->Text = IniFile->ReadStrGen(_T("FindSkipDir"));
+	IniFile->LoadComboBoxItems(SkipDirComboBox, L"FindSkipHistory");
+	SkipDirComboBox->Text = IniFile->ReadStrGen(L"FindSkipDir");
 
-	DateRadioGroup->ItemIndex = IniFile->ReadIntGen(FindDir? _T("FindDirDateMode") : _T("FindDateMode"));
-	ResLinkCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindResLink"));
-	DirLinkCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindDirLink"));
+	DateRadioGroup->ItemIndex = valid_item_index(DateRadioGroup,
+		IniFile->ReadIntGen(FindDir? L"FindDirDateMode" : L"FindDateMode"));
+	ResLinkCheckBox->Checked  = IniFile->ReadBoolGen(L"FindResLink");
+	DirLinkCheckBox->Checked  = IniFile->ReadBoolGen(L"FindDirLink");
 	DirLinkCheckBox->Visible  = FindDir || FindBoth;
 
 	for (int i=0; i<ExtPanel->ControlCount; i++) ExtPanel->Controls[i]->Visible = false;
@@ -95,7 +137,7 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 	TagsComboBox->Items->Assign(usr_TAG->TagNameList);
 	TagsComboBox->Text = EmptyStr;
 
-	//ÉfÉBÉåÉNÉgÉä
+	//„Éá„Ç£„É¨„ÇØ„Éà„É™
 	if (FindDir) {
 		MaskPanel->Visible		  = true;		MaskPanel->Align = alTop;
 		KeywordPanel->Visible	  = false;
@@ -104,14 +146,15 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 		SizePanel->Visible		  = false;
 		AttrPanel->Visible		  = true;		AttrPanel->Align = alTop;
 		ContPanel->Visible		  = true;		ContPanel->Align = alTop;
-		ContRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindContMode"));
+		ContRadioGroup->ItemIndex = valid_item_index(ContRadioGroup,
+			IniFile->ReadIntGen(L"FindContMode"));
 		DirWarnCheckBox->Checked  = false;
 		SubDirCheckBox->Visible   = false;
 		ArcCheckBox->Visible	  = false;
 		ExtraCheckBox->Visible	  = false;
 		ExtraCheckBox->Checked	  = false;
 	}
-	//ÉtÉ@ÉCÉã
+	//„Éï„Ç°„Ç§„É´
 	else {
 		MaskPanel->Visible		  = !NoMask;	MaskPanel->Align	= alTop;
 		KeywordPanel->Visible	  = true;		KeywordPanel->Align = alTop;
@@ -120,15 +163,16 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 		SizePanel->Visible		  = true;		SizePanel->Align	= alTop;
 		AttrPanel->Visible		  = true;		AttrPanel->Align	= alTop;
 		ContPanel->Visible		  = false;
-		CaseCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FindOptCase"));
-		AndCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FindOptAnd"));
-		RegExCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FindOptRegEx"));
-		IniFile->LoadComboBoxItems(KeywordComboBox, RegExCheckBox->Checked? _T("FindPatrnHistory") : _T("FindKeywdHistory"));
-		RelDateCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindOptRel"));
-		SizeRadioGroup->ItemIndex = IniFile->ReadIntGen( _T("FindSizeMode"));
-		SizeEdit->Text			  = IniFile->ReadStrGen( _T("FindSizeText"),	"0");
+		CaseCheckBox->Checked	  = IniFile->ReadBoolGen(L"FindOptCase");
+		AndCheckBox->Checked	  = IniFile->ReadBoolGen(L"FindOptAnd");
+		RegExCheckBox->Checked	  = IniFile->ReadBoolGen(L"FindOptRegEx");
+		IniFile->LoadComboBoxItems(KeywordComboBox, RegExCheckBox->Checked? L"FindPatrnHistory" : L"FindKeywdHistory");
+		RelDateCheckBox->Checked  = IniFile->ReadBoolGen(L"FindOptRel");
+		SizeRadioGroup->ItemIndex = valid_item_index(SizeRadioGroup,
+			IniFile->ReadIntGen(L"FindSizeMode"));
+		SizeEdit->Text			  = IniFile->ReadStrGen( L"FindSizeText",	L"0");
 
-		int s_unit = IniFile->ReadIntGen(_T("FindSizeUnit"));
+		int s_unit = IniFile->ReadIntGen(L"FindSizeUnit");
 		switch (s_unit) {
 		case 1:  KBRadioButton->Checked = true; break;
 		case 2:  MBRadioButton->Checked = true; break;
@@ -136,52 +180,64 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 		default: BRadioButton->Checked	= true;
 		}
 
-		TimeMaskEdit->Text		  = IniFile->ReadStrGen(_T("FindTimeText"),	"00:03:00");
-		TimeRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindTimeMode"));
+		TimeMaskEdit->Text		  = IniFile->ReadStrGen(L"FindTimeText",	L"00:03:00");
+		TimeRadioGroup->ItemIndex = valid_item_index(TimeRadioGroup,
+			IniFile->ReadIntGen(L"FindTimeMode"));
 
-		RateEdit->Text			  = IniFile->ReadStrGen(_T("FindRateText"),	"128");
-		RateRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindRateMode"));
+		RateEdit->Text			  = IniFile->ReadStrGen(L"FindRateText",	L"128");
+		RateRadioGroup->ItemIndex = valid_item_index(RateRadioGroup,
+			IniFile->ReadIntGen(L"FindRateMode"));
 
-		FpsEdit->Text			  = IniFile->ReadStrGen(_T("FindFpsText"),	"30");
-		FpsRadioGroup->ItemIndex  = IniFile->ReadIntGen(_T("FindFpsMode"));
-		FrWdEdit->Text			  = IniFile->ReadStrGen(_T("FindFrWdText"),	"360");
-		FrWdRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindFrWdMode"));
-		FrHiEdit->Text			  = IniFile->ReadStrGen(_T("FindFrHiText"),	"240");
-		FrHiRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindFrHiMode"));
+		FpsEdit->Text			  = IniFile->ReadStrGen(L"FindFpsText",	L"30");
+		FpsRadioGroup->ItemIndex  = valid_item_index(FpsRadioGroup,
+			IniFile->ReadIntGen(L"FindFpsMode"));
+		FrWdEdit->Text			  = IniFile->ReadStrGen(L"FindFrWdText",	L"360");
+		FrWdRadioGroup->ItemIndex = valid_item_index(FrWdRadioGroup,
+			IniFile->ReadIntGen(L"FindFrWdMode"));
+		FrHiEdit->Text			  = IniFile->ReadStrGen(L"FindFrHiText",	L"240");
+		FrHiRadioGroup->ItemIndex = valid_item_index(FrHiRadioGroup,
+			IniFile->ReadIntGen(L"FindFrHiMode"));
 
-		SmplEdit->Text			  = IniFile->ReadStrGen(_T("FindSmplText"),	"44100");
-		SmplRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindSmplMode"));
-		BitRadioGroup->ItemIndex  = IniFile->ReadIntGen(_T("FindBitMode"));
-		ChnRadioGroup->ItemIndex  = IniFile->ReadIntGen(_T("FindChnMode"));
+		SmplEdit->Text			  = IniFile->ReadStrGen(L"FindSmplText",	L"44100");
+		SmplRadioGroup->ItemIndex = valid_item_index(SmplRadioGroup,
+			IniFile->ReadIntGen(L"FindSmplMode"));
+		BitRadioGroup->ItemIndex  = valid_item_index(BitRadioGroup,
+			IniFile->ReadIntGen(L"FindBitMode"));
+		ChnRadioGroup->ItemIndex  = valid_item_index(ChnRadioGroup,
+			IniFile->ReadIntGen(L"FindChnMode"));
 
-		ImgWdEdit->Text 		   = IniFile->ReadStrGen(_T("FindImgWdText"),	"600");
-		ImgWdRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindImgWdMode"));
-		ImgHiEdit->Text 		   = IniFile->ReadStrGen(_T("FindImgHiText"),	"400");
-		ImgHiRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindImgHiMode"));
-		ImgMaxCheckBox->Checked	   = IniFile->ReadBoolGen(_T("FindImgMax"));
+		ImgWdEdit->Text 		   = IniFile->ReadStrGen(L"FindImgWdText",	L"600");
+		ImgWdRadioGroup->ItemIndex = valid_item_index(ImgWdRadioGroup,
+			IniFile->ReadIntGen(L"FindImgWdMode"));
+		ImgHiEdit->Text 		   = IniFile->ReadStrGen(L"FindImgHiText",	L"400");
+		ImgHiRadioGroup->ItemIndex = valid_item_index(ImgHiRadioGroup,
+			IniFile->ReadIntGen(L"FindImgHiMode"));
+		ImgMaxCheckBox->Checked	   = IniFile->ReadBoolGen(L"FindImgMax");
 
-		GpsRangeEdit->Text		   = IniFile->ReadStrGen(_T("FindGpsRange"),	"1000");
-		ExifCaseCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindExifCase"));
-		ExifAndCheckBox->Checked   = IniFile->ReadBoolGen(_T("FindExifAnd"));
-		ExifRegExCheckBox->Checked = IniFile->ReadBoolGen(_T("FindExifRegEx"));
+		GpsRangeEdit->Text		   = IniFile->ReadStrGen(L"FindGpsRange",	L"1000");
+		ExifCaseCheckBox->Checked  = IniFile->ReadBoolGen(L"FindExifCase");
+		ExifAndCheckBox->Checked   = IniFile->ReadBoolGen(L"FindExifAnd");
+		ExifRegExCheckBox->Checked = IniFile->ReadBoolGen(L"FindExifRegEx");
 		ExifKwdEdit->Text		   = EmptyStr;
 
-		PrpCaseCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindPrpCase"));
-		PrpAndCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FindPrpAnd"));
-		PrpRegExCheckBox->Checked = IniFile->ReadBoolGen(_T("FindPrpRegEx"));
+		PrpCaseCheckBox->Checked  = IniFile->ReadBoolGen(L"FindPrpCase");
+		PrpAndCheckBox->Checked	  = IniFile->ReadBoolGen(L"FindPrpAnd");
+		PrpRegExCheckBox->Checked = IniFile->ReadBoolGen(L"FindPrpRegEx");
 		PrpKwdEdit->Text		  = EmptyStr;
 
-		TxtCaseCheckBox->Checked  = IniFile->ReadBoolGen(_T("FindTxtCase"));
-		TxtAndCheckBox->Checked	  = IniFile->ReadBoolGen(_T("FindTxtAnd"));
-		TxtRegExCheckBox->Checked = IniFile->ReadBoolGen(_T("FindTxtRegEx"));
-		IniFile->LoadComboBoxItems(TxtKwdComboBox, TxtRegExCheckBox->Checked? _T("FindTxtPtnHistory") : _T("FindTxtKwdHistory"));
+		TxtCaseCheckBox->Checked  = IniFile->ReadBoolGen(L"FindTxtCase");
+		TxtAndCheckBox->Checked	  = IniFile->ReadBoolGen(L"FindTxtAnd");
+		TxtRegExCheckBox->Checked = IniFile->ReadBoolGen(L"FindTxtRegEx");
+		IniFile->LoadComboBoxItems(TxtKwdComboBox, TxtRegExCheckBox->Checked? L"FindTxtPtnHistory" : L"FindTxtKwdHistory");
 		TxtKwdComboBox->Text	  = EmptyStr;
 
-		IconEdit->Text			  = IniFile->ReadStrGen(_T("FindIconText"),	"1");
-		IconRadioGroup->ItemIndex = IniFile->ReadIntGen(_T("FindIconMode"));
+		IconEdit->Text			  = IniFile->ReadStrGen(L"FindIconText",	L"1");
+		IconRadioGroup->ItemIndex = valid_item_index(IconRadioGroup,
+			IniFile->ReadIntGen(L"FindIconMode"));
 
-		LCntEdit->Text			  = IniFile->ReadStrGen(_T("FindLnkCntText"),	"2");
-		LCntRadioGroup->ItemIndex = 0;	//***
+		LCntEdit->Text			  = IniFile->ReadStrGen(L"FindLnkCntText",	L"2");
+		LCntRadioGroup->ItemIndex = valid_item_index(LCntRadioGroup,
+			IniFile->ReadIntGen(L"FindLnkCntMode"));
 
 		SubDirCheckBox->Visible   = true;
 		SubDirCheckBox->Enabled   = !Narrow;
@@ -199,12 +255,13 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 	OkPanel->Visible = true;
 	SetDlgHeight();
 
-	AttrRadioGroup->ItemIndex = IniFile->ReadIntGen( FindDir? _T("FindDirAttrMode") : _T("FindAttrMode"));
-	AttrRCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? _T("FindDirAttrR") : _T("FindAttrR"));
-	AttrHCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? _T("FindDirAttrH") : _T("FindAttrH"));
-	AttrSCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? _T("FindDirAttrS") : _T("FindAttrS"));
-	AttrACheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? _T("FindDirAttrA") : _T("FindAttrA"));
-	AttrCCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? _T("FindDirAttrC") : _T("FindAttrC"));
+	AttrRadioGroup->ItemIndex = valid_item_index(AttrRadioGroup,
+		IniFile->ReadIntGen(FindDir? L"FindDirAttrMode" : L"FindAttrMode"));
+	AttrRCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? L"FindDirAttrR" : L"FindAttrR");
+	AttrHCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? L"FindDirAttrH" : L"FindAttrH");
+	AttrSCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? L"FindDirAttrS" : L"FindAttrS");
+	AttrACheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? L"FindDirAttrA" : L"FindAttrA");
+	AttrCCheckBox->Checked	  = IniFile->ReadBoolGen(FindDir? L"FindDirAttrC" : L"FindAttrC");
 	AttrHCheckBox->Enabled	  = ShowHideAtr;
 	AttrSCheckBox->Enabled	  = ShowSystemAtr;
 
@@ -216,11 +273,12 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 	CondChangeUpdate(NULL);
 
 	if (MaskPanel->Visible) {
-		(ToKeywd? KeywordComboBox : MaskComboBox)->SetFocus();
+		TComboBox *focus_box = ToKeywd? KeywordComboBox : MaskComboBox;
+		if (focus_box->CanFocus()) focus_box->SetFocus();
 	}
 	else {
 		MaskComboBox->Text = EmptyStr;
-		KeywordComboBox->SetFocus();
+		if (KeywordComboBox->CanFocus()) KeywordComboBox->SetFocus();
 	}
 }
 //---------------------------------------------------------------------------
@@ -228,7 +286,7 @@ void __fastcall TFindFileDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 {
 	if (ModalResult==mrOk) {
 		try {
-			if (DateRadioGroup->ItemIndex==1 && ContainsStr(DateMaskEdit->Text, "?")) {
+			if (DateRadioGroup->ItemIndex==1 && ContainsStr(DateMaskEdit->Text, L"?")) {
 				FindDateStr = DateMaskEdit->Text;
 				FindDate	= 0;
 			}
@@ -240,7 +298,10 @@ void __fastcall TFindFileDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 				FindDateStr = EmptyStr;
 			}
 
-			if (TimePanel->Visible) FindTime = str_to_DateTime(TimeMaskEdit->Text);
+			if (TimePanel->Visible && TimeRadioGroup->ItemIndex>0)
+				FindTime = str_to_DateTime(TimeMaskEdit->Text);
+			else
+				FindTime = 0;
 		}
 		catch (EConvertError &e) {
 			CanClose = false;
@@ -262,103 +323,104 @@ void __fastcall TFindFileDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteStrGen(FindDir? _T("FindDirLastMask") : _T("FindLastMask"), MaskComboBox->Text);
-	IniFile->SaveComboBoxItems(MaskComboBox, FindDir? _T("FindDirHistory") : _T("FindHistory"));
+	IniFile->WriteStrGen(FindDir? L"FindDirLastMask" : L"FindLastMask", MaskComboBox->Text);
+	IniFile->SaveComboBoxItems(MaskComboBox, FindDir? L"FindDirHistory" : L"FindHistory");
 
 	if (!FindDir) {
-		IniFile->WriteStrGen(_T("FindSkipDir"), SkipDirComboBox->Text);
-		IniFile->SaveComboBoxItems(SkipDirComboBox, _T("FindSkipHistory"));
+		IniFile->WriteStrGen(L"FindSkipDir", SkipDirComboBox->Text);
+		IniFile->SaveComboBoxItems(SkipDirComboBox, L"FindSkipHistory");
 	}
 
-	IniFile->SaveComboBoxItems(KeywordComboBox, RegExCheckBox->Checked?    _T("FindPatrnHistory")  : _T("FindKeywdHistory"));
-	IniFile->SaveComboBoxItems(TxtKwdComboBox,  TxtRegExCheckBox->Checked? _T("FindTxtPtnHistory") : _T("FindTxtKwdHistory"));
+	IniFile->WriteIntGen(FindDir? L"FindDirDateMode" : L"FindDateMode",	DateRadioGroup);
+	IniFile->WriteBoolGen(L"FindResLink",	ResLinkCheckBox);
+	IniFile->WriteBoolGen(L"FindDirLink",	DirLinkCheckBox);
 
-	IniFile->WriteIntGen(FindDir? _T("FindDirDateMode") : _T("FindDateMode"),	DateRadioGroup);
-	IniFile->WriteBoolGen(_T("FindResLink"),	ResLinkCheckBox);
-	IniFile->WriteBoolGen(_T("FindDirLink"),	DirLinkCheckBox);
-
-	//ÉfÉBÉåÉNÉgÉä
+	//„Éá„Ç£„É¨„ÇØ„Éà„É™
 	if (FindDir) {
-		IniFile->WriteIntGen(_T("FindContMode"),	ContRadioGroup);
+		IniFile->WriteIntGen(L"FindContMode",	ContRadioGroup);
 	}
-	//ÉtÉ@ÉCÉã
+	//„Éï„Ç°„Ç§„É´
 	else {
-		IniFile->WriteBoolGen(_T("FindOptCase"),	CaseCheckBox);
-		IniFile->WriteBoolGen(_T("FindOptAnd"),		AndCheckBox);
-		IniFile->WriteBoolGen(_T("FindOptRegEx"),	RegExCheckBox);
-		IniFile->WriteBoolGen(_T("FindOptRel"), 	RelDateCheckBox);
-		IniFile->WriteIntGen(_T("FindSizeMode"),	SizeRadioGroup);
-		IniFile->WriteStrGen(_T("FindSizeText"),	SizeEdit);
+		IniFile->SaveComboBoxItems(KeywordComboBox, RegExCheckBox->Checked?    L"FindPatrnHistory"  : L"FindKeywdHistory");
+		IniFile->SaveComboBoxItems(TxtKwdComboBox,  TxtRegExCheckBox->Checked? L"FindTxtPtnHistory" : L"FindTxtKwdHistory");
+
+		IniFile->WriteBoolGen(L"FindOptCase",	CaseCheckBox);
+		IniFile->WriteBoolGen(L"FindOptAnd",		AndCheckBox);
+		IniFile->WriteBoolGen(L"FindOptRegEx",	RegExCheckBox);
+		IniFile->WriteBoolGen(L"FindOptRel", 	RelDateCheckBox);
+		IniFile->WriteIntGen(L"FindSizeMode",	SizeRadioGroup);
+		IniFile->WriteStrGen(L"FindSizeText",	SizeEdit);
 
 		int s_unit = 0;
 		if		(KBRadioButton->Checked) s_unit = 1;
 		else if (MBRadioButton->Checked) s_unit = 2;
 		else if (GBRadioButton->Checked) s_unit = 3;
-		IniFile->WriteIntGen(_T("FindSizeUnit"),	s_unit);
+		IniFile->WriteIntGen(L"FindSizeUnit",	s_unit);
 
-		IniFile->WriteStrGen(_T("FindTimeText"),	TimeMaskEdit->Text);
-		IniFile->WriteIntGen(_T("FindTimeMode"),	TimeRadioGroup);
+		IniFile->WriteStrGen(L"FindTimeText",	TimeMaskEdit->Text);
+		IniFile->WriteIntGen(L"FindTimeMode",	TimeRadioGroup);
 
-		IniFile->WriteStrGen(_T("FindRateText"),	RateEdit);
-		IniFile->WriteIntGen(_T("FindRateMode"),	RateRadioGroup);
+		IniFile->WriteStrGen(L"FindRateText",	RateEdit);
+		IniFile->WriteIntGen(L"FindRateMode",	RateRadioGroup);
 
-		IniFile->WriteStrGen(_T("FindFpsText"),		FpsEdit);
-		IniFile->WriteIntGen(_T("FindFpsMode"),		FpsRadioGroup);
-		IniFile->WriteStrGen(_T("FindFrWdText"),	FrWdEdit);
-		IniFile->WriteIntGen(_T("FindFrWdMode"),	FrWdRadioGroup);
-		IniFile->WriteStrGen(_T("FindFrHiText"),	FrHiEdit);
-		IniFile->WriteIntGen(_T("FindFrHiMode"),	FrHiRadioGroup);
+		IniFile->WriteStrGen(L"FindFpsText",	FpsEdit);
+		IniFile->WriteIntGen(L"FindFpsMode",	FpsRadioGroup);
+		IniFile->WriteStrGen(L"FindFrWdText",	FrWdEdit);
+		IniFile->WriteIntGen(L"FindFrWdMode",	FrWdRadioGroup);
+		IniFile->WriteStrGen(L"FindFrHiText",	FrHiEdit);
+		IniFile->WriteIntGen(L"FindFrHiMode",	FrHiRadioGroup);
 
-		IniFile->WriteStrGen(_T("FindSmplText"),	SmplEdit);
-		IniFile->WriteIntGen(_T("FindSmplMode"),	SmplRadioGroup);
-		IniFile->WriteIntGen(_T("FindBitMode"),		BitRadioGroup);
-		IniFile->WriteIntGen(_T("FindChnMode"),		ChnRadioGroup);
+		IniFile->WriteStrGen(L"FindSmplText",	SmplEdit);
+		IniFile->WriteIntGen(L"FindSmplMode",	SmplRadioGroup);
+		IniFile->WriteIntGen(L"FindBitMode",	BitRadioGroup);
+		IniFile->WriteIntGen(L"FindChnMode",	ChnRadioGroup);
 
-		IniFile->WriteStrGen(_T("FindImgWdText"),	ImgWdEdit);
-		IniFile->WriteIntGen(_T("FindImgWdMode"),	ImgWdRadioGroup);
-		IniFile->WriteStrGen(_T("FindImgHiText"),	ImgHiEdit);
-		IniFile->WriteIntGen(_T("FindImgHiMode"),	ImgHiRadioGroup);
-		IniFile->WriteBoolGen(_T("FindImgMax"),		ImgMaxCheckBox);
+		IniFile->WriteStrGen(L"FindImgWdText",	ImgWdEdit);
+		IniFile->WriteIntGen(L"FindImgWdMode",	ImgWdRadioGroup);
+		IniFile->WriteStrGen(L"FindImgHiText",	ImgHiEdit);
+		IniFile->WriteIntGen(L"FindImgHiMode",	ImgHiRadioGroup);
+		IniFile->WriteBoolGen(L"FindImgMax",	ImgMaxCheckBox);
 
-		IniFile->WriteStrGen(_T("FindGpsRange"),	GpsRangeEdit);
-		IniFile->WriteBoolGen(_T("FindExifCase"),	ExifCaseCheckBox);
-		IniFile->WriteBoolGen(_T("FindExifAnd"),	ExifAndCheckBox);
-		IniFile->WriteBoolGen(_T("FindExifRegEx"),	ExifRegExCheckBox);
+		IniFile->WriteStrGen(L"FindGpsRange",	GpsRangeEdit);
+		IniFile->WriteBoolGen(L"FindExifCase",	ExifCaseCheckBox);
+		IniFile->WriteBoolGen(L"FindExifAnd",	ExifAndCheckBox);
+		IniFile->WriteBoolGen(L"FindExifRegEx",	ExifRegExCheckBox);
 
-		IniFile->WriteBoolGen(_T("FindPrpCase"),	PrpCaseCheckBox);
-		IniFile->WriteBoolGen(_T("FindPrpAnd"),		PrpAndCheckBox);
-		IniFile->WriteBoolGen(_T("FindPrpRegEx"),	PrpRegExCheckBox);
+		IniFile->WriteBoolGen(L"FindPrpCase",	PrpCaseCheckBox);
+		IniFile->WriteBoolGen(L"FindPrpAnd",	PrpAndCheckBox);
+		IniFile->WriteBoolGen(L"FindPrpRegEx",	PrpRegExCheckBox);
 
-		IniFile->WriteBoolGen(_T("FindTxtCase"),	TxtCaseCheckBox);
-		IniFile->WriteBoolGen(_T("FindTxtAnd"),		TxtAndCheckBox);
-		IniFile->WriteBoolGen(_T("FindTxtRegEx"),	TxtRegExCheckBox);
+		IniFile->WriteBoolGen(L"FindTxtCase",	TxtCaseCheckBox);
+		IniFile->WriteBoolGen(L"FindTxtAnd",	TxtAndCheckBox);
+		IniFile->WriteBoolGen(L"FindTxtRegEx",	TxtRegExCheckBox);
 
-		IniFile->WriteStrGen(_T("FindIconText"),	IconEdit);
-		IniFile->WriteIntGen(_T("FindIconMode"),	IconRadioGroup);
+		IniFile->WriteStrGen(L"FindIconText",	IconEdit);
+		IniFile->WriteIntGen(L"FindIconMode",	IconRadioGroup);
 
-		IniFile->WriteStrGen(_T("FindLnkCntText"),	LCntEdit);
+		IniFile->WriteStrGen(L"FindLnkCntText",	LCntEdit);
+		IniFile->WriteIntGen(L"FindLnkCntMode",	LCntRadioGroup);
 
-		IniFile->WriteBoolGen(_T("FindSubDir"),		SubDirCheckBox);
-		IniFile->WriteBoolGen(_T("FindArchive"),	ArcCheckBox);
+		IniFile->WriteBoolGen(L"FindSubDir",	SubDirCheckBox);
+		IniFile->WriteBoolGen(L"FindArchive",	ArcCheckBox);
 
-		if (ExtraCheckBox->Visible) IniFile->WriteBoolGen(_T("FindExtra"), ExtraCheckBox);
+		if (ExtraCheckBox->Visible) IniFile->WriteBoolGen(L"FindExtra", ExtraCheckBox);
 
 		LatLngHistory->Assign(LatLngComboBox->Items);
 	}
 
-	IniFile->WriteIntGen( FindDir? _T("FindDirAttrMode") : _T("FindAttrMode"),	AttrRadioGroup);
-	IniFile->WriteBoolGen(FindDir? _T("FindDirAttrR") : _T("FindAttrR"),		AttrRCheckBox);
-	IniFile->WriteBoolGen(FindDir? _T("FindDirAttrH") : _T("FindAttrH"),		AttrHCheckBox);
-	IniFile->WriteBoolGen(FindDir? _T("FindDirAttrS") : _T("FindAttrS"),		AttrSCheckBox);
-	IniFile->WriteBoolGen(FindDir? _T("FindDirAttrA") : _T("FindAttrA"),		AttrACheckBox);
-	IniFile->WriteBoolGen(FindDir? _T("FindDirAttrC") : _T("FindAttrC"),		AttrCCheckBox);
+	IniFile->WriteIntGen( FindDir? L"FindDirAttrMode" : L"FindAttrMode",	AttrRadioGroup);
+	IniFile->WriteBoolGen(FindDir? L"FindDirAttrR" : L"FindAttrR",		AttrRCheckBox);
+	IniFile->WriteBoolGen(FindDir? L"FindDirAttrH" : L"FindAttrH",		AttrHCheckBox);
+	IniFile->WriteBoolGen(FindDir? L"FindDirAttrS" : L"FindAttrS",		AttrSCheckBox);
+	IniFile->WriteBoolGen(FindDir? L"FindDirAttrA" : L"FindAttrA",		AttrACheckBox);
+	IniFile->WriteBoolGen(FindDir? L"FindDirAttrC" : L"FindAttrC",		AttrCCheckBox);
 
 	FindDir  = false;
 	SubTitle = EmptyStr;
 }
 
 //---------------------------------------------------------------------------
-//É_ÉCÉAÉçÉOÇÃçÇÇ≥Çê›íË
+//„ÉÄ„Ç§„Ç¢„É≠„Ç∞„ÅÆÈ´ò„Åï„ÇíË®≠ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::SetDlgHeight()
 {	
@@ -381,7 +443,7 @@ void __fastcall TFindFileDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//ägí£åüçıÇÉNÉäÉA
+//Êã°ÂºµÊ§úÁ¥¢„Çí„ÇØ„É™„Ç¢
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::ClearExtraCond()
 {
@@ -390,18 +452,18 @@ void __fastcall TFindFileDlg::ClearExtraCond()
 }
 
 //---------------------------------------------------------------------------
-//åüçıóöóÇÃì¸ÇÍä∑Ç¶
+//Ê§úÁ¥¢Â±•Ê≠¥„ÅÆÂÖ•„ÇåÊèõ„Åà
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::RegExCheckBoxClick(TObject *Sender)
 {
 	if (DlgInitialized)
-		change_ComboBoxHistory(KeywordComboBox, _T("FindKeywdHistory"), _T("FindPatrnHistory"), RegExCheckBox->Checked);
+		change_ComboBoxHistory(KeywordComboBox, L"FindKeywdHistory", L"FindPatrnHistory", RegExCheckBox->Checked);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::TxtRegExCheckBoxClick(TObject *Sender)
 {
 	if (DlgInitialized)
-		change_ComboBoxHistory(TxtKwdComboBox, _T("FindTxtKwdHistory"), _T("FindTxtPtnHistory"), TxtRegExCheckBox->Checked);
+		change_ComboBoxHistory(TxtKwdComboBox, L"FindTxtKwdHistory", L"FindTxtPtnHistory", TxtRegExCheckBox->Checked);
 }
 
 //---------------------------------------------------------------------------
@@ -430,7 +492,7 @@ void __fastcall TFindFileDlg::ArcCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//É}ÉXÉNÇÃïœçX
+//„Éû„Çπ„ÇØ„ÅÆÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 {
@@ -443,16 +505,16 @@ void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 	UnicodeString fext = get_extension(MaskComboBox->Text);
 	bool is_text = test_TxtFile(MaskComboBox->Text);
 	hasTime   = test_FileExt(fext, FEXT_DURATION);
-	hasRate   = test_FileExt(fext, ".mp3.wma");
+	hasRate   = test_FileExt(fext, L".mp3.wma");
 	hasFrame  = test_FileExt(fext, FEXT_VIDEO);
-	hasFormat = test_FileExt(fext, ".wav.flac");
+	hasFormat = test_FileExt(fext, L".wav.flac");
 	hasImage  = test_FileExt(fext, FEXT_IMAGE + get_img_fext() + FEXT_PSP);
 	hasExif   = test_ExifExt(fext);
 	hasText   = is_text || xd2tx_TestExt(fext);
 	hasCode   = is_text;
 	hasProp   = test_FileExt(fext,
 					FEXT_APPINFO FEXT_VIDEO FEXT_HTML FEXT_FONT FEXT_XD2T_PRP FEXT_PSP
-					_T(".mp3.flac.opus.png.gif.webp.ico.cur.ani.lnk.pdf"));
+					L".mp3.flac.opus.png.gif.webp.ico.cur.ani.lnk.pdf");
 	hasIcon   = test_FileExt(fext, FEXT_ICON_CNT);
 	hasTags	  = (usr_TAG->TagNameList->Count>0);
 	hasLCnt   = hasOther = true;
@@ -493,7 +555,7 @@ void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 		CodePanel->Visible	 = hasCode;		CodePanel->Align  = alTop;
 		IconPanel->Visible	 = hasIcon;		IconPanel->Align  = alTop;
 
-		//ÉXÉyÅ[ÉT
+		//„Çπ„Éö„Éº„Çµ
 		for (int i=0; i<ExtPanel->ControlCount; i++) {
 			if (ExtPanel->Controls[i]->Visible) {
 				PanelSpacer->Visible = true;	PanelSpacer->Align = alTop;	break;
@@ -509,54 +571,56 @@ void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 		LineBrkComboBox->ItemIndex	= -1;
 		BomRadioGroup->ItemIndex	= 0;
 
-		PropGroupBox->Caption =
-			test_AppInfExt(fext)?	"ÉAÉvÉäÉPÅ[ÉVÉáÉìèÓïÒ(&I)" :
-			test_HtmlExt(fext)?		"ÉwÉbÉ_èÓïÒ(&I)" :
-			hasExif?				"ExifèÓïÒ(&I)" :
-			test_Mp3Ext(fext)?		"ID3É^ÉOèÓïÒ(&I)" :
-			(test_FlacExt(fext) || SameText(fext, ".opus"))?
-									"ÉRÉÅÉìÉgèÓïÒ(&I)" :
-			test_LnkExt(fext)?		"ÉVÉáÅ[ÉgÉJÉbÉgèÓïÒ(&I)" :
-			test_IcoExt(fext)?		"ÉAÉCÉRÉìèÓïÒ(&I)" :
-			(test_CurExt(fext) || test_AniExt(fext))?
-									"ÉJÅ[É\ÉãèÓïÒ(&I)" : "ÉtÉ@ÉCÉãèÓïÒ(&I)";
-
-		IconGroupBox->Caption = test_CurExt(fext)? "âÊëúêî(&N)" : "ÉAÉCÉRÉìêî(&N)";
-
-		ExtPanel->Caption = EmptyStr;
-
-		CondChangeUpdate(NULL);
 	}
+
+	//„Éë„Éç„É´ÊßãÊàê„ÅåÂêå„ÅòÊã°ÂºµÂ≠êÈñì„Åß„ÇÇË¶ãÂá∫„Åó„ÅØÊõ¥Êñ∞„Åô„Çã
+	PropGroupBox->Caption =
+		test_AppInfExt(fext)?	L"„Ç¢„Éó„É™„Ç±„Éº„Ç∑„Éß„É≥ÊÉÖÂ†±(&I)" :
+		test_HtmlExt(fext)?		L"„Éò„ÉÉ„ÉÄÊÉÖÂ†±(&I)" :
+		hasExif?				L"ExifÊÉÖÂ†±(&I)" :
+		test_Mp3Ext(fext)?		L"ID3„Çø„Ç∞ÊÉÖÂ†±(&I)" :
+		(test_FlacExt(fext) || SameText(fext, L".opus"))?
+								L"„Ç≥„É°„É≥„ÉàÊÉÖÂ†±(&I)" :
+		test_LnkExt(fext)?		L"„Ç∑„Éß„Éº„Éà„Ç´„ÉÉ„ÉàÊÉÖÂ†±(&I)" :
+		test_IcoExt(fext)?		L"„Ç¢„Ç§„Ç≥„É≥ÊÉÖÂ†±(&I)" :
+		(test_CurExt(fext) || test_AniExt(fext))?
+								L"„Ç´„Éº„ÇΩ„É´ÊÉÖÂ†±(&I)" : L"„Éï„Ç°„Ç§„É´ÊÉÖÂ†±(&I)";
+	IconGroupBox->Caption = test_CurExt(fext)? L"ÁîªÂÉèÊï∞(&N)" : L"„Ç¢„Ç§„Ç≥„É≥Êï∞(&N)";
+	ExtPanel->Caption = EmptyStr;
+	CondChangeUpdate(NULL);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::DateMaskEditChange(TObject *Sender)
 {
-	if (!ContainsStr(DateMaskEdit->Text, "?")) {
+	if (!ContainsStr(DateMaskEdit->Text, L"?")) {
 		try {
 			TDateTime dt = str_to_DateTime(DateMaskEdit->Text);
-			int r_day = RelDateCheckBox->Checked? DaysBetween(Today(), FindDate) : 0;
-			DateMaskEdit->Hint = (r_day==0)? UnicodeString("ñ{ì˙") : UnicodeString().sprintf(_T("%uì˙ëO"), r_day);
+			int r_day = RelDateCheckBox->Checked? DaysBetween(Today(), dt) : 0;
+			DateMaskEdit->Hint = (r_day==0)? UnicodeString(L"Êú¨Êó•") : UnicodeString().sprintf(L"%dÊó•Ââç", r_day);
 		}
 		catch (EConvertError &e) {
 			DateMaskEdit->Hint = EmptyStr;
 		}
 	}
+	else {
+		DateMaskEdit->Hint = EmptyStr;
+	}
 }
 //---------------------------------------------------------------------------
-//É{É^ÉìÇ…ÇÊÇÈì˙ïtÇÃïœçX
+//„Éú„Çø„É≥„Å´„Çà„ÇãÊó•‰ªò„ÅÆÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::DateBtnClick(TObject *Sender)
 {
 	TButton *bp = (TButton*)Sender;
 
-	if (SameStr(bp->Caption, "ñ{ì˙")) {
+	if (SameStr(bp->Caption, L"Êú¨Êó•")) {
 		FindDate = Date();
 	}
 	else {
 		try {
 			FindDate = str_to_DateTime(DateMaskEdit->Text);
-			switch (idx_of_word_i("-1D|-7D|-1M|-1Y", bp->Caption)) {
+			switch (idx_of_word_i(L"-1D|-7D|-1M|-1Y", bp->Caption)) {
 			case 0: FindDate -= 1;						break;
 			case 1: FindDate -= 7;						break;
 			case 2: FindDate = IncMonth(FindDate, -1);	break;
@@ -565,7 +629,7 @@ void __fastcall TFindFileDlg::DateBtnClick(TObject *Sender)
 		}
 		catch (EConvertError &e) {
 			msgbox_ERR(USTR_IllegalDate);
-			DateMaskEdit->SetFocus();
+			if (DateMaskEdit->CanFocus()) DateMaskEdit->SetFocus();
 			FindDate = Date();
 		}
 	}
@@ -610,17 +674,17 @@ void __fastcall TFindFileDlg::CondChangeUpdate(TObject *Sender)
 	TextPanel->Color = get_PanelColor(TxtKwdComboBox->Text.IsEmpty());
 
 	double range = EditToInt(GpsRangeEdit, 0)/1000.0;
-	KmLabel->Caption = (range>=1.0)? UnicodeString().sprintf(_T("%.1f km"), range) : EmptyStr;
+	KmLabel->Caption = (range>=1.0)? UnicodeString().sprintf(L"%.1f km", range) : EmptyStr;
 
-	DateMaskEdit->EditMask = (DateRadioGroup->ItemIndex==1)? "!cccc/cc/cc;1;_" : "!9999/99/99;1;_";
+	DateMaskEdit->EditMask = (DateRadioGroup->ItemIndex==1)? L"!cccc/cc/cc;1;_" : L"!9999/99/99;1;_";
 
 	UnicodeString tmp = CodePageComboBox->Text;
-	int cpag = tmp.IsEmpty()? -1 : get_tkn(tmp, ':').ToIntDef(0);
+	int cpag = tmp.IsEmpty()? -1 : get_tkn(tmp, L':').ToIntDef(0);
 	BomRadioGroup->Enabled = (cpag==1200 || cpag==1201 || cpag==65001);
 	if (!BomRadioGroup->Enabled) BomRadioGroup->ItemIndex = 0;
 
-	UnicodeString tit = get_tkn(PropGroupBox->Caption, "I)") + "I)";
-	if (UseProcCheckBox->Checked) tit += " /ÉvÉçÉZÉXèÓïÒ";
+	UnicodeString tit = get_tkn(PropGroupBox->Caption, L"I)") + L"I)";
+	if (UseProcCheckBox->Checked) tit += L" /„Éó„É≠„Çª„ÇπÊÉÖÂ†±";
 	PropGroupBox->Caption = tit;
 }
 
@@ -633,14 +697,14 @@ void __fastcall TFindFileDlg::FindOkActionExecute(TObject *Sender)
 
 	if (!FindDir) {
 		add_ComboBox_history(KeywordComboBox);
-		IniFile->SaveComboBoxItems(KeywordComboBox, RegExCheckBox->Checked? _T("FindPatrnHistory") : _T("FindKeywdHistory"));
+		IniFile->SaveComboBoxItems(KeywordComboBox, RegExCheckBox->Checked? L"FindPatrnHistory" : L"FindKeywdHistory");
 		add_ComboBox_history(SkipDirComboBox);
-		IniFile->SaveComboBoxItems(SkipDirComboBox, _T("FindSkipHistory"));
+		IniFile->SaveComboBoxItems(SkipDirComboBox, L"FindSkipHistory");
 	}
 
 	if (hasText) {
 		add_ComboBox_history(TxtKwdComboBox);
-		IniFile->SaveComboBoxItems(TxtKwdComboBox, TxtRegExCheckBox->Checked? _T("FindTxtPtnHistory") : _T("FindTxtKwdHistory"));
+		IniFile->SaveComboBoxItems(TxtKwdComboBox, TxtRegExCheckBox->Checked? L"FindTxtPtnHistory" : L"FindTxtKwdHistory");
 	}
 
 	if (hasExif) add_ComboBox_history(LatLngComboBox);
@@ -653,40 +717,59 @@ void __fastcall TFindFileDlg::FindOkActionExecute(TObject *Sender)
 	if (AttrCCheckBox->Checked)					 FindAttr |= faCompressed;
 }
 //---------------------------------------------------------------------------
+bool __fastcall TFindFileDlg::IsInvalidRegEx(
+	RegExValidationCache &cache, bool active, const UnicodeString &pattern)
+{
+	if (!cache.Initialized || cache.Active!=active || !SameStr(cache.Pattern, pattern)) {
+		cache.Initialized = true;
+		cache.Active = active;
+		cache.Pattern = pattern;
+		cache.Invalid = active && !chk_RegExPtn(pattern);
+	}
+	return cache.Invalid;
+}
+
+//---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 
-	//ê≥ãKï\åªÉpÉ^Å[ÉìÇÃÉ`ÉFÉbÉN
-	bool k_reg_ng = !FindDir && RegExCheckBox->Checked && !KeywordComboBox->Text.IsEmpty() && !chk_RegExPtn(KeywordComboBox->Text);
+	//Ê≠£Ë¶èË°®Áèæ„Éë„Çø„Éº„É≥„ÅÆ„ÉÅ„Çß„ÉÉ„ÇØ
+	bool k_reg_ng = IsInvalidRegEx(KeywordRegExCache,
+		!FindDir && RegExCheckBox->Checked && !KeywordComboBox->Text.IsEmpty(), KeywordComboBox->Text);
 	ErrMarkList->SetErrFrame(this, KeywordComboBox, k_reg_ng);
 
-	bool p_reg_ng = hasProp && PrpRegExCheckBox->Checked && !PrpKwdEdit->Text.IsEmpty() && !chk_RegExPtn(PrpKwdEdit->Text);
+	bool p_reg_ng = IsInvalidRegEx(PropRegExCache,
+		hasProp && PrpRegExCheckBox->Checked && !PrpKwdEdit->Text.IsEmpty(), PrpKwdEdit->Text);
 	ErrMarkList->SetErrFrame(this, PrpKwdEdit, p_reg_ng);
 
-	bool t_reg_ng = hasText && TxtRegExCheckBox->Checked && !TxtKwdComboBox->Text.IsEmpty() && !chk_RegExPtn(TxtKwdComboBox->Text);
+	bool t_reg_ng = IsInvalidRegEx(TextRegExCache,
+		hasText && TxtRegExCheckBox->Checked && !TxtKwdComboBox->Text.IsEmpty(), TxtKwdComboBox->Text);
 	ErrMarkList->SetErrFrame(this, TxtKwdComboBox, t_reg_ng);
 
-	//ì˙ïtÇÃÉ`ÉFÉbÉN
+	//Êó•‰ªò„ÅÆ„ÉÅ„Çß„ÉÉ„ÇØ
 	UnicodeString dtstr = DateMaskEdit->Text;
 	bool date_ng = false;
-	bool use_wc  = (DateRadioGroup->ItemIndex==1 && ContainsStr(dtstr, "?"));
+	bool use_wc  = (DateRadioGroup->ItemIndex==1 && ContainsStr(dtstr, L"?"));
 	RelDateCheckBox->Enabled = !use_wc;
 	try {
 		if (DateRadioGroup->ItemIndex>0) {
-			if (ContainsStr(dtstr, " ")) Abort();
+			if (ContainsStr(dtstr, L" ")) Abort();
 			if (use_wc) {
-				for (int i=1; i<dtstr.Length(); i++) {
-					if (!iswdigit(dtstr[i]) && dtstr[i]!='/' && dtstr[i]!='?') Abort();
+				for (int i=1; i<=dtstr.Length(); i++) {
+					if (!iswdigit(dtstr[i]) && dtstr[i]!=L'/' && dtstr[i]!=L'?') Abort();
 				}
 			}
 			else {
-				if (ContainsStr(dtstr, "?")) Abort();
+				if (ContainsStr(dtstr, L"?")) Abort();
 				FindDate = str_to_DateTime(dtstr);
 			}
 		}
 	}
-	catch (...) {
+	catch (EAbort &e) {
+		date_ng = true;
+	}
+	catch (EConvertError &e) {
 		date_ng = true;
 	}
 	ErrMarkList->SetErrFrame(this, DateMaskEdit, date_ng);
@@ -696,22 +779,22 @@ void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 	DateBtn4->Enabled = !use_wc;
 	DateBtn5->Enabled = !use_wc;
 
-	//É^ÉCÉÄÇÃÉ`ÉFÉbÉN
+	//„Çø„Ç§„É†„ÅÆ„ÉÅ„Çß„ÉÉ„ÇØ
 	bool time_ng = false;
-	if (TimePanel->Visible) {
+	if (TimePanel->Visible && TimeRadioGroup->ItemIndex>0) {
 		try {
 			FindTime = str_to_DateTime(TimeMaskEdit->Text);
 		}
 		catch (EConvertError &e) {
 			time_ng = true;
 		}
-		ErrMarkList->SetErrFrame(this, TimeMaskEdit, time_ng);
 	}
+	ErrMarkList->SetErrFrame(this, TimeMaskEdit, time_ng);
 
 	ap->Enabled = (!k_reg_ng && !p_reg_ng && !t_reg_ng && !date_ng && !time_ng);
 
-	ImgWdEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? "í∑" : "ïù";
-	ImgHiEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? "íZ" : "çÇ";
+	ImgWdEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? L"Èï∑" : L"ÂπÖ";
+	ImgHiEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? L"Áü≠" : L"È´ò";
 
 	AndCheckBox->Enabled	 = !RegExCheckBox->Checked;
 	PrpAndCheckBox->Enabled  = !PrpRegExCheckBox->Checked;

@@ -17,7 +17,6 @@ object ColorDlg: TColorDlg
   ShowHint = True
   OnClose = FormClose
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnHelp = FormHelp
   OnShow = FormShow
   TextHeight = 15

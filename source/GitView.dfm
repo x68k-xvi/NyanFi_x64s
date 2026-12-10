@@ -1,4 +1,4 @@
-object GitViewer: TGitViewer
+﻿object GitViewer: TGitViewer
   Left = 0
   Top = 0
   BorderIcons = [biSystemMenu]
@@ -15,7 +15,6 @@ object GitViewer: TGitViewer
   ShowHint = True
   OnClose = FormClose
   OnCreate = FormCreate
-  OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
   OnShow = FormShow
   TextHeight = 15
@@ -576,6 +575,11 @@ object GitViewer: TGitViewer
       OnExecute = ViewFileActionExecute
       OnUpdate = ViewFileActionUpdate
     end
+    object ClearHistoryFilterAction: TAction
+      Caption = #23653#27508#12398#32094#12426#36796#12415#12434#35299#38500#40#38#76#41
+      OnExecute = ClearHistoryFilterActionExecute
+      OnUpdate = ClearHistoryFilterActionUpdate
+    end
     object UpdateLogAction: TAction
       Caption = #26356#26032'(&U)'
       OnExecute = UpdateLogActionExecute
@@ -689,6 +693,9 @@ object GitViewer: TGitViewer
     object LogThisCommitItem: TMenuItem
       Action = LogThisCommitAction
     end
+    object ClearHistoryFilterItem: TMenuItem
+      Action = ClearHistoryFilterAction
+    end
     object Sep_c_4: TMenuItem
       Caption = '-'
     end
@@ -767,6 +774,9 @@ object GitViewer: TGitViewer
   object ComOptPopupMenu: TPopupMenu
     Left = 602
     Top = 268
+    object ClearHistoryFilterOptItem: TMenuItem
+      Action = ClearHistoryFilterAction
+    end
     object SelConsoleItem: TMenuItem
       Caption = 'Console '#12398#36984#25246'(&S)...'
       OnClick = SelConsoleItemClick

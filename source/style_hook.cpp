@@ -1,54 +1,62 @@
+ï»¿//----------------------------------------------------------------------//
+// TEdit/TMaskEdit/TLabeledEdit ã®ã‚¹ã‚¿ã‚¤ãƒ«ãƒ»ãƒ•ãƒƒã‚¯						//
+// èƒŒæ™¯è‰²ã« Color ã‚’ä½¿ç”¨(ã‚·ã‚¹ãƒ†ãƒ è‰²ã®å ´åˆã¯ã‚¹ã‚¿ã‚¤ãƒ«ç”¨ã«å¤‰æ›)			//
 //----------------------------------------------------------------------//
-// TEdit/TMaskEdit/TLabeledEdit ‚ÌƒXƒ^ƒCƒ‹EƒtƒbƒN						//
-// ”wŒiF‚É Color ‚ğg—p(ƒVƒXƒeƒ€F‚Ìê‡‚ÍƒXƒ^ƒCƒ‹—p‚É•ÏŠ·)			//
-//----------------------------------------------------------------------//
-#include <Vcl.Styles.hpp>
 #include "style_hook.h"
+
+#include <Vcl.ExtCtrls.hpp>
+#include <Vcl.Mask.hpp>
+#include <Vcl.Styles.hpp>
 
 //---------------------------------------------------------------------------
 __fastcall TEditStyleHookColor::TEditStyleHookColor(TWinControl *AControl)
 	: TEditStyleHook(AControl)
 {
 	UpdateColors();
-};
+}
 //---------------------------------------------------------------------------
-void TEditStyleHookColor::UpdateColors()
+void __fastcall TEditStyleHookColor::UpdateColors()
 {
-	TCustomStyleServices *LStyle = StyleServices();
-	TColor fg = LStyle->GetSystemColor(clWindowText);
-	TColor bg = LStyle->GetStyleColor(scEdit);
+	if (!Control || !Brush) return;
 
-	if (Control->ClassNameIs("TEdit")) {
-		TEdit *ep = (TEdit *)Control;
-		bg = ep->Color;
+	auto *style = StyleServices();
+	if (!style) return;
+
+	if (!Control->Enabled) {
+		Brush->Color = style->GetStyleColor(scEditDisabled);
+		FontColor = style->GetSystemColor(clGrayText);
+		return;
 	}
-	else if (Control->ClassNameIs("TMaskEdit")) {
-		TMaskEdit *ep = (TMaskEdit *)Control;
-		bg = ep->Color;
+
+	TColor bg;
+
+	if (Control->InheritsFrom(__classid(TEdit))) {
+		bg = static_cast<TEdit *>(Control)->Color;
 	}
-	else if (Control->ClassNameIs("TLabeledEdit")) {
-		TLabeledEdit *ep = (TLabeledEdit *)Control;
-		bg = ep->Color;
+	else if (Control->InheritsFrom(__classid(TMaskEdit))) {
+		bg = static_cast<TMaskEdit *>(Control)->Color;
+	}
+	else if (Control->InheritsFrom(__classid(TLabeledEdit))) {
+		bg = static_cast<TLabeledEdit *>(Control)->Color;
 	}
 	else {
 		return;
 	}
 
-	if (Control->Enabled) {
-		if ((int)bg<0) bg = LStyle->GetSystemColor(bg);
-		Brush->Color = bg;
-		FontColor    = fg;
-	}
-	else {
-		Brush->Color = LStyle->GetStyleColor(scEditDisabled);
-		FontColor	 = LStyle->GetSystemColor(clGrayText);
-	}
+	if (static_cast<int>(bg)<0) bg = style->GetSystemColor(bg);
+	Brush->Color = bg;
+	FontColor = style->GetSystemColor(clWindowText);
 }
 //---------------------------------------------------------------------------
 void __fastcall TEditStyleHookColor::WndProc(TMessage &Message)
 {
 	switch (Message.Msg) {
 	case CN_CTLCOLOREDIT:
+		if (!Message.WParam || !Brush) {
+			Handled = false;
+			break;
+		}
+		inherited::WndProc(Message);
 		UpdateColors();
 		SetTextColor(reinterpret_cast<HDC>(Message.WParam), ColorToRGB(FontColor));
 		SetBkColor(reinterpret_cast<HDC>(Message.WParam), ColorToRGB(Brush->Color));
@@ -56,8 +64,9 @@ void __fastcall TEditStyleHookColor::WndProc(TMessage &Message)
 		Handled = true;
 		break;
 	case CM_ENABLEDCHANGED:
+	case CM_COLORCHANGED:
+		inherited::WndProc(Message);
 		UpdateColors();
-		Handled = false;
 		break;
 	default:
 		inherited::WndProc(Message);

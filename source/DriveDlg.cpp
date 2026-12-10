@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ÉhÉâÉCÉuàÍóó														//
+//  „Éâ„É©„Ç§„Éñ‰∏ÄË¶ß														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -12,23 +12,53 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TSelDriveDlg *SelDriveDlg = NULL;
+TSelDriveDlg *SelDriveDlg = nullptr;
+
+namespace {
+struct CursorRestorer
+{
+	~CursorRestorer()
+	{
+		cursor_Default();
+	}
+};
+
+class ErrorModeRestorer
+{
+private:
+	UINT OldMode;
+
+public:
+	explicit ErrorModeRestorer(UINT mode)
+		: OldMode(::SetErrorMode(mode))
+	{
+	}
+
+	~ErrorModeRestorer()
+	{
+		::SetErrorMode(OldMode);
+	}
+};
+}
 
 //---------------------------------------------------------------------------
 __fastcall TSelDriveDlg::TSelDriveDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  MaxUsedTextWidth(0),
+	  MaxFreeTextWidth(0)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::FormCreate(TObject *Sender)
 {
-	GridScrPanel = new UsrScrollPanel(GridPanel, DriveGrid,	USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	GridScrPanel = std::make_unique<UsrScrollPanel>(GridPanel, DriveGrid,
+		USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 }
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
-	OptPanel->Visible	= IniFile->ReadBoolGen(_T("DriveDlgShowOpt"),	true);
+	OptPanel->Visible	= IniFile->ReadBoolGen(L"DriveDlgShowOpt",	true);
 	BlankPanel->Visible = !OptPanel->Visible;
 	SetOptBtn();
 
@@ -39,15 +69,15 @@ void __fastcall TSelDriveDlg::FormShow(TObject *Sender)
 
 	TStringGrid *gp = DriveGrid;
 	InitializeListGrid(gp);
-	InitializeListHeader(DriveHeader, _T("ÉLÅ[|É{ÉäÉÖÅ[ÉÄ|éÌóﬁ (I/F)|égópóeó |ãÛÇ´óeó |ëSëÃóeó |ÉVÉXÉeÉÄ"));
+	InitializeListHeader(DriveHeader, L"„Ç≠„Éº|„Éú„É™„É•„Éº„É†|Á®ÆÈ°û (I/F)|‰ΩøÁî®ÂÆπÈáè|Á©∫„ÅçÂÆπÈáè|ÂÖ®‰ΩìÂÆπÈáè|„Ç∑„Çπ„ÉÜ„É†");
 	IniFile->LoadGridColWidth(gp, 7, 40,100,160,75,120,75,60);
 	set_HeaderFromGrid(gp, DriveHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
-	OnlyAccCheckBox->Checked   = IniFile->ReadBoolGen(_T("DriveDlgOnlyAcc"));
-	ShowIconCheckBox->Checked  = IniFile->ReadBoolGen(_T("DriveDlgShowIcon"));
-	LargeIconCheckBox->Checked = IniFile->ReadBoolGen(_T("DriveDlgLargeIcon"));
-	ToRootCheckBox->Checked    = IniFile->ReadBoolGen(_T("DriveDlgToRoot"));
+	OnlyAccCheckBox->Checked   = IniFile->ReadBoolGen(L"DriveDlgOnlyAcc");
+	ShowIconCheckBox->Checked  = IniFile->ReadBoolGen(L"DriveDlgShowIcon");
+	LargeIconCheckBox->Checked = IniFile->ReadBoolGen(L"DriveDlgLargeIcon");
+	ToRootCheckBox->Checked    = IniFile->ReadBoolGen(L"DriveDlgToRoot");
 
 	UpdateDriveList();
 
@@ -64,24 +94,18 @@ void __fastcall TSelDriveDlg::FormShow(TObject *Sender)
 void __fastcall TSelDriveDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteBoolGen(_T("DriveDlgShowOpt"),	OptPanel->Visible);
+	IniFile->WriteBoolGen(L"DriveDlgShowOpt",	OptPanel->Visible);
 
 	IniFile->SaveGridColWidth(DriveGrid);
-	IniFile->WriteBoolGen(_T("DriveDlgOnlyAcc"),	OnlyAccCheckBox);
-	IniFile->WriteBoolGen(_T("DriveDlgShowIcon"),	ShowIconCheckBox);
-	IniFile->WriteBoolGen(_T("DriveDlgLargeIcon"),	LargeIconCheckBox);
-	IniFile->WriteBoolGen(_T("DriveDlgToRoot"),		ToRootCheckBox);
+	IniFile->WriteBoolGen(L"DriveDlgOnlyAcc",	OnlyAccCheckBox);
+	IniFile->WriteBoolGen(L"DriveDlgShowIcon",	ShowIconCheckBox);
+	IniFile->WriteBoolGen(L"DriveDlgLargeIcon",	LargeIconCheckBox);
+	IniFile->WriteBoolGen(L"DriveDlgToRoot",		ToRootCheckBox);
 }
-//---------------------------------------------------------------------------
-void __fastcall TSelDriveDlg::FormDestroy(TObject *Sender)
-{
-	delete GridScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (SameText(get_KeyStr(Key, Shift), "Alt+O"))
+	if (SameText(get_KeyStr(Key, Shift), L"Alt+O"))
 		ChgOptBtnClick(NULL);
 	else
 		SpecialKeyProc(this, Key, Shift);
@@ -105,7 +129,7 @@ void __fastcall TSelDriveDlg::DriveHeaderSectionResize(THeaderControl *HeaderCon
 }
 
 //---------------------------------------------------------------------------
-//ÉwÉbÉ_ÇÃï`âÊ
+//„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::DriveHeaderDrawSection(THeaderControl *HeaderControl,
 	THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -125,16 +149,17 @@ void __fastcall TSelDriveDlg::SetOptBtn()
 UnicodeString __fastcall TSelDriveDlg::getCurDrvStr(const _TCHAR *suf)
 {
 	UnicodeString dstr = DriveGrid->Cells[0][DriveGrid->Row];
-	if (suf) dstr.cat_sprintf(_T("%s"), suf);
+	if (!dstr.IsEmpty() && suf) dstr.cat_sprintf(L"%s", suf);
 	return dstr;
 }
 
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuàÍóóÇÃçXêV
+//„Éâ„É©„Ç§„Éñ‰∏ÄË¶ß„ÅÆÊõ¥Êñ∞
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::UpdateDriveList()
 {
 	cursor_HourGlass();
+	CursorRestorer cursor_restorer;
 
 	TStringGrid *gp = DriveGrid;
 	int icon_md = ShowIconCheckBox->Checked? (LargeIconCheckBox->Checked? 2 : 1) : 0;
@@ -143,31 +168,33 @@ void __fastcall TSelDriveDlg::UpdateDriveList()
 	gp->DefaultRowHeight = get_FontHeightMgnS(gp->Font, ListInterLn) + std::max(8 - ListInterLn/2, 0);
 	if (icon_md==2 && gp->DefaultRowHeight<(icon_sz + s_4)) gp->DefaultRowHeight = icon_sz + s_4;
 
-	//ï\é¶ÉhÉâÉCÉuÇíäèo
+	//Ë°®Á§∫„Éâ„É©„Ç§„Éñ„ÇíÊäΩÂá∫
 	update_DriveInfo();
-	std::unique_ptr<TStringList> lst(new TStringList());
+	VisibleDriveList.clear();
 	for (int i=0; i<DriveInfoList->Count; i++) {
 		drive_info *dp = (drive_info *)DriveInfoList->Objects[i];
 		if (OnlyAccCheckBox->Checked && !dp->accessible) continue;
-		lst->AddObject(DriveInfoList->Strings[i], (TObject*)dp);
+		VisibleDriveList.push_back(dp);
 	}
 
-	if (lst->Count>0) {
-		gp->RowCount = lst->Count;
+	MaxUsedTextWidth = 0;
+	MaxFreeTextWidth = 0;
+	if (!VisibleDriveList.empty()) {
+		gp->RowCount = (int)VisibleDriveList.size();
 
-		UINT old_mode = ::SetErrorMode(SEM_FAILCRITICALERRORS);
-		for (int i=0; i<lst->Count; i++) {
-			drive_info *dp = (drive_info *)lst->Objects[i];
+		ErrorModeRestorer error_mode(SEM_FAILCRITICALERRORS);
+		for (int i=0; i<(int)VisibleDriveList.size(); i++) {
+			drive_info *dp = VisibleDriveList[i];
 			UnicodeString drv_str = dp->drive_str;
-			UnicodeString typ_str = dp->is_virtual? UnicodeString("âºëzÉhÉâÉCÉu") : dp->type_str;
-			if (!dp->is_virtual && !dp->bus_type.IsEmpty()) typ_str.cat_sprintf(_T(" (%s)"), dp->bus_type.c_str());
+			UnicodeString typ_str = dp->is_virtual? UnicodeString(L"‰ªÆÊÉ≥„Éâ„É©„Ç§„Éñ") : dp->type_str;
+			if (!dp->is_virtual && !dp->bus_type.IsEmpty()) typ_str.cat_sprintf(L" (%s)", dp->bus_type.c_str());
 
 			int rn = i;
-			gp->Cells[0][rn] = get_tkn(drv_str, ':');	//ÉhÉâÉCÉuï∂éö
-			gp->Cells[2][rn] = typ_str;					//éÌóﬁ
-			gp->Cells[6][rn] = dp->f_system;			//ÉtÉ@ÉCÉãÉVÉXÉeÉÄ
+			gp->Cells[0][rn] = get_tkn(drv_str, L':');	//„Éâ„É©„Ç§„ÉñÊñáÂ≠ó
+			gp->Cells[2][rn] = typ_str;					//Á®ÆÈ°û
+			gp->Cells[6][rn] = dp->f_system;			//„Éï„Ç°„Ç§„É´„Ç∑„Çπ„ÉÜ„É†
 
-			//óeó 
+			//ÂÆπÈáè
 			bool ok = false;
 			if (!drv_str.IsEmpty() && dp->accessible &&
 				(gp->ColWidths[3]>=COL_WD_HIDE || gp->ColWidths[4]>=COL_WD_HIDE || gp->ColWidths[5]>=COL_WD_HIDE))
@@ -175,18 +202,19 @@ void __fastcall TSelDriveDlg::UpdateDriveList()
 				int dn = (char)drv_str[1] - 'A' + 1;
 				__int64 sTotal = DiskSize(dn);
 				__int64 sFree  = DiskFree(dn);
-				__int64 sUsed  = sTotal - sFree;
-				if (sTotal>0 && sFree>=0) {
-					gp->Cells[3][rn] = get_size_str_T(sUsed,  SizeDecDigits).cat_sprintf(_T(" (%4.1f%%)"), 100.0*sUsed/sTotal);
-					gp->Cells[4][rn] = get_size_str_T(sFree,  SizeDecDigits).cat_sprintf(_T(" (%4.1f%%)"), 100.0*sFree/sTotal);
+				if (sTotal>0 && sFree>=0 && sFree<=sTotal) {
+					__int64 sUsed = sTotal - sFree;
+					gp->Cells[3][rn] = get_size_str_T(sUsed,  SizeDecDigits).cat_sprintf(L" (%4.1f%%)", 100.0*sUsed/sTotal);
+					gp->Cells[4][rn] = get_size_str_T(sFree,  SizeDecDigits).cat_sprintf(L" (%4.1f%%)", 100.0*sFree/sTotal);
 					gp->Cells[5][rn] = get_size_str_T(sTotal, SizeDecDigits);
+					MaxUsedTextWidth = std::max(MaxUsedTextWidth, gp->Canvas->TextWidth(gp->Cells[3][rn]));
+					MaxFreeTextWidth = std::max(MaxFreeTextWidth, gp->Canvas->TextWidth(gp->Cells[4][rn]));
 					ok = true;
 				}
 			}
 
 			if (!ok) clear_GridRow(gp, rn, 3);
 		}
-		::SetErrorMode(old_mode);
 	}
 	else {
 		gp->RowCount = 1;
@@ -195,7 +223,6 @@ void __fastcall TSelDriveDlg::UpdateDriveList()
 
 	GridScrPanel->UpdateKnob();
 
-	cursor_Default();
 	gp->SetFocus();
 }
 
@@ -206,7 +233,7 @@ void __fastcall TSelDriveDlg::ToRootCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉZÉãÇÃï`âÊ
+//„Çª„É´„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
@@ -227,26 +254,19 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 		else
 			yp += get_TopMargin2(cv);
 
-		int c_wd = rc.Right - xp - SCALED_THIS(4);
+		int c_wd = (rc.Right > xp + SCALED_THIS(4))?
+			rc.Right - xp - SCALED_THIS(4) : 0;
 
-		//ÉJÅ[É\Éãà íuÇÃÉhÉâÉCÉuèÓïÒÇéÊìæ
-		drive_info *dp = NULL;
-		int idx = 0;
-		for (int i=0; i<DriveInfoList->Count; i++) {
-			drive_info *di = (drive_info *)DriveInfoList->Objects[i];
-			if (OnlyAccCheckBox->Checked && !di->accessible) continue;
-			if (idx==ARow) dp = di;
-			idx++;
-		}
+		drive_info *dp = (ARow>=0 && ARow<(int)VisibleDriveList.size())? VisibleDriveList[ARow] : nullptr;
 
 		cv->Font->Style = (ACol==0)? (cv->Font->Style << fsBold) : (cv->Font->Style >> fsBold);
 		TColor fcol = gp->Cells[3][ARow].IsEmpty()? AdjustColor(get_ListFgCol(), ADJCOL_FGLIST) :
 								is_SelFgCol(State)? col_fgSelItem : col_None;
 
-		//É{ÉäÉÖÅ[ÉÄ/ÉpÉX
+		//„Éú„É™„É•„Éº„É†/„Éë„Çπ
 		if (ACol==1) {
 			if (dp) {
-				//ÉAÉCÉRÉì
+				//„Ç¢„Ç§„Ç≥„É≥
 				if (ShowIconCheckBox->Checked) {
 					int icon_sz = SCALED_THIS(ShowIconCheckBox->Checked? (LargeIconCheckBox->Checked? 32 : 16) : 0);
 					TIcon *ip = LargeIconCheckBox->Checked? dp->large_ico : dp->small_ico;
@@ -255,28 +275,29 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 										ip->Handle, icon_sz, icon_sz, 0, NULL, DI_NORMAL);
 						xp += icon_sz + SCALED_THIS(4);
 						rc.Left = xp;
-						c_wd = rc.Width() - SCALED_THIS(4);
+						c_wd = (rc.Width()>SCALED_THIS(4))? rc.Width() - SCALED_THIS(4) : 0;
 					}
 				}
 
 				UnicodeString vnam = dp->volume;
 				UnicodeString pnam = (dp->drv_type==DRIVE_REMOTE)? dp->unc : dp->mnt_dir;
-				//É{ÉäÉÖÅ[ÉÄ
+				//„Éú„É™„É•„Éº„É†
 				if (pnam.IsEmpty() || (cv->TextWidth(vnam + pnam.SubString(1, pnam.Length()/2)) + SCALED_THIS(16) < c_wd)) {
 					cv->Font->Color = (fcol==col_None)? get_ListFgCol() : fcol;
 					cv->TextRect(rc, xp, yp, vnam);
 					xp += cv->TextWidth(vnam) + SCALED_THIS(16);
 					rc.Left = xp;
-					c_wd = rc.Width() - SCALED_THIS(4);
+					c_wd = (rc.Width()>SCALED_THIS(4))? rc.Width() - SCALED_THIS(4) : 0;
 				}
 
-				//ÉpÉX
+				//„Éë„Çπ
 				if (!pnam.IsEmpty()) {
 					if (dp->is_virtual) {
 						UnicodeString dnam = ExtractFileName(pnam);
 						pnam = get_MiniPathName(pnam, c_wd, cv->Font);
 						if (!ContainsText(pnam, dnam)) {
-							pnam = "[" + minimize_str(dnam, cv, c_wd - cv->TextWidth("[]"), true) + "]";
+							int name_width = std::max(c_wd - cv->TextWidth(L"[]"), 0);
+							pnam = L"[" + minimize_str(dnam, cv, name_width, true) + L"]";
 						}
 					}
 					else if (dp->drv_type==DRIVE_REMOTE) {
@@ -287,63 +308,59 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 				}
 			}
 		}
-		//éÌóﬁ
+		//Á®ÆÈ°û
 		else {
 			UnicodeString cellstr = gp->Cells[ACol][ARow];
 			if (ACol==2) {
 				if (cv->TextWidth(cellstr)>c_wd) {
-					remove_text(cellstr, "ÅEÉÅÉfÉBÉA");
-					remove_text(cellstr, "ÅEÉhÉâÉCÉu");
-					remove_text(cellstr, "ÉhÉâÉCÉu");
+					remove_text(cellstr, L"„Éª„É°„Éá„Ç£„Ç¢");
+					remove_text(cellstr, L"„Éª„Éâ„É©„Ç§„Éñ");
+					remove_text(cellstr, L"„Éâ„É©„Ç§„Éñ");
 				}
 				if (cv->TextWidth(cellstr)>c_wd) {
-					cellstr = ReplaceStr(cellstr, "CD-ROM",				"CD");
-					cellstr = ReplaceStr(cellstr, "ÉnÅ[ÉhÉfÉBÉXÉN",		"HDD");
-					cellstr = ReplaceStr(cellstr, "É\ÉäÉbÉhÉXÉeÅ[Ég",	"SSD");
-					cellstr = ReplaceStr(cellstr, "ÉäÉÄÅ[ÉoÉuÉã",		"RM");
-					cellstr = ReplaceStr(cellstr, "ÉlÉbÉgÉèÅ[ÉN",		"NET");
-					remove_text(cellstr, "ÉfÉBÉXÉN");
+					cellstr = ReplaceStr(cellstr, L"CD-ROM",				L"CD");
+					cellstr = ReplaceStr(cellstr, L"„Éè„Éº„Éâ„Éá„Ç£„Çπ„ÇØ",		L"HDD");
+					cellstr = ReplaceStr(cellstr, L"„ÇΩ„É™„ÉÉ„Éâ„Çπ„ÉÜ„Éº„Éà",	L"SSD");
+					cellstr = ReplaceStr(cellstr, L"„É™„É†„Éº„Éê„Éñ„É´",		L"RM");
+					cellstr = ReplaceStr(cellstr, L"„Éç„ÉÉ„Éà„ÉØ„Éº„ÇØ",		L"NET");
+					remove_text(cellstr, L"„Éá„Ç£„Çπ„ÇØ");
 				}
-				if (cv->TextWidth(cellstr)>c_wd) cellstr = get_tkn(cellstr, " (");
-				//ê⁄ë±I/F ÇâEäÒÇπ
-				int p = cellstr.Pos(" (");
-				if (p>0) while (cv->TextWidth(cellstr + " ") < c_wd) cellstr.Insert(" ", p);
+				if (cv->TextWidth(cellstr)>c_wd) cellstr = get_tkn(cellstr, L" (");
+				//Êé•Á∂öI/F „ÇíÂè≥ÂØÑ„Åõ
+				int p = cellstr.Pos(L" (");
+				if (p>0) while (cv->TextWidth(cellstr + L" ") < c_wd) cellstr.Insert(L" ", p);
 			}
-			//égópóeó 
+			//‰ΩøÁî®ÂÆπÈáè
 			else if (ACol==3) {
-				int w = 0;
-				for (int i=1; i<gp->RowCount; i++) w = std::max(w, cv->TextWidth(gp->Cells[3][i]));
-				if (w>c_wd) cellstr = get_tkn(cellstr, " (");
+				if (MaxUsedTextWidth>c_wd) cellstr = get_tkn(cellstr, L" (");
 			}
-			//ãÛÇ´óeó 
+			//Á©∫„ÅçÂÆπÈáè
 			else if (ACol==4) {
-				int w = 0;
-				for (int i=1; i<gp->RowCount; i++) w = std::max(w, cv->TextWidth(gp->Cells[4][i]));
-				if (w>c_wd) cellstr = get_tkn(cellstr, " (");
+				if (MaxFreeTextWidth>c_wd) cellstr = get_tkn(cellstr, L" (");
 			}
 
 			int s_wd = cv->TextWidth(cellstr);
 
 			switch (ACol) {
-			case 0:	//ÉhÉâÉCÉu(ÉLÅ[)
-				if (s_wd<c_wd) xp += (c_wd - s_wd)/2;	//ÉZÉìÉ^ÉäÉìÉO
+			case 0:	//„Éâ„É©„Ç§„Éñ(„Ç≠„Éº)
+				if (s_wd<c_wd) xp += (c_wd - s_wd)/2;	//„Çª„É≥„Çø„É™„É≥„Ç∞
 				break;
-			case 3: case 4: case 5:	//óeó 
-				if (s_wd<c_wd) xp += (c_wd - s_wd);	//âEäÒÇπ
+			case 3: case 4: case 5:	//ÂÆπÈáè
+				if (s_wd<c_wd) xp += (c_wd - s_wd);	//Âè≥ÂØÑ„Åõ
 				break;
 			}
 
 			cv->Font->Color = (fcol==col_None)? get_ListFgCol() : fcol;
 			cv->TextRect(rc, xp, yp, cellstr);
 
-			//égópó¶ÉOÉâÉt
+			//‰ΩøÁî®Áéá„Ç∞„É©„Éï
 			if (ACol==5) {
-				UnicodeString s = get_tkn_m(gp->Cells[4][ARow], '(', '%');
+				UnicodeString s = get_tkn_m(gp->Cells[4][ARow], L'(', L'%');
 				if (!s.IsEmpty()) {
 					try {
 						float r = 1.0 - StrToFloat(s)/100.0;
 						InflateRect(rc, SCALED_THIS(-4), 0);
-						rc.Top	  = yp + cv->TextHeight("Q");
+						rc.Top	  = yp + cv->TextHeight(L"Q");
 						rc.Bottom = rc.Top + SCALED_THIS(4);
 						draw_BarGraph(cv, rc, r);
 					}
@@ -355,12 +372,12 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 		}
 	}
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	draw_GridCursor(gp, Rect, ARow, State);
 }
 
 //---------------------------------------------------------------------------
-//ÉLÅ[ëÄçÏ
+//„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -381,7 +398,7 @@ void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShif
 
 	bool handled = true;
 	if (!dstr.IsEmpty()) {
-		if (ToRootCheckBox->Checked) dstr += ":"; else dstr += ":\\";
+		if (ToRootCheckBox->Checked) dstr += L":\\"; else dstr += L":";
 		if (is_drive_accessible(dstr)) {
 			NyanFiForm->RecoverFileList2();
 			NyanFiForm->UpdateCurDrive(dstr);
@@ -391,15 +408,15 @@ void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShif
 	}
 	else {
 		UnicodeString cmd_F = Key_to_CmdF(KeyStr);
-		//ÉRÉìÉeÉLÉXÉgÉÅÉjÉÖÅ[
-		if (StartsText("ContextMenu", cmd_F)) {
+		//„Ç≥„É≥„ÉÜ„Ç≠„Çπ„Éà„É°„Éã„É•„Éº
+		if (StartsText(L"ContextMenu", cmd_F)) {
 			TStringGrid *gp = (TStringGrid*)Sender;
 			Mouse->CursorPos = gp->ClientToScreen(Point(gp->ColWidths[0] + gp->ColWidths[1], 16));
 			ClearKeyBuff(true);
 			ShowDriveMenu();
 		}
-		//óeó ÉOÉâÉt
-		else if (StartsText("DriveGraph", cmd_F)) {
+		//ÂÆπÈáè„Ç∞„É©„Éï
+		else if (StartsText(L"DriveGraph", cmd_F)) {
 			ShowDriveGraph();
 		}
 		else handled = false;
@@ -409,12 +426,12 @@ void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShif
 }
 
 //---------------------------------------------------------------------------
-//É}ÉEÉXëÄçÏ
+//„Éû„Ç¶„ÇπÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::DriveGridMouseUp(TObject *Sender, TMouseButton Button,
 		TShiftState Shift, int X, int Y)
 {
-	//ÉhÉâÉCÉuÇÃÉRÉìÉeÉLÉXÉgÉÅÉjÉÖÅ[ÇäJÇ≠
+	//„Éâ„É©„Ç§„Éñ„ÅÆ„Ç≥„É≥„ÉÜ„Ç≠„Çπ„Éà„É°„Éã„É•„Éº„ÇíÈñã„Åè
 	if (Button==mbRight) ShowDriveMenu();
 }
 //---------------------------------------------------------------------------
@@ -430,48 +447,53 @@ void __fastcall TSelDriveDlg::OptCheckBoxClick(TObject *Sender)
 	UpdateDriveList();
 }
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuégópó¶êÑà⁄Çï\é¶
+//„Éâ„É©„Ç§„Éñ‰ΩøÁî®ÁéáÊé®Áßª„ÇíË°®Á§∫
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::ShowDriveGraph()
 {
-	if (!DriveGraph) DriveGraph = new TDriveGraph(this);	//èââÒÇ…ìÆìIçÏê¨
-	DriveGraph->DriveName = getCurDrvStr();
+	UnicodeString drive_name = getCurDrvStr();
+	if (drive_name.IsEmpty()) return;
+
+	if (!DriveGraph) DriveGraph = new TDriveGraph(this);	//ÂàùÂõû„Å´ÂãïÁöÑ‰ΩúÊàê
+	DriveGraph->DriveName = drive_name;
 	DriveGraph->ShowModal();
 }
 
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuÇÃÉRÉìÉeÉLÉXÉgÉÅÉjÉÖÅ[Çï\é¶
+//„Éâ„É©„Ç§„Éñ„ÅÆ„Ç≥„É≥„ÉÜ„Ç≠„Çπ„Éà„É°„Éã„É•„Éº„ÇíË°®Á§∫
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::ShowDriveMenu()
 {
-	UnicodeString drvnam = getCurDrvStr(_T(":\\"));
+	UnicodeString drvnam = getCurDrvStr(L":\\");
+	if (drvnam.IsEmpty()) return;
+
 	UnicodeString typstr = DriveGrid->Cells[2][DriveGrid->Row];
 
-	std::unique_ptr<TStringList> ex_item(new TStringList());
+	auto ex_item = std::make_unique<TStringList>();
 	ex_item->Text =
-		"-\n"
-		"ÉlÉbÉgÉèÅ[ÉNÉhÉâÉCÉuÇÃäÑÇËìñÇƒ(&N)...	NetConnect\n"
-		"ÉlÉbÉgÉèÅ[ÉNÉhÉâÉCÉuÇÃêÿíf(&D)...	NetDisConnect\n"
-		"-\n"
-		"É{ÉäÉÖÅ[ÉÄñºÇÃïœçX	Rename\n"
-		"ç≈êVÇÃèÓïÒÇ…çXêV	ReloadList\n"
-		"ÉhÉâÉCÉuégópó¶êÑà⁄	DriveGraph\n";
-	if (ContainsText(typstr, "CD-ROM")) {
-		ex_item->Add("-");
-		ex_item->Add("ÉhÉâÉCÉuÇÃÉgÉåÉCÇäJÇ≠(&T)	EjectTray");
+		L"-\n"
+		L"„Éç„ÉÉ„Éà„ÉØ„Éº„ÇØ„Éâ„É©„Ç§„Éñ„ÅÆÂâ≤„ÇäÂΩì„Å¶(&N)...	NetConnect\n"
+		L"„Éç„ÉÉ„Éà„ÉØ„Éº„ÇØ„Éâ„É©„Ç§„Éñ„ÅÆÂàáÊñ≠(&D)...	NetDisConnect\n"
+		L"-\n"
+		L"„Éú„É™„É•„Éº„É†Âêç„ÅÆÂ§âÊõ¥	Rename\n"
+		L"ÊúÄÊñ∞„ÅÆÊÉÖÂ†±„Å´Êõ¥Êñ∞	ReloadList\n"
+		L"„Éâ„É©„Ç§„Éñ‰ΩøÁî®ÁéáÊé®Áßª	DriveGraph\n";
+	if (ContainsText(typstr, L"CD-ROM")) {
+		ex_item->Add(L"-");
+		ex_item->Add(L"„Éâ„É©„Ç§„Éñ„ÅÆ„Éà„É¨„Ç§„ÇíÈñã„Åè(&T)	EjectTray");
 	}
 
 	UnicodeString res_str = usr_SH->DriveContextMenu(Handle, drvnam, ex_item.get());
 	TStringDynArray m_buf = split_strings_tab(res_str);
 	if (m_buf.Length>1) {
-		if		(SameText(m_buf[1], "NetConnect"))		NyanFiForm->NetConnectAction->Execute();
-		else if (SameText(m_buf[1], "NetDisConnect"))	NyanFiForm->NetDisconnectAction->Execute();
-		else if (SameText(m_buf[1], "EjectTray"))		EjectTrayAction->Execute();
-		else if (SameText(m_buf[1], "ReloadList"))		UpdateDriveList();
-		else if (SameText(m_buf[1], "DriveGraph"))		ShowDriveGraph();
-		else if (SameText(m_buf[1], "Rename")) {
+		if		(SameText(m_buf[1], L"NetConnect"))		NyanFiForm->NetConnectAction->Execute();
+		else if (SameText(m_buf[1], L"NetDisConnect"))	NyanFiForm->NetDisconnectAction->Execute();
+		else if (SameText(m_buf[1], L"EjectTray"))		EjectTrayAction->Execute();
+		else if (SameText(m_buf[1], L"ReloadList"))		UpdateDriveList();
+		else if (SameText(m_buf[1], L"DriveGraph"))		ShowDriveGraph();
+		else if (SameText(m_buf[1], L"Rename")) {
 			UnicodeString new_name = get_VolumeInfo(drvnam);
-			if (input_query_ex(USTR_Rename, _T("ñºëO"), &new_name)) {
+			if (input_query_ex(USTR_Rename, L"ÂêçÂâç", &new_name)) {
 				if (::SetVolumeLabel(drvnam.c_str(), new_name.c_str())) UpdateDriveList();
 			}
 		}
@@ -479,39 +501,45 @@ void __fastcall TSelDriveDlg::ShowDriveMenu()
 }
 
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuÇÃÉvÉçÉpÉeÉB
+//„Éâ„É©„Ç§„Éñ„ÅÆ„Éó„É≠„Éë„ÉÜ„Ç£
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::DrivePropBtnClick(TObject *Sender)
 {
-	ShowPropertyDialog(getCurDrvStr(_T(":\\")));
+	UnicodeString drive_name = getCurDrvStr(L":\\");
+	if (!drive_name.IsEmpty()) ShowPropertyDialog(drive_name);
 	DriveGrid->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuÇÃéÊÇËèoÇµ
+//„Éâ„É©„Ç§„Éñ„ÅÆÂèñ„ÇäÂá∫„Åó
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::EjectDriveActionExecute(TObject *Sender)
 {
-	NyanFiForm->ExeEjectDrive(getCurDrvStr());
+	UnicodeString drive_name = getCurDrvStr();
+	if (drive_name.IsEmpty()) return;
+
+	NyanFiForm->ExeEjectDrive(drive_name);
 	UpdateDriveList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::EjectDriveActionUpdate(TObject *Sender)
 {
-	drive_info *dp = (DriveGrid->Row!=1)? get_DriveInfo(getCurDrvStr()) : NULL;
+	drive_info *dp = get_DriveInfo(getCurDrvStr());
 	((TAction*)Sender)->Enabled = (dp && (dp->ejectable || dp->is_virtual));
 }
 
 //---------------------------------------------------------------------------
-//ÉhÉâÉCÉuÇÃÉgÉåÉCÇäJÇ≠
+//„Éâ„É©„Ç§„Éñ„ÅÆ„Éà„É¨„Ç§„ÇíÈñã„Åè
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::EjectTrayActionExecute(TObject *Sender)
 {
-	MCI_OPEN_PARMS mci_prm;
+	MCI_OPEN_PARMS mci_prm = {};
 	mci_prm.lpstrDeviceType = (LPCTSTR)MCI_DEVTYPE_CD_AUDIO;
 	DWORD flag = MCI_OPEN_TYPE|MCI_OPEN_TYPE_ID|MCI_OPEN_SHAREABLE|MCI_WAIT|MCI_OPEN_ELEMENT;
 
-	mci_prm.lpstrElementName = getCurDrvStr(_T(":")).c_str();
+	UnicodeString drive_name = getCurDrvStr(L":");
+	if (drive_name.IsEmpty()) return;
+	mci_prm.lpstrElementName = drive_name.c_str();
 
 	if (::mciSendCommand(0, MCI_OPEN, flag, (DWORD_PTR)&mci_prm) == 0) {
 		::mciSendCommand(mci_prm.wDeviceID, MCI_SET, MCI_SET_DOOR_OPEN, NULL);
@@ -522,27 +550,29 @@ void __fastcall TSelDriveDlg::EjectTrayActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::EjectTrayActionUpdate(TObject *Sender)
 {
-	drive_info *dp = (DriveGrid->Row!=1)? get_DriveInfo(getCurDrvStr()) : NULL;
+	drive_info *dp = get_DriveInfo(getCurDrvStr());
 	((TAction*)Sender)->Enabled = (dp && dp->drv_type==DRIVE_CDROM);
 }
 //---------------------------------------------------------------------------
-//ÉGÉNÉXÉvÉçÅ[ÉâÇ≈äJÇ≠
+//„Ç®„ÇØ„Çπ„Éó„É≠„Éº„É©„ÅßÈñã„Åè
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::OpenExpItemClick(TObject *Sender)
 {
-	Execute_ex(getCurDrvStr(_T(":\\")));
+	UnicodeString drive_name = getCurDrvStr(L":\\");
+	if (!drive_name.IsEmpty()) Execute_ex(drive_name);
 }
 //---------------------------------------------------------------------------
-//ÉvÉçÉpÉeÉB
+//„Éó„É≠„Éë„ÉÜ„Ç£
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::PropertyActionExecute(TObject *Sender)
 {
-	ShowPropertyDialog(getCurDrvStr(_T(":\\")));
+	UnicodeString drive_name = getCurDrvStr(L":\\");
+	if (!drive_name.IsEmpty()) ShowPropertyDialog(drive_name);
 	DriveGrid->SetFocus();
 }
 
 //---------------------------------------------------------------------------
-//ê›íËÉpÉlÉãÇÃäJï¬
+//Ë®≠ÂÆö„Éë„Éç„É´„ÅÆÈñãÈñâ
 //---------------------------------------------------------------------------
 void __fastcall TSelDriveDlg::ChgOptBtnClick(TObject *Sender)
 {

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  CSV/TSVÉåÉRÅ[Éh														//
+//  CSV/TSV„É¨„Ç≥„Éº„Éâ														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "Global.h"
@@ -16,13 +16,18 @@ TCsvRecForm *CsvRecForm;
 
 //---------------------------------------------------------------------------
 __fastcall TCsvRecForm::TCsvRecForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DataList(nullptr),
+	  IsCSV(false),
+	  RecIndex(0),
+	  DatIndex(0),
+	  ItemIndex(-1)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::FormCreate(TObject *Sender)
 {
-	GridScrPanel = new UsrScrollPanel(GridPanel, RecordGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
+	GridScrPanel = std::make_unique<UsrScrollPanel>(GridPanel, RecordGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::FormShow(TObject *Sender)
@@ -34,15 +39,17 @@ void __fastcall TCsvRecForm::FormShow(TObject *Sender)
 	ItemIndex = TxtViewer->CsvCol;
 	HeaderStr = RecordStr = EmptyStr;
 	IsCSV	  = false;
+	CalcBtn->Enabled = false;
+	GraphBtn->Enabled = false;
 
 	IniFile->LoadPosInfo(this);
 
 	TStringGrid *gp = RecordGrid;
 	InitializeListGrid(gp, ViewerFont);
-	InitializeListHeader(RecordHeader, _T("çÄñ⁄ñº|ì‡óe"));
+	InitializeListHeader(RecordHeader, L"È†ÖÁõÆÂêç|ÂÜÖÂÆπ");
 	IniFile->LoadGridColWidth(gp, 2, 120,280);
 	set_HeaderFromGrid(gp, RecordHeader);
-	set_UsrScrPanel(GridScrPanel);
+	set_UsrScrPanel(GridScrPanel.get());
 
 	TopIsHeaderCheckBox->Checked = TxtViewer->TopIsHeader;
 
@@ -51,6 +58,8 @@ void __fastcall TCsvRecForm::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::WmFormShowed(TMessage &msg)
 {
+	if (!Visible) return;
+
 	UpdateRecord(NULL, RecIndex, ItemIndex);
 	RecordGrid->Col = 1;
 }
@@ -63,12 +72,6 @@ void __fastcall TCsvRecForm::FormHide(TObject *Sender)
 
 	TxtViewer->TopIsHeader = TopIsHeaderCheckBox->Checked;
 }
-//---------------------------------------------------------------------------
-void __fastcall TCsvRecForm::FormDestroy(TObject *Sender)
-{
-	delete GridScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -84,9 +87,10 @@ void __fastcall TCsvRecForm::RecordHeaderSectionResize(THeaderControl *HeaderCon
 		THeaderSection *Section)
 {
 	set_GridFromHeader(RecordHeader, RecordGrid);
+	GridScrPanel->UpdateKnob();
 }
 //---------------------------------------------------------------------------
-//ÉwÉbÉ_ÇÃï`âÊ
+//„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::RecordHeaderDrawSection(THeaderControl *HeaderControl,
 		THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -95,7 +99,7 @@ void __fastcall TCsvRecForm::RecordHeaderDrawSection(THeaderControl *HeaderContr
 }
 
 //---------------------------------------------------------------------------
-//ÉZÉãÇÃï`âÊ
+//„Çª„É´„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::RecordGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
@@ -106,11 +110,12 @@ void __fastcall TCsvRecForm::RecordGridDrawCell(TObject *Sender, System::LongInt
 	cv->Brush->Color = State.Contains(gdSelected)? col_selItem : get_ListBgCol();
 	cv->FillRect(Rect);
 
-	UnicodeString cellstr = minimize_str(gp->Cells[ACol][ARow], gp->Canvas, gp->ColWidths[ACol] - 8, true);
+	int cell_width = std::max(gp->ColWidths[ACol] - SCALED_THIS(8), 0);
+	UnicodeString cellstr = minimize_str(gp->Cells[ACol][ARow], cv, cell_width, true);
 	cv->Font->Color = is_SelFgCol(State)? col_fgSelItem : (ACol==0)? col_Headline : get_ListFgCol();
 	cv->TextOut(Rect.Left + SCALED_THIS(4), Rect.Top + get_TopMargin2(cv), cellstr);
 
-	//ãÊêÿÇËê¸
+	//Âå∫Âàá„ÇäÁ∑ö
 	cv->Pen->Width = 1;
 	cv->Pen->Color = SelectWorB(cv->Brush->Color, 0.3);
 	cv->MoveTo(Rect.Right, Rect.Top);  cv->LineTo(Rect.Right, Rect.Bottom);
@@ -125,8 +130,8 @@ void __fastcall TCsvRecForm::RecordGridClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//çÄñ⁄ñºÇê›íË
-//  ñﬂÇËíl: çÄñ⁄êî
+//È†ÖÁõÆÂêç„ÇíË®≠ÂÆö
+//  Êàª„ÇäÂÄ§: È†ÖÁõÆÊï∞
 //---------------------------------------------------------------------------
 int __fastcall TCsvRecForm::UpdateItemName()
 {
@@ -137,18 +142,18 @@ int __fastcall TCsvRecForm::UpdateItemName()
 	if (TopIsHeaderCheckBox->Checked) { rec_no--; max_rec--; }
 
 	UnicodeString tmp;
-	tmp.sprintf(_T("%sÉåÉRÅ[Éh"), IsCSV? _T("CSV") : _T("TSV"));
-	Caption = (rec_no>0)? tmp.cat_sprintf(_T(" - [%u/%u]"), rec_no, max_rec) : tmp.cat_sprintf(_T(" - [_/%u]"), max_rec);
+	tmp.sprintf(L"%s„É¨„Ç≥„Éº„Éâ", IsCSV? L"CSV" : L"TSV");
+	Caption = (rec_no>0)? tmp.cat_sprintf(L" - [%u/%u]", rec_no, max_rec) : tmp.cat_sprintf(L" - [_/%u]", max_rec);
 
 	int itm_count = 0;
 	if (!HeaderStr.IsEmpty()) {
-		TStringDynArray hdr_buf = IsCSV? get_csv_array(HeaderStr, 99) : split_strings_tab(HeaderStr);
+		TStringDynArray hdr_buf = IsCSV? get_csv_array(HeaderStr, MAX_CSV_ITEM) : split_strings_tab(HeaderStr);
 		itm_count = hdr_buf.Length;
 		TStringGrid *gp = RecordGrid;
+		if (itm_count>0) gp->RowCount = itm_count;
 		for (int i=0; i<itm_count; i++) {
-			if (i<gp->RowCount)
-				gp->Cells[0][i] = TopIsHeaderCheckBox->Checked?
-									hdr_buf[i] : UnicodeString().sprintf(_T("çÄñ⁄%u"), i + 1);
+			gp->Cells[0][i] = TopIsHeaderCheckBox->Checked?
+								hdr_buf[i] : UnicodeString().sprintf(L"È†ÖÁõÆ%u", i + 1);
 		}
 	}
 	return itm_count;
@@ -163,16 +168,18 @@ void __fastcall TCsvRecForm::TopIsHeaderCheckBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ì‡óeÇÃçXêV
+//ÂÜÖÂÆπ„ÅÆÊõ¥Êñ∞
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::UpdateRecord(
 	TStringList *lst,
-	int r_idx,			//ÉåÉRÅ[ÉhÉCÉìÉfÉbÉNÉX	(default = -1)
-	int i_idx)			//çÄñ⁄ÉCÉìÉeÉäÉA		(default = -1)
+	int r_idx,			//„É¨„Ç≥„Éº„Éâ„Ç§„É≥„Éá„ÉÉ„ÇØ„Çπ	(default = -1)
+	int i_idx)			//È†ÖÁõÆ„Ç§„É≥„ÉÜ„É™„Ç¢		(default = -1)
 {
 	if (lst) DataList = lst;
 	TStringGrid *gp = RecordGrid;
 	gp->Enabled = false;
+	CalcBtn->Enabled = false;
+	GraphBtn->Enabled = false;
 
 	try {
 		if (!DataList || DataList->Count==0) Abort();
@@ -183,20 +190,27 @@ void __fastcall TCsvRecForm::UpdateRecord(
 
 		HeaderStr = DataList->Strings[0];
 		RecordStr = DataList->Strings[DatIndex];
-		IsCSV	  = !ContainsStr(HeaderStr, "\t");
+		IsCSV	  = !ContainsStr(HeaderStr, L"\t");
 
 		int org_row = gp->Row;
 		int org_col = gp->Col;
-		if (HeaderStr.IsEmpty() && RecordStr.IsEmpty()) gp->RowCount = 1;	//ëIëèÛë‘ÉNÉäÉAÇÃÇΩÇﬂ
+		if (HeaderStr.IsEmpty() && RecordStr.IsEmpty()) gp->RowCount = 1;	//ÈÅ∏ÊäûÁä∂ÊÖã„ÇØ„É™„Ç¢„ÅÆ„Åü„ÇÅ
 
 		int itm_count = UpdateItemName();	if (itm_count==0) Abort();
-		gp->RowCount = itm_count;
-		//ì‡óe
+		//ÂÜÖÂÆπ
 		TStringDynArray rec_buf = IsCSV? get_csv_array(RecordStr, MAX_CSV_ITEM) : split_strings_tab(RecordStr);
 		for (int i=0; i<gp->RowCount; i++) gp->Cells[1][i] = (i<rec_buf.Length)? rec_buf[i] : EmptyStr;
 
-		if (org_row<gp->RowCount) gp->Row = (i_idx>=0 && i_idx<gp->RowCount)? i_idx : org_row;
+		if (i_idx>=0 && i_idx<gp->RowCount)
+			gp->Row = i_idx;
+		else if (org_row<gp->RowCount)
+			gp->Row = org_row;
+		else
+			gp->Row = gp->RowCount - 1;
 		if (org_col<gp->ColCount) gp->Col = org_col;
+		ItemIndex = gp->Row;
+		CalcBtn->Enabled = true;
+		GraphBtn->Enabled = true;
 	}
 	catch (...) {
 		gp->RowCount = 1;
@@ -208,7 +222,7 @@ void __fastcall TCsvRecForm::UpdateRecord(
 	Application->MainForm->SetFocus();
 }
 //---------------------------------------------------------------------------
-//ÉRÉsÅ[
+//„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::CopyItemClick(TObject *Sender)
 {
@@ -216,21 +230,22 @@ void __fastcall TCsvRecForm::CopyItemClick(TObject *Sender)
 	TStringGrid *gp = RecordGrid;
 	for (int i=gp->Selection.Top; i<=gp->Selection.Bottom; i++) {
 		if (gp->Selection.Left!=gp->Selection.Right)
-			copy_str.cat_sprintf(_T("%s\t%s\r\n"), gp->Cells[0][i].c_str(), gp->Cells[1][i].c_str());
+			copy_str.cat_sprintf(L"%s\t%s\r\n", gp->Cells[0][i].c_str(), gp->Cells[1][i].c_str());
 		else
-			copy_str.cat_sprintf(_T("%s\r\n"), gp->Cells[gp->Selection.Left][i].c_str());
+			copy_str.cat_sprintf(L"%s\r\n", gp->Cells[gp->Selection.Left][i].c_str());
 	}
 	copy_to_Clipboard(copy_str);
 	UpdateRecord(NULL, RecIndex);
 	Application->MainForm->SetFocus();
 }
 //---------------------------------------------------------------------------
-//URLÇäJÇ≠
+//URL„ÇíÈñã„Åè
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::OpenUrlActionExecute(TObject *Sender)
 {
 	TStringGrid *gp = RecordGrid;
-	Execute_ex(extract_URL(gp->Cells[1][gp->Row]));
+	UnicodeString url = extract_URL(gp->Cells[1][gp->Row]);
+	if (!url.IsEmpty()) Execute_ex(url);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::OpenUrlActionUpdate(TObject *Sender)
@@ -241,10 +256,12 @@ void __fastcall TCsvRecForm::OpenUrlActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//çÄñ⁄ÇÃèWåv
+//È†ÖÁõÆ„ÅÆÈõÜË®à
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::CalcBtnClick(TObject *Sender)
 {
+	if (!DataList || DataList->Count==0 || ItemIndex<0) return;
+
 	FileInfoDlg->isCalcItem  = true;
 	FileInfoDlg->DataList	 = DataList;
 	FileInfoDlg->TopIsHeader = TopIsHeaderCheckBox->Checked;
@@ -252,10 +269,12 @@ void __fastcall TCsvRecForm::CalcBtnClick(TObject *Sender)
 	FileInfoDlg->ShowModal();
 }
 //---------------------------------------------------------------------------
-//çÄñ⁄ÇÃÉOÉâÉtï\é¶
+//È†ÖÁõÆ„ÅÆ„Ç∞„É©„ÉïË°®Á§∫
 //---------------------------------------------------------------------------
 void __fastcall TCsvRecForm::GraphBtnClick(TObject *Sender)
 {
+	if (!DataList || DataList->Count==0 || ItemIndex<0) return;
+
 	GraphForm->DataList    = DataList;
 	GraphForm->TopIsHeader = TopIsHeaderCheckBox->Checked;
 	GraphForm->CsvCol	   = ItemIndex;

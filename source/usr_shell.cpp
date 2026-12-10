@@ -1,5 +1,5 @@
-//----------------------------------------------------------------------//
-// Shell ŠÖ˜A															//
+ï»¿//----------------------------------------------------------------------//
+// Shell é–¢é€£															//
 //																		//
 //----------------------------------------------------------------------//
 #include "usr_scale.h"
@@ -14,7 +14,7 @@
 #pragma package(smart_init)
 
 //---------------------------------------------------------------------------
-//w’èƒEƒBƒ“ƒhƒE‚ÌƒeƒLƒXƒg‚ğæ“¾
+//æŒ‡å®šã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®ãƒ†ã‚­ã‚¹ãƒˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_WndText(HWND hWnd)
 {
@@ -22,7 +22,7 @@ UnicodeString get_WndText(HWND hWnd)
 	return ((::GetWindowText(hWnd, tbuf, 1023)>0)? UnicodeString(tbuf) : EmptyStr);
 }
 //---------------------------------------------------------------------------
-//w’èƒEƒBƒ“ƒhƒE‚ÌƒNƒ‰ƒX–¼‚ğæ“¾
+//æŒ‡å®šã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®ã‚¯ãƒ©ã‚¹åã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_WndClassName(HWND hWnd)
 {
@@ -31,16 +31,16 @@ UnicodeString get_WndClassName(HWND hWnd)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒHƒ‹ƒ_‚Ì•\¦–¼‚ğ desktop.ini ‚©‚çæ“¾ (‘®«‚Í–³‹)
+//ãƒ•ã‚©ãƒ«ãƒ€ã®è¡¨ç¤ºåã‚’ desktop.ini ã‹ã‚‰å–å¾— (å±æ€§ã¯ç„¡è¦–)
 //---------------------------------------------------------------------------
 UnicodeString get_LocalFlderName(UnicodeString pnam)
 {
 	UnicodeString ret_str;
-	UnicodeString dt_nam = IncludeTrailingPathDelimiter(pnam) + "\\desktop.ini";
+	UnicodeString dt_nam = IncludeTrailingPathDelimiter(pnam) + L"\\desktop.ini";
 	if (file_exists(dt_nam)) {
-		std::unique_ptr<UsrIniFile> dt_ini(new UsrIniFile(dt_nam));
-		ret_str = dt_ini->ReadString(".ShellClassInfo", "LocalizedResourceName", EmptyStr);
-		if (StartsStr("@", ret_str)) {
+		auto dt_ini = std::make_unique<UsrIniFile>(dt_nam);
+		ret_str = dt_ini->ReadString(L".ShellClassInfo", L"LocalizedResourceName", EmptyStr);
+		if (StartsStr(L"@", ret_str)) {
 			_TCHAR sbuf[MAX_PATH];
 			if (SUCCEEDED(SHLoadIndirectString(ret_str.c_str(), sbuf, ARRAYSIZE(sbuf), NULL))) ret_str = sbuf;
 		}
@@ -49,62 +49,66 @@ UnicodeString get_LocalFlderName(UnicodeString pnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB–¼‚Ì‰E‘µ‚¦•\¦•¶š—ñ‚Ìæ“¾
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£åã®å³æƒãˆè¡¨ç¤ºæ–‡å­—åˆ—ã®å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString get_PropTitle(UnicodeString s)
 {
-	return align_r_str(s, FPRP_NAM_WD, ": ");
+	return align_r_str(s, FPRP_NAM_WD, L": ");
 }
 //---------------------------------------------------------------------------
 UnicodeString get_PropTitle(const _TCHAR *s)
 {
-	return align_r_str(s, FPRP_NAM_WD, ": ");
+	return align_r_str(s? s : L"", FPRP_NAM_WD, L": ");
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB€–Ú‚Ìì¬("ƒvƒƒpƒeƒB–¼: ’l•¶š—ñ");
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£é …ç›®ã®ä½œæˆ("ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£å: å€¤æ–‡å­—åˆ—");
 //---------------------------------------------------------------------------
 UnicodeString make_PropLine(UnicodeString tit, UnicodeString str)
 {
-	return align_r_str(tit, FPRP_NAM_WD, ": ") + str;
+	return align_r_str(tit, FPRP_NAM_WD, L": ") + str;
 }
 //---------------------------------------------------------------------------
 UnicodeString make_PropLine(const _TCHAR *tit, UnicodeString str)
 {
-	return align_r_str(tit, FPRP_NAM_WD, ": ") + str;
+	return align_r_str(tit? tit : L"", FPRP_NAM_WD, L": ") + str;
 }
 //---------------------------------------------------------------------------
 UnicodeString make_PropLine(UnicodeString tit, int n)
 {
-	return align_r_str(tit, FPRP_NAM_WD, ": ").cat_sprintf(_T("%u"), n);
+	return align_r_str(tit, FPRP_NAM_WD, L": ").cat_sprintf(L"%d", n);
 }
 //---------------------------------------------------------------------------
 UnicodeString make_PropLine(const _TCHAR *tit, int n)
 {
-	return align_r_str(tit, FPRP_NAM_WD, ": ").cat_sprintf(_T("%u"), n);
+	return align_r_str(tit? tit : L"", FPRP_NAM_WD, L": ").cat_sprintf(L"%d", n);
 }
 
 //---------------------------------------------------------------------------
 void add_PropLine(UnicodeString tit, UnicodeString str, TStrings *lst, int flag)
 {
+	if (!lst) return;
 	UnicodeString lbuf = make_PropLine(tit, str);
 	if (flag!=0) lst->AddObject(lbuf, (TObject*)(NativeInt)flag); else lst->Add(lbuf);
 }
 //---------------------------------------------------------------------------
 void add_PropLine(const _TCHAR *tit, UnicodeString str, TStrings *lst, int flag)
 {
+	if (!lst) return;
 	UnicodeString lbuf = make_PropLine(tit, str);
 	if (flag!=0) lst->AddObject(lbuf, (TObject*)(NativeInt)flag); else lst->Add(lbuf);
 }
 //---------------------------------------------------------------------------
 void add_PropLine(UnicodeString tit, int n, TStrings *lst, int flag)
 {
+	if (!lst) return;
 	UnicodeString lbuf = make_PropLine(tit, n);
 	if (flag!=0) lst->AddObject(lbuf, (TObject*)(NativeInt)flag); else lst->Add(lbuf);
 }
 //---------------------------------------------------------------------------
 void add_PropLine(const _TCHAR *tit, int n, TStrings *lst, int flag)
 {
+	if (!lst) return;
 	UnicodeString lbuf = make_PropLine(tit, n);
 	if (flag!=0) lst->AddObject(lbuf, (TObject*)(NativeInt)flag); else lst->Add(lbuf);
 }
@@ -116,43 +120,53 @@ void add_PropLine_if(const _TCHAR *tit, UnicodeString str, TStrings *lst, int fl
 }
 
 //---------------------------------------------------------------------------
-//Œx‚ğ’Ç‰Á
+//è­¦å‘Šã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void add_WarnLine(UnicodeString str, TStrings *lst)
 {
-	lst->AddObject(make_PropLine(_T("Œx"), str), (TObject*)LBFLG_ERR_FIF);
+	if (!lst) return;
+	lst->AddObject(make_PropLine(L"è­¦å‘Š", str), (TObject*)LBFLG_ERR_FIF);
 }
 
 //---------------------------------------------------------------------------
-UserShell *usr_SH = NULL;
+UserShell *usr_SH = nullptr;
 
-HWND TargetHandle = NULL;
-int  DragStartTag = -1;				//ƒhƒ‰ƒbƒO‚ªŠJn‚³‚ê‚½ƒŠƒXƒgƒ^ƒO
-int  DroppedTag	  = -1;				//ƒhƒƒbƒv‚³‚ê‚½ƒŠƒXƒgƒ^ƒO
-int  DroppedMode  = 0;				//ƒhƒƒbƒv‚Ìƒ‚[ƒh
-int  DefDropMode  = 0;				//ƒfƒtƒHƒ‹ƒg‚Ìƒhƒƒbƒv“®ì (0: ƒGƒNƒXƒvƒ[ƒ‰ŒİŠ·/ 1:ƒRƒs[/ 2:ˆÚ“®)
+HWND TargetHandle = nullptr;
+int  DragStartTag = -1;				//ãƒ‰ãƒ©ãƒƒã‚°ãŒé–‹å§‹ã•ã‚ŒãŸãƒªã‚¹ãƒˆã‚¿ã‚°
+int  DroppedTag	  = -1;				//ãƒ‰ãƒ­ãƒƒãƒ—ã•ã‚ŒãŸãƒªã‚¹ãƒˆã‚¿ã‚°
+int  DroppedMode  = 0;				//ãƒ‰ãƒ­ãƒƒãƒ—ã®ãƒ¢ãƒ¼ãƒ‰
+int  DefDropMode  = 0;				//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®ãƒ‰ãƒ­ãƒƒãƒ—å‹•ä½œ (0: ã‚¨ã‚¯ã‚¹ãƒ—ãƒ­ãƒ¼ãƒ©äº’æ›/ 1:ã‚³ãƒ”ãƒ¼/ 2:ç§»å‹•)
 
-UnicodeString DragDrive;			//ƒhƒ‰ƒbƒOŒ³‚Ìƒhƒ‰ƒCƒu
-bool DropRefused = false;			//‘Î‰ŠO‚Ì‘ÎÛ‚ğ‹‘”Û
+UnicodeString DragDrive;			//ãƒ‰ãƒ©ãƒƒã‚°å…ƒã®ãƒ‰ãƒ©ã‚¤ãƒ–
+bool DropRefused = false;			//å¯¾å¿œå¤–ã®å¯¾è±¡ã‚’æ‹’å¦
 
-TStringList *DroppedList = NULL;	//ƒhƒƒbƒv‚³‚ê‚½ƒtƒ@ƒCƒ‹ƒŠƒXƒg
-TListBox *L_FileListBox  = NULL;	//¶ƒtƒ@ƒCƒ‹ƒŠƒXƒg
-TListBox *R_FileListBox  = NULL;	//‰Eƒtƒ@ƒCƒ‹ƒŠƒXƒg
+TStringList *DroppedList = nullptr;	//ãƒ‰ãƒ­ãƒƒãƒ—ã•ã‚ŒãŸãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
+TListBox *L_FileListBox  = nullptr;	//å·¦ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
+TListBox *R_FileListBox  = nullptr;	//å³ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
 
 TDropTargetList *TargetList;
 int TargetIndex;
 
-//ƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[
-IContextMenu2 *ContextMenu2 = NULL;
-IContextMenu3 *ContextMenu3 = NULL;
+//ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼
+IContextMenu2 *ContextMenu2 = nullptr;
+IContextMenu3 *ContextMenu3 = nullptr;
 #define USR_NENUID_BASE	1000
 
+namespace {
+void free_PidlArray(LPITEMIDLIST *items, int count)
+{
+	if (!items) return;
+	for (int i=0; i<count; i++) ::ILFree(items[i]);
+	::CoTaskMemFree(items);
+}
+}
+
 //---------------------------------------------------------------------------
-//ƒhƒƒbƒv‚Ìƒ‚[ƒh‚ğæ“¾
+//ãƒ‰ãƒ­ãƒƒãƒ—ã®ãƒ¢ãƒ¼ãƒ‰ã‚’å–å¾—
 //---------------------------------------------------------------------------
 DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 {
-	if (pDataObj) {	//DragEnter ‚Ìƒ`ƒFƒbƒN
+	if (pDataObj) {	//DragEnter æ™‚ã®ãƒã‚§ãƒƒã‚¯
 		FORMATETC formatetc;
 		formatetc.cfFormat = CF_HDROP;
 		formatetc.ptd	   = NULL;
@@ -161,17 +175,24 @@ DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 		formatetc.tymed	   = TYMED_HGLOBAL;
 
 		try {
-			//ƒhƒ‰ƒbƒOŒ³‚Ìƒhƒ‰ƒCƒu‚ğæ“¾
+			//ãƒ‰ãƒ©ãƒƒã‚°å…ƒã®ãƒ‰ãƒ©ã‚¤ãƒ–ã‚’å–å¾—
 			UnicodeString dnam;
 			HRESULT hr = pDataObj->QueryGetData(&formatetc);	if (FAILED(hr)) Abort();
 			STGMEDIUM medium;
 			hr = pDataObj->GetData(&formatetc, &medium);		if (FAILED(hr)) Abort();
 			HDROP dp = (HDROP)::GlobalLock(medium.hGlobal);
+			if (!dp) {
+				ReleaseStgMedium(&medium);
+				Abort();
+			}
 			UINT f_cnt = ::DragQueryFile(dp, 0xFFFFFFFF, NULL, 0);
 			if (f_cnt>0) {
-				dnam.SetLength(MAX_PATH);
-				int len = ::DragQueryFile(dp, 0, dnam.c_str(), dnam.Length());
-				dnam.SetLength(len);
+				UINT len = ::DragQueryFile(dp, 0, NULL, 0);
+				if (len>0 && len<0x7fffffff) {
+					dnam.SetLength((int)len);
+					UINT read_len = ::DragQueryFile(dp, 0, dnam.c_str(), len + 1);
+					dnam.SetLength((int)read_len);
+				}
 			}
 			::GlobalUnlock(medium.hGlobal);
 			ReleaseStgMedium(&medium);
@@ -179,8 +200,8 @@ DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 		}
 		catch (...) {
 			DragDrive = EmptyStr;
-			//ƒŠƒ“ƒN€–Ú‚©H
-			formatetc.cfFormat = ::RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW);	//ƒ^ƒCƒgƒ‹—p
+			//ãƒªãƒ³ã‚¯é …ç›®ã‹ï¼Ÿ
+			formatetc.cfFormat = ::RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW);	//ã‚¿ã‚¤ãƒˆãƒ«ç”¨
 			DropRefused = FAILED(pDataObj->QueryGetData(&formatetc));
 			if (!DropRefused) {
 				formatetc.cfFormat = ::RegisterClipboardFormat(CFSTR_INETURL);		//URL
@@ -196,34 +217,35 @@ DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 
 	if (DropRefused) return DROPEFFECT_NONE;
 
-	//ƒ‚[ƒh‚Ìİ’è
+	//ãƒ¢ãƒ¼ãƒ‰ã®è¨­å®š
 	DWORD d_mode = DROPEFFECT_NONE;
 	const POINT p = {pt.x, pt.y};
 	HWND hWnd = ::WindowFromPoint(p);
 	TargetIndex = -1;
 
-	//ƒtƒ@ƒCƒ‹ƒŠƒXƒg
-	if (hWnd==L_FileListBox->Handle || hWnd==R_FileListBox->Handle) {
+	//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
+	if ((L_FileListBox && hWnd==L_FileListBox->Handle) ||
+		(R_FileListBox && hWnd==R_FileListBox->Handle)) {
 		DWORD kstt = (grfKeyState & (MK_CONTROL|MK_SHIFT|MK_ALT));
-		if		(kstt==MK_CONTROL)			  d_mode = DROPEFFECT_COPY;	//ƒRƒs[
-		else if	(kstt==MK_SHIFT)			  d_mode = DROPEFFECT_MOVE;	//ˆÚ“®
-		else if (kstt==(MK_CONTROL|MK_SHIFT)) d_mode = DROPEFFECT_LINK;	//ƒVƒ‡[ƒgƒJƒbƒg
-		//ƒfƒtƒHƒ‹ƒg‚Ì‘€ì
+		if		(kstt==MK_CONTROL)			  d_mode = DROPEFFECT_COPY;	//ã‚³ãƒ”ãƒ¼
+		else if	(kstt==MK_SHIFT)			  d_mode = DROPEFFECT_MOVE;	//ç§»å‹•
+		else if (kstt==(MK_CONTROL|MK_SHIFT)) d_mode = DROPEFFECT_LINK;	//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ
+		//ãƒ‡ãƒ•ã‚©ãƒ«ãƒˆã®æ“ä½œ
 		else if (kstt==0) {
-			//ƒhƒƒbƒvæ‚Ìƒhƒ‰ƒCƒu‚Æ”äŠr‚µ‚Ä“®ì‚ğŒˆ‚ß‚é
+			//ãƒ‰ãƒ­ãƒƒãƒ—å…ˆã®ãƒ‰ãƒ©ã‚¤ãƒ–ã¨æ¯”è¼ƒã—ã¦å‹•ä½œã‚’æ±ºã‚ã‚‹
 			if (DefDropMode==0) {
-				TListBox *lp = (hWnd==L_FileListBox->Handle)? L_FileListBox : R_FileListBox;
+				TListBox *lp = (L_FileListBox && hWnd==L_FileListBox->Handle)? L_FileListBox : R_FileListBox;
 				UnicodeString drv = (lp->Count>0)? ExtractFileDrive(lp->Items->Strings[0]) : EmptyStr;
 				if (!DragDrive.IsEmpty() && !drv.IsEmpty() && SameText(DragDrive, drv))
-					d_mode = DROPEFFECT_MOVE;	//ˆÚ“®
+					d_mode = DROPEFFECT_MOVE;	//ç§»å‹•
 				else
-					d_mode = DROPEFFECT_COPY;	//ƒRƒs[
+					d_mode = DROPEFFECT_COPY;	//ã‚³ãƒ”ãƒ¼
 			}
 			else if (DefDropMode==2) {
-				d_mode = DROPEFFECT_MOVE;	//ˆÚ“®
+				d_mode = DROPEFFECT_MOVE;	//ç§»å‹•
 			}
 			else {
-				d_mode = DROPEFFECT_COPY;	//ƒRƒs[
+				d_mode = DROPEFFECT_COPY;	//ã‚³ãƒ”ãƒ¼
 			}
 		}
 
@@ -234,13 +256,13 @@ DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 		else
 			DroppedMode = d_mode;
 	}
-	//‚»‚Ì‘¼
-	else if (hWnd) {
-		if (SameText(get_WndClassName(hWnd), "EDIT")) hWnd = ::GetParent(hWnd);	//ƒRƒ“ƒ{ƒ{ƒbƒNƒX‘Îô
+	//ãã®ä»–
+	else if (hWnd && TargetList) {
+		if (SameText(get_WndClassName(hWnd), L"EDIT")) hWnd = ::GetParent(hWnd);	//ã‚³ãƒ³ãƒœãƒœãƒƒã‚¯ã‚¹å¯¾ç­–
 
-		TPoint mp = Mouse->CursorPos;
 		for (int i=0; i<TargetList->Count; i++) {
 			drop_target_rec *dp = TargetList->Items[i];
+			if (!dp || !dp->TargetForm || !dp->TargetWinCtrl) continue;
 			if (!dp->TargetForm->Visible || !dp->TargetForm->Enabled) continue;
 			if (dp->TargetWinCtrl->Handle==hWnd) {
 				TargetIndex = i;
@@ -256,7 +278,9 @@ DWORD get_DropMode(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt)
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropSource::QueryInterface(REFIID riid, void **ppv)
 {
-	IUnknown *punk = NULL;
+	if (!ppv) return E_POINTER;
+
+	IUnknown *punk = nullptr;
 	if		(riid == IID_IUnknown)		punk = static_cast<IUnknown*>(this);
 	else if (riid == IID_IDropSource)	punk = static_cast<IDropSource*>(this);
 
@@ -271,8 +295,7 @@ HRESULT __stdcall TDropSource::QueryInterface(REFIID riid, void **ppv)
 //---------------------------------------------------------------------------
 ULONG __stdcall TDropSource::AddRef()
 {
-	InterlockedIncrement(&FRefCount);
-	return (ULONG)FRefCount;
+	return (ULONG)::InterlockedIncrement(&FRefCount);
 }
 //---------------------------------------------------------------------------
 ULONG __stdcall TDropSource::Release()
@@ -284,10 +307,10 @@ ULONG __stdcall TDropSource::Release()
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropSource::QueryContinueDrag(BOOL fEsc, DWORD grfKeyState)
 {
-	//ESCA‚Ü‚½‚Í—¼•û‚Ìƒ{ƒ^ƒ“‚ª‰Ÿ‚³‚ê‚½‚ç’†~
+	//ESCã€ã¾ãŸã¯ä¸¡æ–¹ã®ãƒœã‚¿ãƒ³ãŒæŠ¼ã•ã‚ŒãŸã‚‰ä¸­æ­¢
 	if (fEsc || (grfKeyState & (MK_LBUTTON|MK_RBUTTON))==(MK_LBUTTON|MK_RBUTTON))
 		return DRAGDROP_S_CANCEL;
-	//ƒ}ƒEƒXƒ{ƒ^ƒ“‚ª—£‚³‚ê‚½ê‡‚Íƒhƒƒbƒvˆ—‚Ö
+	//ãƒã‚¦ã‚¹ãƒœã‚¿ãƒ³ãŒé›¢ã•ã‚ŒãŸå ´åˆã¯ãƒ‰ãƒ­ãƒƒãƒ—å‡¦ç†ã¸
 	if ((grfKeyState & (MK_LBUTTON|MK_RBUTTON))==0)
 		return DRAGDROP_S_DROP;
 	return S_OK;
@@ -299,7 +322,7 @@ HRESULT __stdcall TDropSource::GiveFeedback(DWORD dwEffect)
 }
 
 //---------------------------------------------------------------------------
-// TDropTarget ƒNƒ‰ƒX
+// TDropTarget ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 TDropTargetBase::TDropTargetBase()
 {
@@ -308,11 +331,13 @@ TDropTargetBase::TDropTargetBase()
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropTargetBase::QueryInterface(const IID& iid, void **ppv)
 {
+	if (!ppv) return E_POINTER;
+
 	if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IDropTarget)) {
 		*ppv = static_cast<IDropTarget *>(this);
 	}
 	else {
-		*ppv = NULL;
+		*ppv = nullptr;
 		return E_NOINTERFACE;
 	}
 
@@ -322,31 +347,31 @@ HRESULT __stdcall TDropTargetBase::QueryInterface(const IID& iid, void **ppv)
 //---------------------------------------------------------------------------
 ULONG __stdcall TDropTargetBase::AddRef()
 {
-	refCount++;
-	return refCount;
+	return (ULONG)::InterlockedIncrement(&refCount);
 }
 //---------------------------------------------------------------------------
 ULONG __stdcall TDropTargetBase::Release()
 {
-	refCount--;
-	if (refCount>0) return refCount;
-	delete this;
-	return 0;
+	ULONG ret = (ULONG)::InterlockedDecrement(&refCount);
+	if (ret==0) delete this;
+	return ret;
 }
 
 //---------------------------------------------------------------------------
-// TDropTarget ƒNƒ‰ƒX
+// TDropTarget ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 void TDropTarget::CreateInstance(IDropTarget **pp)
 {
 	if (pp) {
+		*pp = nullptr;
 		TDropTarget *p = new TDropTarget();
-		p->QueryInterface(IID_IDropTarget, (void **)pp);
+		if (FAILED(p->QueryInterface(IID_IDropTarget, (void **)pp))) delete p;
 	}
 }
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropTarget::DragEnter(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect)
 {
+	if (!pdwEffect) return E_POINTER;
 	DragDrive	= EmptyStr;
 	DropRefused = false;
 	*pdwEffect	= get_DropMode(pDataObj, grfKeyState, pt);
@@ -355,6 +380,7 @@ HRESULT __stdcall TDropTarget::DragEnter(IDataObject *pDataObj, DWORD grfKeyStat
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropTarget::DragOver(DWORD grfKeyState, POINTL pt, DWORD *pdwEffect)
 {
+	if (!pdwEffect) return E_POINTER;
 	*pdwEffect = get_DropMode(NULL, grfKeyState, pt);
 	return (*pdwEffect==DROPEFFECT_NONE)? DRAGDROP_S_CANCEL : S_OK;
 }
@@ -366,6 +392,7 @@ HRESULT __stdcall TDropTarget::DragLeave()
 //---------------------------------------------------------------------------
 HRESULT __stdcall TDropTarget::Drop(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect)
 {
+	if (!pDataObj || !pdwEffect) return E_POINTER;
 	DragDrive	= EmptyStr;
 	DropRefused = false;
 	if (!DroppedList) return E_FAIL;
@@ -380,31 +407,43 @@ HRESULT __stdcall TDropTarget::Drop(IDataObject *pDataObj, DWORD grfKeyState, PO
 	formatetc.tymed    = TYMED_HGLOBAL;
 	STGMEDIUM medium;
 
-	//ƒhƒƒbƒv‚³‚ê‚½ƒtƒ@ƒCƒ‹‚ÌƒŠƒXƒg‚ğì¬
+	//ãƒ‰ãƒ­ãƒƒãƒ—ã•ã‚ŒãŸãƒ•ã‚¡ã‚¤ãƒ«ã®ãƒªã‚¹ãƒˆã‚’ä½œæˆ
 	if (pDataObj->QueryGetData(&formatetc)==S_OK) {
 		HRESULT hr = pDataObj->GetData(&formatetc, &medium);	if (FAILED(hr)) return hr;
 		HDROP dp = (HDROP)::GlobalLock(medium.hGlobal);
+		if (!dp) {
+			ReleaseStgMedium(&medium);
+			return E_FAIL;
+		}
 		UINT f_cnt = ::DragQueryFile(dp, 0xFFFFFFFF, NULL, 0);
 		UnicodeString fnam;
 		for (UINT i=0; i<f_cnt; i++) {
-			fnam.SetLength(MAX_PATH);
-			int len = ::DragQueryFile(dp, i, fnam.c_str(),fnam.Length());
-			fnam.SetLength(len);
+			UINT len = ::DragQueryFile(dp, i, NULL, 0);
+			if (len==0 || len>=0x7fffffff) continue;
+			fnam.SetLength((int)len);
+			UINT read_len = ::DragQueryFile(dp, i, fnam.c_str(), len + 1);
+			fnam.SetLength((int)read_len);
+			if (read_len==0) continue;
 			if (faDirectory & FileGetAttr(fnam)) fnam = IncludeTrailingPathDelimiter(fnam);
 			DroppedList->Add(fnam);
 		}
 		::GlobalUnlock(medium.hGlobal);
 		ReleaseStgMedium(&medium);
 	}
-	//ƒŠƒ“ƒN€–Ú
+	//ãƒªãƒ³ã‚¯é …ç›®
 	else {
-		//ƒ^ƒCƒgƒ‹
+		//ã‚¿ã‚¤ãƒˆãƒ«
 		UnicodeString fnam;
 		formatetc.cfFormat = ::RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW);
 		HRESULT hr = pDataObj->QueryGetData(&formatetc);	if (FAILED(hr)) return hr;
 		hr = pDataObj->GetData(&formatetc, &medium);		if (FAILED(hr)) return hr;
 		FILEGROUPDESCRIPTOR *fg = (FILEGROUPDESCRIPTOR*)::GlobalLock(medium.hGlobal);
-		if (fg->cItems>0) fnam = fg->fgd[0].cFileName;
+		if (!fg) {
+			ReleaseStgMedium(&medium);
+			return E_FAIL;
+		}
+		SIZE_T fg_size = ::GlobalSize(medium.hGlobal);
+		if (fg_size>=sizeof(FILEGROUPDESCRIPTOR) && fg->cItems>0) fnam = fg->fgd[0].cFileName;
 		::GlobalUnlock(medium.hGlobal);
 		ReleaseStgMedium(&medium);
 		//URL
@@ -412,39 +451,58 @@ HRESULT __stdcall TDropTarget::Drop(IDataObject *pDataObj, DWORD grfKeyState, PO
 		formatetc.cfFormat = ::RegisterClipboardFormat(CFSTR_INETURL);
 		hr = pDataObj->QueryGetData(&formatetc);			if (FAILED(hr)) return hr;
 		hr = pDataObj->GetData(&formatetc, &medium);		if (FAILED(hr)) return hr;
-		url = (LPTSTR)::GlobalLock(medium.hGlobal);
+		LPTSTR url_ptr = (LPTSTR)::GlobalLock(medium.hGlobal);
+		if (!url_ptr) {
+			ReleaseStgMedium(&medium);
+			return E_FAIL;
+		}
+		SIZE_T url_chars = ::GlobalSize(medium.hGlobal) / sizeof(_TCHAR);
+		SIZE_T url_len = 0;
+		while (url_len<url_chars && url_ptr[url_len]!=0) url_len++;
+		if (url_len==url_chars || url_len>0x7fffffff) {
+			::GlobalUnlock(medium.hGlobal);
+			ReleaseStgMedium(&medium);
+			return E_FAIL;
+		}
+		for (SIZE_T i=0; i<url_len; i++) url += url_ptr[i];
 		::GlobalUnlock(medium.hGlobal);
 		ReleaseStgMedium(&medium);
 
 		if (!fnam.IsEmpty() && !url.IsEmpty()) {
-			fnam = System::Netencoding::TURLEncoding::URL->Decode(fnam);	//ƒp[ƒZƒ“ƒgƒfƒR[ƒh
-			//‰æ‘œ‚Í‚»‚Ì‚Ü‚ÜA‚»‚êˆÈŠO‚ÍƒCƒ“ƒ^[ƒlƒbƒgƒVƒ‡[ƒgƒJƒbƒg
-			if (!test_FileExt(get_extension(get_tkn(url, '?')), FEXT_WEBIMG)) fnam = ChangeFileExt(fnam, ".url");
-			DroppedList->Add(UnicodeString().sprintf(_T("%s\t%s"), fnam.c_str(), url.c_str()));
+			fnam = System::Netencoding::TURLEncoding::URL->Decode(fnam);	//ãƒ‘ãƒ¼ã‚»ãƒ³ãƒˆãƒ‡ã‚³ãƒ¼ãƒ‰
+			//ç”»åƒã¯ãã®ã¾ã¾ã€ãã‚Œä»¥å¤–ã¯ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒƒãƒˆã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ
+			if (!test_FileExt(get_extension(get_tkn(url, L'?')), FEXT_WEBIMG)) fnam = ChangeFileExt(fnam, L".url");
+			DroppedList->Add(UnicodeString().sprintf(L"%s\t%s", fnam.c_str(), url.c_str()));
 			DroppedMode = DROPEFFECT_LINK;
 		}
 	}
 
-	//ƒhƒƒbƒvˆ—‚ğ—v‹
+	//ãƒ‰ãƒ­ãƒƒãƒ—å‡¦ç†ã‚’è¦æ±‚
 	if (DroppedList && DroppedList->Count>0) {
-		//ƒtƒ@ƒCƒ‹ƒŠƒXƒg
+		//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
 		if (TargetIndex==-1) {
 			::SendMessage(TargetHandle, WM_FORM_DROPPED, 0, 0);
 		}
-		//‚»‚Ì‘¼
-		else if (TargetIndex>=0 && TargetIndex<TargetList->Count) {
+		//ãã®ä»–
+		else if (TargetList && TargetIndex>=0 && TargetIndex<TargetList->Count) {
 			drop_target_rec *dp = TargetList->Items[TargetIndex];
-			::SendMessage(dp->hTargetWnd, WM_FORM_DROPPED, (WPARAM)dp->TargetWinCtrl, 0);
+			if (dp && dp->TargetWinCtrl)
+				::SendMessage(dp->hTargetWnd, WM_FORM_DROPPED, (WPARAM)dp->TargetWinCtrl, 0);
 		}
 	}
 	return S_OK;
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒƒbƒvƒ^[ƒQƒbƒgEƒŠƒXƒg (TList ‚©‚çŒp³)
+//ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆãƒ»ãƒªã‚¹ãƒˆ (TList ã‹ã‚‰ç¶™æ‰¿)
 //---------------------------------------------------------------------------
 __fastcall TDropTargetList::TDropTargetList(): TList()
 {
+}
+//---------------------------------------------------------------------------
+__fastcall TDropTargetList::~TDropTargetList()
+{
+	Clear();
 }
 //---------------------------------------------------------------------------
 void __fastcall TDropTargetList::Notify(void *Ptr, TListNotification Action)
@@ -453,31 +511,35 @@ void __fastcall TDropTargetList::Notify(void *Ptr, TListNotification Action)
 }
 
 //---------------------------------------------------------------------------
-//“o˜^€–Ú‚ÌV‹K’Ç‰Á
+//ç™»éŒ²é …ç›®ã®æ–°è¦è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TDropTargetList::AddNew(TForm *form, TWinControl *ctrl)
 {
-	drop_target_rec *dp = new drop_target_rec;
+	if (!form || !ctrl) return;
+
+	auto dp = std::make_unique<drop_target_rec>();
 	dp->TargetForm	  = form;
 	dp->TargetWinCtrl = ctrl;
 	dp->hTargetWnd	  = form->Handle;
 
-	Add(dp);
+	Add(dp.get());
+	dp.release();
 }
 
 //---------------------------------------------------------------------------
-//UserShell ƒNƒ‰ƒX
+//UserShell ã‚¯ãƒ©ã‚¹
 //---------------------------------------------------------------------------
 UserShell::UserShell(HWND hWnd)
+	: PropertyList(nullptr), OleInitialized(false), DropTargetRegistered(false)
 {
-	::OleInitialize(NULL);
+	OleInitialized = SUCCEEDED(::OleInitialize(NULL));
 
 	TargetHandle = hWnd;
 
-	//•‚“®¬”“_—áŠO‚Ì—}~ƒ}ƒXƒN
+	//æµ®å‹•å°æ•°ç‚¹ä¾‹å¤–ã®æŠ‘æ­¢ãƒã‚¹ã‚¯
 	FpuTmpMask<<exInvalidOp<<exDenormalized<<exZeroDivide<<exOverflow<<exUnderflow<<exPrecision;
 
-	//ƒvƒƒpƒeƒB‚Ì€–ÚƒŠƒXƒg‚ğì¬
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£ã®é …ç›®ãƒªã‚¹ãƒˆã‚’ä½œæˆ
 	PropertyList  = new TStringList();
 	PropNameWidth = 15;
 
@@ -490,9 +552,10 @@ UserShell::UserShell(HWND hWnd)
 		if (FAILED(desktop->QueryInterface(IID_IShellFolder2, (void **)&desktop2))) Abort();
 		for (int i=0; i<400; i++) {
 			if (FAILED(desktop2->GetDetailsOf(NULL, i, &details))) continue;
-			StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR));
+			szBuf[0] = 0;
+			if (FAILED(StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR)))) continue;
 			UnicodeString tstr = szBuf;
-			if (!tstr.IsEmpty()) PropertyList->Add(UnicodeString().sprintf(_T("%s=%u"), tstr.c_str(), i));
+			if (!tstr.IsEmpty()) PropertyList->Add(UnicodeString().sprintf(L"%s=%u", tstr.c_str(), i));
 		}
 	}
 	catch (...) {
@@ -505,38 +568,44 @@ UserShell::UserShell(HWND hWnd)
 	TargetIndex  = -1;
 	TargetList	 = new TDropTargetList();
 
-	//ƒhƒƒbƒvƒ^[ƒQƒbƒg‚ğ“o˜^
-	IDropTarget *pDropTarget = NULL;
+	//ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã‚’ç™»éŒ²
+	IDropTarget *pDropTarget = nullptr;
 	TDropTarget::CreateInstance(&pDropTarget);
 	if (pDropTarget) {
-		::RegisterDragDrop(TargetHandle, pDropTarget);
+		DropTargetRegistered = SUCCEEDED(::RegisterDragDrop(TargetHandle, pDropTarget));
 		pDropTarget->Release();
 	}
 }
 //---------------------------------------------------------------------------
 UserShell::~UserShell()
 {
-	::RevokeDragDrop(TargetHandle);
+	if (DropTargetRegistered) ::RevokeDragDrop(TargetHandle);
 
 	delete PropertyList;
 	delete DroppedList;
 	delete TargetList;
 
-	::OleUninitialize();
+	PropertyList = NULL;
+	DroppedList = NULL;
+	TargetList = NULL;
+	TargetHandle = NULL;
+	if (OleInitialized) ::OleUninitialize();
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒƒbƒvƒ^[ƒQƒbƒg‚ğ’Ç‰Á
+//ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void UserShell::AddTargetList(TForm *form, TWinControl *ctrl)
 {
-	TargetList->AddNew(form, ctrl);
+	if (TargetList) TargetList->AddNew(form, ctrl);
 }
 //---------------------------------------------------------------------------
-//w’èƒtƒH[ƒ€‚Ìƒhƒƒbƒvƒ^[ƒQƒbƒg‚ğíœ
+//æŒ‡å®šãƒ•ã‚©ãƒ¼ãƒ ã®ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void UserShell::DelTargetItem(TForm *form)
 {
+	if (!TargetList || !form) return;
+
 	int i = 0;
 	while(i < TargetList->Count) {
 		drop_target_rec *dp = TargetList->Items[i];
@@ -548,51 +617,67 @@ void UserShell::DelTargetItem(TForm *form)
 }
 
 //---------------------------------------------------------------------------
-// ƒtƒ@ƒCƒ‹ƒŠƒXƒg‚©‚çIDataObjectƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+// ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆã‹ã‚‰IDataObjectã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 IDataObject* UserShell::GetFilePathDataObject(UnicodeString dnam, TStringList *flist)
 {
-	if (flist->Count==0) return NULL;
+	if (!flist || flist->Count<=0) return nullptr;
 
-	//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
-	TComInterface<IShellFolder> desktop;
-	if (FAILED(SHGetDesktopFolder(&desktop))) return NULL;
+	IDataObject *dataObject = nullptr;
+	ITEMIDLIST *dir_pidl = nullptr;
+	LPITEMIDLIST *p_pIDL = nullptr;
+	int pidl_count = flist->Count;
+	try {
+		try {
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
+			TComInterface<IShellFolder> desktop;
+			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-	//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
-	ITEMIDLIST *dir_pidl;
-	if (FAILED(desktop->ParseDisplayName(NULL, NULL, dnam.c_str(), NULL, &dir_pidl, NULL))) return NULL;
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
+			if (FAILED(desktop->ParseDisplayName(NULL, NULL, dnam.c_str(), NULL, &dir_pidl, NULL))) Abort();
 
-	//ƒtƒHƒ‹ƒ_‚ÌIShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
-	TComInterface<IShellFolder> targetFolder;
-	if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) return NULL;
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
+			TComInterface<IShellFolder> targetFolder;
+			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) Abort();
 
-	//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€IDƒŠƒXƒg‚ğì¬
-	LPITEMIDLIST *p_pIDL = (LPITEMIDLIST*)CoTaskMemAlloc(sizeof(LPITEMIDLIST) * flist->Count);
-	if (!p_pIDL) return NULL;
-	for (int i=0; i<flist->Count; i++) {
-		if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
-			flist->Strings[i].c_str(), NULL, &p_pIDL[i], NULL)))
-				return NULL;
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ IDãƒªã‚¹ãƒˆã‚’ä½œæˆ
+			p_pIDL = (LPITEMIDLIST*)::CoTaskMemAlloc(sizeof(LPITEMIDLIST) * pidl_count);
+			if (!p_pIDL) Abort();
+			::ZeroMemory(p_pIDL, sizeof(LPITEMIDLIST) * pidl_count);
+			for (int i=0; i<pidl_count; i++) {
+				if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
+					flist->Strings[i].c_str(), NULL, &p_pIDL[i], NULL))) Abort();
+			}
+
+			if (FAILED(targetFolder->GetUIObjectOf(NULL, pidl_count,
+				(LPCITEMIDLIST*)p_pIDL, IID_IDataObject, NULL, (void**)&dataObject))) Abort();
+		}
+		catch (...) {
+			if (dataObject) {
+				dataObject->Release();
+				dataObject = NULL;
+			}
+		}
 	}
-
-	//IDataObject ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
-	IDataObject *dataObject = NULL;
-	targetFolder->GetUIObjectOf(
-		NULL, flist->Count, (LPCITEMIDLIST*)p_pIDL, IID_IDataObject, NULL, (void**)&dataObject);
+	__finally {
+		free_PidlArray(p_pIDL, pidl_count);
+		::ILFree(dir_pidl);
+	}
 	return dataObject;
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒbƒO•ƒhƒƒbƒv‚ÌŠJn
+//ãƒ‰ãƒ©ãƒƒã‚°ï¼†ãƒ‰ãƒ­ãƒƒãƒ—ã®é–‹å§‹
 //---------------------------------------------------------------------------
 DWORD UserShell::DoFilesDragDrop(UnicodeString dnam, TStringList *flist, int tag)
 {
+	if (!flist) return DROPEFFECT_NONE;
 	IDataObject *dataObject = GetFilePathDataObject(dnam, flist);
-	if (!dataObject) return 0;
+	if (!dataObject) return DROPEFFECT_NONE;
 
 	DragStartTag = tag;
 
-	DWORD dropEffect;
+	DWORD dropEffect = DROPEFFECT_NONE;
 	TDropSource *dropSource = new TDropSource();
 	dropSource->AddRef();
 	::DoDragDrop(dataObject, dropSource, DROPEFFECT_COPY|DROPEFFECT_MOVE|DROPEFFECT_LINK, &dropEffect);
@@ -605,11 +690,11 @@ DWORD UserShell::DoFilesDragDrop(UnicodeString dnam, TStringList *flist, int tag
 //---------------------------------------------------------------------------
 DWORD UserShell::DoClipDragDrop()
 {
-	IDataObject *dataObject;
-	::OleGetClipboard(&dataObject);
+	IDataObject *dataObject = nullptr;
+	if (FAILED(::OleGetClipboard(&dataObject))) return DROPEFFECT_NONE;
 	if (!dataObject) return 0;
 
-	DWORD dropEffect;
+	DWORD dropEffect = DROPEFFECT_NONE;
 	TDropSource *dropSource = new TDropSource();
 	dropSource->AddRef();
 	::DoDragDrop(dataObject, dropSource, DROPEFFECT_COPY, &dropEffect);
@@ -621,51 +706,57 @@ DWORD UserShell::DoClipDragDrop()
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[‚ğ•\¦
-//  –ß‚è’l: ¸”s‚Ìê‡ "ERROR"A’Ç‰Á€–Ú‚È‚ç‚»‚Ì•¶š—ñA‚»‚êˆÈŠO‚Í EmptyStr
-//IƒƒCƒ“‘¤‚Å WM_INITMENUPOPUP,WM_DRAWITEM,WM_MEASUREITEM,WM_MENUCHAR ‚ğˆ—‚·‚é‚±‚Æ
+//ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤º
+//  æˆ»ã‚Šå€¤: å¤±æ•—ã®å ´åˆ "ERROR"ã€è¿½åŠ é …ç›®ãªã‚‰ãã®æ–‡å­—åˆ—ã€ãã‚Œä»¥å¤–ã¯ EmptyStr
+//ï¼ãƒ¡ã‚¤ãƒ³å´ã§ WM_INITMENUPOPUP,WM_DRAWITEM,WM_MEASUREITEM,WM_MENUCHAR ã‚’å‡¦ç†ã™ã‚‹ã“ã¨
 //---------------------------------------------------------------------------
 UnicodeString UserShell::ShowContextMenu(
 	HWND hWnd,
-	UnicodeString dnam,		//ƒfƒBƒŒƒNƒgƒŠ–¼
-	TStringList *flist,		//‘ÎÛƒŠƒXƒg
-	TStringList *ex_item)	//’Ç‰Áƒƒjƒ…[€–ÚƒŠƒXƒg
-							//  ‘®: ƒLƒƒƒvƒVƒ‡ƒ“ \t ƒRƒ}ƒ“ƒh \t ƒAƒCƒRƒ“
+	UnicodeString dnam,		//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªå
+	TStringList *flist,		//å¯¾è±¡ãƒªã‚¹ãƒˆ
+	TStringList *ex_item)	//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼é …ç›®ãƒªã‚¹ãƒˆ
+							//  æ›¸å¼: ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³ \t ã‚³ãƒãƒ³ãƒ‰ \t ã‚¢ã‚¤ã‚³ãƒ³
 {
 	UnicodeString ret_str;
-	ITEMIDLIST *dir_pidl = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	LPITEMIDLIST *p_pIDL = nullptr;
+	int pidl_count = 0;
+	HMENU hMenu = nullptr;
+	auto bmp_lst = std::make_unique<TList>();
 
-	//•‚“®¬”“_—áŠO‚ğˆê“I‚Éƒ}ƒXƒN
+	//æµ®å‹•å°æ•°ç‚¹ä¾‹å¤–ã‚’ä¸€æ™‚çš„ã«ãƒã‚¹ã‚¯
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
 	try {
 		try {
-			if (flist->Count==0) Abort();
+			if (!flist || flist->Count==0) Abort();
 
-			//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL, dnam.c_str(), NULL, &dir_pidl, NULL))) Abort();
 
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) Abort();
 
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€IDƒŠƒXƒg‚ğì¬
-			LPITEMIDLIST *p_pIDL = (LPITEMIDLIST*)CoTaskMemAlloc(sizeof(LPITEMIDLIST) * flist->Count);
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ IDãƒªã‚¹ãƒˆã‚’ä½œæˆ
+			pidl_count = flist->Count;
+			p_pIDL = (LPITEMIDLIST*)CoTaskMemAlloc(sizeof(LPITEMIDLIST) * pidl_count);
 			if (!p_pIDL) Abort();
-			for (int i=0; i<flist->Count; i++) {
+			::ZeroMemory(p_pIDL, sizeof(LPITEMIDLIST) * pidl_count);
+			for (int i=0; i<pidl_count; i++) {
 				if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 					flist->Strings[i].c_str(), NULL, &p_pIDL[i], NULL)))
 						Abort();
 			}
 
-			//ƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[‚ğæ“¾
+			//ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’å–å¾—
 			TComInterface<IContextMenu> contextMenu;
-			if (FAILED(targetFolder->GetUIObjectOf(hWnd, flist->Count,
+			if (FAILED(targetFolder->GetUIObjectOf(hWnd, pidl_count,
 				(LPCITEMIDLIST*)p_pIDL, IID_IContextMenu, NULL, (void **)&contextMenu)))
 					Abort();
 
@@ -677,21 +768,19 @@ UnicodeString UserShell::ShowContextMenu(
 			else if (ContextMenu2) pCM = ContextMenu2;
 			else				   pCM = contextMenu;
 
-			std::unique_ptr<TList> m_lst(new TList());	//ƒƒjƒ…[ƒnƒ“ƒhƒ‹‚ÌƒŠƒXƒg(”jŠü—p)
-			std::unique_ptr<TList> s_lst(new TList());	//ƒTƒuƒƒjƒ…[‚ÌŠK‘wƒŠƒXƒg
-
-			HMENU hMenu = ::CreatePopupMenu();
-			m_lst->Add(hMenu);
+			auto s_lst = std::make_unique<TList>();	//ã‚µãƒ–ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã®éšå±¤ãƒªã‚¹ãƒˆ
+			hMenu = ::CreatePopupMenu();
+			if (!hMenu) Abort();
 			s_lst->Add(hMenu);
 
-			if (SUCCEEDED(pCM->QueryContextMenu(hMenu, 0, 1, 0x7fff, CMF_EXPLORE))) {
-				//’Ç‰Á€–Ú‚Ì‘}“ü
+			if (SUCCEEDED(pCM->QueryContextMenu(hMenu, 0, 1, USR_NENUID_BASE - 1, CMF_EXPLORE))) {
+				//è¿½åŠ é …ç›®ã®æŒ¿å…¥
 				if (ex_item && ex_item->Count>0) {
-					//‘Î‰Šg’£q‚ÌƒŠƒXƒg‚ğì¬
-					std::unique_ptr<TStringList> xlst(new TStringList());
+					//å¯¾å¿œæ‹¡å¼µå­ã®ãƒªã‚¹ãƒˆã‚’ä½œæˆ
+					auto xlst = std::make_unique<TStringList>();
 					for (int i=0; i<flist->Count; i++) {
 						if (dir_exists(dnam + flist->Strings[i])) {
-							if (xlst->IndexOf("\\")==-1) xlst->Add("\\");
+							if (xlst->IndexOf(L"\\")==-1) xlst->Add(L"\\");
 						}
 						else {
 							UnicodeString fext = get_extension(flist->Strings[i]);
@@ -706,46 +795,49 @@ UnicodeString UserShell::ShowContextMenu(
 					int  pos_top = 0;
 					for (int i=0; i<ex_item->Count; i++) {
 						UnicodeString lbuf = Trim(ex_item->Strings[i]);
-						if (lbuf.IsEmpty() || StartsStr(';', lbuf)) continue;
+						if (lbuf.IsEmpty() || StartsStr(L';', lbuf)) continue;
 
-						if (SameStr(lbuf, "!")) {
+						if (SameStr(lbuf, L"!")) {
 							ins_top = true;
 							pos_top = 0;
 							continue;
 						}
 
 						int pos_last = std::max(::GetMenuItemCount(hMP) - ((s_lst->Count==1)? 2 : 0), 0);
-						int pos = (!ins_top || (i==0 && SameText(lbuf, "–¼‘O‚Ì•ÏX(&M)\tRenameDlg")))? pos_last : pos_top;
+						int pos = (!ins_top || (i==0 && SameText(lbuf, L"åå‰ã®å¤‰æ›´(&M)\tRenameDlg")))? pos_last : pos_top;
 
-						//ƒTƒuƒƒjƒ…[
-						if (remove_top_s(lbuf, '>')) {
+						//ã‚µãƒ–ãƒ¡ãƒ‹ãƒ¥ãƒ¼
+						if (remove_top_s(lbuf, L'>')) {
 							HMENU hSub = ::CreatePopupMenu();
-							m_lst->Add(hSub);
+							if (!hSub) continue;
 							mii.fMask	   = MIIM_TYPE|MIIM_SUBMENU|MIIM_ID;
 							mii.fType	   = MFT_STRING;
 							mii.wID 	   = USR_NENUID_BASE + i;
 							mii.hSubMenu   = hSub;
 							mii.dwTypeData = lbuf.c_str();
 							mii.cch 	   = _tcslen(mii.dwTypeData);
-							::InsertMenuItem(hMP, pos, TRUE, &mii);
+							if (!::InsertMenuItem(hMP, pos, TRUE, &mii)) {
+								::DestroyMenu(hSub);
+								continue;
+							}
 							pos_top++;
 							hMP = hSub;
 							s_lst->Add(hSub);
 						}
-						else if (StartsStr('<', lbuf)) {
+						else if (StartsStr(L'<', lbuf)) {
 							if (s_lst->Count>1) {
 								s_lst->Delete(s_lst->Count - 1);
 								hMP = (HMENU)s_lst->Items[s_lst->Count - 1];
 							}
 							else hMP = hMenu;
 						}
-						//€–Ú
+						//é …ç›®
 						else {
 							TStringDynArray m_buf = split_strings_tab(lbuf);
 							UnicodeString mext = Trim(m_buf[0]);
-							UnicodeString cap  = split_tkn(mext, '|');
+							UnicodeString cap  = split_tkn(mext, L'|');
 
-							//‘Î‰Šg’£q‚Ìƒ`ƒFƒbƒN
+							//å¯¾å¿œæ‹¡å¼µå­ã®ãƒã‚§ãƒƒã‚¯
 							if (!mext.IsEmpty()) {
 								bool ok = true;
 								for (int j=0; j<xlst->Count && ok; j++) {
@@ -762,7 +854,7 @@ UnicodeString UserShell::ShowContextMenu(
 							mii.cch 	   = _tcslen(mii.dwTypeData);
 							::InsertMenuItem(hMP, pos, TRUE, &mii);
 							pos_top++;
-							//ƒAƒCƒRƒ“‚Ìİ’è
+							//ã‚¢ã‚¤ã‚³ãƒ³ã®è¨­å®š
 							if (m_buf.Length==3) {
 								SHFILEINFO sif;
 								if (::SHGetFileInfo(m_buf[2].c_str(), 0, &sif, sizeof(SHFILEINFO), SHGFI_ICON|SHGFI_SMALLICON)) {
@@ -777,65 +869,72 @@ UnicodeString UserShell::ShowContextMenu(
 									LPVOID  lpBits;
 									HBITMAP hBmp = ::CreateDIBSection(NULL, (LPBITMAPINFO)&bmi, DIB_RGB_COLORS, &lpBits, NULL, 0);
 									HDC hdcMem = ::CreateCompatibleDC(NULL);
-									HBITMAP hBmpPrev = (HBITMAP)::SelectObject(hdcMem, hBmp);
-									::DrawIconEx(hdcMem, 0, 0, sif.hIcon, s_16, s_16, 0, NULL, DI_NORMAL);
-									::SelectObject(hdcMem, hBmpPrev);
-									::DeleteDC(hdcMem);
-									mii.fMask = MIIM_BITMAP;
-									mii.hbmpItem = hBmp;
-									::SetMenuItemInfo(hMP, mii.wID, FALSE, &mii);
+									if (hBmp && hdcMem) {
+										HBITMAP hBmpPrev = (HBITMAP)::SelectObject(hdcMem, hBmp);
+										::DrawIconEx(hdcMem, 0, 0, sif.hIcon, s_16, s_16, 0, NULL, DI_NORMAL);
+										::SelectObject(hdcMem, hBmpPrev);
+										mii.fMask = MIIM_BITMAP;
+										mii.hbmpItem = hBmp;
+										if (::SetMenuItemInfo(hMP, mii.wID, FALSE, &mii)) bmp_lst->Add(hBmp);
+										else ::DeleteObject(hBmp);
+									}
+									else if (hBmp) ::DeleteObject(hBmp);
+									if (hdcMem) ::DeleteDC(hdcMem);
+									::DestroyIcon(sif.hIcon);
 								}
 							}
 						}
 					}
 				}
 
-				//•\¦
+				//è¡¨ç¤º
 				POINT pt;
 				::GetCursorPos(&pt);
 				int nId = ::TrackPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON, pt.x, pt.y, 0, hWnd, NULL);
-				//’Ç‰Á€–Ú
-				if (nId>=USR_NENUID_BASE) {
+				//è¿½åŠ é …ç›®
+				if (nId>=USR_NENUID_BASE && ex_item &&
+					(nId - USR_NENUID_BASE)<ex_item->Count) {
 					ret_str = Trim(ex_item->Strings[nId - USR_NENUID_BASE]);
 				}
-				//’Êí€–Ú
+				//é€šå¸¸é …ç›®
 				else if (nId!=0) {
 					CMINVOKECOMMANDINFO ici = {sizeof(CMINVOKECOMMANDINFO)};
 					ici.hwnd   = hWnd;
 					ici.lpVerb = (LPCSTR)MAKEINTRESOURCE(nId - 1);
 					ici.nShow  = SW_SHOW;
-					if (FAILED(pCM->InvokeCommand(&ici))) ret_str = "ERROR";
+					if (FAILED(pCM->InvokeCommand(&ici))) ret_str = L"ERROR";
 				}
 			}
 
-			if (ContextMenu2) { ContextMenu2->Release();	ContextMenu2 = NULL; };
-			if (ContextMenu3) { ContextMenu3->Release();	ContextMenu3 = NULL; };
-
-			for (int i=0; i<m_lst->Count; i++) ::DestroyMenu((HMENU)m_lst->Items[i]);
 		}
 		catch (...) {
-			ret_str = "ERROR";
+			ret_str = L"ERROR";
 		}
 	}
 	__finally {
 		SetExceptionMask(orgMask);
+		if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
+		if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
+		if (hMenu) ::DestroyMenu(hMenu);
+		for (int i=0; i<bmp_lst->Count; i++) ::DeleteObject((HBITMAP)bmp_lst->Items[i]);
+		free_PidlArray(p_pIDL, pidl_count);
 		::ILFree(dir_pidl);
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//ƒhƒ‰ƒCƒu‚ÌƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[‚ğ•\¦/w’èID‚ğÀs
-//  –ß‚è’l: ¸”s‚Ìê‡ "ERROR"A’Ç‰Á€–Ú‚È‚ç‚»‚Ì•¶š—ñA‚»‚êˆÈŠO‚Í EmptyStr
-//IƒƒCƒ“‘¤‚Å WM_INITMENUPOPUP,WM_DRAWITEM,WM_MEASUREITEM,WM_MENUCHAR ‚ğˆ—‚·‚é‚±‚Æ
+//ãƒ‰ãƒ©ã‚¤ãƒ–ã®ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤º/æŒ‡å®šIDã‚’å®Ÿè¡Œ
+//  æˆ»ã‚Šå€¤: å¤±æ•—ã®å ´åˆ "ERROR"ã€è¿½åŠ é …ç›®ãªã‚‰ãã®æ–‡å­—åˆ—ã€ãã‚Œä»¥å¤–ã¯ EmptyStr
+//ï¼ãƒ¡ã‚¤ãƒ³å´ã§ WM_INITMENUPOPUP,WM_DRAWITEM,WM_MEASUREITEM,WM_MENUCHAR ã‚’å‡¦ç†ã™ã‚‹ã“ã¨
 //---------------------------------------------------------------------------
 UnicodeString UserShell::DriveContextMenu(
 	HWND hWnd,
-	UnicodeString drvnam,	//ƒhƒ‰ƒCƒu–¼
-	TStringList *ex_item,	//’Ç‰Áƒƒjƒ…[€–ÚƒŠƒXƒg
-							// ‘®: ƒLƒƒƒvƒVƒ‡ƒ“ \t ƒRƒ}ƒ“ƒh (ƒTƒuƒƒjƒ…[‚Í”ñ‘Î‰)
-	int ex_ID)				//ƒRƒ}ƒ“ƒhID:
-							// >0 ‚Ìê‡ƒƒjƒ…[‚ğ•\¦‚¹‚¸‚É ID ‚ğÀs (default = 0)
+	UnicodeString drvnam,	//ãƒ‰ãƒ©ã‚¤ãƒ–å
+	TStringList *ex_item,	//è¿½åŠ ãƒ¡ãƒ‹ãƒ¥ãƒ¼é …ç›®ãƒªã‚¹ãƒˆ
+							// æ›¸å¼: ã‚­ãƒ£ãƒ—ã‚·ãƒ§ãƒ³ \t ã‚³ãƒãƒ³ãƒ‰ (ã‚µãƒ–ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã¯éå¯¾å¿œ)
+	int ex_ID)				//ã‚³ãƒãƒ³ãƒ‰ID:
+							// >0 ã®å ´åˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤ºã›ãšã« ID ã‚’å®Ÿè¡Œ (default = 0)
 {
 	drvnam = ExtractFileDrive(drvnam);
 	if (drvnam.IsEmpty()) return EmptyStr;
@@ -843,12 +942,13 @@ UnicodeString UserShell::DriveContextMenu(
 
 	UnicodeString ret_str;
 
-	ITEMIDLIST  *pidlComputer = NULL;
-	ITEMIDLIST  *pidlEnum	  = NULL;
+	ITEMIDLIST  *pidlComputer = nullptr;
+	ITEMIDLIST  *pidlEnum	  = nullptr;
+	HMENU hMenu = nullptr;
 
 	try {
 		try {
-			//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
@@ -862,13 +962,21 @@ UnicodeString UserShell::DriveContextMenu(
 			STRRET stFileName;
 			ULONG ulFetched = 0;
 			while (pEnum->Next(1, &pidlEnum, &ulFetched)==NOERROR) {
-				computer->GetDisplayNameOf(pidlEnum, SHGDN_FORPARSING, &stFileName);
-				StrRetToBuf(&stFileName, pidlEnum, szName, sizeof(szName) / sizeof(_TCHAR));
+				szName[0] = 0;
+				if (FAILED(computer->GetDisplayNameOf(pidlEnum, SHGDN_FORPARSING, &stFileName)) ||
+					FAILED(StrRetToBuf(&stFileName, pidlEnum, szName, sizeof(szName) / sizeof(_TCHAR))))
+				{
+					::ILFree(pidlEnum);
+					pidlEnum = NULL;
+					continue;
+				}
 				if (SameText(szName, drvnam)) break;
 				::ILFree(pidlEnum);
+				pidlEnum = NULL;
 			}
+			if (!pidlEnum) Abort();
 
-			//ƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[‚ğæ“¾
+			//ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’å–å¾—
 			TComInterface<IContextMenu> contextMenu;
 			if (FAILED(computer->GetUIObjectOf(NULL, 1,
 				(LPCITEMIDLIST *)&pidlEnum, IID_IContextMenu, NULL, (void **)&contextMenu)))
@@ -882,14 +990,15 @@ UnicodeString UserShell::DriveContextMenu(
 			else if (ContextMenu2) pCM = ContextMenu2;
 			else				   pCM = contextMenu;
 
-			HMENU hMenu = ::CreatePopupMenu();
-			if (SUCCEEDED(pCM->QueryContextMenu(hMenu, 0, 1, 0x7fff, CMF_EXPLORE))) {
-				//’Ç‰Á€–Ú‚Ì‘}“ü
+			hMenu = ::CreatePopupMenu();
+			if (!hMenu) Abort();
+			if (SUCCEEDED(pCM->QueryContextMenu(hMenu, 0, 1, USR_NENUID_BASE - 1, CMF_EXPLORE))) {
+				//è¿½åŠ é …ç›®ã®æŒ¿å…¥
 				if (ex_item && ex_item->Count>0) {
 					MENUITEMINFO mii = {sizeof(MENUITEMINFO)};
 					for (int i=0; i<ex_item->Count; i++) {
 						UnicodeString lbuf = Trim(ex_item->Strings[i]);
-						if (lbuf.IsEmpty() || StartsStr(';', lbuf)) continue;
+						if (lbuf.IsEmpty() || StartsStr(L';', lbuf)) continue;
 						TStringDynArray m_buf = split_strings_tab(lbuf);
 						UnicodeString cap = Trim(m_buf[0]);
 						mii.fMask	   = MIIM_TYPE|MIIM_ID;
@@ -898,43 +1007,45 @@ UnicodeString UserShell::DriveContextMenu(
 						mii.hSubMenu   = NULL;
 						mii.dwTypeData = cap.c_str();
 						mii.cch 	   = _tcslen(mii.dwTypeData);
-						::InsertMenuItem(hMenu, ::GetMenuItemCount(hMenu) - 2, TRUE, &mii);
+						int pos = ::GetMenuItemCount(hMenu) - 2;
+						::InsertMenuItem(hMenu, (pos>0)? pos : 0, TRUE, &mii);
 					}
 				}
 
+				if (ex_ID>=USR_NENUID_BASE - 1) Abort();
 				int nId = (ex_ID>0)? ex_ID + 1 : 0;
 				if (nId==0) {
-					//ƒƒjƒ…[‚ğ•\¦
+					//ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’è¡¨ç¤º
 					POINT pt;
 					::GetCursorPos(&pt);
 					nId = ::TrackPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON,
 											pt.x, pt.y, 0, hWnd, NULL);
 				}
 
-				//’Ç‰Á€–Ú
-				if (nId>=USR_NENUID_BASE) {
+				//è¿½åŠ é …ç›®
+				if (nId>=USR_NENUID_BASE && ex_item &&
+					(nId - USR_NENUID_BASE)<ex_item->Count) {
 					ret_str = Trim(ex_item->Strings[nId - USR_NENUID_BASE]);
 				}
-				//’Êí€–Ú
+				//é€šå¸¸é …ç›®
 				else if (nId!=0) {
 					CMINVOKECOMMANDINFO ici = {sizeof(CMINVOKECOMMANDINFO)};
 					ici.hwnd   = hWnd;
 					ici.lpVerb = (LPCSTR)MAKEINTRESOURCE(nId - 1);
 					ici.nShow  = SW_SHOW;
-					if (FAILED(pCM->InvokeCommand(&ici))) ret_str = "ERROR";
+					if (FAILED(pCM->InvokeCommand(&ici))) ret_str = L"ERROR";
 				}
 			}
 
-			if (ContextMenu2) { ContextMenu2->Release();	ContextMenu2 = NULL; };
-			if (ContextMenu3) { ContextMenu3->Release();	ContextMenu3 = NULL; };
-
-			::DestroyMenu(hMenu);
 		}
 		catch (...) {
-			ret_str = "ERROR";
+			ret_str = L"ERROR";
 		}
 	}
 	__finally {
+		if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
+		if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
+		if (hMenu) ::DestroyMenu(hMenu);
 		::ILFree(pidlComputer);
 		::ILFree(pidlEnum);
 	}
@@ -943,44 +1054,50 @@ UnicodeString UserShell::DriveContextMenu(
 }
 
 //---------------------------------------------------------------------------
-//Copy/ Cut ‚È‚Ç‚ğÀs
+//Copy/ Cut ãªã©ã‚’å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 bool UserShell::InvokeMenuCmd(HWND hWnd, UnicodeString dnam, TStringList *flist, LPCSTR cmd)
 {
 	bool ok = false;
-	ITEMIDLIST *dir_pidl = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	LPITEMIDLIST *p_pIDL = nullptr;
+	int pidl_count = 0;
+	HMENU hMenu = nullptr;
 
 	try {
 		try {
-			if (flist->Count==0) Abort();
+			if (!flist || flist->Count==0 || !cmd) Abort();
 
-			//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL, dnam.c_str(), NULL, &dir_pidl, NULL))) Abort();
 
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) Abort();
 
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€IDƒŠƒXƒg‚ğì¬
-			LPITEMIDLIST *p_pIDL = (LPITEMIDLIST*)CoTaskMemAlloc(sizeof(LPITEMIDLIST) * flist->Count);
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ IDãƒªã‚¹ãƒˆã‚’ä½œæˆ
+			pidl_count = flist->Count;
+			p_pIDL = (LPITEMIDLIST*)CoTaskMemAlloc(sizeof(LPITEMIDLIST) * pidl_count);
 			if (!p_pIDL) Abort();
-			for (int i=0; i<flist->Count; i++) {
+			::ZeroMemory(p_pIDL, sizeof(LPITEMIDLIST) * pidl_count);
+			for (int i=0; i<pidl_count; i++) {
 				if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 					flist->Strings[i].c_str(), NULL, &p_pIDL[i], NULL)))
 						Abort();
 			}
 
-			//ƒRƒ“ƒeƒLƒXƒgƒƒjƒ…[‚ğæ“¾
+			//ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚’å–å¾—
 			TComInterface<IContextMenu> contextMenu;
-			if (FAILED(targetFolder->GetUIObjectOf(hWnd, flist->Count,
+			if (FAILED(targetFolder->GetUIObjectOf(hWnd, pidl_count,
 				(LPCITEMIDLIST*)p_pIDL, IID_IContextMenu, NULL, (void **)&contextMenu)))
 					Abort();
 
-			HMENU hMenu = ::CreatePopupMenu();
+			hMenu = ::CreatePopupMenu();
+			if (!hMenu) Abort();
 			if (SUCCEEDED(contextMenu->QueryContextMenu(hMenu, 0, 1, 0x7fff, CMF_EXPLORE))) {
 				CMINVOKECOMMANDINFO ici = {sizeof(CMINVOKECOMMANDINFO)};
 				ici.hwnd   = hWnd;
@@ -988,20 +1105,21 @@ bool UserShell::InvokeMenuCmd(HWND hWnd, UnicodeString dnam, TStringList *flist,
 				ici.nShow  = SW_SHOW;
 				ok = SUCCEEDED(contextMenu->InvokeCommand(&ici));
 			}
-			::DestroyMenu(hMenu);
 		}
 		catch (...) {
 			;
 		}
 	}
 	__finally {
+		if (hMenu) ::DestroyMenu(hMenu);
+		free_PidlArray(p_pIDL, pidl_count);
 		::ILFree(dir_pidl);
 	}
 	return ok;
 }
 
 //---------------------------------------------------------------------------
-// ƒtƒ@ƒCƒ‹–¼‚ğw’è‚µ‚ÄÀs
+// ãƒ•ã‚¡ã‚¤ãƒ«åã‚’æŒ‡å®šã—ã¦å®Ÿè¡Œ
 //---------------------------------------------------------------------------
 bool UserShell::ShowFileRun()
 {
@@ -1015,7 +1133,7 @@ bool UserShell::ShowFileRun()
 }
 
 //---------------------------------------------------------------------------
-//ƒVƒ‡[ƒgƒJƒbƒg‚Ìì¬
+//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆã®ä½œæˆ
 //---------------------------------------------------------------------------
 bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, UnicodeString cmdprm,
 	UnicodeString wdir, UnicodeString desc)
@@ -1024,7 +1142,7 @@ bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, Unicode
 
 	try {
 		if (wdir.IsEmpty() && !::PathIsDirectory(target.c_str())) wdir = ExtractFilePath(target);
-		if (desc.IsEmpty()) desc = ExtractFileName(target) + "‚Ö‚ÌƒVƒ‡[ƒgƒJƒbƒg";
+		if (desc.IsEmpty()) desc = ExtractFileName(target) + L"ã¸ã®ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ";
 
 		TComInterface<IShellLink>   psl;
 		TComInterface<IPersistFile> ppf;
@@ -1033,10 +1151,10 @@ bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, Unicode
 				Abort();
 		if (FAILED(psl->QueryInterface(IID_IPersistFile, (void **)&ppf))) Abort();
 
-		psl->SetPath(target.c_str());
-		psl->SetArguments(cmdprm.c_str());
-		if (!wdir.IsEmpty()) psl->SetWorkingDirectory(wdir.c_str());
-		psl->SetDescription(desc.c_str());
+		if (FAILED(psl->SetPath(target.c_str()))) Abort();
+		if (FAILED(psl->SetArguments(cmdprm.c_str()))) Abort();
+		if (!wdir.IsEmpty() && FAILED(psl->SetWorkingDirectory(wdir.c_str()))) Abort();
+		if (FAILED(psl->SetDescription(desc.c_str()))) Abort();
 		res = SUCCEEDED(ppf->Save(fnam.c_str(), TRUE));
 	}
 	catch (...) {
@@ -1047,20 +1165,20 @@ bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, Unicode
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒBî•ñ‚ğæ“¾
-//  –ß‚è’l: ”F¯‚³‚ê‚½í—Ş
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£æƒ…å ±ã‚’å–å¾—
+//  æˆ»ã‚Šå€¤: èªè­˜ã•ã‚ŒãŸç¨®é¡
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_PropInf(
-	UnicodeString fnam,		//ƒtƒ@ƒCƒ‹–¼
-	TStringList  *lst,		//î•ñƒŠƒXƒg (default = NULL)
-	UnicodeString idx_str,	//ƒvƒƒpƒeƒB–¼ (, ‹æØ‚è‚Å•¡”w’è‰Â default = EmptyStr)
-	bool lst_sw)			//–¼‘O=’lŒ`®‚Åæ“¾ (default = false);
+	UnicodeString fnam,		//ãƒ•ã‚¡ã‚¤ãƒ«å
+	TStringList  *lst,		//æƒ…å ±ãƒªã‚¹ãƒˆ (default = NULL)
+	UnicodeString idx_str,	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£å (, åŒºåˆ‡ã‚Šã§è¤‡æ•°æŒ‡å®šå¯ default = EmptyStr)
+	bool lst_sw)			//åå‰=å€¤å½¢å¼ã§å–å¾— (default = false);
 {
 	UnicodeString typ_str;
-	ITEMIDLIST *dir_pidl = NULL;
-	ITEMIDLIST *object	 = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	ITEMIDLIST *object	 = nullptr;
 
-	//•‚“®¬”“_—áŠO‚ğˆê“I‚Éƒ}ƒXƒN
+	//æµ®å‹•å°æ•°ç‚¹ä¾‹å¤–ã‚’ä¸€æ™‚çš„ã«ãƒã‚¹ã‚¯
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
@@ -1069,61 +1187,62 @@ UnicodeString UserShell::get_PropInf(
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL,
 				ExtractFileDir(fnam).c_str(), NULL, &dir_pidl, NULL)))
 					Abort();
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder2 ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder2 ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder2> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder2, (void**)&targetFolder))) Abort();
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 				ExtractFileName(fnam).c_str(), NULL, &object, NULL)))
 					Abort();
 
-			//u”F¯‚³‚ê‚½í—Şv‚ğæ“¾
+			//ã€Œèªè­˜ã•ã‚ŒãŸç¨®é¡ã€ã‚’å–å¾—
 			SHELLDETAILS details;
 			_TCHAR szBuf[256];
-			int idx = get_ListIntVal(PropertyList, "”F¯‚³‚ê‚½í—Ş", -1);
+			int idx = get_ListIntVal(PropertyList, L"èªè­˜ã•ã‚ŒãŸç¨®é¡", -1);
 			if (idx!=-1) {
 				if (SUCCEEDED(targetFolder->GetDetailsOf(object, idx, &details))) {
-					StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR));
+					szBuf[0] = 0;
+					if (FAILED(StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR)))) Abort();
 					typ_str = szBuf;
-					if (SameText(typ_str, "–¢w’è")) {
-						if (SameText(ExtractFileExt(fnam), ".ts")) typ_str = "ƒrƒfƒI";
+					if (SameText(typ_str, L"æœªæŒ‡å®š")) {
+						if (SameText(ExtractFileExt(fnam), L".ts")) typ_str = L"ãƒ“ãƒ‡ã‚ª";
 					}
 				}
 			}
 
 			if (idx_str.IsEmpty()) {
-				//u”F¯‚³‚ê‚½í—Şv‚É‚µ‚½‚ª‚Á‚Äæ“¾€–Ú‚ğ‘I‘ğ
-				switch (idx_of_word_i("ƒrƒfƒI|ƒI[ƒfƒBƒI|ƒCƒ[ƒW|ƒAƒvƒŠƒP[ƒVƒ‡ƒ“|ƒhƒLƒ…ƒƒ“ƒg|–¢w’è", typ_str)) {
+				//ã€Œèªè­˜ã•ã‚ŒãŸç¨®é¡ã€ã«ã—ãŸãŒã£ã¦å–å¾—é …ç›®ã‚’é¸æŠ
+				switch (idx_of_word_i(L"ãƒ“ãƒ‡ã‚ª|ã‚ªãƒ¼ãƒ‡ã‚£ã‚ª|ã‚¤ãƒ¡ãƒ¼ã‚¸|ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³|ãƒ‰ã‚­ãƒ¥ãƒ¡ãƒ³ãƒˆ|æœªæŒ‡å®š", typ_str)) {
 				case 0:
-					idx_str = "ƒ^ƒCƒgƒ‹,’·‚³,ƒtƒŒ[ƒ€•,ƒtƒŒ[ƒ€‚,$R,ƒf[ƒ^‘¬“x,‘ƒrƒbƒg ƒŒ[ƒg,ƒtƒŒ[ƒ€—¦,$A,’˜ìŒ ";
+					idx_str = L"ã‚¿ã‚¤ãƒˆãƒ«,é•·ã•,ãƒ•ãƒ¬ãƒ¼ãƒ å¹…,ãƒ•ãƒ¬ãƒ¼ãƒ é«˜,$R,ãƒ‡ãƒ¼ã‚¿é€Ÿåº¦,ç·ãƒ“ãƒƒãƒˆ ãƒ¬ãƒ¼ãƒˆ,ãƒ•ãƒ¬ãƒ¼ãƒ ç‡,$A,è‘—ä½œæ¨©";
 					break;
 				case 1:
-					idx_str = "’·‚³,ƒrƒbƒg ƒŒ[ƒg,’˜ìŒ ";
+					idx_str = L"é•·ã•,ãƒ“ãƒƒãƒˆ ãƒ¬ãƒ¼ãƒˆ,è‘—ä½œæ¨©";
 					break;
 				case 2:
-					idx_str = "ƒrƒbƒg‚Ì[‚³";
-					if (!SameText(ExtractFileExt(fnam), ".png")) idx_str += ",…•½•ûŒü‚Ì‰ğ‘œ“x,‚’¼•ûŒü‚Ì‰ğ‘œ“x";
-					idx_str += ",ƒvƒƒOƒ‰ƒ€–¼";
+					idx_str = L"ãƒ“ãƒƒãƒˆã®æ·±ã•";
+					if (!SameText(ExtractFileExt(fnam), L".png")) idx_str += L",æ°´å¹³æ–¹å‘ã®è§£åƒåº¦,å‚ç›´æ–¹å‘ã®è§£åƒåº¦";
+					idx_str += L",ãƒ—ãƒ­ã‚°ãƒ©ãƒ å";
 					break;
 				case 3:
-					idx_str = "ƒtƒ@ƒCƒ‹‚Ìà–¾,ƒtƒ@ƒCƒ‹ ƒo[ƒWƒ‡ƒ“,»•i–¼,»•iƒo[ƒWƒ‡ƒ“,’˜ìŒ ,ƒtƒ@ƒCƒ‹–¼";
+					idx_str = L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª¬æ˜,ãƒ•ã‚¡ã‚¤ãƒ« ãƒãƒ¼ã‚¸ãƒ§ãƒ³,è£½å“å,è£½å“ãƒãƒ¼ã‚¸ãƒ§ãƒ³,è‘—ä½œæ¨©,ãƒ•ã‚¡ã‚¤ãƒ«å";
 					break;
 				case 4:
-					idx_str = "ƒ^ƒCƒgƒ‹,ì¬Ò,‰ïĞ,ƒvƒƒOƒ‰ƒ€–¼";
+					idx_str = L"ã‚¿ã‚¤ãƒˆãƒ«,ä½œæˆè€…,ä¼šç¤¾,ãƒ—ãƒ­ã‚°ãƒ©ãƒ å";
 					break;
 				case 5:
-					idx_str = "ƒ^ƒCƒgƒ‹,ì¬Ò,‰ïĞ,’˜ìŒ ,¤•W,ƒtƒ@ƒCƒ‹ ƒo[ƒWƒ‡ƒ“";
+					idx_str = L"ã‚¿ã‚¤ãƒˆãƒ«,ä½œæˆè€…,ä¼šç¤¾,è‘—ä½œæ¨©,å•†æ¨™,ãƒ•ã‚¡ã‚¤ãƒ« ãƒãƒ¼ã‚¸ãƒ§ãƒ³";
 					break;
 				}
 			}
 
-			//€–Ú“à—e‚ğæ“¾
+			//é …ç›®å†…å®¹ã‚’å–å¾—
 			if (lst && !idx_str.IsEmpty()) {
-				TStringDynArray i_lst = SplitString(idx_str, ",");
+				TStringDynArray i_lst = SplitString(idx_str, L",");
 				UnicodeString tmp;
 				int f_wd=0, f_hi=0;
 				for (int i=0; i<i_lst.Length; i++) {
@@ -1132,67 +1251,75 @@ UnicodeString UserShell::get_PropInf(
 					UnicodeString istr = PropertyList->Values[inam];	if (istr.IsEmpty()) continue;
 					int idx = istr.ToIntDef(-1);	if (idx==-1) continue;
 					if (FAILED(targetFolder->GetDetailsOf(object, idx, &details))) continue;
-					StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR));
+					szBuf[0] = 0;
+					if (FAILED(StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR)))) continue;
 					UnicodeString vstr = szBuf;	if (vstr.IsEmpty()) continue;
 
-					if		(SameStr(inam, "ƒtƒŒ[ƒ€•")) f_wd = extract_int(vstr);
-					else if (SameStr(inam, "ƒtƒŒ[ƒ€‚")) f_hi = extract_int(vstr);
+					if		(SameStr(inam, L"ãƒ•ãƒ¬ãƒ¼ãƒ å¹…")) f_wd = extract_int(vstr);
+					else if (SameStr(inam, L"ãƒ•ãƒ¬ãƒ¼ãƒ é«˜")) f_hi = extract_int(vstr);
 
 					if (lst_sw)
-						lst->Add(tmp.sprintf(_T("%s=%s"), inam.c_str(), vstr.c_str()));
+						lst->Add(tmp.sprintf(L"%s=%s", inam.c_str(), vstr.c_str()));
 					else {
-						tmp = ReplaceStr(inam, " ", "");
-						tmp = ReplaceStr(tmp,  "ƒo[ƒWƒ‡ƒ“", "Ver.");
-						tmp = ReplaceStr(tmp, "ƒtƒ@ƒCƒ‹‚Ìà–¾", "à–¾");
-						if (EndsStr("‰ğ‘œ“x", tmp) && extract_int(vstr)>0x10000) continue;	//*** ˆÙí’l
-						if (tmp.Length()>(PropNameWidth/2)) remove_text(tmp, "‚Ì");
+						tmp = ReplaceStr(inam, L" ", L"");
+						tmp = ReplaceStr(tmp,  L"ãƒãƒ¼ã‚¸ãƒ§ãƒ³", L"Ver.");
+						tmp = ReplaceStr(tmp, L"ãƒ•ã‚¡ã‚¤ãƒ«ã®èª¬æ˜", L"èª¬æ˜");
+						if (EndsStr(L"è§£åƒåº¦", tmp) && extract_int(vstr)>0x10000) continue;	//*** ç•°å¸¸å€¤
+						if (tmp.Length()>(PropNameWidth/2)) remove_text(tmp, L"ã®");
 						add_PropLine(tmp, vstr, lst);
 					}
 				}
 
-				//ƒAƒXƒyƒNƒg”ä
-				int idx = lst->IndexOf("$R");
+				//ã‚¢ã‚¹ãƒšã‚¯ãƒˆæ¯”
+				int idx = lst->IndexOf(L"$R");
 				if (idx!=-1) {
-					if (f_wd>0 && f_hi>0) lst->Strings[idx] = make_PropLine(_T("ƒAƒXƒyƒNƒg”ä"), get_AspectStr(f_wd, f_hi));
+					if (f_wd>0 && f_hi>0) lst->Strings[idx] = make_PropLine(L"ã‚¢ã‚¹ãƒšã‚¯ãƒˆæ¯”", get_AspectStr(f_wd, f_hi));
 					else lst->Delete(idx);
 				}
 
-				//ƒI[ƒfƒBƒI
-				idx = lst->IndexOf("$A");
+				//ã‚ªãƒ¼ãƒ‡ã‚£ã‚ª
+				idx = lst->IndexOf(L"$A");
 				if (idx!=-1) {
 					UnicodeString vstr, ustr;
 					VARIANT varValue;	VariantInit(&varValue);
 					SHCOLUMNID psid;
-					//ƒrƒbƒgƒŒ[ƒg
-					psid.fmtid = Sysutils::StringToGUID("{64440490-4c8b-11d1-8b70-080036b11a03}");
-					psid.pid = 4;
-					if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
-					int v = varValue.lVal;
-					if (v>0) {
-						ustr = "bps";
-						if (v>1000) { v /= 1000; ustr.Insert("k" ,1); }
-						cat_separator(vstr, " ");
-						vstr.cat_sprintf(_T("%u%s"), v, ustr.c_str());
+					try {
+						//ãƒ“ãƒƒãƒˆãƒ¬ãƒ¼ãƒˆ
+						psid.fmtid = Sysutils::StringToGUID(L"{64440490-4c8b-11d1-8b70-080036b11a03}");
+						psid.pid = 4;
+						if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
+						int v = varValue.lVal;
+						if (v>0) {
+							ustr = L"bps";
+							if (v>1000) { v /= 1000; ustr.Insert(L"k" ,1); }
+							cat_separator(vstr, L" ");
+							vstr.cat_sprintf(L"%u%s", v, ustr.c_str());
+						}
+						::VariantClear(&varValue); VariantInit(&varValue);
+						//ã‚µãƒ³ãƒ—ãƒ«ãƒ¬ãƒ¼ãƒˆ
+						psid.pid = 5;
+						if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
+						v = varValue.lVal;
+						if (v>0) {
+							ustr = L"Hz";
+							if (v>1000) { v /= 1000; ustr.Insert(L"k" ,1); }
+							vstr.cat_sprintf(L" %u%s", v, ustr.c_str());
+						}
+						::VariantClear(&varValue); VariantInit(&varValue);
+						//ãƒãƒ£ãƒ³ãƒãƒ«
+						psid.pid = 7;
+						if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
+						switch (varValue.lVal) {
+						case 1:  vstr += L" ãƒ¢ãƒ";		break;
+						case 2:  vstr += L" ã‚¹ãƒ†ãƒ¬ã‚ª";	break;
+						default: vstr.cat_sprintf(L" %uch", varValue.lVal);
+						}
 					}
-					//ƒTƒ“ƒvƒ‹ƒŒ[ƒg
-					psid.pid = 5;
-					if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
-					v = varValue.lVal;
-					if (v>0) {
-						ustr = "Hz";
-						if (v>1000) { v /= 1000; ustr.Insert("k" ,1); }
-						vstr.cat_sprintf(_T(" %u%s"), v, ustr.c_str());
-					}
-					//ƒ`ƒƒƒ“ƒlƒ‹
-					psid.pid = 7;
-					if (FAILED(targetFolder->GetDetailsEx(object, &psid, &varValue))) Abort();
-					switch (varValue.lVal) {
-					case 1:  vstr += " ƒ‚ƒm";		break;
-					case 2:  vstr += " ƒXƒeƒŒƒI";	break;
-					default: vstr.cat_sprintf(_T(" %uch"), varValue.lVal);
+					__finally {
+						::VariantClear(&varValue);
 					}
 
-					if (!vstr.IsEmpty()) lst->Strings[idx] = make_PropLine(_T("ƒI[ƒfƒBƒI"), vstr);
+					if (!vstr.IsEmpty()) lst->Strings[idx] = make_PropLine(L"ã‚ªãƒ¼ãƒ‡ã‚£ã‚ª", vstr);
 					else lst->Delete(idx);
 				}
 			}
@@ -1211,15 +1338,15 @@ UnicodeString UserShell::get_PropInf(
 }
 
 //---------------------------------------------------------------------------
-//w’èƒvƒƒpƒeƒB–¼‚Ìî•ñ•¶š—ñ‚ğæ“¾
+//æŒ‡å®šãƒ—ãƒ­ãƒ‘ãƒ†ã‚£åã®æƒ…å ±æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_PropStr(UnicodeString fnam, UnicodeString prp_nam)
 {
 	UnicodeString ret_str;
-	ITEMIDLIST *dir_pidl = NULL;
-	ITEMIDLIST *object	 = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	ITEMIDLIST *object	 = nullptr;
 
-	//•‚“®¬”“_—áŠO‚ğˆê“I‚Éƒ}ƒXƒN
+	//æµ®å‹•å°æ•°ç‚¹ä¾‹å¤–ã‚’ä¸€æ™‚çš„ã«ãƒã‚¹ã‚¯
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
@@ -1228,23 +1355,24 @@ UnicodeString UserShell::get_PropStr(UnicodeString fnam, UnicodeString prp_nam)
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL,
 				ExtractFileDir(fnam).c_str(), NULL, &dir_pidl, NULL)))
 					Abort();
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder2 ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder2 ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder2> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder2, (void**)&targetFolder))) Abort();
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 				ExtractFileName(fnam).c_str(), NULL, &object, NULL)))
 					Abort();
 
 			_TCHAR szBuf[256];
 			SHELLDETAILS details;
-			int idx = PropertyList->Values[prp_nam].ToIntDef(0);	if (idx==0) Abort();
+			int idx = get_ListIntVal(PropertyList, prp_nam, -1); if (idx<0) Abort();
 			if (FAILED(targetFolder->GetDetailsOf(object, idx, &details))) Abort();
-			StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR));
+			szBuf[0] = 0;
+			if (FAILED(StrRetToBuf(&details.str, NULL, szBuf, sizeof(szBuf)/sizeof(_TCHAR)))) Abort();
 			ret_str = szBuf;
 		}
 		catch (...) {
@@ -1260,22 +1388,23 @@ UnicodeString UserShell::get_PropStr(UnicodeString fnam, UnicodeString prp_nam)
 }
 
 //---------------------------------------------------------------------------
-//»•iƒo[ƒWƒ‡ƒ“•¶š—ñ‚ğæ“¾
+//è£½å“ãƒãƒ¼ã‚¸ãƒ§ãƒ³æ–‡å­—åˆ—ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_VerStr(UnicodeString fnam)
 {
-	UnicodeString vstr = get_PropStr(fnam, "»•iƒo[ƒWƒ‡ƒ“");
-	vstr = ReplaceStr(vstr, ",", ".");
-	vstr = ReplaceStr(vstr, " ", "");
+	UnicodeString vstr = get_PropStr(fnam, L"è£½å“ãƒãƒ¼ã‚¸ãƒ§ãƒ³");
+	vstr = ReplaceStr(vstr, L",", L".");
+	vstr = ReplaceStr(vstr, L" ", L"");
 	return vstr;
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚©‚çw’èƒvƒƒpƒeƒB‚Ì’l‚ğæ“¾
+//ãƒªã‚¹ãƒˆã‹ã‚‰æŒ‡å®šãƒ—ãƒ­ãƒ‘ãƒ†ã‚£ã®å€¤ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_PropValue(TStringList *lst, UnicodeString name)
 {
 	UnicodeString ret_str;
+	if (!lst) return ret_str;
 	UnicodeString nam_str = get_PropTitle(name);
 	for (int i=0; i<lst->Count; i++) {
 		UnicodeString lbuf = lst->Strings[i];
@@ -1287,17 +1416,17 @@ UnicodeString UserShell::get_PropValue(TStringList *lst, UnicodeString name)
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹Ä¶ŠÔ(•b)‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«å†ç”Ÿæ™‚é–“(ç§’)ã‚’å–å¾—
 //---------------------------------------------------------------------------
 int UserShell::get_Duration(UnicodeString fnam)
 {
 	int t = -1;
-	UnicodeString lnstr = get_PropStr(fnam, "’·‚³");
-	if (lnstr.Length()==8 && lnstr[3]==':' && lnstr[6]==':') {
+	UnicodeString lnstr = get_PropStr(fnam, L"é•·ã•");
+	if (lnstr.Length()==8 && lnstr[3]==L':' && lnstr[6]==L':') {
 		int h = lnstr.SubString(1, 2).ToIntDef(0);
 		int m = lnstr.SubString(4, 2).ToIntDef(0);
 		int s = lnstr.SubString(7, 2).ToIntDef(0);
-		t = h*3600 + m*60 + s;
+		if (m<60 && s<60) t = h*3600 + m*60 + s;
 	}
 	return t;
 }
@@ -1305,75 +1434,108 @@ int UserShell::get_Duration(UnicodeString fnam)
 //---------------------------------------------------------------------------
 unsigned int UserShell::msRead_uint(TMemoryStream *ms, int ofs)
 {
+	if (!ms || !ms->Memory || ofs<0 || ms->Size<4 || ofs>ms->Size - 4) Abort();
 	BYTE *bp = (BYTE*)ms->Memory + ofs;
-	return (unsigned int)(bp[0] | (bp[1] << 8) | (bp[2] << 16) | (bp[3] << 24));
+	return (unsigned int)bp[0] | ((unsigned int)bp[1] << 8) |
+		((unsigned int)bp[2] << 16) | ((unsigned int)bp[3] << 24);
 }
 //---------------------------------------------------------------------------
 unsigned short UserShell::msRead_ushort(TMemoryStream *ms, int ofs)
 {
+	if (!ms || !ms->Memory || ofs<0 || ms->Size<2 || ofs>ms->Size - 2) Abort();
 	BYTE *bp = (BYTE*)ms->Memory + ofs;
-	return (unsigned short)(bp[0] | (bp[1] << 8));
+	return (unsigned short)((unsigned int)bp[0] | ((unsigned int)bp[1] << 8));
 }
 //---------------------------------------------------------------------------
 UnicodeString UserShell::msRead_strdat(TMemoryStream *ms, int &ptr, bool is_uc)
 {
 	UnicodeString ret_str;
 	int ch_len = msRead_ushort(ms, ptr);
+	ptr += 2;
 	if (ch_len>0) {
-		ptr += 2;
+		int unit_size = is_uc? 2 : 1;
+		if (ch_len>(0x7fffffff / unit_size)) Abort();
+		int byte_len = ch_len * unit_size;
+		if (ptr<0 || ptr>ms->Size || byte_len>ms->Size - ptr) Abort();
 		BYTE *bp = (BYTE*)ms->Memory + ptr;
 		if (is_uc) {
-			for (int i=0; i<ch_len; i++, bp+=2) ret_str.cat_sprintf(_T("%c"), *(_TCHAR*)bp);
+			for (int i=0; i<ch_len; i++, bp+=2) {
+				WideChar c = (WideChar)((unsigned int)bp[0] | ((unsigned int)bp[1] << 8));
+				ret_str += c;
+			}
 		}
 		else {
-			for (int i=0; i<ch_len; i++,bp++)   ret_str.cat_sprintf(_T("%c"), *(char*)bp);
+			for (int i=0; i<ch_len; i++,bp++)   ret_str.cat_sprintf(L"%c", *(char*)bp);
 		}
-		ptr += ch_len * (is_uc? 2 : 1);
+		ptr += byte_len;
 	}
 	return ret_str;
 }
+//---------------------------------------------------------------------------
+UnicodeString UserShell::msRead_zstr(TMemoryStream *ms, int ofs, int limit, bool is_uc)
+{
+	if (!ms || !ms->Memory || ofs<0 || limit<ofs || limit>ms->Size) Abort();
+
+	UnicodeString ret_str;
+	BYTE *bp = (BYTE*)ms->Memory;
+	if (is_uc) {
+		for (int p=ofs; p<=limit - 2; p+=2) {
+			WideChar c = (WideChar)((unsigned int)bp[p] | ((unsigned int)bp[p + 1] << 8));
+			if (c==0) return ret_str;
+			ret_str += c;
+		}
+	}
+	else {
+		for (int p=ofs; p<limit; p++) {
+			if (bp[p]==0) return ret_str;
+			ret_str.cat_sprintf(L"%c", (char)bp[p]);
+		}
+	}
+	Abort();
+	return EmptyStr;
+}
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚Ìí—Ş‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã®ç¨®é¡ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_FileTypeStr(UnicodeString fnam)
 {
-	std::unique_ptr<TStringList> typ_lst(new TStringList());
+	auto typ_lst = std::make_unique<TStringList>();
 	typ_lst->Text =
-		".exe=ƒAƒvƒŠƒP[ƒVƒ‡ƒ“\n"
-		".lnk=ƒVƒ‡[ƒgƒJƒbƒg\n"
-		".url=ƒCƒ“ƒ^[ƒlƒbƒg ƒVƒ‡[ƒgƒJƒbƒg\n"
-		".wmf=Windowsƒƒ^ƒtƒ@ƒCƒ‹\n"
-		".emf=Šg’£ƒƒ^ƒtƒ@ƒCƒ‹\n"
-		".mp3=MP3 Œ`®ƒTƒEƒ“ƒh\n"
-		".wav=Wave ƒTƒEƒ“ƒh\n"
-		".ttf=TrueType ƒtƒHƒ“ƒg ƒtƒ@ƒCƒ‹\n"
-		".ttc=TrueType ƒRƒŒƒNƒVƒ‡ƒ“ ƒtƒHƒ“ƒg ƒtƒ@ƒCƒ‹\n"
-		".otf=OpenType ƒtƒHƒ“ƒg ƒtƒ@ƒCƒ‹\n"
-		".fon=ƒtƒHƒ“ƒg ƒtƒ@ƒCƒ‹\n"
-		".nwl=NyanFi ƒ[ƒNƒŠƒXƒg\n"
-		".nbt=NyanFi ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹\n";
+		L".exe=ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³\n"
+		L".lnk=ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ\n"
+		L".url=ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒƒãƒˆ ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ\n"
+		L".wmf=Windowsãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".emf=æ‹¡å¼µãƒ¡ã‚¿ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".mp3=MP3 å½¢å¼ã‚µã‚¦ãƒ³ãƒ‰\n"
+		L".wav=Wave ã‚µã‚¦ãƒ³ãƒ‰\n"
+		L".ttf=TrueType ãƒ•ã‚©ãƒ³ãƒˆ ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".ttc=TrueType ã‚³ãƒ¬ã‚¯ã‚·ãƒ§ãƒ³ ãƒ•ã‚©ãƒ³ãƒˆ ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".otf=OpenType ãƒ•ã‚©ãƒ³ãƒˆ ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".fon=ãƒ•ã‚©ãƒ³ãƒˆ ãƒ•ã‚¡ã‚¤ãƒ«\n"
+		L".nwl=NyanFi ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆ\n"
+		L".nbt=NyanFi ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«\n";
 
 	UnicodeString typ_str;
 	UnicodeString fext = get_extension(fnam).LowerCase();
 	if (!fext.IsEmpty()) {
 		typ_str = typ_lst->Values[fext];
 		if (typ_str.IsEmpty()) {
-			std::unique_ptr<TStringList> lst(new TStringList());
-			get_PropInf(fnam, lst.get(), "í—Ş", true);
+			auto lst = std::make_unique<TStringList>();
+			get_PropInf(fnam, lst.get(), L"ç¨®é¡", true);
 			if (lst->Count>0) typ_str = lst->ValueFromIndex[0];
-			if (typ_str.IsEmpty() && remove_top_s(fext, '.')) typ_str.sprintf(_T("%s ƒtƒ@ƒCƒ‹"), fext.UpperCase().c_str());
+			if (typ_str.IsEmpty() && remove_top_s(fext, L'.')) typ_str.sprintf(L"%s ãƒ•ã‚¡ã‚¤ãƒ«", fext.UpperCase().c_str());
 		}
 	}
-	else if (SameText(get_tkn(ExtractFileName(fnam), '_'), ".nyanfi")) {
-		typ_str = ".nyanfi ƒtƒ@ƒCƒ‹";
+	else if (SameText(get_tkn(ExtractFileName(fnam), L'_'), L".nyanfi")) {
+		typ_str = L".nyanfi ãƒ•ã‚¡ã‚¤ãƒ«";
 	}
 	else {
 		UnicodeString nnam = ExtractFileName(fnam);
-		typ_str = nnam + " ƒtƒ@ƒCƒ‹";
-		if (is_ADS_name(fnam) && SameText(nnam, "favicon")) {
-			if 		(test_Icon(fnam)) typ_str += " (.ico)";
-			else if (test_Png(fnam))  typ_str += " (.png)";
+		typ_str = nnam + L" ãƒ•ã‚¡ã‚¤ãƒ«";
+		if (is_ADS_name(fnam) && SameText(nnam, L"favicon")) {
+			if 		(test_Icon(fnam)) typ_str += L" (.ico)";
+			else if (test_Png(fnam))  typ_str += L" (.png)";
 		}
 	}
 
@@ -1381,30 +1543,38 @@ UnicodeString UserShell::get_FileTypeStr(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//ƒVƒ‡[ƒgƒJƒbƒgî•ñ‚Ìæ“¾
+//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆæƒ…å ±ã®å–å¾—
 //---------------------------------------------------------------------------
 bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
-	UnicodeString *nam,		//ƒŠƒ“ƒNæ
-	UnicodeString *prm,		//ƒpƒ‰ƒ[ƒ^
-	UnicodeString *fld,		//ì‹ÆêŠ
-	int *shw, 				//Às‚Ì‘å‚«‚³
-	UnicodeString *rem, 	//ƒRƒƒ“ƒg
-	bool *rau)				//ŠÇ—Ò‚Æ‚µ‚ÄÀs
+	UnicodeString *nam,		//ãƒªãƒ³ã‚¯å…ˆ
+	UnicodeString *prm,		//ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿
+	UnicodeString *fld,		//ä½œæ¥­å ´æ‰€
+	int *shw, 				//å®Ÿè¡Œæ™‚ã®å¤§ãã•
+	UnicodeString *rem, 	//ã‚³ãƒ¡ãƒ³ãƒˆ
+	bool *rau)				//ç®¡ç†è€…ã¨ã—ã¦å®Ÿè¡Œ
 {
+	if (nam) *nam = EmptyStr;
+	if (prm) *prm = EmptyStr;
+	if (fld) *fld = EmptyStr;
+	if (shw) *shw = SW_SHOWNORMAL;
+	if (rem) *rem = EmptyStr;
+	if (rau) *rau = false;
+
 	try {
-		std::unique_ptr<TFileStream>   fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
-		std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		const int sh_ofs = 0x4c;
+		if (fs->Size<sh_ofs || fs->Size>0x7fffffffLL) Abort();
+		auto ms = std::make_unique<TMemoryStream>();
 		TMemoryStream *msp = ms.get();
 		msp->CopyFrom(fs.get(), fs->Size);
 
 		//SHELL_LINK_HEADER
 		//HeaderSize
-		const int sh_ofs = 0x4c;
 		if (msRead_uint(msp, 0)!=sh_ofs) Abort();
 
 		//LinkCLSID
 		std::unique_ptr<BYTE[]> xbuf(new BYTE[32]);
-		msp->Seek(4, soFromBeginning);
+		msp->Position = 4;
 		if (msp->Read(xbuf.get(), 16)!=16) Abort();
 		const BYTE clsid[] = {0x01,0x14,0x02,0x00,0x00,0x00,0x00,0x00,0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46};
 		if (memcmp(xbuf.get(), clsid, sizeof(clsid))!=0) Abort();
@@ -1421,7 +1591,7 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 		bool is_unicode   = (flags & 0x0080);
 		bool is_rau		  = (flags & 0x2000);
 		if (flags & 0x0100) has_link_inf = false;
-		bool has_exstr	  = (flags & 0x0101);
+		bool has_exstr	  = (flags & 0x0200);
 
 		//ShowCommand
 		unsigned int show_cmd = msRead_uint(msp, 60);
@@ -1438,31 +1608,51 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 		//LinkTargetIDList
 		int id_len = 0;
 		if (has_id_list) {
-			id_len = msRead_ushort(msp, sh_ofs) + 2;
+			unsigned int raw_id_len = msRead_ushort(msp, sh_ofs);
+			if (raw_id_len<2) Abort();
+			if (raw_id_len>(unsigned int)(msp->Size - sh_ofs - 2)) Abort();
+			id_len = (int)raw_id_len + 2;
 			int id_p = sh_ofs + 2;
-			for (int i=0;;i++) {
+			int id_end = sh_ofs + id_len;
+			int verify_p = id_p;
+			for (;;) {
+				if (verify_p>id_end - 2) Abort();
+				int len = msRead_ushort(msp, verify_p);
+				if (len==0) {
+					if (verify_p + 2!=id_end) Abort();
+					break;
+				}
+				if (len<2 || len>id_end - verify_p) Abort();
+				verify_p += len;
+			}
+			for (int i=0; id_p<id_end; i++) {
 				int len = msRead_ushort(msp, id_p);
 				if (len==0) break;
+				if (len<2 || len>id_end - id_p) Abort();
 				BYTE *bp = (BYTE*)msp->Memory + id_p;
-				//ƒpƒX–¼
+				//ãƒ‘ã‚¹å
 				_TCHAR pstr[MAX_PATH + 1];
 				if (i==0 && SHGetPathFromIDList((LPCITEMIDLIST)bp, pstr)) {
 					pnam = pstr;
 				}
-				//GUID (¦‚±‚±‚Í•sŠm‚©)
+				//GUID (â€»ã“ã“ã¯ä¸ç¢ºã‹)
 				else if (len==30 && bp[2]==0x71 && bp[3]==0x80) {
-					GUID *ip = (GUID *)&bp[14];
-					RPC_WSTR ws;
-				 	if (::UuidToString(ip, &ws)==RPC_S_OK) {
-				 		pnam = (WCHAR*)ws;
-						if (!pnam.IsEmpty()) pnam = "::{" + pnam.UpperCase() + "}";
-						::RpcStringFree(&ws);
+					GUID guid;
+					::CopyMemory(&guid, &bp[14], sizeof(guid));
+					RPC_WSTR ws = NULL;
+					if (::UuidToString(&guid, &ws)==RPC_S_OK) {
+						try {
+							pnam = (WCHAR*)ws;
+							if (!pnam.IsEmpty()) pnam = L"::{" + pnam.UpperCase() + L"}";
+						}
+						__finally {
+							::RpcStringFree(&ws);
+						}
 					}
 				}
 
 				if (!pnam.IsEmpty()) break;
 				id_p += len;
-				if (id_p>=(sh_ofs + id_len)) break;
 			}
 		}
 
@@ -1470,48 +1660,60 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 		int li_len = 0;
 		if (has_link_inf) {
 			int li_top = sh_ofs + id_len;
-			li_len = msRead_uint(msp, li_top);
-			int li_hdr_size = msRead_uint(msp, li_top + 0x04);
+			unsigned int raw_li_len = msRead_uint(msp, li_top);
+			if (raw_li_len<0x1c || raw_li_len>(unsigned int)(msp->Size - li_top)) Abort();
+			li_len = (int)raw_li_len;
+			int li_end = li_top + li_len;
+			unsigned int li_hdr_size = msRead_uint(msp, li_top + 0x04);
+			if (li_hdr_size<0x1c || li_hdr_size>raw_li_len) Abort();
 			int li_flags	= msRead_uint(msp, li_top + 0x08);
 			UnicodeString lbuf;
 			//Local
 			if (li_flags & 0x01) {
 				//Unicode
 				if (li_hdr_size>=0x24) {
-					BYTE *bp = (BYTE*)msp->Memory + (li_top + msRead_uint(msp, li_top + 0x1c));
-					l_nam = (_TCHAR*)bp;
+					unsigned int ofs = msRead_uint(msp, li_top + 0x1c);
+					if (ofs>=raw_li_len) Abort();
+					l_nam = msRead_zstr(msp, li_top + (int)ofs, li_end, true);
 				}
 				//Default
 				else {
-					BYTE *bp = (BYTE*)msp->Memory + (li_top + msRead_uint(msp, li_top + 0x10));
-					l_nam = (char*)bp;
+					unsigned int ofs = msRead_uint(msp, li_top + 0x10);
+					if (ofs>=raw_li_len) Abort();
+					l_nam = msRead_zstr(msp, li_top + (int)ofs, li_end, false);
 				}
 			}
 			//Remote
 			else if (li_flags & 0x02) {
 				//CommonNetworkRelativeLink
-				int net_vtbl_ofs  = li_top + msRead_uint(msp, li_top + 0x14);
-				BYTE *bp = (BYTE*)msp->Memory + (net_vtbl_ofs + msRead_uint(msp, net_vtbl_ofs + 0x08));
-				l_nam = (char*)bp;
+				unsigned int net_ofs = msRead_uint(msp, li_top + 0x14);
+				if (net_ofs>=raw_li_len) Abort();
+				int net_vtbl_ofs = li_top + (int)net_ofs;
+				if (net_vtbl_ofs>li_end - 12) Abort();
+				unsigned int name_ofs = msRead_uint(msp, net_vtbl_ofs + 0x08);
+				if (name_ofs>=(unsigned int)(li_end - net_vtbl_ofs)) Abort();
+				l_nam = msRead_zstr(msp, net_vtbl_ofs + (int)name_ofs, li_end, false);
 				//CommonPathSuffix
 				//Unicode
 				if (li_hdr_size>=0x24) {
-					bp = (BYTE*)msp->Memory + (li_top + msRead_uint(msp, li_top + 0x20));
-					l_nam += "\\" + UnicodeString((_TCHAR*)bp);
+					unsigned int ofs = msRead_uint(msp, li_top + 0x20);
+					if (ofs>=raw_li_len) Abort();
+					l_nam += L"\\" + msRead_zstr(msp, li_top + (int)ofs, li_end, true);
 				}
 				//Default
 				else {
-					bp = (BYTE*)msp->Memory + (li_top + msRead_uint(msp, li_top + 0x18));
-					l_nam += "\\" + UnicodeString((char*)bp);
+					unsigned int ofs = msRead_uint(msp, li_top + 0x18);
+					if (ofs>=raw_li_len) Abort();
+					l_nam += L"\\" + msRead_zstr(msp, li_top + (int)ofs, li_end, false);
 				}
 			}
 		}
 
-		if (ExtractFileDrive(pnam).Pos(':') && StartsStr("\\\\", l_nam))
+		if (ExtractFileDrive(pnam).Pos(L':') && StartsStr(L"\\\\", l_nam))
 			l_nam = pnam;
 		else if (!l_nam.IsEmpty() && StartsText(l_nam, pnam) && l_nam.Length() < pnam.Length())
 			l_nam = pnam;
-		else if (l_nam.IsEmpty() && StartsStr("::", pnam))
+		else if (l_nam.IsEmpty() && StartsStr(L"::", pnam))
 			l_nam = pnam;
 
 		//STRING_DATA
@@ -1526,18 +1728,21 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 			if (has_icon_loc) msRead_strdat(msp, p, is_unicode);
 		}
 		//EXTRA_DATA
-		if (has_exstr) {
+		if (has_exstr && p<=msp->Size - 4) {
 			for (int i=0; i<11; i++) {
-				int blk_size = msRead_uint(msp, p); p += 4;
-				if (blk_size<=4) break;
+				int blk_top = p;
+				unsigned int blk_size = msRead_uint(msp, p); p += 4;
+				if (blk_size==0) break;
+				if (blk_size<8 || blk_size>(unsigned int)(msp->Size - blk_top)) Abort();
+				int blk_end = blk_top + (int)blk_size;
 				unsigned int blk_sign = msRead_uint(msp, p); p += 4;
 				if (blk_sign==0xa0000001) {
-					BYTE *bp = (BYTE*)msp->Memory + p + 260;
-					l_nam = (_TCHAR*)bp;
+					if (p>blk_end - 260) Abort();
+					l_nam = msRead_zstr(msp, p + 260, blk_end, true);
 					break;
 				}
 				else {
-					p += (blk_size - 8);
+					p = blk_end;
 				}
 			}
 		}
@@ -1545,30 +1750,30 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 		UnicodeString l_fnam = cv_env_var(l_nam);
 
 		if (lst) {
-			add_PropLine_if(_T("ƒŠƒ“ƒNæ"),		l_nam, lst, LBFLG_PATH_FIF);
-			add_PropLine_if(_T("ƒpƒ‰ƒ[ƒ^"),	l_prm, lst);
-			add_PropLine_if(_T("ì‹ÆêŠ"),		l_fld, lst, LBFLG_PATH_FIF);
-			add_PropLine_if(_T("ƒL["),			l_key, lst);
+			add_PropLine_if(L"ãƒªãƒ³ã‚¯å…ˆ",		l_nam, lst, LBFLG_PATH_FIF);
+			add_PropLine_if(L"ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿",	l_prm, lst);
+			add_PropLine_if(L"ä½œæ¥­å ´æ‰€",		l_fld, lst, LBFLG_PATH_FIF);
+			add_PropLine_if(L"ã‚­ãƒ¼",			l_key, lst);
 
 			switch (show_cmd) {
-			case SW_SHOWNORMAL:		add_PropLine(_T("‘å‚«‚³"), "’Êí",   lst); 	break;
-			case SW_SHOWMINIMIZED:	add_PropLine(_T("‘å‚«‚³"), "Å¬‰»", lst);	break;
-			case SW_SHOWMAXIMIZED:	add_PropLine(_T("‘å‚«‚³"), "Å‘å‰»", lst);	break;
+			case SW_SHOWNORMAL:		add_PropLine(L"å¤§ãã•", L"é€šå¸¸",   lst); 	break;
+			case SW_SHOWMINIMIZED:	add_PropLine(L"å¤§ãã•", L"æœ€å°åŒ–", lst);	break;
+			case SW_SHOWMAXIMIZED:	add_PropLine(L"å¤§ãã•", L"æœ€å¤§åŒ–", lst);	break;
 			}
 
-			add_PropLine_if(_T("ƒRƒƒ“ƒg"),		l_rem, lst);
-			if (is_rau) add_PropLine(_T("Ú×İ’è"), "ŠÇ—Ò‚Æ‚µ‚ÄÀs", lst);
+			add_PropLine_if(L"ã‚³ãƒ¡ãƒ³ãƒˆ",		l_rem, lst);
+			if (is_rau) add_PropLine(L"è©³ç´°è¨­å®š", L"ç®¡ç†è€…ã¨ã—ã¦å®Ÿè¡Œ", lst);
 
-			//ƒŠƒ“ƒNæƒ`ƒFƒbƒN
-			if (!l_fnam.IsEmpty() && !StartsStr("::", l_fnam)) {
+			//ãƒªãƒ³ã‚¯å…ˆãƒã‚§ãƒƒã‚¯
+			if (!l_fnam.IsEmpty() && !StartsStr(L"::", l_fnam)) {
 				if (file_exists(l_fnam)) {
 					if (dir_exists(l_fnam))
-						add_PropLine(_T("ƒŠƒ“ƒNæ‚Ìí—Ş"), "ƒfƒBƒŒƒNƒgƒŠ", lst);
+						add_PropLine(L"ãƒªãƒ³ã‚¯å…ˆã®ç¨®é¡", L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒª", lst);
 					else
-						add_PropLine(_T("ƒŠƒ“ƒNæ‚Ìí—Ş"), get_FileTypeStr(l_fnam), lst);
+						add_PropLine(L"ãƒªãƒ³ã‚¯å…ˆã®ç¨®é¡", get_FileTypeStr(l_fnam), lst);
 				}
 				else {
-					add_PropLine_if(_T("ƒGƒ‰["), "ƒŠƒ“ƒNæ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB", lst, LBFLG_ERR_FIF);
+					add_PropLine_if(L"ã‚¨ãƒ©ãƒ¼", L"ãƒªãƒ³ã‚¯å…ˆãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ã€‚", lst, LBFLG_ERR_FIF);
 				}
 			}
 		}
@@ -1589,7 +1794,7 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 }
 
 //---------------------------------------------------------------------------
-//ƒVƒ‡[ƒgƒJƒbƒg‚ÌƒŠƒ“ƒNæ‚ğæ“¾
+//ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆã®ãƒªãƒ³ã‚¯å…ˆã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString UserShell::get_LnkName(UnicodeString fnam)
 {
@@ -1599,14 +1804,16 @@ UnicodeString UserShell::get_LnkName(UnicodeString fnam)
 }
 
 //---------------------------------------------------------------------------
-//.ico (:favicon ‚à‰Â)ƒtƒ@ƒCƒ‹‚©‚çw’èƒTƒCƒY‚ÌƒAƒCƒRƒ“‚ğæ“¾
+//.ico (:favicon ã‚‚å¯)ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰æŒ‡å®šã‚µã‚¤ã‚ºã®ã‚¢ã‚¤ã‚³ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 HICON UserShell::get_ico_f(
 	UnicodeString fnam,
-	int  size,			//Šm”FƒTƒCƒY
-	bool force)			//w’èƒTƒCƒY‚Å‹­§æ“¾	(default = false)
+	int  size,			//ç¢ºèªã‚µã‚¤ã‚º
+	bool force)			//æŒ‡å®šã‚µã‚¤ã‚ºã§å¼·åˆ¶å–å¾—	(default = false)
 {
-	HICON hIcon = NULL;
+	if (size<=0) return nullptr;
+
+	HICON hIcon = nullptr;
 	try {
 		if (!file_exists(fnam)) Abort();
 		UnicodeString fext = get_extension(fnam);
@@ -1619,7 +1826,7 @@ HICON UserShell::get_ico_f(
 
 		if (!test_Icon(fnam, force? 0 : size)) Abort();
 
-		std::unique_ptr<TIcon> icon(new TIcon());
+		auto icon = std::make_unique<TIcon>();
 		icon->SetSize(size, size);
 		icon->LoadFromFile(fnam);
 		if (icon->Handle) hIcon = icon->ReleaseHandle();
@@ -1631,44 +1838,46 @@ HICON UserShell::get_ico_f(
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚©‚çw’èƒTƒCƒY‚ÌƒAƒCƒRƒ“‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰æŒ‡å®šã‚µã‚¤ã‚ºã®ã‚¢ã‚¤ã‚³ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 HICON UserShell::get_Icon(
-	UnicodeString fnam,	//ƒtƒ@ƒCƒ‹–¼
-	int &size,			//[i/o] w’èƒTƒCƒY (æ“¾ƒTƒCƒY‚ª•Ô‚é)
-	bool chk_sz)		//ƒTƒCƒYƒ`ƒFƒbƒN‚ğs‚¤	(default = true)
+	UnicodeString fnam,	//ãƒ•ã‚¡ã‚¤ãƒ«å
+	int &size,			//[i/o] æŒ‡å®šã‚µã‚¤ã‚º (å–å¾—ã‚µã‚¤ã‚ºãŒè¿”ã‚‹)
+	bool chk_sz)		//ã‚µã‚¤ã‚ºãƒã‚§ãƒƒã‚¯ã‚’è¡Œã†	(default = true)
 {
-	HICON hIcon = NULL;
+	if (size<=0) return nullptr;
+
+	HICON hIcon = nullptr;
 	UnicodeString fext = get_extension(fnam);
 
-	//ƒCƒ“ƒfƒbƒNƒXw’è
-	int idx = get_tkn_r(fnam, ',').ToIntDef(-1);
+	//ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æŒ‡å®š
+	int idx = get_tkn_r(fnam, L',').ToIntDef(-1);
 	if (idx!=-1) {
 		HICON icons[1];
 		bool get_small = (size<=16);
-		if (::ExtractIconEx(get_tkn(fnam, ",").c_str(), idx,
-			(get_small? NULL : icons), (get_small? icons : NULL), 1)==1)
+		if (::ExtractIconEx(get_tkn(fnam, L",").c_str(), idx,
+			(get_small? nullptr : icons), (get_small? icons : nullptr), 1)==1)
 		{
 			hIcon = icons[0];
 		}
 		return hIcon;
 	}
 
-	//‘ã‘Öƒf[ƒ^ƒXƒgƒŠ[ƒ€(.ico/favicon ‚Ì‚İ)
+	//ä»£æ›¿ãƒ‡ãƒ¼ã‚¿ã‚¹ãƒˆãƒªãƒ¼ãƒ (.ico/favicon ã®ã¿)
 	if (is_ADS_name(fnam)) {
 		return get_ico_f(fnam, size);
 	}
 
-	//ƒCƒ“ƒ^[ƒlƒbƒgƒVƒ‡[ƒgƒJƒbƒg(:favicon)
-	if (SameText(fext, ".url")) {
+	//ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒƒãƒˆã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆ(:favicon)
+	if (SameText(fext, L".url")) {
 		hIcon = get_ico_f(fnam + FAVICON_ADS, 16);
 		if (hIcon) return hIcon;
 	}
 
-	//ƒ}ƒEƒXƒ|ƒCƒ“ƒ^
-	if (SameText(fext, ".cur")) {
-		if (size>32) return NULL;
-		//ƒ‰[ƒW‚Ü‚½‚ÍƒXƒ‚[ƒ‹ƒAƒCƒRƒ“‚ğæ“¾
+	//ãƒã‚¦ã‚¹ãƒã‚¤ãƒ³ã‚¿
+	if (SameText(fext, L".cur")) {
+		if (size>32) return nullptr;
+		//ãƒ©ãƒ¼ã‚¸ã¾ãŸã¯ã‚¹ãƒ¢ãƒ¼ãƒ«ã‚¢ã‚¤ã‚³ãƒ³ã‚’å–å¾—
 		SHFILEINFO sif;
 		if (::SHGetFileInfo(fnam.c_str(), 0, &sif, sizeof(SHFILEINFO),
 			SHGFI_ICON | ((size==32)? SHGFI_LARGEICON : SHGFI_SMALLICON)))
@@ -1676,24 +1885,24 @@ HICON UserShell::get_Icon(
 		return hIcon;
 	}
 
-	//‚»‚Ì‘¼ˆê”Ê
+	//ãã®ä»–ä¸€èˆ¬
 	bool res = true;
-	ITEMIDLIST *dir_pidl = NULL;
-	ITEMIDLIST *object	 = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	ITEMIDLIST *object	 = nullptr;
 	try {
 		try {
-			//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(::SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL,
 				ExtractFileDir(fnam).c_str(), NULL, &dir_pidl, NULL)))
 					Abort();
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) Abort();
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 				ExtractFileName(fnam).c_str(), NULL, &object, NULL)))
 					Abort();
@@ -1702,12 +1911,12 @@ HICON UserShell::get_Icon(
 			if (FAILED(targetFolder->GetUIObjectOf(NULL, 1, (LPCITEMIDLIST*)&object,
 				IID_IExtractIcon, NULL, (void **)&pExtractIcon)))
 					Abort();
-			//Locationæ“¾
-			_TCHAR path[MAX_PATH] = _T("");
+			//Locationå–å¾—
+			_TCHAR path[MAX_PATH] = L"";
 			int  idx   = 0;
 			UINT flags = 0;
 			if (pExtractIcon->GetIconLocation(GIL_FORSHELL, path, MAX_PATH, &idx, &flags)==S_OK) {
-				// ƒAƒCƒRƒ“æ“¾
+				// ã‚¢ã‚¤ã‚³ãƒ³å–å¾—
 				if (pExtractIcon->Extract(path, idx, &hIcon, NULL, MAKELONG(size, 0))!=S_OK) Abort();
 			}
 		}
@@ -1720,7 +1929,7 @@ HICON UserShell::get_Icon(
 				if (::SHGetFileInfo(fnam.c_str(), 0, &sif, sizeof(SHFILEINFO),
 					SHGFI_ICON | ((size==32)? SHGFI_LARGEICON : SHGFI_SMALLICON)))
 						hIcon = sif.hIcon;
-				res = (hIcon!=NULL);
+				res = (hIcon!=nullptr);
 			}
 		}
 	}
@@ -1728,9 +1937,9 @@ HICON UserShell::get_Icon(
 		::ILFree(dir_pidl);
 		::ILFree(object);
 	}
-	if (!res) return NULL;
+	if (!res) return nullptr;
 
-	//ƒTƒCƒYŠm”F
+	//ã‚µã‚¤ã‚ºç¢ºèª
 	if (hIcon && chk_sz) {
 		bool ok = false;
 		ICONINFO ii = {};
@@ -1753,7 +1962,7 @@ HICON UserShell::get_Icon(
 	return hIcon;
 }
 //---------------------------------------------------------------------------
-//ƒXƒ‚[ƒ‹ƒAƒCƒRƒ“‚ğæ“¾
+//ã‚¹ãƒ¢ãƒ¼ãƒ«ã‚¢ã‚¤ã‚³ãƒ³ã‚’å–å¾—
 //---------------------------------------------------------------------------
 HICON UserShell::get_SmallIcon(UnicodeString fnam)
 {
@@ -1761,18 +1970,18 @@ HICON UserShell::get_SmallIcon(UnicodeString fnam)
 	return get_Icon(fnam, size, false);
 }
 //---------------------------------------------------------------------------
-//ƒXƒ‚[ƒ‹ƒAƒCƒRƒ“‚ğ•`‰æ
+//ã‚¹ãƒ¢ãƒ¼ãƒ«ã‚¢ã‚¤ã‚³ãƒ³ã‚’æç”»
 //---------------------------------------------------------------------------
 bool UserShell::draw_SmallIcon(UnicodeString fnam, TCanvas *cv, int x, int y, TControl *cp)
 {
-	if (fnam.IsEmpty()) return false;
+	if (fnam.IsEmpty() || !cv) return false;
 
 	HICON hIcon = get_SmallIcon(fnam);
 	if (hIcon) {
 		int s_16 = ScaledInt(16, cp);
-		::DrawIconEx(cv->Handle, x, y, hIcon, s_16, s_16, 0, NULL, DI_NORMAL);
+		bool res = ::DrawIconEx(cv->Handle, x, y, hIcon, s_16, s_16, 0, NULL, DI_NORMAL);
 		::DestroyIcon(hIcon);
-		return true;
+		return res;
 	}
 
 	return false;
@@ -1780,39 +1989,42 @@ bool UserShell::draw_SmallIcon(UnicodeString fnam, TCanvas *cv, int x, int y, TC
 //---------------------------------------------------------------------------
 bool UserShell::draw_SmallIcon(UnicodeString fnam, TImage *ip, TColor bg, TControl *cp)
 {
+	if (!ip || ip->ClientWidth<=0 || ip->ClientHeight<=0) return false;
+
 	ip->Picture->Bitmap->SetSize(ip->ClientWidth, ip->ClientHeight);
 	TCanvas *cv = ip->Picture->Bitmap->Canvas;
 	cv->Brush->Color = bg;
 	cv->FillRect(ip->ClientRect);
 	int s_16 = ScaledInt(16, cp);
-	return draw_SmallIcon(fnam, cv, (ip->ClientWidth - s_16) / 2, (ip->ClientHeight - s_16) / 2);
+	return draw_SmallIcon(fnam, cv, (ip->ClientWidth - s_16) / 2, (ip->ClientHeight - s_16) / 2, cp);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚©‚çƒTƒ€ƒlƒCƒ‹‚ğæ“¾
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰ã‚µãƒ ãƒã‚¤ãƒ«ã‚’å–å¾—
 //---------------------------------------------------------------------------
 bool UserShell::get_Thumbnail(UnicodeString fnam, Graphics::TBitmap *o_bmp, int o_size)
 {
-	if (is_ADS_name(fnam)) return false;
+	if (!o_bmp || o_size<=0 || is_ADS_name(fnam)) return false;
 
 	bool res = true;
-	ITEMIDLIST *dir_pidl = NULL;
-	ITEMIDLIST *object	 = NULL;
+	ITEMIDLIST *dir_pidl = nullptr;
+	ITEMIDLIST *object	 = nullptr;
+	HBITMAP hBmp = nullptr;
 
 	try {
 		try {
-			//ƒfƒXƒNƒgƒbƒv‚Ì IShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ã® IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
 
-			//‘ÎÛƒtƒHƒ‹ƒ_‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚©ãƒ«ãƒ€ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(desktop->ParseDisplayName(NULL, NULL,
 				ExtractFileDir(fnam).c_str(), NULL, &dir_pidl, NULL)))
 					Abort();
-			//ƒtƒHƒ‹ƒ_‚ÌIShellFolder ƒCƒ“ƒ^[ƒtƒFƒCƒX‚ğæ“¾
+			//ãƒ•ã‚©ãƒ«ãƒ€ã®IShellFolder ã‚¤ãƒ³ã‚¿ãƒ¼ãƒ•ã‚§ã‚¤ã‚¹ã‚’å–å¾—
 			TComInterface<IShellFolder> targetFolder;
 			if (FAILED(desktop->BindToObject(dir_pidl, NULL, IID_IShellFolder, (void**)&targetFolder))) Abort();
-			//‘ÎÛƒtƒ@ƒCƒ‹‚ÌƒAƒCƒeƒ€ID
+			//å¯¾è±¡ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ãƒ†ãƒ ID
 			if (FAILED(targetFolder->ParseDisplayName(NULL, NULL,
 				ExtractFileName(fnam).c_str(), NULL, &object, NULL)))
 	 				Abort();
@@ -1822,22 +2034,24 @@ bool UserShell::get_Thumbnail(UnicodeString fnam, Graphics::TBitmap *o_bmp, int 
 				IID_IExtractImage, NULL, (void **)&pExtractImage)))
 					Abort();
 
-			_TCHAR path[MAX_PATH] = _T("");
+			_TCHAR path[MAX_PATH] = L"";
 			SIZE size;
 			size.cx = o_size;
 			size.cy = o_size;
 			DWORD dwPriority = 0;
 			DWORD dwFlags    = IEIFLAG_ORIGSIZE | IEIFLAG_ASPECT;
 			if (FAILED(pExtractImage->GetLocation(path, MAX_PATH, &dwPriority, &size, 32, &dwFlags))) Abort();
-			HBITMAP hBmp;
 			if (FAILED(pExtractImage->Extract(&hBmp))) Abort();
+			if (!hBmp) Abort();
 			o_bmp->Handle = hBmp;
+			hBmp = NULL;
 		}
 		catch (...) {
 			res = false;
 		}
 	}
 	__finally {
+		if (hBmp) ::DeleteObject(hBmp);
 		::ILFree(dir_pidl);
 		::ILFree(object);
 	}
@@ -1845,73 +2059,87 @@ bool UserShell::get_Thumbnail(UnicodeString fnam, Graphics::TBitmap *o_bmp, int 
 }
 
 //---------------------------------------------------------------------------
-//Šù’mƒpƒX‚ÌGUID•¶š—ñ‚ğƒpƒX–¼‚É•ÏŠ·
+//æ—¢çŸ¥ãƒ‘ã‚¹ã®GUIDæ–‡å­—åˆ—ã‚’ãƒ‘ã‚¹åã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString UserShell::KnownGuidStrToPath(UnicodeString s)
 {
 	UnicodeString ret_str = s;
+	PWSTR pbuf = nullptr;
 	try {
-		TGUID guid = StringToGUID(s);
-		PWSTR pbuf = NULL;
-		if (FAILED(::SHGetKnownFolderPath(guid, 0, NULL, &pbuf))) Abort();
-		ret_str = pbuf;
-		CoTaskMemFree(pbuf);
+		try {
+			TGUID guid = StringToGUID(s);
+			if (FAILED(::SHGetKnownFolderPath(guid, 0, NULL, &pbuf)) || !pbuf) Abort();
+			ret_str = pbuf;
+		}
+		catch (...) {
+			ret_str = EmptyStr;
+		}
 	}
-	catch (...) {
-		ret_str = EmptyStr;
+	__finally {
+		::CoTaskMemFree(pbuf);
 	}
 	return ret_str;
 }
 //---------------------------------------------------------------------------
-//Šù’mƒpƒXID‚ğƒpƒX–¼‚É•ÏŠ·
+//æ—¢çŸ¥ãƒ‘ã‚¹IDã‚’ãƒ‘ã‚¹åã«å¤‰æ›
 //---------------------------------------------------------------------------
 UnicodeString UserShell::KnownGuidToPath(REFKNOWNFOLDERID id)
 {
 	UnicodeString ret_str;
-	PWSTR pbuf = NULL;
-	if (SUCCEEDED(::SHGetKnownFolderPath(id, 0, NULL, &pbuf))) {
-		ret_str = pbuf;
-		CoTaskMemFree(pbuf);
+	PWSTR pbuf = nullptr;
+	try {
+		if (SUCCEEDED(::SHGetKnownFolderPath(id, 0, NULL, &pbuf)) && pbuf) {
+			ret_str = pbuf;
+		}
+	}
+	__finally {
+		::CoTaskMemFree(pbuf);
 	}
 	return ret_str;
 }
 
 //---------------------------------------------------------------------------
-//“ÁêƒtƒHƒ‹ƒ_ˆê——‚É’Ç‰Á(ƒ[ƒNƒŠƒXƒgŒ`®)
+//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã«è¿½åŠ (ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆå½¢å¼)
 //---------------------------------------------------------------------------
 void UserShell::AddKnownPath(
 	REFKNOWNFOLDERID id,	//ID
-	TStringList *lst,		//[o] ƒŠƒXƒg
-	bool brk_sw)			//ã’[‚É‹æØ‚èü‚ğ•\¦	(default = false)
+	TStringList *lst,		//[o] ãƒªã‚¹ãƒˆ
+	bool brk_sw)			//ä¸Šç«¯ã«åŒºåˆ‡ã‚Šç·šã‚’è¡¨ç¤º	(default = false)
 {
+	if (!lst) return;
+
 	UnicodeString dnam = KnownGuidToPath(id);
 	if (!dnam.IsEmpty()) {
 		UnicodeString rnam = get_LocalFlderName(dnam);
 		if (rnam.IsEmpty()) rnam = ExtractFileName(ExcludeTrailingPathDelimiter(dnam));
-		if (brk_sw) rnam.Insert("|", 1);
-		lst->Add(UnicodeString().sprintf(_T("%s\t%s"), IncludeTrailingPathDelimiter(dnam).c_str(), rnam.c_str()));
+		if (brk_sw) rnam.Insert(L"|", 1);
+		lst->Add(UnicodeString().sprintf(L"%s\t%s", IncludeTrailingPathDelimiter(dnam).c_str(), rnam.c_str()));
 	}
 }
 //---------------------------------------------------------------------------
 void UserShell::AddEnvPath(
 	UnicodeString enam,
 	TStringList *lst,
-	bool brk_sw)			//ã’[‚É‹æØ‚èü‚ğ•\¦	(default = false)
+	bool brk_sw)			//ä¸Šç«¯ã«åŒºåˆ‡ã‚Šç·šã‚’è¡¨ç¤º	(default = false)
 {
+	if (!lst) return;
+
 	UnicodeString dnam = cv_env_str(enam);
-	if (!dnam.IsEmpty() && dnam.Pos('%')==0) {
-		UnicodeString rnam = (SameText(enam, "%TEMP%") || SameText(enam, "%TMP%"))?
+	if (!dnam.IsEmpty() && dnam.Pos(L'%')==0) {
+		UnicodeString rnam = (SameText(enam, L"%TEMP%") || SameText(enam, L"%TMP%"))?
 								exclude_top_end(enam) : ExtractFileName(ExcludeTrailingPathDelimiter(dnam));
-		if (brk_sw) rnam.Insert("|", 1);
-		lst->Add(UnicodeString().sprintf(_T("%s\t%s"), IncludeTrailingPathDelimiter(dnam).c_str(), rnam.c_str()));
+		if (brk_sw) rnam.Insert(L"|", 1);
+		lst->Add(UnicodeString().sprintf(L"%s\t%s", IncludeTrailingPathDelimiter(dnam).c_str(), rnam.c_str()));
 	}
 }
 
 //---------------------------------------------------------------------------
-//“ÁêƒtƒHƒ‹ƒ_ˆê——‚ğæ“¾(ƒ[ƒNƒŠƒXƒgŒ`®)
+//ç‰¹æ®Šãƒ•ã‚©ãƒ«ãƒ€ä¸€è¦§ã‚’å–å¾—(ãƒ¯ãƒ¼ã‚¯ãƒªã‚¹ãƒˆå½¢å¼)
 //---------------------------------------------------------------------------
 void UserShell::get_SpecialFolderList(TStringList *lst)
 {
+	if (!lst) return;
+
 	AddKnownPath(FOLDERID_Profile,			lst);
 	AddKnownPath(FOLDERID_Desktop,			lst);
 	AddKnownPath(FOLDERID_Favorites,		lst);
@@ -1920,9 +2148,9 @@ void UserShell::get_SpecialFolderList(TStringList *lst)
 	AddKnownPath(FOLDERID_Pictures,			lst);
 	AddKnownPath(FOLDERID_Videos,			lst);
 	AddKnownPath(FOLDERID_Music,			lst);
-	AddEnvPath("%OneDrive%",				lst);
+	AddEnvPath(L"%OneDrive%",				lst);
 	AddKnownPath(FOLDERID_RoamingAppData,	lst, true);
-	AddEnvPath("%APPDATA%\\Microsoft\\Windows\\Libraries", lst);
+	AddEnvPath(L"%APPDATA%\\Microsoft\\Windows\\Libraries", lst);
 	AddKnownPath(FOLDERID_StartMenu,		lst);
 	AddKnownPath(FOLDERID_Programs,			lst);
 	AddKnownPath(FOLDERID_Startup,			lst);
@@ -1938,7 +2166,7 @@ void UserShell::get_SpecialFolderList(TStringList *lst)
 	AddKnownPath(FOLDERID_History,			lst);
 	AddKnownPath(FOLDERID_InternetCache,	lst);
 
-	lst->Add("\t-");	//ƒZƒpƒŒ[ƒ^
+	lst->Add(L"\t-");	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
 	AddKnownPath(FOLDERID_PublicDesktop,	lst);
 	AddKnownPath(FOLDERID_PublicDocuments,	lst);
 	AddKnownPath(FOLDERID_PublicPictures,	lst);
@@ -1951,24 +2179,24 @@ void UserShell::get_SpecialFolderList(TStringList *lst)
 	AddKnownPath(FOLDERID_CommonAdminTools,	lst);
 	AddKnownPath(FOLDERID_CommonTemplates,	lst);
 
-	AddEnvPath("%ProgramW6432%",			lst, true);
+	AddEnvPath(L"%ProgramW6432%",			lst, true);
 	AddKnownPath(FOLDERID_ProgramFilesX86,	lst);
 	AddKnownPath(FOLDERID_Windows,			lst);
 	AddKnownPath(FOLDERID_System,			lst);
 	AddKnownPath(FOLDERID_SystemX86,		lst);
 	AddKnownPath(FOLDERID_Fonts,			lst);
-	AddEnvPath("%TEMP%",					lst);
-	AddEnvPath("%TMP%",						lst);
+	AddEnvPath(L"%TEMP%",					lst);
+	AddEnvPath(L"%TMP%",						lst);
 
-	lst->Add("\t-");	//ƒZƒpƒŒ[ƒ^
-	lst->Add("shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\tPC/ƒRƒ“ƒsƒ…[ƒ^");
-	lst->Add("shell:::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\tƒlƒbƒgƒ[ƒN");
-	lst->Add("shell:::{208D2C60-3AEA-1069-A2D7-08002B30309D}\tƒlƒbƒgƒ[ƒN(ƒ[ƒNƒOƒ‹[ƒv)");
-	lst->Add("shell:::{ED7BA470-8E54-465E-825C-99712043E01C}\tGodMode");
-	lst->Add("shell:ControlPanelFolder\tƒRƒ“ƒgƒ[ƒ‹ƒpƒlƒ‹");
-	lst->Add("shell:ConnectionsFolder\tƒlƒbƒgƒ[ƒNÚ‘±");
-	lst->Add("shell:PrintersFolder\tƒvƒŠƒ“ƒ^[");
-	lst->Add("shell:RecycleBinFolder\t‚²‚İ” ");
-	lst->Add("shell:AppsFolder\tApplications");
+	lst->Add(L"\t-");	//ã‚»ãƒ‘ãƒ¬ãƒ¼ã‚¿
+	lst->Add(L"shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\tPC/ã‚³ãƒ³ãƒ”ãƒ¥ãƒ¼ã‚¿");
+	lst->Add(L"shell:::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\tãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯");
+	lst->Add(L"shell:::{208D2C60-3AEA-1069-A2D7-08002B30309D}\tãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯(ãƒ¯ãƒ¼ã‚¯ã‚°ãƒ«ãƒ¼ãƒ—)");
+	lst->Add(L"shell:::{ED7BA470-8E54-465E-825C-99712043E01C}\tGodMode");
+	lst->Add(L"shell:ControlPanelFolder\tã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«ãƒ‘ãƒãƒ«");
+	lst->Add(L"shell:ConnectionsFolder\tãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯æ¥ç¶š");
+	lst->Add(L"shell:PrintersFolder\tãƒ—ãƒªãƒ³ã‚¿ãƒ¼");
+	lst->Add(L"shell:RecycleBinFolder\tã”ã¿ç®±");
+	lst->Add(L"shell:AppsFolder\tApplications");
 }
 //---------------------------------------------------------------------------

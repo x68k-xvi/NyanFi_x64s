@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file FindTag.h
- * @brief ƒ^ƒO–¼‚ÌŒŸõ
+ * @brief ã‚¿ã‚°åã®æ¤œç´¢
  */
 //---------------------------------------------------------------------------
 #ifndef FindTagH
@@ -15,14 +15,17 @@
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Menus.hpp>
+#include <memory>
+#include <vector>
+#include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒ^ƒO–¼‚ÌŒŸõ
+ * @brief ã‚¿ã‚°åã®æ¤œç´¢
  */
 class TFindTagForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *CopyAction;
 	TAction *SelAllAction;
 	TAction *TagJumpAction;
@@ -45,7 +48,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall InpPaintBoxPaint(TObject *Sender);
 	void __fastcall TagsListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
@@ -65,9 +67,10 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall SelAllActionExecute(TObject *Sender);
 	void __fastcall CopyActionUpdate(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *TagList;
-	TStringList *ResListBuf;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> TagList;
+	std::unique_ptr<TStringList> ResListBuf;
+	std::vector<std::unique_ptr<TStringList>> TagEntryLists;
 
 	UnicodeString IncSeaWord;
 	bool IsMigemo;
@@ -77,15 +80,15 @@ private:	// ƒ†[ƒU[éŒ¾
 	void __fastcall ClearTagList();
 	void __fastcall UpdateList();
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString TagFile;
 	UnicodeString TagName;
 	UnicodeString TagCmd;
 	UnicodeString FileName;
 	UnicodeString TagInfo;
 
-	UsrScrollPanel *TagsScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *InfoScrPanel;	//!< ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
+	std::unique_ptr<UsrScrollPanel> TagsScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> InfoScrPanel;	//!< ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
 
 	__fastcall TFindTagForm(TComponent* Owner);
 };

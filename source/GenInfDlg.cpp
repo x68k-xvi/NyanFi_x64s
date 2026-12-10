@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ”Ä—pˆê——ƒ_ƒCƒAƒƒO													//
+//  æ±ç”¨ä¸€è¦§ãƒ€ã‚¤ã‚¢ãƒ­ã‚°													//
 //----------------------------------------------------------------------//
 #include "usr_id3.h"
 #include "UserFunc.h"
@@ -12,24 +12,82 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TGeneralInfoDlg *GeneralInfoDlg;
+TGeneralInfoDlg *GeneralInfoDlg = nullptr;
+
+namespace {
+class HourGlassCursor
+{
+public:
+	HourGlassCursor()
+	{
+		cursor_HourGlass();
+	}
+
+	~HourGlassCursor()
+	{
+		cursor_Default();
+	}
+};
+}
 
 //---------------------------------------------------------------------------
 __fastcall TGeneralInfoDlg::TGeneralInfoDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  MaxNameWidth(0),
+	  TabWidth(0),
+	  isFiltered(false),
+	  LastIndex(0),
+	  LastTopIndex(0),
+	  ListWidth(0),
+	  Wait2ndKey(false),
+	  KeyHandled(false),
+	  FileSize(-1),
+	  FileTime(0),
+	  SortMode(0),
+	  Found(false),
+	ListScrPanel(nullptr),
+	  isVarList(false),
+	  isLog(false),
+	  isGit(false),
+	  isFileList(false),
+	  isPlayList(false),
+	  isDirs(false),
+	  isTree(false),
+	  isCmdHistory(false),
+	  isFTP(false),
+	  isTail(false),
+	  isReverse(false),
+	  fromGitView(false),
+	  isNonFile(false),
+	  fromPopWnd(false),
+	  ErrOnly(false),
+	  ToEnd(false),
+	  ToFilter(false),
+	  LineIndex(-1),
+	  TailLine(100),
+	  CodePage(0),
+	  HasBOM(false),
+	GenInfoList(nullptr),
+	GenInfoBuff(nullptr),
+	GenSelList(nullptr)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FormCreate(TObject *Sender)
 {
-	ListScrPanel = new UsrScrollPanel(ListPanel, GenListBox, USCRPNL_FLAG_GL|USCRPNL_FLAG_P_WP|USCRPNL_FLAG_L_WP|USCRPNL_FLAG_HS);
+	ListScrPanelOwner = std::make_unique<UsrScrollPanel>(ListPanel, GenListBox,
+		USCRPNL_FLAG_GL|USCRPNL_FLAG_P_WP|USCRPNL_FLAG_L_WP|USCRPNL_FLAG_HS);
+	ListScrPanel = ListScrPanelOwner.get();
 
 	org_GenListWndProc	   = GenListBox->WindowProc;
 	GenListBox->WindowProc = GenListWndProc;
 
-	GenInfoList = new TStringList();
-	GenInfoBuff = new TStringList();
-	GenSelList	= new TStringList();
+	GenInfoListOwner = std::make_unique<TStringList>();
+	GenInfoBuffOwner = std::make_unique<TStringList>();
+	GenSelListOwner  = std::make_unique<TStringList>();
+	GenInfoList = GenInfoListOwner.get();
+	GenInfoBuff = GenInfoBuffOwner.get();
+	GenSelList  = GenSelListOwner.get();
 
 	isVarList	 = isLog = isGit = isDirs = isTree = isCmdHistory = isFileList = isPlayList = false;
 	isTail		 = isReverse = isFTP = false;
@@ -54,7 +112,7 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 {
 	setup_ToolBar(OpeToolBar, true);
 
-	FilterEdit->Width = IniFile->ReadScaledIntGen(_T("GenInfoFilterWidth"), 200, this);
+	FilterEdit->Width = IniFile->ReadScaledIntGen(L"GenInfoFilterWidth", 200, this);
 
 	RetStr = EmptyStr;
 	GenSelList->Clear();
@@ -66,11 +124,11 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 	SortMode  = 0;
 	ListWidth = 0;
 
-	//Œ©o‚µƒpƒ^[ƒ“‚Ìİ’è
+	//è¦‹å‡ºã—ãƒ‘ã‚¿ãƒ¼ãƒ³ã®è¨­å®š
 	if (UserHighlight->Recycle()) AddErr_Highlight();
 	if (HdrLnStr.IsEmpty()) {
 		HdrLnStr = UserHighlight->GetHeadlinePtn(FileName, HeadlineList);
-		if (!HdrLnStr.IsEmpty()) HdrLnStr = "/" + HdrLnStr + "/";
+		if (!HdrLnStr.IsEmpty()) HdrLnStr = L"/" + HdrLnStr + L"/";
 	}
 
 	if (isCmdHistory)
@@ -81,69 +139,69 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 	if (Caption.IsEmpty()) {
 		UnicodeString cap_str = def_if_empty(yen_to_delimiter(FileName), LoadUsrMsg(USTR_List));
 		if (isTail) {
-			cap_str.cat_sprintf(_T(" (––”ö %us"), GenInfoList->Count);
-			if (isReverse) cap_str += ":‹t‡";
-			cap_str += ")";
+			cap_str.cat_sprintf(L" (æœ«å°¾ %uè¡Œ", GenInfoList->Count);
+			if (isReverse) cap_str += L":é€†é †";
+			cap_str += L")";
 		}
 		else if (isTree) {
-			cap_str += " (ƒcƒŠ[•\¦)";
+			cap_str += L" (ãƒ„ãƒªãƒ¼è¡¨ç¤º)";
 		}
 		Caption = cap_str;
 	}
 
-	isDirs = SameText(Caption, "ƒfƒBƒŒƒNƒgƒŠ–¼ˆê——");
+	isDirs = SameText(Caption, L"ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåä¸€è¦§");
 
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	ShowLineNoAction->Checked  = IniFile->ReadBoolGen(_T("GenInfoShowLnNo"));
-	KeepIndexAction->Checked   = IniFile->ReadBoolGen(_T("GenInfoKeepIndex"));
-	FileName1stAction->Checked = IniFile->ReadBoolGen(_T("GenInfoFileName1st"));
-	OmitComPathAction->Checked = IniFile->ReadBoolGen(_T("GenInfoOmitComPath"));
+	ShowLineNoAction->Checked  = IniFile->ReadBoolGen(L"GenInfoShowLnNo");
+	KeepIndexAction->Checked   = IniFile->ReadBoolGen(L"GenInfoKeepIndex");
+	FileName1stAction->Checked = IniFile->ReadBoolGen(L"GenInfoFileName1st");
+	OmitComPathAction->Checked = IniFile->ReadBoolGen(L"GenInfoOmitComPath");
 
-	set_MigemoAction(MigemoAction, _T("GenInfoMigemo"));
+	set_MigemoAction(MigemoAction, L"GenInfoMigemo");
 
-	AndOrAction->Checked     = IniFile->ReadBoolGen(_T("GenInfoFltAndOr"));
-	HighlightAction->Checked = IniFile->ReadBoolGen(_T("GenInfoHighlight"));
+	AndOrAction->Checked     = IniFile->ReadBoolGen(L"GenInfoFltAndOr");
+	HighlightAction->Checked = IniFile->ReadBoolGen(L"GenInfoHighlight");
 
 	if (isTail) {
-		WatchAction->Checked  = IniFile->ReadBoolGen(_T("GenInfoTailWatch"),	false);
-		NotifyAction->Checked = IniFile->ReadBoolGen(_T("GenInfoTailNotify"),	false);
+		WatchAction->Checked  = IniFile->ReadBoolGen(L"GenInfoTailWatch",	false);
+		NotifyAction->Checked = IniFile->ReadBoolGen(L"GenInfoTailNotify",	false);
 	}
 
-	//ƒƒOƒtƒ@ƒCƒ‹‚©?
-	if (!FileName.IsEmpty()) isLog = str_match(ExePath + "tasklog*.txt", cv_VirToOrgName(FileName));
+	//ãƒ­ã‚°ãƒ•ã‚¡ã‚¤ãƒ«ã‹?
+	if (!FileName.IsEmpty()) isLog = str_match(ExePath + L"tasklog*.txt", cv_VirToOrgName(FileName));
 
 	//Git?
-	isGit = (GenInfoList->Count>0 && StartsStr("$ git ", GenInfoList->Strings[0]));
+	isGit = (GenInfoList->Count>0 && StartsStr(L"$ git ", GenInfoList->Strings[0]));
 
-	//u–¼‘O=’lvŒ`®‚©?
+	//ã€Œåå‰=å€¤ã€å½¢å¼ã‹?
 	if (!isVarList && !isLog) {
 		bool all_n_v = (GenInfoList->Count>0);
 		for (int i=0; i<GenInfoList->Count && all_n_v; i++) {
 			if (i==0 && isGit) continue;
 			if (!GenInfoList->Strings[i].IsEmpty()) {
 				UnicodeString nbuf = GenInfoList->Names[i];
-				all_n_v = !nbuf.IsEmpty() && !ContainsStr(nbuf, " ") && !ContainsStr(nbuf, "\t");
+				all_n_v = !nbuf.IsEmpty() && !ContainsStr(nbuf, L" ") && !ContainsStr(nbuf, L"\t");
 			}
 		}
 		isVarList = all_n_v;
 	}
 
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚Ì‰Šú‰»(‰¼‘z)
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã®åˆæœŸåŒ–(ä»®æƒ³)
 	TListBox *lp = GenListBox;
 	lp->Tag = LBTAG_GEN_LIST | LBTAG_OPT_ZOOM
 				| (ShowLineNoAction->Checked? LBTAG_OPT_LNNO : 0)
-				| ((isFileList || isTree)? LBTAG_TAB_FNAM : 0)	//ƒ^ƒuˆÈ~‚ÉÀƒtƒ@ƒCƒ‹–¼‚ª‚ ‚é
+				| ((isFileList || isTree)? LBTAG_TAB_FNAM : 0)	//ã‚¿ãƒ–ä»¥é™ã«å®Ÿãƒ•ã‚¡ã‚¤ãƒ«åãŒã‚ã‚‹
 				| (isVarList? LBTAG_VAR_LIST : 0)
 				| (isTree? LBTAG_OPT_TREE : 0);
 
 	set_ListBoxItemHi(lp, GenListFont);
 	lp->Color = isLog? get_LogBgCol() : get_ListBgCol();
 	ListPanel->Color = lp->Color;
-	lp->TabWidth = get_ViewTabWidth(get_extension(FileName));	//ƒ^ƒu•(•`‰æ‚Ì‚½‚ß‚É—¬—p)
+	lp->TabWidth = get_ViewTabWidth(get_extension(FileName));	//ã‚¿ãƒ–å¹…(æç”»ã®ãŸã‚ã«æµç”¨)
 	set_UsrScrPanel(ListScrPanel);
 
-	//ƒtƒ@ƒCƒ‹–¼/•Ï”–¼‚ÌÅ‘å•‚ğæ“¾
+	//ãƒ•ã‚¡ã‚¤ãƒ«å/å¤‰æ•°åã®æœ€å¤§å¹…ã‚’å–å¾—
 	MaxNameWidth = 0;
 	TCanvas *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
@@ -152,20 +210,20 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 		for (int i=0; i<GenInfoList->Count; i++) {
 			MaxNameWidth = std::max(cv->TextWidth(ExtractFileName(GenInfoList->Strings[i])), MaxNameWidth);
 		}
-		MaxNameWidth += cv->TextWidth(" ");
+		MaxNameWidth += cv->TextWidth(L" ");
 	}
 	else if (isVarList) {
 		for (int i=0; i<GenInfoList->Count; i++) {
 			MaxNameWidth = std::max(cv->TextWidth(GenInfoList->Names[i]), MaxNameWidth);
 		}
-		MaxNameWidth += cv->TextWidth(" = ");
+		MaxNameWidth += cv->TextWidth(L" = ");
 	}
 
-	//ƒpƒX‚Ì‹¤’Ê•”•ª‚ğæ“¾
+	//ãƒ‘ã‚¹ã®å…±é€šéƒ¨åˆ†ã‚’å–å¾—
 	ComPathName = EmptyStr;
 	if (isPlayList && GenInfoList->Count>1) {
 		ComPathName = ExtractFilePath(GenInfoList->Strings[0]);
-		for (int i=1; i<GenInfoList->Count; i++) {
+		for (int i=1; i<GenInfoList->Count && !ComPathName.IsEmpty(); i++) {
 			UnicodeString pnam = ExtractFilePath(GenInfoList->Strings[i]);
 			if (!SameText(pnam, ComPathName)) {
 				TStringDynArray plst0 = split_path(ComPathName);
@@ -173,7 +231,7 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 				ComPathName = EmptyStr;
 				for (int j=0; (j<plst0.Length && j<plst1.Length); j++) {
 					if (!SameText(plst0[j], plst1[j])) break;
-					ComPathName.cat_sprintf(_T("%s\\"), plst0[j].c_str());
+					ComPathName.cat_sprintf(L"%s\\", plst0[j].c_str());
 				}
 			}
 		}
@@ -182,7 +240,7 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 	FileSize = -1;
 	UpdateList();
 
-	//ƒJ[ƒ\ƒ‹ˆÊ’u‚ğİ’è
+	//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã‚’è¨­å®š
 	int idx = -1;
 	int top = -1;
 	if (lp->Count>0) {
@@ -211,11 +269,11 @@ void __fastcall TGeneralInfoDlg::FormShow(TObject *Sender)
 
 	(ToFilter? (TWinControl*)FilterEdit : (TWinControl*)lp)->SetFocus();
 
-	//ƒXƒe[ƒ^ƒXƒo[
+	//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼
 	AssignScaledFont(StatusBar1, SttBarFont);
 	set_SttBarPanelWidth(StatusBar1, 0, 21 + IntToStr(GenInfoList->Count).Length() * 3);
-												//"€–Ú: nnn  -  nnn    ‘I‘ğ: nnn"
-	set_SttBarPanelWidth(StatusBar1, 1, "UTF-16(BE) BOM•t");
+												//"é …ç›®: nnn  -  nnn    é¸æŠ: nnn"
+	set_SttBarPanelWidth(StatusBar1, 1, "UTF-16(BE) BOMä»˜");
 	set_SttBarPanelWidth(StatusBar1, 2, "CR/LF");
 	SetStatusBar();
 
@@ -238,17 +296,17 @@ void __fastcall TGeneralInfoDlg::FormClose(TObject *Sender, TCloseAction &Action
 	Timer1->Enabled = false;
 
 	IniFile->SavePosInfo(this);
-	IniFile->WriteScaledIntGen(_T("GenInfoFilterWidth"), FilterEdit->Width, this);
-	IniFile->WriteBoolGen(_T("GenInfoShowLnNo"),	ShowLineNoAction);
-	IniFile->WriteBoolGen(_T("GenInfoKeepIndex"),	KeepIndexAction);
-	IniFile->WriteBoolGen(_T("GenInfoFileName1st"),	FileName1stAction);
-	IniFile->WriteBoolGen(_T("GenInfoOmitComPath"),	OmitComPathAction);
-	IniFile->WriteBoolGen(_T("GenInfoMigemo"),		MigemoAction);
-	IniFile->WriteBoolGen(_T("GenInfoFltAndOr"),	AndOrAction);
-	IniFile->WriteBoolGen(_T("GenInfoHighlight"),	HighlightAction);
+	IniFile->WriteScaledIntGen(L"GenInfoFilterWidth", FilterEdit->Width, this);
+	IniFile->WriteBoolGen(L"GenInfoShowLnNo",		ShowLineNoAction);
+	IniFile->WriteBoolGen(L"GenInfoKeepIndex",		KeepIndexAction);
+	IniFile->WriteBoolGen(L"GenInfoFileName1st",	FileName1stAction);
+	IniFile->WriteBoolGen(L"GenInfoOmitComPath",	OmitComPathAction);
+	IniFile->WriteBoolGen(L"GenInfoMigemo",			MigemoAction);
+	IniFile->WriteBoolGen(L"GenInfoFltAndOr",		AndOrAction);
+	IniFile->WriteBoolGen(L"GenInfoHighlight",		HighlightAction);
 	if (isTail) {
-		IniFile->WriteBoolGen(_T("GenInfoTailWatch"),	WatchAction);
-		IniFile->WriteBoolGen(_T("GenInfoTailNotify"),	NotifyAction);
+		IniFile->WriteBoolGen(L"GenInfoTailWatch",	WatchAction);
+		IniFile->WriteBoolGen(L"GenInfoTailNotify",	NotifyAction);
 	}
 
 	LastIndex	 = (ModalResult==mrRetry)? GenListBox->ItemIndex : 0;
@@ -277,15 +335,6 @@ void __fastcall TGeneralInfoDlg::FormClose(TObject *Sender, TCloseAction &Action
 	LineIndex    = -1;
 }
 //---------------------------------------------------------------------------
-void __fastcall TGeneralInfoDlg::FormDestroy(TObject *Sender)
-{
-	delete GenInfoList;
-	delete GenInfoBuff;
-	delete GenSelList;
-	delete ListScrPanel;
-}
-
-//---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	SpecialKeyProc(this, Key, Shift, HelpContext);
@@ -307,11 +356,10 @@ void __fastcall TGeneralInfoDlg::GenListWndProc(TMessage &msg)
 void __fastcall TGeneralInfoDlg::WmFormShowed(TMessage &msg)
 {
 	GenListBox->Repaint();
-	Application->ProcessMessages();
 }
 
 //---------------------------------------------------------------------------
-//ƒvƒŒƒCƒŠƒXƒg‚ÌXV
+//ãƒ—ãƒ¬ã‚¤ãƒªã‚¹ãƒˆã®æ›´æ–°
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::WmNyanFiPlayList(TMessage &msg)
 {
@@ -327,7 +375,7 @@ void __fastcall TGeneralInfoDlg::WmNyanFiPlayList(TMessage &msg)
 }
 
 //---------------------------------------------------------------------------
-//ListTail ‚ÌŠÄ‹ˆ—
+//ListTail ã®ç›£è¦–å‡¦ç†
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::Timer1Timer(TObject *Sender)
 {
@@ -335,10 +383,10 @@ void __fastcall TGeneralInfoDlg::Timer1Timer(TObject *Sender)
 		__int64   fsz = get_file_size(FileName);
 		TDateTime fdt = get_file_age(FileName);
 		if (FileSize!=fsz || FileTime!=fdt) {
-			if (FileSize>0) {
+			if (FileSize>=0) {
 				if (UpdateList(true) && NotifyAction->Checked) {
 					play_sound(SoundWatch);
-					NotifyPrimNyan("ŠÄ‹’†‚Ìƒtƒ@ƒCƒ‹‚ª•Ï‰»‚µ‚Ü‚µ‚½");
+					NotifyPrimNyan(L"ç›£è¦–ä¸­ã®ãƒ•ã‚¡ã‚¤ãƒ«ãŒå¤‰åŒ–ã—ã¾ã—ãŸ");
 				}
 			}
 			FileSize = fsz;
@@ -347,12 +395,13 @@ void __fastcall TGeneralInfoDlg::Timer1Timer(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ˆê——‚ÌXV
-// GenInfoBuff->Objects ‚ğsƒCƒ“ƒfƒbƒNƒX•t‚¯‚É—˜—p
+//ä¸€è¦§ã®æ›´æ–°
+// GenInfoBuff->Objects ã‚’è¡Œã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ä»˜ã‘ã«åˆ©ç”¨
 //---------------------------------------------------------------------------
 bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 {
-	UnicodeString last_text = GenInfoBuff->Text;
+	UnicodeString last_text;
+	if (reload) last_text = GenInfoBuff->Text;
 	Found	  = false;
 	SortMode  = 0;
 	ListWidth = 0;
@@ -364,27 +413,27 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 	if (idx>=0 && idx<GenInfoBuff->Count && isFiltered) idx = (int)GenInfoBuff->Objects[idx];
 
 	if (reload) {
-		std::unique_ptr<TStringList> f_buf(new TStringList());
+		auto f_buf = std::make_unique<TStringList>();
 		if (load_text_tail(FileName, f_buf.get(), CodePage, TailLine, isReverse)!=0) {
 			GenInfoList->Assign(f_buf.get());
 		}
 		else msgbox_ERR(USTR_FileNotOpen);
 	}
 
-	cursor_HourGlass();
+	HourGlassCursor hourglass;
 	GenInfoBuff->Clear();
-	//ƒƒO‚ÌƒGƒ‰[‰ÓŠ‚Ì‚İi‚è‚İ
+	//ãƒ­ã‚°ã®ã‚¨ãƒ©ãƒ¼ç®‡æ‰€ã®ã¿çµã‚Šè¾¼ã¿
 	if (isLog && ErrOnly) {
 		bool er_flag = false;
 		for (int i=0; i<GenInfoList->Count; i++) {
 			UnicodeString lbuf = GenInfoList->Strings[i];
 			if (lbuf.Length()<4) continue;
-			if (lbuf[2]=='>' && lbuf[3]=='E' && lbuf[4]==' ') {
+			if (lbuf[2]==L'>' && lbuf[3]==L'E' && lbuf[4]==L' ') {
 				er_flag = true;
 				GenInfoBuff->AddObject(lbuf, (TObject*)(NativeInt)i);
 			}
 			else if (er_flag) {
-				if (StartsStr("    ", lbuf)) {
+				if (StartsStr(L"    ", lbuf)) {
 					GenInfoBuff->AddObject(lbuf, (TObject*)(NativeInt)i);
 				}
 				er_flag = false;
@@ -393,7 +442,7 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 		idx = 0;
 		isFiltered = true;
 	}
-	//ƒtƒBƒ‹ƒ^
+	//ãƒ•ã‚£ãƒ«ã‚¿
 	else if (!FilterEdit->Text.IsEmpty()
 		&& (!MigemoAction->Checked || (MigemoAction->Checked && FilterEdit->Text.Length()>=IncSeaMigemoMin)))
 	{
@@ -415,14 +464,14 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 		if (idx!=-1) idx = GenInfoBuff->IndexOfObject((TObject*)(NativeInt)idx);
 		isFiltered = true;
 	}
-	//Git(ƒtƒ@ƒCƒ‹·•ª)
+	//Git(ãƒ•ã‚¡ã‚¤ãƒ«å·®åˆ†)
 	else if (isGit && (!FileName.IsEmpty() || fromGitView)) {
 		int lno = 0;
 		for (int i=0; i<GenInfoList->Count; i++) {
 			UnicodeString lbuf = GenInfoList->Strings[i];
-			if (StartsStr("@@ ", lbuf)) {
-				UnicodeString s = get_tkn(get_tkn_r(lbuf, "@@ "), " @@ ");
-				s = get_tkn(get_tkn_r(s, ' '), ',');
+			if (StartsStr(L"@@ ", lbuf)) {
+				UnicodeString s = get_tkn(get_tkn_r(lbuf, L"@@ "), L" @@ ");
+				s = get_tkn(get_tkn_r(s, L' '), L',');
 				s.Delete(1, 1);
 				lno = s.ToIntDef(1);
 			}
@@ -430,16 +479,17 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 		}
 		isFiltered = false;
 	}
-	//’Êí•\¦
+	//é€šå¸¸è¡¨ç¤º
 	else {
 		for (int i=0; i<GenInfoList->Count; i++) GenInfoBuff->AddObject(GenInfoList->Strings[i], (TObject*)(NativeInt)i);
 		isFiltered = false;
 	}
-	cursor_Default();
-
-	//ƒŠƒXƒgƒ{ƒbƒNƒX‚ÉŠ„‚è“–‚Ä(‰¼‘z)
+	//ãƒªã‚¹ãƒˆãƒœãƒƒã‚¯ã‚¹ã«å‰²ã‚Šå½“ã¦(ä»®æƒ³)
 	assign_FileListBox(lp, GenInfoBuff, 0);
-	if (lp->Count>0) lp->ItemIndex = (idx!=-1)? idx : 0;
+	if (lp->Count>0)
+		lp->ItemIndex = std::min(std::max(idx, 0), lp->Count - 1);
+	else
+		lp->ItemIndex = -1;
 	ListScrPanel->UpdateKnob();
 
 	SetStatusBar();
@@ -451,7 +501,7 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 UnicodeString __fastcall TGeneralInfoDlg::GetBuffText()
 {
 	if (isTree || isFileList) {
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->Assign(GenInfoBuff);
 		for (int i=0; i<fbuf->Count; i++) fbuf->Strings[i] = get_pre_tab(fbuf->Strings[i]);
 		return fbuf->Text;
@@ -462,33 +512,33 @@ UnicodeString __fastcall TGeneralInfoDlg::GetBuffText()
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñŒŸõ
+//æ–‡å­—åˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 bool __fastcall TGeneralInfoDlg::FindText(
-	bool down)		//true = ‰º•ûŒü/ false = ã•ûŒü
+	bool down)		//true = ä¸‹æ–¹å‘/ false = ä¸Šæ–¹å‘
 {
 	if (FindWord.IsEmpty() && RegExPtn.IsEmpty()) {
 		ListScrPanel->ClearHitLine();
 		return false;
 	}
 
-	cursor_HourGlass();
+	HourGlassCursor hourglass;
 
 	TListBox *lp = GenListBox;
 	int idx0 = lp->ItemIndex;
-	if (idx0==-1) idx0 = 0;
+	int start_idx = (idx0>=0)? idx0 + (down? 1 : -1) : (down? 0 : lp->Count - 1);
 	int idx1 = -1;
 	bool case_sw = FindTextDlg->CaseCheckBox->Checked;
 	bool word_sw = FindTextDlg->WordCheckBox->Checked;
 
-	//³‹K•\Œ»
+	//æ­£è¦è¡¨ç¾
 	if ((FindTextDlg->MigemoCheckBox->Enabled && FindTextDlg->MigemoCheckBox->Checked)
 		|| FindTextDlg->RegExCheckBox->Checked)
 	{
 		if (chk_RegExPtn(RegExPtn)) {
 			TRegExOptions opt;
 			if (!case_sw) opt << roIgnoreCase;
-			for (int i = (down? idx0 + 1 : idx0 - 1); i>=0 && i<lp->Count; i += (down? 1 : -1)) {
+			for (int i=start_idx; i>=0 && i<lp->Count; i += (down? 1 : -1)) {
 				UnicodeString lbuf = lp->Items->Strings[i];
 				TMatch mt = TRegEx::Match(lbuf, RegExPtn, opt);
 				if (mt.Success) {
@@ -511,9 +561,9 @@ bool __fastcall TGeneralInfoDlg::FindText(
 			ListScrPanel->KeyWordChanged(EmptyStr, 0);
 		}
 	}
-	//’Êí
+	//é€šå¸¸
 	else if (!FindWord.IsEmpty()) {
-		for (int i = (down? idx0 + 1 : idx0 - 1); i>=0 && i<lp->Count; i += (down? 1 : -1)) {
+		for (int i=start_idx; i>=0 && i<lp->Count; i += (down? 1 : -1)) {
 			UnicodeString lbuf = lp->Items->Strings[i];
 			int p = case_sw? lbuf.Pos(FindWord) : pos_i(FindWord, lbuf);
 			if (p>0 && (!word_sw || is_word(lbuf, p, FindWord.Length()))) {
@@ -536,40 +586,38 @@ bool __fastcall TGeneralInfoDlg::FindText(
 
 	Found = (idx1!=-1);
 
-	//Œ‹‰Ê•\¦
-	UnicodeString msg; msg.sprintf(_T("[%s] "), FindWord.c_str());
+	//çµæœè¡¨ç¤º
+	UnicodeString msg; msg.sprintf(L"[%s] ", FindWord.c_str());
 	if (Found) {
 		lp->ItemIndex = idx1;
 		lp->Repaint();
-		msg += "”­Œ©";
+		msg += L"ç™ºè¦‹";
 	}
 	else {
 		beep_Warn();
-		msg += "Œ©‚Â‚©‚è‚Ü‚¹‚ñ";
+		msg += L"è¦‹ã¤ã‹ã‚Šã¾ã›ã‚“";
 	}
 	SetStatusBar(msg);
-	cursor_Default();
-
 	return (Found);
 }
 
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚Ìİ’è
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®è¨­å®š
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SetStatusBar(UnicodeString msg)
 {
 	UnicodeString stt_str;
 	TListBox *lp = GenListBox;
-	stt_str.sprintf(_T("%s: %u"), (ErrOnly? _T("ERR") : _T("€–Ú")), lp->Count);
+	stt_str.sprintf(L"%s: %u", (ErrOnly? L"ERR" : L"é …ç›®"), lp->Count);
 
-	if (isFiltered) 		stt_str.cat_sprintf(_T("/%u"),	GenInfoList->Count);
-	if (lp->ItemIndex!=-1)	stt_str.cat_sprintf(_T("  -  %u"),lp->ItemIndex + 1);
-	if (lp->SelCount>0)		stt_str.cat_sprintf(_T("    ‘I‘ğ: %u"), lp->SelCount);
+	if (isFiltered) 		stt_str.cat_sprintf(L"/%u",	GenInfoList->Count);
+	if (lp->ItemIndex!=-1)	stt_str.cat_sprintf(L"  -  %u",	lp->ItemIndex + 1);
+	if (lp->SelCount>0)		stt_str.cat_sprintf(L"    é¸æŠ: %u", lp->SelCount);
 	StatusBar1->Panels->Items[0]->Text = stt_str;
 
 	if (isPlayList) {
-		stt_str.sprintf(_T("%s - %s"),
-			(PlayRepeat? _T("RPT") : _T("___")), (PlayShuffle? _T("SHF") : _T("___")));
+		stt_str.sprintf(L"%s - %s",
+			(PlayRepeat? L"RPT" : L"___"), (PlayShuffle? L"SHF" : L"___"));
 	}
 	else {
 		stt_str = get_NameOfCodePage(CodePage, false, HasBOM);
@@ -583,10 +631,10 @@ void __fastcall TGeneralInfoDlg::SetStatusBar(UnicodeString msg)
 
 	UnicodeString id3_str;
 	if (isPlayList && test_Mp3Ext(get_extension(lbuf))) {
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		if (ID3_GetInf(lbuf, lst.get(), true)) {
-			id3_str.cat_sprintf(_T("%s - %s / %s"),
-				lst->Values["TP1"].c_str(), lst->Values["TT2"].c_str(), lst->Values["TAL"].c_str());
+			id3_str.cat_sprintf(L"%s - %s / %s",
+				lst->Values[L"TP1"].c_str(), lst->Values[L"TT2"].c_str(), lst->Values[L"TAL"].c_str());
 		}
 	}
 
@@ -595,7 +643,7 @@ void __fastcall TGeneralInfoDlg::SetStatusBar(UnicodeString msg)
 
 	StatusBar1->Panels->Items[3]->Text =
 			 !msg.IsEmpty()? msg :
-		!FirstKey.IsEmpty()? "2ƒXƒgƒ[ƒNƒL[: " + FirstKey :
+		!FirstKey.IsEmpty()? L"2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ã‚­ãƒ¼: " + FirstKey :
 			!fnam.IsEmpty()? get_MiniPathName(fnam, w3, StatusBar1->Font) :
 		 !id3_str.IsEmpty()? id3_str :
 		!FileName.IsEmpty()? get_FileInfStr(FileName, false) : EmptyStr;
@@ -603,7 +651,7 @@ void __fastcall TGeneralInfoDlg::SetStatusBar(UnicodeString msg)
 	StatusBar1->Repaint();
 }
 //---------------------------------------------------------------------------
-//ƒXƒe[ƒ^ƒXƒo[‚Ì•`‰æ
+//ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ãƒãƒ¼ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel,
 	const TRect &Rect)
@@ -614,14 +662,14 @@ void __fastcall TGeneralInfoDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TSta
 	cv->FillRect(Rect);
 
 	UnicodeString lbuf = Panel->Text;
-	int yp = (Rect.Height() - abs(cv->Font->Height)) / 2;
+	int yp = Rect.Top + (Rect.Height() - abs(cv->Font->Height)) / 2;
 	cv->Font->Color = TStyleManager::ActiveStyle->GetSystemColor(clBtnText);
 	cv->TextOut(Rect.Left + SCALED_THIS(2), yp, split_pre_tab(lbuf));
 	if (!lbuf.IsEmpty()) cv->TextOut(Rect.Right - cv->TextWidth(lbuf) - SCALED_THIS(4), yp, lbuf);
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒBƒ‹ƒ^
+//ãƒ•ã‚£ãƒ«ã‚¿
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FilterEditChange(TObject *Sender)
 {
@@ -634,9 +682,9 @@ void __fastcall TGeneralInfoDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, T
 	TListBox *lp = GenListBox;
 
 	if		(contained_wd_i(KeysStr_ToList, KeyStr) || equal_ENTER(KeyStr)) lp->SetFocus();
-	else if (MovListBoxFromFilter(lp, KeyStr))		;
-	else if (SameText(KeyStr, KeyStr_Migemo))		MigemoAction->Checked = !MigemoAction->Checked;
-	else if	(equal_ESC(KeyStr))						ModalResult = mrCancel;
+	else if (MovListBoxFromFilter(lp, KeyStr));
+	else if (SameText(KeyStr, KeyStr_Migemo))	MigemoAction->Checked = !MigemoAction->Checked;
+	else if	(equal_ESC(KeyStr))					ModalResult = mrCancel;
 	else return;
 
 	lp->Invalidate();
@@ -670,12 +718,14 @@ void __fastcall TGeneralInfoDlg::FilterBtnClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ì•`‰æ (‰¼‘z)
+//ä¸€è¦§ã®æç”» (ä»®æƒ³)
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 
@@ -685,33 +735,35 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 	int lw = 0;
 	UnicodeString lbuf = lp->Items->Strings[Index];
 
-	//•¶š”§ŒÀ
-	if (lbuf.Length()>1024) lbuf = lbuf.SubString(1, 1024) + "c";	//***
+	//æ–‡å­—æ•°åˆ¶é™
+	if (lbuf.Length()>1024) lbuf = lbuf.SubString(1, 1024) + L"â€¦";	//***
 
-	//ƒ}ƒbƒ`Œê
+	//ãƒãƒƒãƒèª
 	SearchOption opt;
-	std::unique_ptr<TStringList> wlist(new TStringList());
+	std::unique_ptr<TStringList> wlist;
 	if (HighlightAction->Checked) {
-		//•¶š—ñŒŸõ
+		//æ–‡å­—åˆ—æ¤œç´¢
 		if (Found && Index==lp->ItemIndex) {
 			opt << soRegEx;
 			if (FindTextDlg->CaseCheckBox->Checked) opt << soCaseSens;
+			wlist = std::make_unique<TStringList>();
 			get_MatchWordList(lbuf, RegExPtn, opt, wlist.get());
 		}
-		//ƒtƒBƒ‹ƒ^
+		//ãƒ•ã‚£ãƒ«ã‚¿
 		else if (!FilterEdit->Text.IsEmpty()) {
 			if (MigemoAction->Checked) opt << soMigemo;
 			if (AndOrAction->Checked)  opt << soAndOr;
 			if (contains_upper(FilterEdit->Text)) opt << soCaseSens;
+			wlist = std::make_unique<TStringList>();
 			get_MatchWordList(lbuf, FilterEdit->Text, opt, wlist.get());
 		}
 	}
 
-	//s”Ô†
+	//è¡Œç•ªå·
 	if (ShowLineNoAction->Checked) {
 		if (isGit) {
 			int n  = (int)lp->Items->Objects[Index];
-			int n1 = (Index>1)? (int)lp->Items->Objects[Index - 1] : 0;
+			int n1 = (Index>0)? (int)lp->Items->Objects[Index - 1] : 0;
 			LineNoOut(cv, rc, (n!=n1)? n : 0);
 		}
 		else {
@@ -719,7 +771,7 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 		}
 	}
 
-	//”wŒiF
+	//èƒŒæ™¯è‰²
 	cv->Brush->Color = State.Contains(odSelected)? (lp->Focused()? col_selItem : col_oppItem) :
 											isLog? get_LogBgCol() :
 									   isPlayList? get_AltBgCol(Index) : get_ListBgCol();
@@ -733,15 +785,15 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 	bool use_fgsel = is_SelFgCol(State);
 	bool case_sns  = opt.Contains(soCaseSens);
 
-	//ƒƒO
+	//ãƒ­ã‚°
 	if (isLog) {
 		RuledLnTextOut(yen_to_delimiter(lbuf), cv, rc,
 			(use_fgsel? col_fgSelItem : get_LogColor(lbuf)), tw, wlist.get(), case_sns);
 	}
-	//•Ï”ˆê——
+	//å¤‰æ•°ä¸€è¦§
 	else if (isVarList) {
-		if (lbuf.Pos('=')) {
-			UnicodeString namstr = split_tkn(lbuf, '=') + " = ";
+		if (lbuf.Pos(L'=')) {
+			UnicodeString namstr = split_tkn(lbuf, L'=') + L" = ";
 			rc.Left = xp + MaxNameWidth - cv->TextWidth(namstr);
 			RuledLnTextOut(namstr, cv, rc, use_fgsel? col_fgSelItem : col_fgInfNam, tw, wlist.get(), case_sns);
 			rc.Left = xp + MaxNameWidth;
@@ -752,18 +804,18 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 			RuledLnTextOut(lbuf, cv, rc, use_fgsel? col_fgSelItem : col_Headline, tw, wlist.get(), case_sns);
 		}
 	}
-	//ƒRƒ}ƒ“ƒh—š—ğ
+	//ã‚³ãƒãƒ³ãƒ‰å±¥æ­´
 	else if (isCmdHistory) {
 		UnicodeString cmd_inf = split_pre_tab(lbuf);
 		int x0  = rc.Left;
-		int mgn = cv->TextWidth("W");
+		int mgn = cv->TextWidth(L"W");
 		//Time
-		UnicodeString s = split_tkn(cmd_inf, ' ');
+		UnicodeString s = split_tkn(cmd_inf, L' ');
 		bool is_brk = false;
 		if (Index>0) {
 			TDateTime idx_t, lst_t;
-			if (ToDateTime(get_tkn(s, '.'), &idx_t)
-				&& ToDateTime(get_tkn(lp->Items->Strings[Index - 1], '.'), &lst_t))
+			if (ToDateTime(get_tkn(s, L'.'), &idx_t)
+				&& ToDateTime(get_tkn(lp->Items->Strings[Index - 1], L'.'), &lst_t))
 			{
 				is_brk = (MilliSecondsBetween(idx_t, lst_t) > (30*1000));
 			}
@@ -771,24 +823,24 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 		TColor fg = use_fgsel? col_fgSelItem : AdjustColor(get_ListFgCol(), ADJCOL_FGLIST);
 		out_TextEx(cv, xp, yp, s, fg, col_None, mgn);
 		//ID
-		UnicodeString id = split_tkn(cmd_inf, ' ');
+		UnicodeString id = split_tkn(cmd_inf, L' ');
 		fg = use_fgsel? col_fgSelItem : get_ListFgCol();
-		out_TextEx(cv, xp, yp, ReplaceStr(id, "-", " "), fg, col_None, mgn);
+		out_TextEx(cv, xp, yp, ReplaceStr(id, L"-", L" "), fg, col_None, mgn);
 		//L/R
-		s = split_tkn(cmd_inf, ' ');
+		s = split_tkn(cmd_inf, L' ');
 		for (int i=1; i<=s.Length(); i++) {
-			fg = use_fgsel? col_fgSelItem : (s[i]=='_')? AdjustColor(get_ListFgCol(), ADJCOL_FGLIST) : get_ListFgCol();
+			fg = use_fgsel? col_fgSelItem : (s[i]==L'_')? AdjustColor(get_ListFgCol(), ADJCOL_FGLIST) : get_ListFgCol();
 			out_TextEx(cv, xp, yp, s[i], fg, col_None, 0);
 		}
 		xp += (mgn * 2);
-		//ScrMode •ÏX
-		if ((id=='-')) {
+		//ScrMode å¤‰æ›´
+		if ((id==L'-')) {
 			fg = use_fgsel? col_fgSelItem : col_Comment;
 			out_TextEx(cv, xp, yp, cmd_inf, fg, col_None, mgn);
 			rc.Left = xp;
 			draw_Separator(cv, rc);
 		}
-		//ƒRƒ}ƒ“ƒh
+		//ã‚³ãƒãƒ³ãƒ‰
 		else {
 			//command
 			UnicodeString cmd = get_CmdStr(cmd_inf);
@@ -804,13 +856,13 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 				RuledLnTextOut(prm, cv, rc, use_fgsel? col_fgSelItem : get_ListFgCol(), tw, wlist.get(), case_sns);
 				xp = rc.Left + mgn * 2;
 			}
-			//ƒJƒŒƒ“ƒgƒpƒX/ƒtƒ@ƒCƒ‹–¼
+			//ã‚«ãƒ¬ãƒ³ãƒˆãƒ‘ã‚¹/ãƒ•ã‚¡ã‚¤ãƒ«å
 			if (!lbuf.IsEmpty()) {
 				int cmd_w = x0 + get_CharWidth(cv, 40);
 				int tab_w = get_CharWidth(cv, 8);
 				if (xp<cmd_w) xp = cmd_w; else xp += (tab_w - xp%tab_w);
-				if (StartsStr('<', lbuf)) {
-					out_TextEx(cv, xp, yp, split_tkn(lbuf, '>') + ">",
+				if (StartsStr(L'<', lbuf)) {
+					out_TextEx(cv, xp, yp, split_tkn(lbuf, L'>') + L">",
 						use_fgsel? col_fgSelItem : get_ListFgCol(), col_None, 0);
 				}
 				if (ends_PathDlmtr(lbuf)) {
@@ -822,18 +874,16 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 					FileNameOut(cv, rc, lbuf, use_fgsel, true, wlist.get(), case_sns);
 				}
 			}
-			//30•bˆÈã‹ó‚¢‚½‚ç•ªŠ„ü
+			//30ç§’ä»¥ä¸Šç©ºã„ãŸã‚‰åˆ†å‰²ç·š
 			if (is_brk) draw_separateLine(cv, Rect);
 		}
 	}
-	//ƒtƒ@ƒCƒ‹ƒŠƒXƒg
+	//ãƒ•ã‚¡ã‚¤ãƒ«ãƒªã‚¹ãƒˆ
 	else if (isFileList) {
 		UnicodeString fnam = get_post_tab(lbuf);
 		bool is_dir = ends_PathDlmtr(fnam);
 		fnam = ExcludeTrailingPathDelimiter(fnam);
 		lbuf = get_pre_tab(lbuf);
-
-		OutDebugStr(lbuf + " : " + fnam);
 
 		if (StartsText(fnam, lbuf)) {
 			lbuf.Delete(1, fnam.Length());
@@ -854,7 +904,7 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 			RuledLnTextOut(lbuf, cv, rc, use_fgsel? col_fgSelItem : get_ListFgCol(), tw, wlist.get(), case_sns);
 		}
 		else {
-			if (EndsStr('\\', lbuf) || get_extension(lbuf).IsEmpty()) {
+			if (EndsStr(L'\\', lbuf) || get_extension(lbuf).IsEmpty()) {
 				cv->Font->Color = use_fgsel? col_fgSelItem : col_Folder;
 				PathNameOut(lbuf, wlist.get(), case_sns, cv, xp, yp);
 			}
@@ -863,12 +913,12 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 			}
 		}
 	}
-	//ƒfƒBƒŒƒNƒgƒŠ–¼ˆê——
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªåä¸€è¦§
 	else if (isDirs) {
 		cv->Font->Color = use_fgsel? col_fgSelItem : col_Folder;
 		PathNameOut(lbuf, wlist.get(), case_sns, cv, xp, yp);
 	}
-	//ƒfƒBƒŒƒNƒgƒŠƒcƒŠ[•\¦
+	//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªãƒ„ãƒªãƒ¼è¡¨ç¤º
 	else if (isTree) {
 		lbuf = get_pre_tab(lbuf);
 		TColor fg = use_fgsel? col_fgSelItem : col_Folder;
@@ -880,14 +930,14 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 			RuledLnTextOut(lbuf, cv, rc, fg, tw, wlist.get(), case_sns);
 		}
 	}
-	//ƒvƒŒƒCƒŠƒXƒg
+	//ãƒ—ãƒ¬ã‚¤ãƒªã‚¹ãƒˆ
 	else if (isPlayList) {
-		//Ä¶’†ƒ}[ƒN
+		//å†ç”Ÿä¸­ãƒãƒ¼ã‚¯
 		if (SameText(PlayFile, lbuf))
 			out_Text(cv, rc.Left + SCALED_THIS(2), yp, PLAY_Mark.c_str(), is_ListPlaying()? col_Cursor : col_InvItem);
 		rc.Left += cv->TextWidth(PLAY_Mark) + SCALED_THIS(4);
 
-		if (OmitComPathAction->Checked) remove_top_text(lbuf, ComPathName);	//ƒpƒX‚Ì‹¤’Ê•”•ª‚ğÈ—ª
+		if (OmitComPathAction->Checked) remove_top_text(lbuf, ComPathName);	//ãƒ‘ã‚¹ã®å…±é€šéƒ¨åˆ†ã‚’çœç•¥
 		if (FileName1stAction->Checked) {
 			xp = rc.Left;
 			RuledLnTextOut(ExtractFileName(lbuf),
@@ -899,15 +949,15 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 			FileNameOut(cv, rc, lbuf, use_fgsel, true, wlist.get(), case_sns);
 		}
 	}
-	//NyanFi î•ñ
-	else if (SameStr(Caption, "NyanFi î•ñ")) {
+	//NyanFi æƒ…å ±
+	else if (SameStr(Caption, L"NyanFi æƒ…å ±")) {
 		TColor fg =
 			use_fgsel? col_fgSelItem :
 			TRegEx::IsMatch(lbuf, "^([^ :.]{2,}\\.(exe|dll|spi)|\\.|WIC)")? col_Headline :
-			StartsStr("         ƒGƒ‰[:", lbuf)? col_Error :
-			StartsStr('[', lbuf)? col_Comment : get_ListFgCol();
+			StartsStr(L"         ã‚¨ãƒ©ãƒ¼:", lbuf)? col_Error :
+			StartsStr(L'[', lbuf)? col_Comment : get_ListFgCol();
 
-		if (EndsStr('\\', lbuf) && lbuf.Pos(':')>1) {
+		if (EndsStr(L'\\', lbuf) && lbuf.Pos(L':')>1) {
 			cv->Font->Color = fg;
 			PathNameOut(lbuf, wlist.get(), case_sns, cv, xp, yp);
 		}
@@ -918,34 +968,34 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 	//Git
 	else if (isGit) {
 		TColor fg = use_fgsel? col_fgSelItem :
-			 		(StartsStr("$ git ", lbuf) || StartsStr("@@ ", lbuf))? col_Headline :
-		 	 		StartsStr("-", lbuf)? col_GitDel : StartsStr("+", lbuf)? col_GitIns : get_ListFgCol();
+			 		(StartsStr(L"$ git ", lbuf) || StartsStr(L"@@ ", lbuf))? col_Headline :
+		 	 		StartsStr(L"-", lbuf)? col_GitDel : StartsStr(L"+", lbuf)? col_GitIns : get_ListFgCol();
 		UnicodeString s = split_GitGraphStr(lbuf);
 		if (!s.IsEmpty()) {
-			UnicodeString s1 = (Index>1)? get_GitGraphStr(lp->Items->Strings[Index - 1]) : EmptyStr;
+			UnicodeString s1 = (Index>0)? get_GitGraphStr(lp->Items->Strings[Index - 1]) : EmptyStr;
 			UnicodeString s2 = (Index<(lp->Count - 1))? get_GitGraphStr(lp->Items->Strings[Index + 1]) : EmptyStr;
-			draw_GitGraph(s, s1, s2, cv, rc, get_in_paren(lbuf).Pos("HEAD -> "));
+			draw_GitGraph(s, s1, s2, cv, rc, get_in_paren(lbuf).Pos(L"HEAD -> "));
 		}
 		if (!lbuf.IsEmpty()) RuledLnTextOut(lbuf, cv, rc, fg, tw, wlist.get(), case_sns);
 	}
-	//Œ©o‚µs
+	//è¦‹å‡ºã—è¡Œ
 	else if (!ptn_match_str(HdrLnStr, lbuf).IsEmpty()) {
 		TColor fg = use_fgsel? col_fgSelItem : col_Headline;
 		PrvTextOut(lp, Index, cv, rc, fg, tw, wlist.get(), case_sns);
 	}
-	//ƒRƒƒ“ƒg or ’Êís
+	//ã‚³ãƒ¡ãƒ³ãƒˆ or é€šå¸¸è¡Œ
 	else {
 		TColor fg = use_fgsel? col_fgSelItem : get_ListFgCol();
 		PrvTextOut(lp, Index, cv, rc, fg, tw, wlist.get(), case_sns, FileName, (SortMode==0 && !isFiltered));
 	}
 
-	//ƒXƒNƒ[ƒ‹•‚ğİ’è
+	//ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«å¹…ã‚’è¨­å®š
 	int lst_scr_wd = lp->ScrollWidth;
 	ListWidth = std::max(ListWidth, ((lw>0)? lw : get_TabTextWidth(lbuf, cv, tw)) + get_CharWidth(cv, 4));
 	lp->ScrollWidth = w0 + ListWidth;
 	if (lst_scr_wd!=lp->ScrollWidth) ListScrPanel->UpdateKnob();
 
-	//ƒJ[ƒ\ƒ‹
+	//ã‚«ãƒ¼ã‚½ãƒ«
 	draw_ListCursor2(lp, Rect, Index, State);
 }
 //---------------------------------------------------------------------------
@@ -956,7 +1006,7 @@ void __fastcall TGeneralInfoDlg::GenListBoxData(TWinControl *Control, int Index,
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::GenListBoxDataObject(TWinControl *Control, int Index, TObject *&DataObject)
 {
-	DataObject = (Index>=0 && Index<GenInfoBuff->Count)? GenInfoBuff->Objects[Index] : NULL;
+	DataObject = (Index>=0 && Index<GenInfoBuff->Count)? GenInfoBuff->Objects[Index] : nullptr;
 }
 
 //---------------------------------------------------------------------------
@@ -966,22 +1016,22 @@ void __fastcall TGeneralInfoDlg::GenListBoxClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//2ƒXƒgƒ[ƒN‘€ì‚Ìˆ—
+//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯æ“ä½œã®å‡¦ç†
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TGeneralInfoDlg::TwoStrokeSeq(WORD &Key, TShiftState Shift)
 {
 	UnicodeString key_str = get_KeyStr(Key);	if (key_str.IsEmpty()) return EmptyStr;
 	key_str = get_ShiftStr(Shift) + key_str;
 
-	//2ƒXƒgƒ[ƒN–Ú
+	//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ç›®
 	if (Wait2ndKey) {
 		Wait2ndKey = false;
-		key_str.sprintf(_T("%s~%s"), FirstKey.c_str(), get_KeyStr(Key).c_str());
+		key_str.sprintf(L"%s~%s", FirstKey.c_str(), get_KeyStr(Key).c_str());
 		CancelKeySeq();
 		if (Key_to_CmdV(key_str).IsEmpty()) Key = 0;
 	}
-	//1ƒXƒgƒ[ƒN–Ú
-	else if (is_FirstKey("V", key_str)) {
+	//1ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ç›®
+	else if (is_FirstKey(L"V", key_str)) {
 		FirstKey   = key_str;
 		Wait2ndKey = true;
 		SetStatusBar();
@@ -991,7 +1041,7 @@ UnicodeString __fastcall TGeneralInfoDlg::TwoStrokeSeq(WORD &Key, TShiftState Sh
 	return key_str;
 }
 //---------------------------------------------------------------------------
-//2ƒXƒgƒ[ƒN‘€ì‚ğ’†’f
+//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯æ“ä½œã‚’ä¸­æ–­
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::CancelKeySeq()
 {
@@ -1001,7 +1051,7 @@ void __fastcall TGeneralInfoDlg::CancelKeySeq()
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ÌƒL[‘€ì
+//ä¸€è¦§ã®ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::GenListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -1011,81 +1061,80 @@ void __fastcall TGeneralInfoDlg::GenListBoxKeyDown(TObject *Sender, WORD &Key, T
 
 	TListBox *lp = (TListBox*)Sender;
 
-	//ƒRƒ}ƒ“ƒh
+	//ã‚³ãƒãƒ³ãƒ‰
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V)) {
-		if (StartsText("Zoom", cmd_F) || StartsText("Zoom", cmd_V)) ResetListWidth();
+		if (StartsText(L"Zoom", cmd_F) || StartsText(L"Zoom", cmd_V)) ResetListWidth();
 	}
-	//ƒtƒBƒ‹ƒ^—“‚Ö
-	else if (StartsText("IncSearch", cmd_F)) {
+	//ãƒ•ã‚£ãƒ«ã‚¿æ¬„ã¸
+	else if (StartsText(L"IncSearch", cmd_F)) {
 		FilterEdit->SetFocus();
 	}
-	//ƒ\[ƒg
-	else if (SameText(cmd_V, "Sort_AO")) {
+	//ã‚½ãƒ¼ãƒˆ
+	else if (SameText(cmd_V, L"Sort_AO")) {
 		SortAscAction->Execute();
 	}
-	else if (SameText(cmd_V, "Sort_DO")) {
+	else if (SameText(cmd_V, L"Sort_DO")) {
 		SortDesAction->Execute();
 	}
-	else if (SameText(cmd_V, "Sort")) {
+	else if (SameText(cmd_V, L"Sort")) {
 		OrgOrderAction->Execute();
 	}
-	//ŒŸõ
-	else if (SameText(cmd_V, "FindText")) {
+	//æ¤œç´¢
+	else if (SameText(cmd_V, L"FindText")) {
 		FindTextDlg->ShowModal();
 	}
-	else if (contained_wd_i("FindDown|FindUp", cmd_V)) {
-		FindText(SameText(cmd_V, "FindDown"));
+	else if (contained_wd_i(L"FindDown|FindUp", cmd_V)) {
+		FindText(SameText(cmd_V, L"FindDown"));
 	}
-	//ƒGƒ‰[ŒŸõ
-	else if (contained_wd_i("NextErr|PrevErr", cmd_V)) {
+	//ã‚¨ãƒ©ãƒ¼æ¤œç´¢
+	else if (contained_wd_i(L"NextErr|PrevErr", cmd_V)) {
 		if (isLog) {
-			bool down = SameText(cmd_V, "NextErr");
-			cursor_HourGlass();
+			bool down = SameText(cmd_V, L"NextErr");
+			HourGlassCursor hourglass;
 			int idx0 = lp->ItemIndex;
-			if (idx0==-1) idx0 = 0;
+			int start_idx = (idx0>=0)? idx0 + (down? 1 : -1) : (down? 0 : lp->Count - 1);
 			int idx1 = -1;
-			UnicodeString ptn = "^.>([ECW]|(     [45]\\d{2})) .*";
-			for (int i = (down? idx0 + 1 : idx0 - 1); i>=0 && i<lp->Count; i += (down? 1 : -1))
+			UnicodeString ptn = L"^.>([ECW]|(     [45]\\d{2})) .*";
+			for (int i=start_idx; i>=0 && i<lp->Count; i += (down? 1 : -1))
 				if (TRegEx::IsMatch(lp->Items->Strings[i], ptn)) { idx1 = i; break; }
 			if (idx1!=-1) {
 				lp->ItemIndex = idx1;
 				lp->Repaint();
 			}
 			else beep_Warn();
-			cursor_Default();
 		}
 	}
-	//‘OŒã‚Ìƒtƒ@ƒCƒ‹‚ÖØ‚è‘Ö‚¦
+	//å‰å¾Œã®ãƒ•ã‚¡ã‚¤ãƒ«ã¸åˆ‡ã‚Šæ›¿ãˆ
 	else if (!isPlayList && !isFTP && !FileName.IsEmpty()
 		&& contained_wd_i("PrevFile|NextFile", cmd_V))
 	{
 		RetStr = cmd_V;
-		this->Perform(WM_SETREDRAW, 0, (NativeInt)0);	//‰æ–Ê‚ğÁ‚³‚¸‚Éc‚·
+		this->Perform(WM_SETREDRAW, 0, (NativeInt)0);	//ç”»é¢ã‚’æ¶ˆã•ãšã«æ®‹ã™
 		ModalResult = mrRetry;
 	}
-	//‰{——
-	else if (SameText(cmd_F, "TextViewer")) {
+	//é–²è¦§
+	else if (SameText(cmd_F, L"TextViewer")) {
 		if (ViewFileAction->Enabled) ViewFileAction->Execute(); else ViewListAction->Execute();
 	}
-	//•ÒW
-	else if (SameText(cmd_F, "FileEdit")) {
+	//ç·¨é›†
+	else if (SameText(cmd_F, L"FileEdit")) {
 		EditFileAction->Execute();
 	}
-	//ƒtƒ@ƒCƒ‹î•ñ
-	else if (SameText(cmd_F, "ListFileInfo") || StartsText("ShowFileInfo", cmd_F)) {
+	//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±
+	else if (SameText(cmd_F, L"ListFileInfo") || StartsText(L"ShowFileInfo", cmd_F)) {
 		ShowFileInfoAction->Execute();
 	}
-	//ƒvƒƒpƒeƒB
-	else if (SameText(cmd_F, "PropertyDlg")) {
+	//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
+	else if (SameText(cmd_F, L"PropertyDlg")) {
 		PropertyAction->Execute();
 	}
-	//ƒL[
+	//ã‚­ãƒ¼
 	else if (equal_ENTER(KeyStr) && (isFileList || isDirs || isTree || isPlayList)) {
 		UnicodeString fnam = ListBoxGetStr(GenListBox);
 		if (!fnam.IsEmpty()) {
 			TListBox *lp = GenListBox;
 			UnicodeString cmd;
-			//ƒJ[ƒ\ƒ‹ˆÊ’u‚ÉˆÚ“®
+			//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã«ç§»å‹•
 			if (isFileList) {
 				if (lp->SelCount>0) {
 					for (int i=0; i<lp->Count; i++) {
@@ -1096,21 +1145,21 @@ void __fastcall TGeneralInfoDlg::GenListBoxKeyDown(TObject *Sender, WORD &Key, T
 				ModalResult = mrOk;
 			}
 			else if (isDirs) {
-				CmdRequestList->Add(cmd.sprintf(_T("ChangeDir_\"%s\""), IncludeTrailingPathDelimiter(fnam).c_str()));
+				CmdRequestList->Add(cmd.sprintf(L"ChangeDir_\"%s\"", IncludeTrailingPathDelimiter(fnam).c_str()));
 				ModalResult = mrOk;
 			}
 			else if (isTree) {
 				fnam = get_post_tab(fnam);
 				if (fnam.Pos("/")) {
 					if (EndsStr("/", fnam) || EndsStr("\\", fnam)) fnam += "*";
-					CmdRequestList->Add(cmd.sprintf(_T("JumpTo_\"%s\""), fnam.c_str()));
+					CmdRequestList->Add(cmd.sprintf(L"JumpTo_\"%s\"", fnam.c_str()));
 				}
 				else {
-					CmdRequestList->Add(cmd.sprintf(_T("ChangeDir_\"%s\""), fnam.c_str()));
+					CmdRequestList->Add(cmd.sprintf(L"ChangeDir_\"%s\"", fnam.c_str()));
 				}
 				ModalResult = mrOk;
 			}
-			//ƒJ[ƒ\ƒ‹ˆÊ’u‚ğÄ¶
+			//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã‚’å†ç”Ÿ
 			else if (isPlayList) {
 				int idx = PlayList->IndexOf(fnam);
 				if (idx!=-1) {
@@ -1122,11 +1171,10 @@ void __fastcall TGeneralInfoDlg::GenListBoxKeyDown(TObject *Sender, WORD &Key, T
 						GenListBox->Invalidate();
 					}
 					else {
-						cursor_HourGlass();
+						HourGlassCursor hourglass;
 						PlayStbIdx = idx;
-						play_PlayList(false, true);	//ƒVƒƒƒbƒtƒ‹—}~
+						play_PlayList(false, true);	//ã‚·ãƒ£ãƒƒãƒ•ãƒ«æŠ‘æ­¢
 						lp->Repaint();
-						cursor_Default();
 					}
 				}
 			}
@@ -1138,21 +1186,21 @@ void __fastcall TGeneralInfoDlg::GenListBoxKeyDown(TObject *Sender, WORD &Key, T
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(lp);
 	}
-	//•Â‚¶‚é
-	else if (SameText(cmd_V, "Close") || equal_ESC(KeyStr)) {
+	//é–‰ã˜ã‚‹
+	else if (SameText(cmd_V, L"Close") || equal_ESC(KeyStr)) {
 		ModalResult = mrCancel;
 	}
 	else {
 		return;
 	}
 
-	if (!StartsText("Find", cmd_V)) SetStatusBar();
+	if (!StartsText(L"Find", cmd_V)) SetStatusBar();
 	Key = 0;
 }
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::GenListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚ğ‰ñ”ğ
+	//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã‚’å›é¿
 	if (_istalnum(Key) || Key==VK_SPACE || Key==VK_RETURN) Key = 0;
 }
 //---------------------------------------------------------------------------
@@ -1169,11 +1217,11 @@ void __fastcall TGeneralInfoDlg::GenListBoxExit(TObject *Sender)
 	((TListBox*)Sender)->Repaint();
 }
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::CopyActionExecute(TObject *Sender)
 {
-	ExeCmdListBox(GenListBox, "ClipCopy");
+	ExeCmdListBox(GenListBox, L"ClipCopy");
 	SetStatusBar();
 }
 //---------------------------------------------------------------------------
@@ -1183,34 +1231,34 @@ void __fastcall TGeneralInfoDlg::CopyActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//’l‚ğƒRƒs[
+//å€¤ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::CopyValActionExecute(TObject *Sender)
 {
-	copy_to_Clipboard(get_tkn_r(ListBoxGetStr(GenListBox), '='));
+	copy_to_Clipboard(get_tkn_r(ListBoxGetStr(GenListBox), L'='));
 }
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::CopyValActionUpdate(TObject *Sender)
 {
 	TAction *ap  = (TAction*)Sender;
 	ap->Visible  = isVarList;
-	ap->Enabled = ap->Visible && ListBoxGetStr(GenListBox).Pos('=');
+	ap->Enabled = ap->Visible && ListBoxGetStr(GenListBox).Pos(L'=');
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh—š—ğ‚Å‘I‘ğs‚ÌƒRƒ}ƒ“ƒh“à—e‚ğæ“¾
+//ã‚³ãƒãƒ³ãƒ‰å±¥æ­´ã§é¸æŠè¡Œã®ã‚³ãƒãƒ³ãƒ‰å†…å®¹ã‚’å–å¾—
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TGeneralInfoDlg::GetSelcetedCmd(TStringList *lst)
 {
-	std::unique_ptr<TStringList> cpy_buf(new TStringList());
+	auto cpy_buf = std::make_unique<TStringList>();
 	TListBox *lp = GenListBox;
 	for (int i=0; i<lp->Count; i++) {
 		if (lp->Selected[i]) {
 			UnicodeString lbuf = get_pre_tab(lp->Items->Strings[i]);
-			lbuf = get_tkn_r(lbuf, ' ');
-			UnicodeString id = split_tkn(lbuf, ' ');
-			if (!SameStr(id, "-")) {
-				lbuf = get_tkn_r(lbuf, ' ');
+			lbuf = get_tkn_r(lbuf, L' ');
+			UnicodeString id = split_tkn(lbuf, L' ');
+			if (!SameStr(id, L"-")) {
+				lbuf = get_tkn_r(lbuf, L' ');
 				if (!lbuf.IsEmpty()) cpy_buf->Add(lbuf);
 			}
 			lp->Selected[i] = false;
@@ -1221,7 +1269,7 @@ UnicodeString __fastcall TGeneralInfoDlg::GetSelcetedCmd(TStringList *lst)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh‚ğƒRƒs[
+//ã‚³ãƒãƒ³ãƒ‰ã‚’ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::CopyCmdActionExecute(TObject *Sender)
 {
@@ -1236,13 +1284,13 @@ void __fastcall TGeneralInfoDlg::CopyCmdActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‘I‘ğs‚ğƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä•Û‘¶
+//é¸æŠè¡Œã‚’ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SaveAsNbtActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> cb_buf(new TStringList());
+	auto cb_buf = std::make_unique<TStringList>();
 	if (!GetSelcetedCmd(cb_buf.get()).IsEmpty()) {
-		UserModule->PrepareSaveDlg(_T("ƒRƒ}ƒ“ƒhƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä•Û‘¶"), F_FILTER_NBT, NULL, CmdFilePath);
+		UserModule->PrepareSaveDlg(L"ã‚³ãƒãƒ³ãƒ‰ãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦ä¿å­˜", F_FILTER_NBT, NULL, CmdFilePath);
 		UnicodeString fnam = UserModule->SaveDlgExecute();
 		if (!fnam.IsEmpty()) {
 			CmdFilePath = ExtractFilePath(fnam);
@@ -1252,11 +1300,11 @@ void __fastcall TGeneralInfoDlg::SaveAsNbtActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒh—š—ğ‚ğƒNƒŠƒA
+//ã‚³ãƒãƒ³ãƒ‰å±¥æ­´ã‚’ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ClrCmdHistoryActionExecute(TObject *Sender)
 {
-	if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, _T("ƒRƒ}ƒ“ƒh")))) {
+	if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, L"ã‚³ãƒãƒ³ãƒ‰"))) {
 		CommandHistory->Clear();
 		GenInfoList->Assign(CommandHistory);
 		UpdateList();
@@ -1271,7 +1319,7 @@ void __fastcall TGeneralInfoDlg::ClrCmdHistoryActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‘I‘ğ
+//ã™ã¹ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SelAllActionExecute(TObject *Sender)
 {
@@ -1279,7 +1327,7 @@ void __fastcall TGeneralInfoDlg::SelAllActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ŒŸõ
+//æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FindTextItemClick(TObject *Sender)
 {
@@ -1287,7 +1335,7 @@ void __fastcall TGeneralInfoDlg::FindTextItemClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ä¸€è¦§ã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SaveAsActionExecute(TObject *Sender)
 {
@@ -1298,19 +1346,19 @@ void __fastcall TGeneralInfoDlg::SaveAsActionExecute(TObject *Sender)
 		SaveTxtPath  = ExtractFilePath(UserModule->SaveTxtDlg->FileName);
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		fbuf->Text = GetBuffText();
 		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, fbuf.get(), SaveEncIndex))
 			msgbox_ERR(LoadUsrMsg(USTR_FaildSave, USTR_List));
 	}
 }
 //---------------------------------------------------------------------------
-//ˆê——‚ğƒeƒLƒXƒgƒrƒ…[ƒA‚ÅŠJ‚­
+//ä¸€è¦§ã‚’ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ViewListActionExecute(TObject *Sender)
 {
 	Clipboard()->AsText = GetBuffText();
-	CmdRequestList->Add("TextViewer_CB");
+	CmdRequestList->Add(L"TextViewer_CB");
 	ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------
@@ -1321,15 +1369,18 @@ void __fastcall TGeneralInfoDlg::ViewListActionUpdate(TObject *Sender)
 	ap->Enabled = (GenListBox->Count>0) && !fromPopWnd;
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ğƒeƒLƒXƒgƒrƒ…[ƒA‚ÅŠJ‚­
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ViewFileActionExecute(TObject *Sender)
 {
+	if (GenInfoBuff->Count<=0) return;
+
 	int idx = GenListBox->ItemIndex;
 	if (idx==-1) idx = 0;
+	if (idx<0 || idx>=GenInfoBuff->Count) return;
 	int lno =  (int)GenInfoBuff->Objects[idx] + 1;
 	UnicodeString cmd;
-	CmdRequestList->Add(cmd.sprintf(_T("TextViewer_\"%s\"\t%u"), FileName.c_str(), lno));
+	CmdRequestList->Add(cmd.sprintf(L"TextViewer_\"%s\"\t%u", FileName.c_str(), lno));
 	ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------
@@ -1337,15 +1388,18 @@ void __fastcall TGeneralInfoDlg::ViewFileActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = !FileName.IsEmpty() && !isNonFile && !fromPopWnd;
-	ap->Enabled = Active && ap->Visible;
+	ap->Enabled = Active && ap->Visible && GenInfoBuff->Count>0;
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹‚ğƒeƒLƒXƒgƒGƒfƒBƒ^‚ÅŠJ‚­
+//ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ãƒ†ã‚­ã‚¹ãƒˆã‚¨ãƒ‡ã‚£ã‚¿ã§é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::EditFileActionExecute(TObject *Sender)
 {
+	if (GenInfoBuff->Count<=0) return;
+
 	int idx = GenListBox->ItemIndex;
 	if (idx==-1) idx = 0;
+	if (idx<0 || idx>=GenInfoBuff->Count) return;
 	int lno = (int)GenInfoBuff->Objects[idx] + 1;
 	UnicodeString cmd;
 	CmdRequestList->Add(cmd.sprintf(_T("FileEdit_\"%s\"\t%u"), FileName.c_str(), lno));
@@ -1356,11 +1410,11 @@ void __fastcall TGeneralInfoDlg::EditFileActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = !FileName.IsEmpty() && !isNonFile;
-	ap->Enabled = Active && ap->Visible;
+	ap->Enabled = Active && ap->Visible && GenInfoBuff->Count>0;
 }
 
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹î•ñ‚ğ•\¦
+//ãƒ•ã‚¡ã‚¤ãƒ«æƒ…å ±ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ShowFileInfoActionExecute(TObject *Sender)
 {
@@ -1372,7 +1426,7 @@ void __fastcall TGeneralInfoDlg::ShowFileInfoActionExecute(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
-//ƒvƒƒpƒeƒB
+//ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::PropertyActionExecute(TObject *Sender)
 {
@@ -1391,14 +1445,16 @@ void __fastcall TGeneralInfoDlg::PropertyActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = isFileList || isPlayList || isTree;
-	ap->Enabled = ap->Visible;
+	ap->Enabled = ap->Visible &&
+		GenListBox->ItemIndex>=0 && GenListBox->ItemIndex<GenListBox->Count;
 }
 //---------------------------------------------------------------------------
-//URL‚ğŠJ‚­
+//URLã‚’é–‹ã
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::OpenUrlActionExecute(TObject *Sender)
 {
-	Execute_ex(ListBoxGetURL(GenListBox));
+	UnicodeString url = ListBoxGetURL(GenListBox);
+	if (!url.IsEmpty()) Execute_ex(url);
 }
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::OpenUrlActionUpdate(TObject *Sender)
@@ -1408,7 +1464,7 @@ void __fastcall TGeneralInfoDlg::OpenUrlActionUpdate(TObject *Sender)
 	ap->Enabled = ap->Visible;
 }
 //---------------------------------------------------------------------------
-//s”Ô†‚ğ•\¦
+//è¡Œç•ªå·ã‚’è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ShowLineNoActionExecute(TObject *Sender)
 {
@@ -1416,7 +1472,7 @@ void __fastcall TGeneralInfoDlg::ShowLineNoActionExecute(TObject *Sender)
 	GenListBox->Repaint();
 }
 //---------------------------------------------------------------------------
-//ƒtƒ@ƒCƒ‹–¼‚ğæ‚É•\¦
+//ãƒ•ã‚¡ã‚¤ãƒ«åã‚’å…ˆã«è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::FileName1stActionExecute(TObject *Sender)
 {
@@ -1430,7 +1486,7 @@ void __fastcall TGeneralInfoDlg::FileName1stActionUpdate(TObject *Sender)
 	ap->Visible = isPlayList;
 }
 //---------------------------------------------------------------------------
-//ƒpƒX‚Ì‹¤’Ê•”•ª‚ğÈ—ª
+//ãƒ‘ã‚¹ã®å…±é€šéƒ¨åˆ†ã‚’çœç•¥
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::OmitComPathActionExecute(TObject *Sender)
 {
@@ -1445,7 +1501,7 @@ void __fastcall TGeneralInfoDlg::OmitComPathActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒJ[ƒ\ƒ‹ˆÊ’u‚ğˆÛ
+//ã‚«ãƒ¼ã‚½ãƒ«ä½ç½®ã‚’ç¶­æŒ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::KeepIndexActionExecute(TObject *Sender)
 {
@@ -1455,11 +1511,11 @@ void __fastcall TGeneralInfoDlg::KeepIndexActionExecute(TObject *Sender)
 void __fastcall TGeneralInfoDlg::KeepIndexActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
-	ap->Visible = !FileName.IsEmpty() && !isFTP;	//‘OŒãØ‚è‘Ö‚¦‰Â”\
+	ap->Visible = !FileName.IsEmpty() && !isFTP;	//å‰å¾Œåˆ‡ã‚Šæ›¿ãˆå¯èƒ½æ™‚
 }
 
 //---------------------------------------------------------------------------
-//ƒGƒ‰[‰ÓŠ‚ği‚è‚İ•\¦
+//ã‚¨ãƒ©ãƒ¼ç®‡æ‰€ã‚’çµã‚Šè¾¼ã¿è¡¨ç¤º
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::ErrOnlyActionExecute(TObject *Sender)
 {
@@ -1485,23 +1541,29 @@ void __fastcall TGeneralInfoDlg::InfPopupMenuPopup(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚Ìƒ\[ƒg
+//ä¸€è¦§ã®ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SortGenList(int mode)
 {
-	cursor_HourGlass();
+	if (GenInfoBuff->Count<=0) return;
+
+	HourGlassCursor hourglass;
 
 	TListBox *lp = GenListBox;
-	int id = (lp->ItemIndex!=-1)? (int)GenInfoBuff->Objects[lp->ItemIndex] : -1;
+	int cur_idx = lp->ItemIndex;
+	int id = (cur_idx>=0 && cur_idx<GenInfoBuff->Count)?
+		(int)GenInfoBuff->Objects[cur_idx] : -1;
 
 	GenInfoBuff->CustomSort((mode==1)? comp_AscendOrder : (mode==-1)? comp_DescendOrder : comp_ObjectsOrder);
 
 	assign_FileListBox(lp, GenInfoBuff, 0);
 	int idx = 0;
-	if (id!=-1) idx = GenInfoBuff->IndexOfObject((TObject*)(NativeInt)id);
+	if (id!=-1) {
+		int found_idx = GenInfoBuff->IndexOfObject((TObject*)(NativeInt)id);
+		if (found_idx!=-1) idx = found_idx;
+	}
 	lp->ItemIndex = idx;
 
-	cursor_Default();
 }
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::SortAscActionExecute(TObject *Sender)
@@ -1522,46 +1584,49 @@ void __fastcall TGeneralInfoDlg::OrgOrderActionExecute(TObject *Sender)
 	SortGenList(SortMode);
 }
 //---------------------------------------------------------------------------
-//ˆê——‚Ìd•¡s‚ğíœ
+//ä¸€è¦§ã®é‡è¤‡è¡Œã‚’å‰Šé™¤
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::DelDuplActionExecute(TObject *Sender)
 {
-	cursor_HourGlass();
-	//ˆê’U¸‡‚É
-	GenInfoBuff->CustomSort(comp_AscendOrder);
-	//d•¡síœ
-	UnicodeString laststr = GenInfoBuff->Strings[0];
-	int i = 1;
-	int cnt = 0;
-	while (i<GenInfoBuff->Count) {
-		UnicodeString lbuf = GenInfoBuff->Strings[i];
-		if (SameStr(laststr, lbuf)) {
-			GenInfoBuff->Delete(i);
-			cnt++;
-		}
-		else {
-			laststr = lbuf;
-			i++;
-		}
-	}
-	assign_FileListBox(GenListBox, GenInfoBuff);
-	cursor_Default();
+	if (GenInfoBuff->Count<=0) return;
 
-	//Œ³‚Ì•À‚Ñ‚É’¼‚·
+	int cnt = 0;
+	{
+		HourGlassCursor hourglass;
+		//ä¸€æ—¦æ˜‡é †ã«
+		GenInfoBuff->CustomSort(comp_AscendOrder);
+		//é‡è¤‡è¡Œå‰Šé™¤
+		UnicodeString laststr = GenInfoBuff->Strings[0];
+		int i = 1;
+		while (i<GenInfoBuff->Count) {
+			UnicodeString lbuf = GenInfoBuff->Strings[i];
+			if (SameStr(laststr, lbuf)) {
+				GenInfoBuff->Delete(i);
+				cnt++;
+			}
+			else {
+				laststr = lbuf;
+				i++;
+			}
+		}
+		assign_FileListBox(GenListBox, GenInfoBuff);
+	}
+
+	//å…ƒã®ä¸¦ã³ã«ç›´ã™
 	SortGenList(SortMode);
 	GenListBox->ItemIndex = 0;
 
-	//Œ‹‰Ê•\¦
+	//çµæœè¡¨ç¤º
 	UnicodeString msg;
 	if (cnt>0)
-		msg.sprintf(_T("%us‚Ìd•¡s‚ğíœ"), cnt);
+		msg.sprintf(L"%uè¡Œã®é‡è¤‡è¡Œã‚’å‰Šé™¤", cnt);
 	else
-		msg += "d•¡s‚Í‚ ‚è‚Ü‚¹‚ñ";
+		msg += L"é‡è¤‡è¡Œã¯ã‚ã‚Šã¾ã›ã‚“";
 	SetStatusBar(msg);
 }
 
 //---------------------------------------------------------------------------
-//ˆê——‚ğŒ³‚Ì“à—e‚É–ß‚·
+//ä¸€è¦§ã‚’å…ƒã®å†…å®¹ã«æˆ»ã™
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::RestoreListActionExecute(TObject *Sender)
 {
@@ -1596,14 +1661,14 @@ void __fastcall TGeneralInfoDlg::TailActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Ä¶/ˆê’â~
+//å†ç”Ÿ/ä¸€æ™‚åœæ­¢
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::PlayPauseActionExecute(TObject *Sender)
 {
 	if (is_ListPlaying())
-		mciSendString(_T("pause PLYLIST"), NULL, 0, NULL);
+		mciSendString(L"pause PLYLIST", NULL, 0, NULL);
 	else
-		mciSendString(_T("resume PLYLIST"), NULL, 0, NULL);
+		mciSendString(L"resume PLYLIST", NULL, 0, NULL);
 	GenListBox->Invalidate();
 }
 //---------------------------------------------------------------------------
@@ -1615,11 +1680,11 @@ void __fastcall TGeneralInfoDlg::PlayPauseActionUpdate(TObject *Sender)
 
 	if (isPlayList) {
 		ap->Checked = is_ListPlaying();
-		ap->Hint	= is_ListPlaying()? "ˆê’â~" : "Ä¶";
+		ap->Hint	= is_ListPlaying()? L"ä¸€æ™‚åœæ­¢" : L"å†ç”Ÿ";
 	}
 }
 //---------------------------------------------------------------------------
-//Ÿ‚Ì‹È‚ğÄ¶
+//æ¬¡ã®æ›²ã‚’å†ç”Ÿ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::PlayNextActionExecute(TObject *Sender)
 {
@@ -1627,7 +1692,7 @@ void __fastcall TGeneralInfoDlg::PlayNextActionExecute(TObject *Sender)
 	GenListBox->Invalidate();
 }
 //---------------------------------------------------------------------------
-//‘O‚Ì‹È‚ğÄ¶
+//å‰ã®æ›²ã‚’å†ç”Ÿ
 //---------------------------------------------------------------------------
 void __fastcall TGeneralInfoDlg::PlayPrevActionExecute(TObject *Sender)
 {

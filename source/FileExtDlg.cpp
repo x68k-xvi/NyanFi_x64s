@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  ägí£éqï àÍóó														//
+//  Êã°ÂºµÂ≠êÂà•‰∏ÄË¶ß														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -11,22 +11,36 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TFileExtensionDlg *FileExtensionDlg = NULL;
+TFileExtensionDlg *FileExtensionDlg = nullptr;
+
+namespace {
+struct SearchUiRestorer
+{
+	explicit SearchUiRestorer(TPanel *panel) : Panel(panel) {}
+
+	~SearchUiRestorer()
+	{
+		if (Panel) Panel->Visible = false;
+		cursor_Default();
+	}
+
+	TPanel *Panel;
+};
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóóÉ\Å[Égópî‰ärä÷êî
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß„ÇΩ„Éº„ÉàÁî®ÊØîËºÉÈñ¢Êï∞
 //---------------------------------------------------------------------------
-int ExtSortOdr[4];		//ägí£éqàÍóóÇÃÉ\Å[Égï˚å¸
-int FileSortOdr[2];		//ÉtÉ@ÉCÉãàÍóóÇÃÉ\Å[Égï˚å¸
+int ExtSortOdr[4]  = {1, -1, -1, -1};	//Êã°ÂºµÂ≠ê‰∏ÄË¶ß„ÅÆ„ÇΩ„Éº„ÉàÊñπÂêë
+int FileSortOdr[2] = {1,  1};			//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß„ÅÆ„ÇΩ„Éº„ÉàÊñπÂêë
 
 //---------------------------------------------------------------------------
-//ägí£éq
+//Êã°ÂºµÂ≠ê
 int __fastcall FextComp_Ext(TStringList *List, int Index1, int Index2)
 {
 	return (StrCmpLogicalW(List->Strings[Index1].c_str(), List->Strings[Index2].c_str()) * ExtSortOdr[0]);
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãêî
+//„Éï„Ç°„Ç§„É´Êï∞
 int __fastcall FextComp_Count(TStringList *List, int Index1, int Index2)
 {
 	ext_inf_rec *ip0 = (ext_inf_rec*)List->Objects[Index1];
@@ -38,7 +52,7 @@ int __fastcall FextComp_Count(TStringList *List, int Index1, int Index2)
 		((ip1->f_count < ip0->f_count)? 1 : -1) * ExtSortOdr[1];
 }
 //---------------------------------------------------------------------------
-//çáåvÉTÉCÉY
+//ÂêàË®à„Çµ„Ç§„Ç∫
 int __fastcall FextComp_Size(TStringList *List, int Index1, int Index2)
 {
 	ext_inf_rec *ip0 = (ext_inf_rec*)List->Objects[Index1];
@@ -50,7 +64,7 @@ int __fastcall FextComp_Size(TStringList *List, int Index1, int Index2)
 		((ip1->f_size < ip0->f_size)? 1 : -1) * ExtSortOdr[2];
 }
 //---------------------------------------------------------------------------
-//ïΩãœÉTÉCÉY
+//Âπ≥Âùá„Çµ„Ç§„Ç∫
 int __fastcall FextComp_Ave(TStringList *List, int Index1, int Index2)
 {
 	ext_inf_rec *ip0 = (ext_inf_rec*)List->Objects[Index1];
@@ -62,7 +76,7 @@ int __fastcall FextComp_Ave(TStringList *List, int Index1, int Index2)
 		((ip1->av_size < ip0->av_size)? 1 : -1) * ExtSortOdr[3];
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãñº
+//„Éï„Ç°„Ç§„É´Âêç
 int __fastcall FextComp_Name(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString fnam0 = ExtractFileName(List->Strings[Index1]);
@@ -72,7 +86,7 @@ int __fastcall FextComp_Name(TStringList *List, int Index1, int Index2)
 		StrCmpLogicalW(fnam0.c_str(), fnam1.c_str()) * FileSortOdr[0];
 }
 //---------------------------------------------------------------------------
-//èÍèä
+//Â†¥ÊâÄ
 int __fastcall FextComp_Path(TStringList *List, int Index1, int Index2)
 {
 	UnicodeString dnam0 = ExtractFileDir(List->Strings[Index1]);
@@ -81,49 +95,74 @@ int __fastcall FextComp_Path(TStringList *List, int Index1, int Index2)
 		StrCmpLogicalW(ExtractFileName(List->Strings[Index1]).c_str(), ExtractFileName(List->Strings[Index2]).c_str()) * FileSortOdr[0] :
 		StrCmpLogicalW(dnam0.c_str(), dnam1.c_str()) * FileSortOdr[1];
 }
+}
 
 //---------------------------------------------------------------------------
-// TFileExtensionDlg ÉNÉâÉX
+// TFileExtensionDlg „ÇØ„É©„Çπ
 //---------------------------------------------------------------------------
 __fastcall TFileExtensionDlg::TFileExtensionDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  FextInfoList(std::make_unique<TStringList>()),
+	  FileItemList(std::make_unique<TStringList>()),
+	  TotalFileCount(0),
+	  TotalSize(0),
+	  AverageSize(0),
+	  CurFileCount(0),
+	  ClusterSize(0),
+	  FExtSctWd(0),
+	  FCntSctWd(0),
+	  SizeSctWd(0),
+	  PercSctWd(0),
+	  ExtSortMode(0),
+	  FileSortMode(0),
+	  AccDeniedCnt(0)
 {
+}
+//---------------------------------------------------------------------------
+__fastcall TFileExtensionDlg::~TFileExtensionDlg()
+{
+	ClearFextInfoList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormCreate(TObject *Sender)
 {
-	InfoScrPanel = new UsrScrollPanel(ListPanel, InfoListBox,	USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	FileScrPanel = new UsrScrollPanel(FilePanel, FileListBox,	USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-
-	FextInfoList = new TStringList();
-	FileItemList = new TStringList();
+	InfoScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, InfoListBox,	USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	FileScrPanel = std::make_unique<UsrScrollPanel>(FilePanel, FileListBox,	USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormShow(TObject *Sender)
 {
-	Caption = UnicodeString().sprintf(_T("ägí£éqï àÍóó - [%s]"), yen_to_delimiter(PathName).c_str());
+	Caption = UnicodeString().sprintf(L"Êã°ÂºµÂ≠êÂà•‰∏ÄË¶ß - [%s]", yen_to_delimiter(PathName).c_str());
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	ExtSortMode    = IniFile->ReadIntGen(_T("FileExtSortModeX"));
-	ExtSortOdr[0]  = IniFile->ReadIntGen(_T("FileExtSortOdrX0"), 1);
-	ExtSortOdr[1]  = IniFile->ReadIntGen(_T("FileExtSortOdrX1"), -1);
-	ExtSortOdr[2]  = IniFile->ReadIntGen(_T("FileExtSortOdrX2"), -1);
-	ExtSortOdr[3]  = IniFile->ReadIntGen(_T("FileExtSortOdrX3"), -1);
+	ExtSortMode    = IniFile->ReadIntGen(L"FileExtSortModeX");
+	ExtSortOdr[0]  = IniFile->ReadIntGen(L"FileExtSortOdrX0", 1);
+	ExtSortOdr[1]  = IniFile->ReadIntGen(L"FileExtSortOdrX1", -1);
+	ExtSortOdr[2]  = IniFile->ReadIntGen(L"FileExtSortOdrX2", -1);
+	ExtSortOdr[3]  = IniFile->ReadIntGen(L"FileExtSortOdrX3", -1);
+	if (ExtSortMode<0 || ExtSortMode>=4) ExtSortMode = 0;
+	for (int i=0; i<4; i++) {
+		if (ExtSortOdr[i]!=-1 && ExtSortOdr[i]!=1) ExtSortOdr[i] = (i==0)? 1 : -1;
+	}
 
-	FileSortMode   = IniFile->ReadIntGen(_T("FileExtSortModeF"));
-	FileSortOdr[0] = IniFile->ReadIntGen(_T("FileExtSortOdrF0"), 1);
-	FileSortOdr[1] = IniFile->ReadIntGen(_T("FileExtSortOdrF1"), 1);
+	FileSortMode   = IniFile->ReadIntGen(L"FileExtSortModeF");
+	FileSortOdr[0] = IniFile->ReadIntGen(L"FileExtSortOdrF0", 1);
+	FileSortOdr[1] = IniFile->ReadIntGen(L"FileExtSortOdrF1", 1);
+	if (FileSortMode<0 || FileSortMode>=2) FileSortMode = 0;
+	for (int i=0; i<2; i++) {
+		if (FileSortOdr[i]!=-1 && FileSortOdr[i]!=1) FileSortOdr[i] = 1;
+	}
 
-	//ÉNÉâÉXÉ^ÉTÉCÉYéÊìæ
+	//„ÇØ„É©„Çπ„Çø„Çµ„Ç§„Ç∫ÂèñÂæó
 	ClusterSize = get_ClusterSize(PathName);
 
-	//ägí£éqàÍóóÇÃèâä˙âª
+	//Êã°ÂºµÂ≠ê‰∏ÄË¶ß„ÅÆÂàùÊúüÂåñ
 	set_StdListBox(InfoListBox);
-	set_UsrScrPanel(InfoScrPanel);
+	set_UsrScrPanel(InfoScrPanel.get());
 	TCanvas *cv = InfoListBox->Canvas;
 
-	//ÉwÉbÉ_Çèâä˙âª
-	InitializeListHeader(FextInfHeader, _T("ägí£éq|ÉtÉ@ÉCÉãêî|çáåvÉTÉCÉY|ïΩãœÉTÉCÉY"));
+	//„Éò„ÉÉ„ÉÄ„ÇíÂàùÊúüÂåñ
+	InitializeListHeader(FextInfHeader, L"Êã°ÂºµÂ≠ê|„Éï„Ç°„Ç§„É´Êï∞|ÂêàË®à„Çµ„Ç§„Ç∫|Âπ≥Âùá„Çµ„Ç§„Ç∫");
 	FExtSctWd = get_CharWidth(cv, 14, SCALED_THIS((IconMode==1)? 20 : 0));	//" .XXXXXXXXXXXX"
 	FCntSctWd = get_CharWidth(cv, 10);	//" 9,999,999"
 	SizeSctWd = get_CharWidth(cv, 13);	//" 1999.999 MB "
@@ -136,15 +175,21 @@ void __fastcall TFileExtensionDlg::FormShow(TObject *Sender)
 	FextInfBar->Height = get_FontHeightMgnS(FextInfBar->Font, 6);
 	for (int i=0; i<FextInfBar->Panels->Count; i++) FextInfBar->Panels->Items[i]->Text = EmptyStr;
 
-	//ÉtÉ@ÉCÉãàÍóóÇÃèâä˙âª
-	FilePanel->Height = IniFile->ReadScaledIntGen(_T("FileExtListHeight"), 150, this);
-	InitializeListHeader(FileListHeader, _T("ÉtÉ@ÉCÉãñº|èÍèä"));
-	FileListHeader->Sections->Items[0]->Width = IniFile->ReadScaledIntGen(_T("FileExtFileHdrW0"), 200, this);
-	FileListHeader->Sections->Items[1]->Width = ClientWidth - FileListHeader->Sections->Items[0]->Width;
+	//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß„ÅÆÂàùÊúüÂåñ
+	int panel_h = IniFile->ReadScaledIntGen(L"FileExtListHeight", 150, this);
+	if (panel_h<0) panel_h = 0;
+	if (panel_h>ClientHeight) panel_h = ClientHeight;
+	FilePanel->Height = panel_h;
+	InitializeListHeader(FileListHeader, L"„Éï„Ç°„Ç§„É´Âêç|Â†¥ÊâÄ");
+	int hdr_w = IniFile->ReadScaledIntGen(L"FileExtFileHdrW0", 200, this);
+	if (hdr_w<0) hdr_w = 0;
+	if (hdr_w>ClientWidth) hdr_w = ClientWidth;
+	FileListHeader->Sections->Items[0]->Width = hdr_w;
+	FileListHeader->Sections->Items[1]->Width = ClientWidth - hdr_w;
 
 	FileListBox->Tag = LBTAG_OPT_LCPY;
 	set_StdListBox(FileListBox);
-	set_UsrScrPanel(FileScrPanel);
+	set_UsrScrPanel(FileScrPanel.get());
 
 	AssignScaledFont(FileInfBar, SttBarFont);
 	FileInfBar->Panels->Items[0]->Text = EmptyStr;
@@ -162,7 +207,7 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 {
 	Repaint();
 
-	//åüçıíÜÉqÉìÉgï\é¶ÇÃê›íË
+	//Ê§úÁ¥¢‰∏≠„Éí„É≥„ÉàË°®Á§∫„ÅÆË®≠ÂÆö
 	AssignScaledFont(HintLabel, HintFont);
 	
 	HintLabel->Caption	  = LoadUsrMsg(USTR_SearchingESC);
@@ -172,12 +217,16 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 	HintPanel->Visible	  = true;
 	HintPanel->Repaint();
 	cursor_HourGlass();
+	SearchUiRestorer search_ui_restorer(HintPanel);
 
 	TotalFileCount = TotalSize = 0;
 	AccDeniedCnt = 0;
+	// ÈõÜË®à‰∏≠„ÅØÊã°ÂºµÂ≠ê„Çí„ÇΩ„Éº„ÉàÁä∂ÊÖã„Åß‰øùÊåÅ„Åó„ÄÅIndexOf „Çí‰∫åÂàÜÊé¢Á¥¢„Å´„Åô„Çã„ÄÇ
+	FextInfoList->Sorted = true;
 
 	if (GetInfo(PathName)) {
-		//ïΩãœÉTÉCÉYåvéZ/ ägí£éqÇÃç≈ëÂï\é¶ïùÇéÊìæ
+		FextInfoList->Sorted = false;
+		//Âπ≥Âùá„Çµ„Ç§„Ç∫Ë®àÁÆó/ Êã°ÂºµÂ≠ê„ÅÆÊúÄÂ§ßË°®Á§∫ÂπÖ„ÇíÂèñÂæó
 		TCanvas *cv = InfoListBox->Canvas;
 		cv->Font->Assign(InfoListBox->Font);
 		for (int i=0; i<FextInfoList->Count; i++) {
@@ -187,13 +236,13 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 		SortListX();
 		AverageSize = (TotalFileCount>0)? TotalSize/TotalFileCount : 0;
 
-		//ëçåvï\é¶
+		//Á∑èË®àË°®Á§∫
 		FextInfBar->Panels->Items[0]->Text = FextInfoList->Count;
 		FextInfBar->Panels->Items[1]->Text = get_size_str_B(TotalFileCount, 0);
 		FextInfBar->Panels->Items[2]->Text = get_size_str_G(TotalSize,   10, SizeDecDigits);
 		FextInfBar->Panels->Items[3]->Text = get_size_str_G(AverageSize, 10, SizeDecDigits);
 
-		//ÉäÉXÉgÉ{ÉbÉNÉXÇ…äÑÇËìñÇƒ(âºëz)
+		//„É™„Çπ„Éà„Éú„ÉÉ„ÇØ„Çπ„Å´Ââ≤„ÇäÂΩì„Å¶(‰ªÆÊÉ≥)
 		InfoListBox->Count = FextInfoList->Count;
 		if (FextInfoList->Count>0) {
 			InfoListBox->ItemIndex = 0;
@@ -202,56 +251,68 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 		InfoScrPanel->UpdateKnob();
 
 	}
+	else {
+		FextInfoList->Sorted = false;
+		InfoListBox->Count = 0;
+		ClearFextInfoList();
+		FileListBox->Count = 0;
+		FileItemList->Clear();
+		CurFileCount = 0;
+		TotalFileCount = 0;
+		TotalSize = AverageSize = 0;
+		for (int i=0; i<FextInfBar->Panels->Count; i++)
+			FextInfBar->Panels->Items[i]->Text = EmptyStr;
+		FileInfBar->Panels->Items[0]->Text = EmptyStr;
+		InfoScrPanel->UpdateKnob();
+		FileScrPanel->UpdateKnob();
+	}
 	HintPanel->Visible = false;
+	cursor_Default();
 
 	if (AccDeniedCnt>0)
-		msgbox_OK(ErrMesage.sprintf(_T("åxçê: %uå¬ÇÃÉfÉBÉåÉNÉgÉäÇ≈ÉAÉNÉZÉXÇ™ãëî€Ç≥ÇÍÇ‹ÇµÇΩÅB"), AccDeniedCnt));
+		msgbox_OK(ErrMesage.sprintf(L"Ë≠¶Âëä: %uÂÄã„ÅÆ„Éá„Ç£„É¨„ÇØ„Éà„É™„Åß„Ç¢„ÇØ„Çª„Çπ„ÅåÊãíÂê¶„Åï„Çå„Åæ„Åó„Åü„ÄÇ", AccDeniedCnt));
 
 	InfoListBox->SetFocus();
-	cursor_Default();
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
-	IniFile->WriteScaledIntGen(_T("FileExtListHeight"),	FilePanel->Height, this);
-	IniFile->WriteScaledIntGen(_T("FileExtFileHdrW0"),	FileListHeader->Sections->Items[0]->Width, this);
+	IniFile->WriteScaledIntGen(L"FileExtListHeight",	FilePanel->Height, this);
+	IniFile->WriteScaledIntGen(L"FileExtFileHdrW0",	FileListHeader->Sections->Items[0]->Width, this);
 
-	IniFile->WriteIntGen(_T("FileExtSortModeX"),	ExtSortMode);
-	IniFile->WriteIntGen(_T("FileExtSortOdrX0"),	ExtSortOdr[0]);
-	IniFile->WriteIntGen(_T("FileExtSortOdrX1"),	ExtSortOdr[1]);
-	IniFile->WriteIntGen(_T("FileExtSortOdrX2"),	ExtSortOdr[2]);
-	IniFile->WriteIntGen(_T("FileExtSortOdrX3"),	ExtSortOdr[3]);
+	IniFile->WriteIntGen(L"FileExtSortModeX",	ExtSortMode);
+	IniFile->WriteIntGen(L"FileExtSortOdrX0",	ExtSortOdr[0]);
+	IniFile->WriteIntGen(L"FileExtSortOdrX1",	ExtSortOdr[1]);
+	IniFile->WriteIntGen(L"FileExtSortOdrX2",	ExtSortOdr[2]);
+	IniFile->WriteIntGen(L"FileExtSortOdrX3",	ExtSortOdr[3]);
 
-	IniFile->WriteIntGen(_T("FileExtSortModeF"),	FileSortMode);
-	IniFile->WriteIntGen(_T("FileExtSortOdrF0"),	FileSortOdr[0]);
-	IniFile->WriteIntGen(_T("FileExtSortOdrF1"),	FileSortOdr[1]);
+	IniFile->WriteIntGen(L"FileExtSortModeF",	FileSortMode);
+	IniFile->WriteIntGen(L"FileExtSortOdrF0",	FileSortOdr[0]);
+	IniFile->WriteIntGen(L"FileExtSortOdrF1",	FileSortOdr[1]);
 
 	InfoListBox->Count = 0;
-	for (int i=0; i<FextInfoList->Count; i++) delete (ext_inf_rec*)FextInfoList->Objects[i];
-	FextInfoList->Clear();
+	ClearFextInfoList();
 
 	FileListBox->Count = 0;
 	FileItemList->Clear();
 }
 //---------------------------------------------------------------------------
-void __fastcall TFileExtensionDlg::FormDestroy(TObject *Sender)
+void __fastcall TFileExtensionDlg::ClearFextInfoList()
 {
-	for (int i=0; i<FextInfoList->Count; i++) delete (ext_inf_rec*)FextInfoList->Objects[i];
-	delete FextInfoList;
-
-	delete FileItemList;
-
-	delete FileScrPanel;
-	delete InfoScrPanel;
+	for (int i=0; i<FextInfoList->Count; i++) {
+		delete reinterpret_cast<ext_inf_rec *>(FextInfoList->Objects[i]);
+	}
+	FextInfoList->Clear();
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormResize(TObject *Sender)
 {
 	set_HeaderSecWidth(FextInfHeader, 4, FExtSctWd, FCntSctWd, SizeSctWd + PercSctWd + SCALED_THIS(110), SizeSctWd + SCALED_THIS(8));
-	FileListHeader->Sections->Items[1]->Width = ClientWidth - FileListHeader->Sections->Items[0]->Width;
+	int wd = ClientWidth - FileListHeader->Sections->Items[0]->Width;
+	FileListHeader->Sections->Items[1]->Width = (wd>0)? wd : 0;
 	FileListBox->Repaint();
 }
 //---------------------------------------------------------------------------
@@ -267,8 +328,8 @@ void __fastcall TFileExtensionDlg::ListSplitterMoved(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóóÇéÊìæ
-//  ñﬂÇËíl: false=ÉLÉÉÉìÉZÉãÇ≥ÇÍÇΩ
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß„ÇíÂèñÂæó
+//  Êàª„ÇäÂÄ§: false=„Ç≠„É£„É≥„Çª„É´„Åï„Çå„Åü
 //---------------------------------------------------------------------------
 bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 {
@@ -278,26 +339,27 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 	UnicodeString snam = pnam;  split_tkn(snam, PathName);
 
 	TSearchRec sr;
-	int err = FindFirst(cv_ex_filename(pnam + "*"), faAnyFile, sr);
+	int err = FindFirst(cv_ex_filename(pnam + L"*"), faAnyFile, sr);
 	if (err==0) {
 		try {
 			do {
 				UnicodeString fext = ((sr.Attr & faDirectory)==0)? get_extension(sr.Name).LowerCase() : EmptyStr;
-				//ÉTÉuÉfÉBÉåÉNÉgÉäÇåüçı
+				//„Çµ„Éñ„Éá„Ç£„É¨„ÇØ„Éà„É™„ÇíÊ§úÁ¥¢
 				if (sr.Attr & faDirectory) {
-					if (!ContainsStr("..", sr.Name) && !GetInfo(pnam + sr.Name)) Abort();
+					if ((sr.Attr & faSymLink)==0
+						&& !ContainsStr(L"..", sr.Name) && !GetInfo(pnam + sr.Name)) Abort();
 				}
-				//ÉâÉCÉuÉâÉä
+				//„É©„Ç§„Éñ„É©„É™
 				else if (snam.IsEmpty() && test_LibExt(fext)) {
-					std::unique_ptr<TStringList> lib(new TStringList());
+					auto lib = std::make_unique<TStringList>();
 					get_LibraryList(pnam + sr.Name, lib.get());
 					for (int i=0; i<lib->Count; i++) if (!GetInfo(lib->Strings[i])) Abort();
 				}
-				//ÉtÉ@ÉCÉã
+				//„Éï„Ç°„Ç§„É´
 				else {
-					if (fext.IsEmpty()) fext = ".";
+					if (fext.IsEmpty()) fext = L".";
 					int idx = FextInfoList->IndexOf(fext);
-					//ä˘ë∂
+					//Êó¢Â≠ò
 					if (idx!=-1) {
 						ext_inf_rec *ip = (ext_inf_rec*)FextInfoList->Objects[idx];
 						ip->f_count++;
@@ -308,27 +370,28 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 						}
 
 						if (ip->f_count<=MAX_FLIST_CNT)
-							ip->f_names.cat_sprintf(_T("%s%s\r\n"), snam.c_str(), sr.Name.c_str());
+							ip->f_names.cat_sprintf(L"%s%s\r\n", snam.c_str(), sr.Name.c_str());
 					}
-					//êVãK
+					//Êñ∞Ë¶è
 					else {
-						ext_inf_rec *ip = new ext_inf_rec;
+						auto ip = std::make_unique<ext_inf_rec>();
 						ip->f_count = 1;
 						ip->f_size  = sr.Size;
 						if (ClusterSize>0) {
 							__int64 clu_n = sr.Size/ClusterSize + ((sr.Size%ClusterSize>0)? 1 : 0);
 							ip->oc_size = (clu_n * ClusterSize);
 						}
-						ip->f_names.sprintf(_T("%s%s\r\n"), snam.c_str(), sr.Name.c_str());
+						ip->f_names.sprintf(L"%s%s\r\n", snam.c_str(), sr.Name.c_str());
 
-						FextInfoList->AddObject(fext, (TObject*)ip);
-						//ägí£éqêîï\é¶çXêV
+						FextInfoList->AddObject(fext, reinterpret_cast<TObject *>(ip.get()));
+						ip.release();
+						//Êã°ÂºµÂ≠êÊï∞Ë°®Á§∫Êõ¥Êñ∞
 						FextInfBar->Panels->Items[0]->Text = FextInfoList->Count;
 					}
 					TotalFileCount++;
 					TotalSize += sr.Size;
 				}
-				//ÉtÉ@ÉCÉãêîï\é¶çXêV
+				//„Éï„Ç°„Ç§„É´Êï∞Ë°®Á§∫Êõ¥Êñ∞
 				if (TotalFileCount%256==255) {
 					FextInfBar->Panels->Items[1]->Text = get_size_str_B(TotalFileCount, 0);
 					FextInfBar->Repaint();
@@ -352,11 +415,11 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 }
 
 //---------------------------------------------------------------------------
-//åãâ àÍóóÇéÊìæ
+//ÁµêÊûú‰∏ÄË¶ß„ÇíÂèñÂæó
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::GetResult(TStringList *lst, int mode)
 {
-	//ägí£éqàÍóó
+	//Êã°ÂºµÂ≠ê‰∏ÄË¶ß
 	if (InfoListBox->Focused()) {
 		int max_fext = 6;
 		for (int i=0; i<FextInfoList->Count; i++) max_fext = std::max(max_fext, FextInfoList->Strings[i].Length());
@@ -366,30 +429,30 @@ void __fastcall TFileExtensionDlg::GetResult(TStringList *lst, int mode)
 
 		switch (mode) {
 		case 1:	//CSV
-			lst->Add("\"ägí£éq\",\"ÉtÉ@ÉCÉãêî\",\"çáåvÉTÉCÉY\",\"ïΩãœÉTÉCÉY\"");
+			lst->Add(L"\"Êã°ÂºµÂ≠ê\",\"„Éï„Ç°„Ç§„É´Êï∞\",\"ÂêàË®à„Çµ„Ç§„Ç∫\",\"Âπ≥Âùá„Çµ„Ç§„Ç∫\"");
 			break;
 		case 2:	//TSV
-			lst->Add("ägí£éq\tÉtÉ@ÉCÉãêî\tçáåvÉTÉCÉY\tïΩãœÉTÉCÉY");
+			lst->Add(L"Êã°ÂºµÂ≠ê\t„Éï„Ç°„Ç§„É´Êï∞\tÂêàË®à„Çµ„Ç§„Ç∫\tÂπ≥Âùá„Çµ„Ç§„Ç∫");
 			break;
 		default:
 			lst->Add(PathName);
-			lst->Add(lbuf.sprintf(_T("ägí£éq%*sÉtÉ@ÉCÉãêî   ÉTÉCÉY    î‰ó¶      ïΩãœ"), max_fext - 6, _T(" ")));
+			lst->Add(lbuf.sprintf(L"Êã°ÂºµÂ≠ê%*s„Éï„Ç°„Ç§„É´Êï∞   „Çµ„Ç§„Ç∫    ÊØîÁéá      Âπ≥Âùá", max_fext - 6, L" "));
 			lst->Add(hr_str);
 		}
-		//çÄñ⁄
+		//È†ÖÁõÆ
 		for (int i=0; i<FextInfoList->Count; i++) {
 			UnicodeString fext = FextInfoList->Strings[i];
-			if (fext.IsEmpty()) fext = ".";
+			if (fext.IsEmpty()) fext = L".";
 			ext_inf_rec *ip = (ext_inf_rec*)FextInfoList->Objects[i];
 			switch (mode) {
 			case 1:	//CSV
-				lst->Add(lbuf.sprintf(_T("\"%s\",%u,%llu,%llu"), fext.c_str(), ip->f_count, ip->f_size, ip->av_size));
+				lst->Add(lbuf.sprintf(L"\"%s\",%u,%llu,%llu", fext.c_str(), ip->f_count, ip->f_size, ip->av_size));
 				break;
 			case 2:	//TSV
-				lst->Add(lbuf.sprintf(_T("%s\t%u\t%llu\t%llu"),  fext.c_str(), ip->f_count, ip->f_size, ip->av_size));
+				lst->Add(lbuf.sprintf(L"%s\t%u\t%llu\t%llu",  fext.c_str(), ip->f_count, ip->f_size, ip->av_size));
 				break;
 			default:
-				lst->Add(lbuf.sprintf(_T("%-*s  %s  %s %5.1f%%  %s"),
+				lst->Add(lbuf.sprintf(L"%-*s  %s  %s %5.1f%%  %s",
 						max_fext, fext.c_str(),
 						get_size_str_B(ip->f_count, 7).c_str(),
 						get_size_str_G(ip->f_size, 10, SizeDecDigits).c_str(),
@@ -397,31 +460,36 @@ void __fastcall TFileExtensionDlg::GetResult(TStringList *lst, int mode)
 						get_size_str_G(ip->av_size, 10, SizeDecDigits).c_str()));
 			}
 		}
-		//åv
+		//Ë®à
 		if (mode==0) {
 			lst->Add(hr_str);
-			lst->Add(lbuf.sprintf(_T("%-*u  %s  %s         %s"),
+			lst->Add(lbuf.sprintf(L"%-*u  %s  %s         %s",
 				max_fext, FextInfoList->Count,
 				get_size_str_B(TotalFileCount, 7).c_str(),
 				get_size_str_G(TotalSize,   10, SizeDecDigits).c_str(),
 				get_size_str_G(AverageSize, 10, SizeDecDigits).c_str()));
-			//åxçê
+			//Ë≠¶Âëä
 			if (!ErrMesage.IsEmpty()) lst->Add(ErrMesage);
 		}
 	}
-	//ÉtÉ@ÉCÉãàÍóó
+	//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß
 	else if (FileListBox->Focused()) {
-		lst->Assign(FileItemList);
+		lst->Assign(FileItemList.get());
 		lst->Insert(0, PathName);
 	}
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇÃÉ\Å[Ég
+//‰∏ÄË¶ß„ÅÆ„ÇΩ„Éº„Éà
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::SortListX(int mode)
 {
-	if (mode!=-1) ExtSortMode = mode;
+	UnicodeString cur_fext;
+	int cur_idx = InfoListBox->ItemIndex;
+	if (cur_idx>=0 && cur_idx<FextInfoList->Count) cur_fext = FextInfoList->Strings[cur_idx];
+
+	if (mode>=0 && mode<4) ExtSortMode = mode;
+	if (ExtSortMode<0 || ExtSortMode>=4) ExtSortMode = 0;
 
 	switch (ExtSortMode) {
 	case 1:  FextInfoList->CustomSort(FextComp_Count); break;
@@ -430,33 +498,46 @@ void __fastcall TFileExtensionDlg::SortListX(int mode)
 	default: FextInfoList->CustomSort(FextComp_Ext);
 	}
 
+	if (!cur_fext.IsEmpty()) {
+		int idx = FextInfoList->IndexOf(cur_fext);
+		if (idx!=-1) InfoListBox->ItemIndex = idx;
+	}
 	FextInfHeader->Repaint();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::SortListF(int mode)
 {
-	if (mode!=-1) FileSortMode = mode;
+	UnicodeString cur_fnam;
+	int cur_idx = FileListBox->ItemIndex;
+	if (cur_idx>=0 && cur_idx<FileItemList->Count) cur_fnam = FileItemList->Strings[cur_idx];
+
+	if (mode>=0 && mode<2) FileSortMode = mode;
+	if (FileSortMode<0 || FileSortMode>=2) FileSortMode = 0;
 
 	switch (FileSortMode) {
 	case 0:  FileItemList->CustomSort(FextComp_Name); break;
 	default: FileItemList->CustomSort(FextComp_Path);
 	}
 
+	if (!cur_fnam.IsEmpty()) {
+		int idx = FileItemList->IndexOf(cur_fnam);
+		if (idx!=-1) FileListBox->ItemIndex = idx;
+	}
 	FileListHeader->Repaint();
 }
 
 //---------------------------------------------------------------------------
-//ì™ï∂éöÉTÅ[É`
+//È†≠ÊñáÂ≠ó„Çµ„Éº„ÉÅ
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::IniSearchList(TListBox *lp, UnicodeString ptn)
 {
-	TStringList *lst = (lp->Tag==0)? FextInfoList : FileItemList;
+	TStringList *lst = (lp->Tag==0)? FextInfoList.get() : FileItemList.get();
 	TRegExOptions opt; opt << roIgnoreCase;
 	int idx = lp->ItemIndex;
 	int idx0=-1, idx1=-1;
 	for (int i=0; i<lst->Count && idx1==-1; i++) {
 		if (i<=idx && idx0!=-1) continue;
-		UnicodeString lbuf = (lp->Tag==0)? get_tkn_r(lst->Strings[i], '.')
+		UnicodeString lbuf = (lp->Tag==0)? get_tkn_r(lst->Strings[i], L'.')
 										 : ExtractFileName(lst->Strings[i]);
 		if (TRegEx::IsMatch(lbuf, ptn, opt)) ((i<=idx)? idx0 : idx1) = i;
 	}
@@ -468,7 +549,7 @@ void __fastcall TFileExtensionDlg::IniSearchList(TListBox *lp, UnicodeString ptn
 }
 
 //---------------------------------------------------------------------------
-//ÉJÅ[É\Éãà íuÇÃÉtÉ@ÉCÉãñºÇéÊìæ
+//„Ç´„Éº„ÇΩ„É´‰ΩçÁΩÆ„ÅÆ„Éï„Ç°„Ç§„É´Âêç„ÇíÂèñÂæó
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TFileExtensionDlg::GetCurFileItem(int idx)
 {
@@ -476,7 +557,7 @@ UnicodeString __fastcall TFileExtensionDlg::GetCurFileItem(int idx)
 	if (idx==-1) idx = FileListBox->ItemIndex;
 	if (idx>=0 && idx<FileItemList->Count) {
 		fnam = FileItemList->Strings[idx];
-		if (!fnam.IsEmpty()) fnam = PathName + fnam;
+		if (!fnam.IsEmpty()) fnam = IncludeTrailingPathDelimiter(PathName) + fnam;
 	}
 	return fnam;
 }
@@ -498,7 +579,7 @@ void __fastcall TFileExtensionDlg::FextInfBarDrawPanel(TStatusBar *StatusBar, TS
 	cv->TextOut(xp, yp, lbuf);
 }
 //---------------------------------------------------------------------------
-//ÉwÉbÉ_ÇÃï`âÊ
+//„Éò„ÉÉ„ÉÄ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextHeaderDrawSection(THeaderControl *HeaderControl,
 		THeaderSection *Section, const TRect &Rect, bool Pressed)
@@ -506,22 +587,26 @@ void __fastcall TFileExtensionDlg::FextHeaderDrawSection(THeaderControl *HeaderC
 	int mk_mode = 0;
 
 	if (HeaderControl->Tag==0) {
-		if (Section->Index==ExtSortMode)  mk_mode = ExtSortOdr[Section->Index];
+		if (Section->Index>=0 && Section->Index<4 && Section->Index==ExtSortMode)
+			mk_mode = ExtSortOdr[Section->Index];
 	}
 	else {
-		if (Section->Index==FileSortMode) mk_mode = FileSortOdr[Section->Index];
+		if (Section->Index>=0 && Section->Index<2 && Section->Index==FileSortMode)
+			mk_mode = FileSortOdr[Section->Index];
 	}
 
 	draw_SortHeader(HeaderControl, Section, Rect, mk_mode);
 }
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóó: É\Å[ÉgïœçX
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß: „ÇΩ„Éº„ÉàÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextInfHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
 	int idx = Section->Index;
+	if (idx<0 || idx>=4) return;
+
 	if (idx==ExtSortMode)  ExtSortOdr[idx] = -ExtSortOdr[idx];
 	SortListX(idx);
 	InfoListBox->Invalidate();
@@ -529,12 +614,12 @@ void __fastcall TFileExtensionDlg::FextInfHeaderSectionClick(THeaderControl *Hea
 }
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóóÇÃï`âÊ
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::InfoListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
-	if (Index>=FextInfoList->Count) return;
+	if (Index<0 || Index>=FextInfoList->Count) return;
 
 	ext_inf_rec *ip = (ext_inf_rec*)FextInfoList->Objects[Index];
 
@@ -550,54 +635,54 @@ void __fastcall TFileExtensionDlg::InfoListBoxDrawItem(TWinControl *Control, int
 	int yp = Rect.Top  + get_TopMargin(cv);
 
 	UnicodeString fext = FextInfoList->Strings[Index];
-	//ÉAÉCÉRÉì
+	//„Ç¢„Ç§„Ç≥„É≥
 	if (IconMode==1) {
 		HICON hIcon = get_fext_SmallIcon(fext);
 		if (hIcon) ::DrawIconEx(cv->Handle, xp, yp, hIcon, SCALED_THIS(16), SCALED_THIS(16), 0, NULL, DI_NORMAL);
 	}
 
-	//ägí£éq
+	//Êã°ÂºµÂ≠ê
 	cv->Font->Color = get_ExtColor(fext);
 	int i_w = SCALED_THIS(IconMode==1? 20 : 0);
 	cv->TextOut(xp + i_w, yp, minimize_str(fext, cv, FExtSctWd - i_w, true));
 	xp += FExtSctWd - SCALED_THIS(8);
 
-	//ÉtÉ@ÉCÉãêî
+	//„Éï„Ç°„Ç§„É´Êï∞
 	UnicodeString lbuf = get_size_str_B(ip->f_count, 7);
 	cv->Font->Color = get_ListFgCol();
 	cv->TextOut(xp + FCntSctWd - cv->TextWidth(lbuf), yp, lbuf);
 	xp += FCntSctWd;
 
-	//çáåvÉTÉCÉY
+	//ÂêàË®à„Çµ„Ç§„Ç∫
 	lbuf = get_size_str_G(ip->f_size, ((SizeFormatMode>0)? 7 : 10), SizeDecDigits, SizeFormatMode);
 
 	float r = (TotalSize>0)? (1.0 * ip->f_size/TotalSize) : 0.0;
 	cv->Font->Color = get_SizeColor(ip->f_size, get_ListFgCol());
 	cv->TextOut(xp + SizeSctWd - cv->TextWidth(lbuf), yp, lbuf);
 	cv->Font->Color = get_ListFgCol();
-	lbuf.sprintf(_T(" %4.1f%%"), r * 100.0);
+	lbuf.sprintf(L" %4.1f%%", r * 100.0);
 	cv->TextOut(xp + SizeSctWd + PercSctWd - cv->TextWidth(lbuf), yp, lbuf);
 	xp += SizeSctWd + PercSctWd + SCALED_THIS(8);
 
-	//ÉOÉâÉt
+	//„Ç∞„É©„Éï
 	TRect rc = Rect;
 	rc.Left = xp; rc.Right = xp + SCALED_THIS(100);
 	rc.Top += SCALED_THIS(6); rc.Bottom -= SCALED_THIS(6);
 	draw_BarGraph(cv, rc, r);
 	xp += SCALED_THIS(108);
 
-	//ïΩãœÉTÉCÉY
+	//Âπ≥Âùá„Çµ„Ç§„Ç∫
 	lbuf = get_size_str_G(ip->av_size, 10, SizeDecDigits);
 	cv->Brush->Color = bgcol;
 	cv->Font->Color  = get_SizeColor(ip->av_size, get_ListFgCol());
 	cv->TextOut(xp + SizeSctWd - cv->TextWidth(lbuf), yp, lbuf);
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	draw_ListCursor2(lp, Rect, Index, State);
 }
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóó: ÉLÅ[ëÄçÏ
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß: „Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::InfoListBoxKeyDown(TObject *Sender, WORD &Key,
 		TShiftState Shift)
@@ -609,14 +694,14 @@ void __fastcall TFileExtensionDlg::InfoListBoxKeyDown(TObject *Sender, WORD &Key
 
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V))
 		InfoListBoxClick(NULL);
-	else if (SameText(cmd_F, "ReturnList"))
+	else if (SameText(cmd_F, L"ReturnList"))
 		ModalResult = mrCancel;
 	else if (is_ToRightOpe(KeyStr, cmd_F) || equal_ENTER(KeyStr))
 		FileListBox->SetFocus();
-	//ì™ï∂éöÉTÅ[É`
-	else if (is_IniSeaKey(KeyStr))	//KeyStr Ç…ê≥ãKï\åªÉpÉ^Å[ÉìÇ™ï‘ÇÈ
+	//È†≠ÊñáÂ≠ó„Çµ„Éº„ÉÅ
+	else if (is_IniSeaKey(KeyStr))	//KeyStr „Å´Ê≠£Ë¶èË°®Áèæ„Éë„Çø„Éº„É≥„ÅåËøî„Çã
 		IniSearchList(lp, KeyStr);
-	//âEÉNÉäÉbÉNÉÅÉjÉÖÅ[
+	//Âè≥„ÇØ„É™„ÉÉ„ÇØ„É°„Éã„É•„Éº
 	else if (contained_wd_i(KeysStr_Popup, KeyStr))
 		show_PopupMenu(lp);
 	else return;
@@ -626,7 +711,7 @@ void __fastcall TFileExtensionDlg::InfoListBoxKeyDown(TObject *Sender, WORD &Key
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::InfoListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ÉCÉìÉNÉäÉÅÉìÉ^ÉãÉTÅ[É`ÇâÒî
+	//„Ç§„É≥„ÇØ„É™„É°„É≥„Çø„É´„Çµ„Éº„ÉÅ„ÇíÂõûÈÅø
 	Key = 0;
 }
 
@@ -634,6 +719,9 @@ void __fastcall TFileExtensionDlg::InfoListBoxKeyPress(TObject *Sender, System::
 void __fastcall TFileExtensionDlg::InfoListBoxClick(TObject *Sender)
 {
 	FileListBox->Clear();
+	FileItemList->Clear();
+	CurFileCount = 0;
+	FileInfBar->Panels->Items[0]->Text = EmptyStr;
 
 	int idx = InfoListBox->ItemIndex;
 	if (idx>=0 && idx<FextInfoList->Count) {
@@ -645,26 +733,28 @@ void __fastcall TFileExtensionDlg::InfoListBoxClick(TObject *Sender)
 		FileListBox->ItemIndex = -1;
 		UnicodeString msg = FextInfoList->Strings[idx];
 		__int64 g_size = ip->oc_size - ip->f_size;
-		msg.cat_sprintf(_T("    ÉtÉ@ÉCÉãêî:%s  çáåv:%s  êËóL:%s"),
+		msg.cat_sprintf(L"    „Éï„Ç°„Ç§„É´Êï∞:%s  ÂêàË®à:%s  Âç†Êúâ:%s",
 			get_size_str_B(ip->f_count, 0).c_str(),
 			get_size_str_G(ip->f_size, 0, SizeDecDigits).c_str(),
 			get_size_str_G(ip->oc_size, 0, SizeDecDigits).c_str());
 		if (ip->oc_size>0) {
-			msg.cat_sprintf(_T("  ÉMÉÉÉbÉv:%s(%.1f%%)"),
+			msg.cat_sprintf(L"  „ÇÆ„É£„ÉÉ„Éó:%s(%.1f%%)",
 				get_size_str_G(g_size, 0, SizeDecDigits).c_str(), 100.0 * g_size/ip->oc_size);
 		}
-		msg.cat_sprintf(_T("  ïΩãœ:%s"), get_size_str_G(ip->av_size, 0, SizeDecDigits).c_str());
+		msg.cat_sprintf(L"  Âπ≥Âùá:%s", get_size_str_G(ip->av_size, 0, SizeDecDigits).c_str());
 		FileInfBar->Panels->Items[0]->Text = msg;
 	}
 
 	FileScrPanel->UpdateKnob();
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãàÍóóÇÃï`âÊ
+//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FileListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
+	if (Index<0 || Index>=FileListBox->Count) return;
+
 	TListBox *lp = (TListBox*)Control;
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
@@ -677,7 +767,7 @@ void __fastcall TFileExtensionDlg::FileListBoxDrawItem(TWinControl *Control, int
 
 	if (Index==MAX_FLIST_CNT) {
 		cv->Font->Color = col_Teal;
-		cv->TextOut(xp, yp, UnicodeString().sprintf(_T("Åcëº %u Files"), CurFileCount - MAX_FLIST_CNT));
+		cv->TextOut(xp, yp, UnicodeString().sprintf(L"‚Ä¶‰ªñ %u Files", CurFileCount - MAX_FLIST_CNT));
 	}
 	else {
 		int w_fn = FileListHeader->Sections->Items[0]->Width;
@@ -687,17 +777,17 @@ void __fastcall TFileExtensionDlg::FileListBoxDrawItem(TWinControl *Control, int
 			TRect mrc  = Rect;
 			mrc.Left   = xp;
 			mrc.Right  = xp + w_fn + SCALED_THIS(4);
-			mrc.Bottom = yp + cv->TextHeight("Q");
+			mrc.Bottom = yp + cv->TextHeight(L"Q");
 			cv->FillRect(mrc);
 		}
 
 		cv->Font->Color = get_ListFgCol();
 
-		//ägí£éqîÒï™ó£
+		//Êã°ÂºµÂ≠êÈùûÂàÜÈõ¢
 		if (NoSpaceFExt) {
 			cv->TextOut(xp, yp, minimize_str(fnam, cv, w_fn, OmitEndOfName));
 		}
-		//ägí£éqï™ó£
+		//Êã°ÂºµÂ≠êÂàÜÈõ¢
 		else {
 			UnicodeString fext = get_extension(fnam);
 			int x_wd = std::min(cv->TextWidth(get_FExtMaxStr()), cv->TextWidth(fext.UpperCase()));
@@ -719,7 +809,7 @@ void __fastcall TFileExtensionDlg::FileListBoxDrawItem(TWinControl *Control, int
 		}
 	}
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	if (lp->Focused() || FileInfoDlg->Visible) draw_ListCursor2(lp, Rect, Index, State);
 }
 //---------------------------------------------------------------------------
@@ -744,7 +834,7 @@ void __fastcall TFileExtensionDlg::FileListBoxExit(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãàÍóó: ÉLÅ[ëÄçÏ
+//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß: „Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FileListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -757,15 +847,15 @@ void __fastcall TFileExtensionDlg::FileListBoxKeyDown(TObject *Sender, WORD &Key
 	if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V)) {
 		FileListBoxClick(NULL);
 	}
-	else if (contained_wd_i("Mark|Mark_ND", cmd_F)) {
+	else if (contained_wd_i(L"Mark|Mark_ND", cmd_F)) {
 		if (!fnam.IsEmpty()) {
 			IniFile->FileMark(fnam, -1);
-			if (SameText(cmd_F, "Mark")) ListBoxCursorDown(lp);
+			if (SameText(cmd_F, L"Mark")) ListBoxCursorDown(lp);
 			lp->Invalidate();
 		}
 		else beep_Warn();
 	}
-	else if (SameText(cmd_F, "ReturnList")) {
+	else if (SameText(cmd_F, L"ReturnList")) {
 		ModalResult = mrCancel;
 	}
 	else if (is_ToLeftOpe(KeyStr, cmd_F)) {
@@ -777,19 +867,19 @@ void __fastcall TFileExtensionDlg::FileListBoxKeyDown(TObject *Sender, WORD &Key
 		}
 		else beep_Warn();
 	}
-	//ì™ï∂éöÉTÅ[É`
-	else if (is_IniSeaKey(KeyStr)) {	//KeyStr Ç…ê≥ãKï\åªÉpÉ^Å[ÉìÇ™ï‘ÇÈ
+	//È†≠ÊñáÂ≠ó„Çµ„Éº„ÉÅ
+	else if (is_IniSeaKey(KeyStr)) {	//KeyStr „Å´Ê≠£Ë¶èË°®Áèæ„Éë„Çø„Éº„É≥„ÅåËøî„Çã
 		IniSearchList(lp, KeyStr);
 	}
-	//ÉtÉ@ÉCÉãèÓïÒ
-	else if (StartsText("ShowFileInfo", cmd_F)) {
+	//„Éï„Ç°„Ç§„É´ÊÉÖÂ†±
+	else if (StartsText(L"ShowFileInfo", cmd_F)) {
 		ShowFileInfoAction->Execute();
 	}
-	//ÉvÉçÉpÉeÉB
-	else if (SameText(cmd_F, "PropertyDlg")) {
+	//„Éó„É≠„Éë„ÉÜ„Ç£
+	else if (SameText(cmd_F, L"PropertyDlg")) {
 		PropertyAction->Execute();
 	}
-	//âEÉNÉäÉbÉNÉÅÉjÉÖÅ[
+	//Âè≥„ÇØ„É™„ÉÉ„ÇØ„É°„Éã„É•„Éº
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 		show_PopupMenu(lp);
 	}
@@ -805,15 +895,15 @@ void __fastcall TFileExtensionDlg::FileListBoxClick(TObject *Sender)
 	if (!fnam.IsEmpty()) {
 		UnicodeString lbuf = get_file_attr_str(file_GetAttr(fnam));
 		__int64 f_size = get_file_size(fnam);
-		lbuf.cat_sprintf(_T("  %s    ÉTÉCÉY:%s"),
+		lbuf.cat_sprintf(L"  %s    „Çµ„Ç§„Ç∫:%s",
 			format_DateTime(get_file_age(fnam)).c_str(), get_size_str_G(f_size, 0, SizeDecDigits).c_str());
 		if (ClusterSize>0) {
 			__int64 clu_n  = f_size/ClusterSize + ((f_size%ClusterSize>0)? 1 : 0);
 			__int64 o_size = clu_n * ClusterSize;
-			lbuf.cat_sprintf(_T("  êËóL:%s"), get_size_str_G(o_size, 0, SizeDecDigits).c_str());
+			lbuf.cat_sprintf(L"  Âç†Êúâ:%s", get_size_str_G(o_size, 0, SizeDecDigits).c_str());
 			if (o_size>0) {
 				__int64 g_size = o_size - f_size;
-				lbuf.cat_sprintf(_T("  ÉMÉÉÉbÉv:%s(%.1f%%)"),
+				lbuf.cat_sprintf(L"  „ÇÆ„É£„ÉÉ„Éó:%s(%.1f%%)",
 					get_size_str_G(g_size, 0, SizeDecDigits).c_str(), 100.0 * g_size/o_size);
 			}
 		}
@@ -827,17 +917,20 @@ void __fastcall TFileExtensionDlg::FileListBoxClick(TObject *Sender)
 void __fastcall TFileExtensionDlg::FileListHeaderSectionResize(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
-	FileListHeader->Sections->Items[1]->Width = ClientWidth - FileListHeader->Sections->Items[0]->Width;
+	int wd = ClientWidth - FileListHeader->Sections->Items[0]->Width;
+	FileListHeader->Sections->Items[1]->Width = (wd>0)? wd : 0;
 	FileListBox->Invalidate();
 }
 
 //---------------------------------------------------------------------------
-//É\Å[ÉgïœçX
+//„ÇΩ„Éº„ÉàÂ§âÊõ¥
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FileListHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
 	int idx = Section->Index;
+	if (idx<0 || idx>=2) return;
+
 	if (idx==FileSortMode)  FileSortOdr[idx] = -FileSortOdr[idx];
 	SortListF(idx);
 	FileListBox->Invalidate();
@@ -845,40 +938,40 @@ void __fastcall TFileExtensionDlg::FileListHeaderSectionClick(THeaderControl *He
 }
 
 //---------------------------------------------------------------------------
-//ÉNÉäÉbÉvÉ{Å[ÉhÇ…ÉRÉsÅ[
+//„ÇØ„É™„ÉÉ„Éó„Éú„Éº„Éâ„Å´„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextClipCopyActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> r_lst(new TStringList());
+	auto r_lst = std::make_unique<TStringList>();
 	GetResult(r_lst.get());
 	copy_to_Clipboard(r_lst->Text);
 }
 //---------------------------------------------------------------------------
-//ÉçÉOÇ…èoóÕ
+//„É≠„Ç∞„Å´Âá∫Âäõ
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextLogOutActionExecute(TObject *Sender)
 {
-	std::unique_ptr<TStringList> r_lst(new TStringList());
+	auto r_lst = std::make_unique<TStringList>();
 	GetResult(r_lst.get());
 	AddLogStrings(r_lst.get());
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãÇ…ï€ë∂
+//„Éï„Ç°„Ç§„É´„Å´‰øùÂ≠ò
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextSaveActionExecute(TObject *Sender)
 {
 	int mode = ((TAction*)Sender)->Tag;
 
-	UserModule->SaveTxtDlg->Title = LoadUsrMsg(USTR_SaveAs, (mode==1)? _T("àÍóó(CSV)") : (mode==2)? _T("àÍóó(TSV)") : _T("àÍóó"));
+	UserModule->SaveTxtDlg->Title = LoadUsrMsg(USTR_SaveAs, (mode==1)? L"‰∏ÄË¶ß(CSV)" : (mode==2)? L"‰∏ÄË¶ß(TSV)" : L"‰∏ÄË¶ß");
 	UserModule->SaveTxtDlg->Filter		  = (mode==1)? F_FILTER_CSV : (mode==2)? F_FILTER_TSV : F_FILTER_TXT;
-	UserModule->SaveTxtDlg->DefaultExt	  = (mode==1)? "csv" : "txt";
-	UserModule->SaveTxtDlg->FileName	  = (mode==1)? "*.csv" : "*.txt";
+	UserModule->SaveTxtDlg->DefaultExt	  = (mode==1)? L"csv" : L"txt";
+	UserModule->SaveTxtDlg->FileName	  = (mode==1)? L"*.csv" : L"*.txt";
 	UserModule->SaveTxtDlg->InitialDir	  = PathName;
 	UserModule->SaveTxtDlg->EncodingIndex = SaveEncIndex;
 	if (UserModule->SaveTxtDlg->Execute()) {
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		GetResult(fbuf.get(), mode);
 
 		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, fbuf.get(), SaveEncIndex))
@@ -899,19 +992,19 @@ void __fastcall TFileExtensionDlg::FextCsvActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉâÅ[Ç≈ägí£éqåüçı
+//„Éï„Ç°„Ç§„É©„Éº„ÅßÊã°ÂºµÂ≠êÊ§úÁ¥¢
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FextMaskFindActionExecute(TObject *Sender)
 {
 	int idx = InfoListBox->ItemIndex;
 	if (idx>=0 && idx< FextInfoList->Count) {
-		FextMask	= "*" + FextInfoList->Strings[idx];
+		FextMask	= L"*" + FextInfoList->Strings[idx];
 		ModalResult = mrOk;
 	}
 }
 
 //---------------------------------------------------------------------------
-//ägí£éqàÍóó: É\Å[Ég
+//Êã°ÂºµÂ≠ê‰∏ÄË¶ß: „ÇΩ„Éº„Éà
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::SortFextActionExecute(TObject *Sender)
 {
@@ -928,13 +1021,13 @@ void __fastcall TFileExtensionDlg::SortFextActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãàÍóó: É\Å[Ég
+//„Éï„Ç°„Ç§„É´‰∏ÄË¶ß: „ÇΩ„Éº„Éà
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::SortFileActionExecute(TObject *Sender)
 {
 	SortListF(((TAction*)Sender)->Tag);
-	InfoListBox->Invalidate();
-	InfoListBoxClick(NULL);
+	FileListBox->Invalidate();
+	FileListBoxClick(NULL);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::SortFileActionUpdate(TObject *Sender)
@@ -945,14 +1038,14 @@ void __fastcall TFileExtensionDlg::SortFileActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãèÓïÒ
+//„Éï„Ç°„Ç§„É´ÊÉÖÂ†±
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::ShowFileInfoActionExecute(TObject *Sender)
 {
 	FileInfoDlg->ShowModalEx(GetCurFileItem());
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãÇÃÉvÉçÉpÉeÉB
+//„Éï„Ç°„Ç§„É´„ÅÆ„Éó„É≠„Éë„ÉÜ„Ç£
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::PropertyActionExecute(TObject *Sender)
 {

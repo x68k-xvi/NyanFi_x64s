@@ -1,12 +1,14 @@
-/**
+ï»¿/**
  * @file OptDlg.h
- * @brief ƒIƒvƒVƒ‡ƒ“İ’èƒ_ƒCƒAƒƒO
+ * @brief ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 //---------------------------------------------------------------------------
 #ifndef OptDlgH
 #define OptDlgH
 
 //---------------------------------------------------------------------------
+#include <array>
+#include <memory>
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <System.ImageList.hpp>
@@ -39,11 +41,11 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒIƒvƒVƒ‡ƒ“İ’èƒ_ƒCƒAƒƒO
+ * @brief ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¨­å®šãƒ€ã‚¤ã‚¢ãƒ­ã‚°
  */
 class TOptionDlg : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AddAssoAction;
 	TAction *AddDrvAction;
 	TAction *AddEtcEditorAction;
@@ -939,11 +941,11 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall RefCmdGrepExeBtnClick(TObject *Sender);
 
 
-private:	// ƒ†[ƒU[éŒ¾
-	MarkList *FindMarkList;
-	TStringList *FontBufList;
-	TStringList *ColBufList;
-	TStringList *KeyListBuf[5];
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<MarkList> FindMarkList;
+	std::unique_ptr<TStringList> FontBufList;
+	std::unique_ptr<TStringList> ColBufList;
+	std::array<std::unique_ptr<TStringList>, MAX_KEYTABS> KeyListBuf;
 
 	int inh_KeySet;
 	int KeySortMode;
@@ -1014,8 +1016,8 @@ private:	// ƒ†[ƒU[éŒ¾
 		UserModule->InitializeListBox(GetCurListBox());
 	}
 
-public:		// ƒ†[ƒU[éŒ¾
-	bool KeySetOnly;		//!< ƒL[İ’è‚Ì‚İ•\¦
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	bool KeySetOnly;		//!< ã‚­ãƒ¼è¨­å®šã®ã¿è¡¨ç¤º
 
 	bool LayoutChanged;
 	bool WinSizeChanged;

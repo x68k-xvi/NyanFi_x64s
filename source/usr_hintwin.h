@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file usr_hintwin.h
- * @brief ƒqƒ“ƒgƒEƒBƒ“ƒhƒE
+ * @brief ãƒ’ãƒ³ãƒˆã‚¦ã‚£ãƒ³ãƒ‰ã‚¦
  */
 //---------------------------------------------------------------------------
 #ifndef UsrHintWinH
@@ -12,17 +12,20 @@
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒqƒ“ƒgƒEƒBƒ“ƒhƒE
+ * @brief ãƒ’ãƒ³ãƒˆã‚¦ã‚£ãƒ³ãƒ‰ã‚¦
  * 
- * ”wŒiF•ÏX‚Ì‚½‚ß‚ÉƒTƒuƒNƒ‰ƒX‰»
+ * èƒŒæ™¯è‰²å¤‰æ›´ã®ãŸã‚ã«ã‚µãƒ–ã‚¯ãƒ©ã‚¹åŒ–
  */
 class UsrHintWindow : public THintWindow
 {
-private:
-	void __fastcall Paint(void);
+protected:
+	void __fastcall Paint(void) override;
 
 public:
-	__fastcall UsrHintWindow(TComponent* AOwner) : THintWindow(AOwner) {}
+	__fastcall UsrHintWindow(TComponent* AOwner) override : THintWindow(AOwner) {}
+	__fastcall ~UsrHintWindow() override = default;
+	TRect __fastcall CalcHintRect(int max_w, const UnicodeString msg,
+		TCustomData data) override;
 
 	void __fastcall ActivateHintEx(UnicodeString msg, int max_w, int min_w,
 		TControl *cp, TColor bg_col);

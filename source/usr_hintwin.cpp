@@ -1,57 +1,103 @@
-//----------------------------------------------------------------------//
-// ƒqƒ“ƒgƒEƒBƒ“ƒhƒE														//
-//  ”wŒiF•ÏX‚Ì‚½‚ß‚ÉƒTƒuƒNƒ‰ƒX‰»										//
+ï»¿//----------------------------------------------------------------------//
+// ãƒ’ãƒ³ãƒˆã‚¦ã‚£ãƒ³ãƒ‰ã‚¦														//
+//  èƒŒæ™¯è‰²å¤‰æ›´ã®ãŸã‚ã«ã‚µãƒ–ã‚¯ãƒ©ã‚¹åŒ–										//
 //----------------------------------------------------------------------//
 #include "usr_str.h"
 #include "usr_scale.h"
 #include "usr_hintwin.h"
 
 //---------------------------------------------------------------------------
+namespace {
+
+/** @brief ç©ºè¡Œã‚’é™¤ã„ã¦ 1 è¡Œã ã‘ãªã‚‰ã€ãã®è¡Œã‚’è¿”ã™ */
+bool get_SingleNonEmptyLine(const UnicodeString &text, UnicodeString &line)
+{
+	line = EmptyStr;
+	const int length = text.Length();
+	int start = 1;
+	for (int i=1; i<=length + 1; i++) {
+		if (i<=length && text[i]!=L'\r' && text[i]!=L'\n') continue;
+		if (i>start) {
+			if (!line.IsEmpty()) return false;
+			line = text.SubString(start, i - start);
+		}
+		start = i + 1;
+	}
+	return !line.IsEmpty();
+}
+
+} // namespace
+
+//---------------------------------------------------------------------------
+TRect __fastcall UsrHintWindow::CalcHintRect(
+	int max_w,
+	const UnicodeString msg,
+	TCustomData data)
+{
+	(void)data;
+	if (max_w<1) max_w = 1;
+
+	Canvas->Font->Assign(Font);
+	TRect rc(0, 0, max_w, 0);
+	UINT fmt = DT_CALCRECT | DT_LEFT | DT_WORDBREAK | DT_NOPREFIX
+		| DrawTextBiDiModeFlagsReadingOnly();
+	::DrawText(Canvas->Handle, msg.c_str(), -1, &rc, fmt);
+	rc.Right += 6;
+	rc.Bottom += 2;
+	return rc;
+}
+
+//---------------------------------------------------------------------------
 void __fastcall UsrHintWindow::Paint(void)
 {
-	std::unique_ptr<TStringList> lst(new TStringList());
-	lst->Text = Caption;
-	if (!lst->Text.IsEmpty()) {
+	Canvas->Font->Assign(Font);
+	Canvas->Brush->Color = Brush->Color;
+	Canvas->FillRect(ClientRect);
+	if (!Caption.IsEmpty()) {
 		UnicodeString tbuf;
-		for (int i=0; i<lst->Count; i++) {
-			if (lst->Strings[i].IsEmpty()) continue;
-			if (tbuf.IsEmpty())
-				tbuf = lst->Strings[i];
-			else {
-				tbuf = EmptyStr; break;
-			}
-		}
+		const bool single_line = get_SingleNonEmptyLine(Caption, tbuf);
 
 		TRect rc = ClientRect;
 		InflateRect(rc, -4, -2);
+		if (rc.Width()<=0 || rc.Height()<=0) return;
 
-		UINT fmt = (!tbuf.IsEmpty() && Canvas->TextWidth(tbuf)<rc.Width())? DT_CENTER : DT_WORDBREAK;
+		UINT fmt = ((single_line && Canvas->TextWidth(tbuf)<rc.Width())? DT_CENTER : DT_WORDBREAK)
+			| DT_NOPREFIX | DrawTextBiDiModeFlagsReadingOnly();
 		::DrawText(Canvas->Handle, Caption.c_str(), -1, &rc, fmt);
 	}
 }
 
 //---------------------------------------------------------------------------
 void __fastcall UsrHintWindow::ActivateHintEx(
-	UnicodeString msg,	//ƒƒbƒZ[ƒW
-	int max_w,			//Å‘å•
-	int min_w,			//Å¬•
-	TControl *cp,		//Šî€ƒRƒ“ƒgƒ[ƒ‹
-	TColor bg_col)		//”wŒiF
+	UnicodeString msg,	//ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸
+	int max_w,			//æœ€å¤§å¹…
+	int min_w,			//æœ€å°å¹…
+	TControl *cp,		//åŸºæº–ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ«
+	TColor bg_col)		//èƒŒæ™¯è‰²
 {
-	if (!cp) return;
+	if (msg.IsEmpty() || !cp) return;
 
-	max_w = SCALED_THIS(max_w);
-	min_w = SCALED_THIS(min_w);
+	max_w = ScaledInt(max_w, cp);
+	min_w = ScaledInt(min_w, cp);
+	if (max_w<1) max_w = 1;
+	if (min_w<0) min_w = 0;
+	if (min_w>max_w) min_w = max_w;
 
-	Screen->HintFont->Assign(Font);
 	TRect rc = CalcHintRect(max_w, msg, NULL);
-	rc.Right += SCALED_THIS(8);
+	rc.Right += ScaledInt(8, cp);
 	if (rc.Width()<min_w) rc.SetWidth(min_w);
 
 	TPoint p = cp->ClientToScreen(cp->ClientRect.CenteredRect(rc).Location);
-	int mon_left = Screen->MonitorFromPoint(cp->ClientToScreen(Point(0, 0)) , mdNearest)->Left;
-	if (p.x<mon_left) p.x = mon_left;
 	rc.Offset(p.x, p.y);
+	Vcl::Forms::TMonitor *monitor = Screen->MonitorFromPoint(
+		cp->ClientToScreen(Point(0, 0)), mdNearest);
+	if (monitor) {
+		TRect work = monitor->WorkareaRect;
+		if (rc.Right>work.Right) rc.Offset(work.Right - rc.Right, 0);
+		if (rc.Left<work.Left) rc.Offset(work.Left - rc.Left, 0);
+		if (rc.Bottom + 4>work.Bottom) rc.Offset(0, work.Bottom - rc.Bottom - 4);
+		if (rc.Top<work.Top) rc.Offset(0, work.Top - rc.Top);
+	}
 
 	Brush->Color = bg_col;
 	ActivateHint(rc, msg);
@@ -63,6 +109,6 @@ void __fastcall UsrHintWindow::ShowMsgHint(UnicodeString msg, TWinControl *cp, T
 	if (msg.IsEmpty()) return;
 	if (!cp) cp = Screen->ActiveControl;
 	if (!cp) return;
-	ActivateHintEx("\r\n" + msg + "\r\n", ScaledInt(480), ScaledInt(240), cp, bg_col);
+	ActivateHintEx(L"\r\n" + msg + L"\r\n", 480, 240, cp, bg_col);
 }
 //---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+Ôªø//----------------------------------------------------------------------//
 // NyanFi																//
-//  É^ÉOñºÇÃåüçı														//
+//  „Çø„Ç∞Âêç„ÅÆÊ§úÁ¥¢														//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -14,37 +14,39 @@ TFindTagForm *FindTagForm;
 
 //---------------------------------------------------------------------------
 __fastcall TFindTagForm::TFindTagForm(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  TagList(std::make_unique<TStringList>()),
+	  ResListBuf(std::make_unique<TStringList>()),
+	  IsMigemo(false),
+	  MaxTagWidth(0)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::FormCreate(TObject *Sender)
 {
-	TagList    = new TStringList();
-	ResListBuf = new TStringList();
-
-	TagsScrPanel = new UsrScrollPanel(ListPanel, TagsListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
-	InfoScrPanel = new UsrScrollPanel(InfoPanel, InfoListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	TagsScrPanel = std::make_unique<UsrScrollPanel>(ListPanel, TagsListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
+	InfoScrPanel = std::make_unique<UsrScrollPanel>(InfoPanel, InfoListBox, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_L_WP);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
-	InfoPanel->Height = IniFile->ReadScaledIntGen(_T("FindTagInfHi"), 100, this);
-	IsMigemo = IniFile->ReadBoolGen(_T("FindTagMigemo"));
+	InfoPanel->Height = IniFile->ReadScaledIntGen(L"FindTagInfHi", 100, this);
+	IsMigemo = usr_Migemo->DictReady && IniFile->ReadBoolGen(L"FindTagMigemo");
 
 	set_StdListBox(TagsListBox, LBTAG_OPT_LCPY);
-	set_UsrScrPanel(TagsScrPanel);
+	set_UsrScrPanel(TagsScrPanel.get());
 
 	set_StdListBox(InfoListBox);
-	set_UsrScrPanel(InfoScrPanel);
+	set_UsrScrPanel(InfoScrPanel.get());
 
 	ListSplitter->Color = get_SplitterCol();
 
-	UnicodeString tit = "É^ÉOñºåüçı";
-	if (!FileName.IsEmpty()) tit.cat_sprintf(_T(" - %s"), ExtractFileName(FileName).c_str());
+	UnicodeString tit = L"„Çø„Ç∞ÂêçÊ§úÁ¥¢";
+	if (!FileName.IsEmpty()) tit.cat_sprintf(L" - %s", ExtractFileName(FileName).c_str());
 	Caption = tit;
 
+	TagName = EmptyStr;
 	TagInfo = EmptyStr;
 
 	IncSeaWord = EmptyStr;
@@ -53,7 +55,7 @@ void __fastcall TFindTagForm::FormShow(TObject *Sender)
 	UserModule->SetBlinkTimer(InpPaintBox);
 
 	ClearTagList();
-	std::unique_ptr<TStringList> fbuf(new TStringList());
+	auto fbuf = std::make_unique<TStringList>();
 	if (load_text_ex(TagFile, fbuf.get())!=0) {
 		fbuf->Sort();
 		UnicodeString lst_tag;
@@ -61,12 +63,13 @@ void __fastcall TFindTagForm::FormShow(TObject *Sender)
 		int idx = -1;
 		for (int i=0; i<fbuf->Count; i++) {
 			UnicodeString lbuf = fbuf->Strings[i];
-			if (StartsStr("!", lbuf)) continue;
-			if (!FileName.IsEmpty() && !SameText(FileName, to_absolute_name(get_tkn(get_tkn_r(lbuf, '\t'), '\t'), rnam))) continue;
+			if (StartsStr(L"!", lbuf)) continue;
+			if (!FileName.IsEmpty() && !SameText(FileName, to_absolute_name(get_tkn(get_tkn_r(lbuf, L'\t'), L'\t'), rnam))) continue;
 
 			UnicodeString tnam = get_pre_tab(lbuf);
 			if (!SameStr(lst_tag, tnam)) {
-				TStringList *lst = new TStringList();
+				TagEntryLists.emplace_back(std::make_unique<TStringList>());
+				TStringList *lst = TagEntryLists.back().get();
 				lst->Add(lbuf);
 				idx = TagList->AddObject(tnam, (TObject*)lst);
 				lst_tag = tnam;
@@ -77,33 +80,20 @@ void __fastcall TFindTagForm::FormShow(TObject *Sender)
 			}
 		}
 
-		UpdateList();
 	}
+	UpdateList();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	UserModule->SetBlinkTimer(NULL);
 
-	ResListBuf->Clear();
-	TagsListBox->Count = 0;
 	ClearTagList();
 
 	IniFile->SavePosInfo(this);
 	IniFile->WriteScaledIntGen(_T("FindTagInfHi"),	InfoPanel->Height, this);
 	IniFile->WriteBoolGen(_T("FindTagMigemo"),	IsMigemo);
 }
-//---------------------------------------------------------------------------
-void __fastcall TFindTagForm::FormDestroy(TObject *Sender)
-{
-	ClearTagList();
-	delete TagList;
-
-	delete ResListBuf;
-	delete TagsScrPanel;
-	delete InfoScrPanel;
-}
-
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
@@ -113,8 +103,11 @@ void __fastcall TFindTagForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftStat
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::ClearTagList()
 {
-	for (int i=0; i<TagList->Count; i++) delete (TStringList*)TagList->Objects[i];
+	TagsListBox->Count = 0;
+	InfoListBox->Clear();
+	ResListBuf->Clear();
 	TagList->Clear();
+	TagEntryLists.clear();
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::UpdateList()
@@ -122,21 +115,32 @@ void __fastcall TFindTagForm::UpdateList()
 	InpPaintBox->Repaint();
 
 	cursor_HourGlass();
+	try {
+		if (!IncSeaWord.IsEmpty()) {
+			SearchOption opt;  opt << soAndOr;
+			if (IsMigemo) opt << soMigemo;
+			if (contains_upper(IncSeaWord)) opt << soCaseSens;
+			filter_List(TagList.get(), ResListBuf.get(), IncSeaWord, opt);
+		}
+		else {
+			ResListBuf->Assign(TagList.get());
+		}
 
-	SearchOption opt;  opt << soAndOr;
-	if (IsMigemo) opt << soMigemo;
-	if (contains_upper(IncSeaWord)) opt << soCaseSens;
-	filter_List(TagList, ResListBuf, IncSeaWord, opt);
-
-	TListBox *lp = TagsListBox;
-	lp->Canvas->Font->Assign(lp->Font);
-	int list_n = lp->ClientHeight / lp->ItemHeight + 1;
-	MaxTagWidth = 0;
-	for (int i=0; i<ResListBuf->Count && i<list_n; i++)
-		MaxTagWidth = std::max(lp->Canvas->TextWidth(ResListBuf->Strings[i]), MaxTagWidth);
+		TListBox *lp = TagsListBox;
+		lp->Canvas->Font->Assign(lp->Font);
+		int list_n = lp->ClientHeight / lp->ItemHeight + 1;
+		MaxTagWidth = 0;
+		for (int i=0; i<ResListBuf->Count && i<list_n; i++)
+			MaxTagWidth = std::max(lp->Canvas->TextWidth(ResListBuf->Strings[i]), MaxTagWidth);
+	}
+	catch (...) {
+		cursor_Default();
+		throw;
+	}
 	cursor_Default();
 
-	//ÉäÉXÉgÉ{ÉbÉNÉXÇ…äÑÇËìñÇƒ(âºëz)
+	//„É™„Çπ„Éà„Éú„ÉÉ„ÇØ„Çπ„Å´Ââ≤„ÇäÂΩì„Å¶(‰ªÆÊÉ≥)
+	TListBox *lp = TagsListBox;
 	lp->Count = ResListBuf->Count;
 	if (lp->Count>0) lp->ItemIndex = 0;
 	lp->Invalidate();
@@ -147,7 +151,7 @@ void __fastcall TFindTagForm::UpdateList()
 }
 
 //---------------------------------------------------------------------------
-//ì¸óÕóìÇÃï`âÊ
+//ÂÖ•ÂäõÊ¨Ñ„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::InpPaintBoxPaint(TObject *Sender)
 {
@@ -155,12 +159,14 @@ void __fastcall TFindTagForm::InpPaintBoxPaint(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//àÍóóÇÃï`âÊ
+//‰∏ÄË¶ß„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagsListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox *)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 
 	cv->Font->Assign(lp->Font);
@@ -173,7 +179,7 @@ void __fastcall TFindTagForm::TagsListBoxDrawItem(TWinControl *Control, int Inde
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
 	if (!IncSeaWord.IsEmpty()) {
-		std::unique_ptr<TStringList> wlist(new TStringList());
+		auto wlist = std::make_unique<TStringList>();
 		SearchOption s_opt;  s_opt << soAndOr;
 		if (IsMigemo) s_opt << soMigemo;
 		if (contains_upper(IncSeaWord)) s_opt << soCaseSens;
@@ -189,11 +195,11 @@ void __fastcall TFindTagForm::TagsListBoxDrawItem(TWinControl *Control, int Inde
 	TStringList *lst = (TStringList *)lp->Items->Objects[Index];
 	if (lst) {
 		lbuf = IntToStr(lst->Count);
-		xp = (MaxTagWidth + cv->TextWidth("__9999") - cv->TextWidth(lbuf));
+		xp = (MaxTagWidth + cv->TextWidth(L"__9999") - cv->TextWidth(lbuf));
 		cv->TextOut(xp, yp, lbuf);
 	}
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	draw_ListCursor2(lp, Rect, Index, State);
 }
 //---------------------------------------------------------------------------
@@ -205,7 +211,7 @@ void __fastcall TFindTagForm::TagsListBoxData(TWinControl *Control, int Index, U
 void __fastcall TFindTagForm::TagsListBoxDataObject(TWinControl *Control, int Index,
 	TObject *&DataObject)
 {
-	DataObject = (Index>=0 && Index<ResListBuf->Count)? ResListBuf->Objects[Index] : NULL;
+	DataObject = (Index>=0 && Index<ResListBuf->Count)? ResListBuf->Objects[Index] : nullptr;
 }
 
 //---------------------------------------------------------------------------
@@ -214,30 +220,31 @@ void __fastcall TFindTagForm::TagsListBoxClick(TObject *Sender)
 	InfoListBox->Clear();
 	int idx = TagsListBox->ItemIndex;
 	if (idx>=0 && idx<TagsListBox->Count) {
-		InfoListBox->Items->Assign((TStringList *)TagsListBox->Items->Objects[idx]);
-		InfoScrPanel->UpdateKnob();
+		TStringList *lst = (TStringList *)TagsListBox->Items->Objects[idx];
+		if (lst) InfoListBox->Items->Assign(lst);
 	}
+	InfoScrPanel->UpdateKnob();
 }
 
 //---------------------------------------------------------------------------
-//ämíË
+//Á¢∫ÂÆö
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagsListBoxDblClick(TObject *Sender)
 {
 	int idx = TagsListBox->ItemIndex;
-	if (idx!=-1) TagName = TagsListBox->Items->Strings[idx];
+	TagName = (idx>=0 && idx<TagsListBox->Count)? TagsListBox->Items->Strings[idx] : EmptyStr;
 	ModalResult = !TagName.IsEmpty()? mrOk : mrCancel;
 }
 
 //---------------------------------------------------------------------------
-//É^ÉOñºàÍóóÇ≈ÇÃÉLÅ[ëÄçÏ
+//„Çø„Ç∞Âêç‰∏ÄË¶ß„Åß„ÅÆ„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagsListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	UnicodeString KeyStr = get_KeyStr(Key, Shift);		if (KeyStr.IsEmpty()) return;
+	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
 	UnicodeString cmd_F  = Key_to_CmdF(KeyStr);
 	UnicodeString cmd_V  = Key_to_CmdV(KeyStr);
-	UnicodeString cmd_S  = KeyFuncList->Values["S:" + KeyStr];
+	UnicodeString cmd_S  = KeyFuncList->Values[L"S:" + KeyStr];
 
 	TListBox *lp = (TListBox*)Sender;
 	int last_idx = lp->ItemIndex;
@@ -249,30 +256,30 @@ void __fastcall TFindTagForm::TagsListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 		ModalResult = mrCancel;
 	else if (update_IncSeaWord(IncSeaWord, KeyStr))
 		UpdateList();
-	else if (SameText(cmd_S, "ClearIncKeyword")) {
+	else if (SameText(cmd_S, L"ClearIncKeyword")) {
 		IncSeaWord = EmptyStr;
 		UpdateList();
 	}
-	else if (SameText(cmd_S, "MigemoMode")) {
+	else if (SameText(cmd_S, L"MigemoMode")) {
 		IsMigemo = (!IsMigemo && usr_Migemo->DictReady);
 		UpdateList();
 	}
-	else if (SameText(cmd_F, "TextViewer")) {
-		TagCmd = "VIEW";
+	else if (SameText(cmd_F, L"TextViewer")) {
+		TagCmd = L"VIEW";
 		TagsListBoxDblClick(Sender);
 	}
-	else if (SameText(cmd_F, "FileEdit") || SameText(cmd_V, "FileEdit")) {
-		TagCmd = "EDIT";
+	else if (SameText(cmd_F, L"FileEdit") || SameText(cmd_V, L"FileEdit")) {
+		TagCmd = L"EDIT";
 		TagsListBoxDblClick(Sender);
 	}
 	else if (ExeCmdListBox(lp, cmd_F) || ExeCmdListBox(lp, cmd_V)) {
-		if (SameText(cmd_V, "ClipCopy")) {
-			TagCmd = "COPY";
+		if (SameText(cmd_V, L"ClipCopy")) {
+			TagCmd = L"COPY";
 			ModalResult = mrOk;
 		}
 	}
-	else if (SameText(cmd_S, "IncSearchUp"))	ListBoxCursorUp(lp);
-	else if (SameText(cmd_S, "IncSearchDown"))	ListBoxCursorDown(lp);
+	else if (SameText(cmd_S, L"IncSearchUp"))	ListBoxCursorUp(lp);
+	else if (SameText(cmd_S, L"IncSearchDown"))	ListBoxCursorDown(lp);
 	else if (MovListBoxFromFilter(lp, KeyStr))	;
 	else if (contained_wd_i(KeysStr_Popup, KeyStr)) show_PopupMenu(lp);
 	else handled = false;
@@ -284,17 +291,19 @@ void __fastcall TFindTagForm::TagsListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagsListBoxKeyPress(TObject *Sender, System::WideChar &Key)
 {
-	//ÉCÉìÉNÉäÉÅÉìÉ^ÉãÉTÅ[É`ÇâÒî
+	//„Ç§„É≥„ÇØ„É™„É°„É≥„Çø„É´„Çµ„Éº„ÉÅ„ÇíÂõûÈÅø
 	if (_istalnum(Key) || Key==VK_SPACE || Key==VK_RETURN) Key = 0;
 }
 
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãñºÉäÉXÉgÇÃï`âÊ
+//„Éï„Ç°„Ç§„É´Âêç„É™„Çπ„Éà„ÅÆÊèèÁîª
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::InfoListBoxDrawItem(TWinControl *Control, int Index,
 	TRect &Rect, TOwnerDrawState State)
 {
 	TListBox *lp = (TListBox*)Control;
+	if (Index<0 || Index>=lp->Count) return;
+
 	TCanvas  *cv = lp->Canvas;
 	cv->Font->Assign(lp->Font);
 	int xp = Rect.Left + SCALED_THIS(4);
@@ -307,15 +316,15 @@ void __fastcall TFindTagForm::InfoListBoxDrawItem(TWinControl *Control, int Inde
 	cv->Font->Color = get_ExtColor(get_extension(fnam));
 	cv->TextOut(xp, yp, fnam);
 
-	//ÉJÅ[É\Éã
+	//„Ç´„Éº„ÇΩ„É´
 	draw_ListCursor(lp, Rect, Index, State);
 }
 //---------------------------------------------------------------------------
-//ÉtÉ@ÉCÉãñºàÍóóÇ≈ÇÃÉLÅ[ëÄçÏ
+//„Éï„Ç°„Ç§„É´Âêç‰∏ÄË¶ß„Åß„ÅÆ„Ç≠„ÉºÊìç‰Ωú
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::InfoListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	UnicodeString KeyStr = get_KeyStr(Key, Shift);		if (KeyStr.IsEmpty()) return;
+	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
 	UnicodeString cmd_F  = Key_to_CmdF(KeyStr);
 	UnicodeString cmd_V  = Key_to_CmdV(KeyStr);
 
@@ -327,12 +336,12 @@ void __fastcall TFindTagForm::InfoListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 	else if (equal_ESC(KeyStr)) {
 		ModalResult = mrCancel;
 	}
-	else if (SameText(cmd_F, "TextViewer")) {
-		TagCmd = "VIEW";
+	else if (SameText(cmd_F, L"TextViewer")) {
+		TagCmd = L"VIEW";
 		InfoListBoxDblClick(Sender);
 	}
-	else if (SameText(cmd_F, "FileEdit") || SameText(cmd_V, "FileEdit")) {
-		TagCmd = "EDIT";
+	else if (SameText(cmd_F, L"FileEdit") || SameText(cmd_V, L"FileEdit")) {
+		TagCmd = L"EDIT";
 		InfoListBoxDblClick(Sender);
 	}
 	else if (MovListBoxFromFilter(lp, KeyStr))	;
@@ -351,40 +360,46 @@ void __fastcall TFindTagForm::InfoListBoxDblClick(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ÉrÉÖÅ[ÉAÇ≈É_ÉCÉåÉNÉgÉ^ÉOÉWÉÉÉìÉv
+//„Éì„É•„Éº„Ç¢„Åß„ÉÄ„Ç§„É¨„ÇØ„Éà„Çø„Ç∞„Ç∏„É£„É≥„Éó
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagViewActionExecute(TObject *Sender)
 {
-	TagCmd = "VIEW";
+	TagCmd = L"VIEW";
 	if		(TagsListBox->Focused()) TagsListBoxDblClick(Sender);
 	else if (InfoListBox->Focused()) InfoListBoxDblClick(Sender);
 }
 //---------------------------------------------------------------------------
-//ÉGÉfÉBÉ^Ç≈É_ÉCÉåÉNÉgÉ^ÉOÉWÉÉÉìÉv
+//„Ç®„Éá„Ç£„Çø„Åß„ÉÄ„Ç§„É¨„ÇØ„Éà„Çø„Ç∞„Ç∏„É£„É≥„Éó
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::TagJumpActionExecute(TObject *Sender)
 {
-	TagCmd = "EDIT";
+	TagCmd = L"EDIT";
 	if		(TagsListBox->Focused()) TagsListBoxDblClick(Sender);
 	else if (InfoListBox->Focused()) InfoListBoxDblClick(Sender);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::PopupItemUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (TagsListBox->ItemIndex!=-1);
+	bool enabled = false;
+	if (TagsListBox->Focused())
+		enabled = (TagsListBox->ItemIndex>=0 && TagsListBox->ItemIndex<TagsListBox->Count);
+	else if (InfoListBox->Focused())
+		enabled = (InfoListBox->ItemIndex>=0 && InfoListBox->ItemIndex<InfoListBox->Count);
+	((TAction*)Sender)->Enabled = enabled;
 }
 //---------------------------------------------------------------------------
-//ÉRÉsÅ[
+//„Ç≥„Éî„Éº
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::CopyActionExecute(TObject *Sender)
 {
-	if (TagsListBox->Focused())  ExeCmdListBox(TagsListBox, "ClipCopy");
-
-	TagCmd = "COPY";
-	ModalResult = mrOk;
+	if (TagsListBox->Focused() && TagsListBox->SelCount>0) {
+		ExeCmdListBox(TagsListBox, L"ClipCopy");
+		TagCmd = L"COPY";
+		ModalResult = mrOk;
+	}
 }
 //---------------------------------------------------------------------------
-//Ç∑Ç◊ÇƒëIë
+//„Åô„Åπ„Å¶ÈÅ∏Êäû
 //---------------------------------------------------------------------------
 void __fastcall TFindTagForm::SelAllActionExecute(TObject *Sender)
 {
@@ -395,6 +410,7 @@ void __fastcall TFindTagForm::CopyActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = TagsListBox->Focused();
-	ap->Enabled = ap->Visible;
+	ap->Enabled = ap->Visible &&
+		((ap==SelAllAction)? TagsListBox->Count>0 : TagsListBox->SelCount>0);
 }
 //---------------------------------------------------------------------------

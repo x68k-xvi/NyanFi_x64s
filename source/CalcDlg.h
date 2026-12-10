@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file CalcDlg.h
- * @brief “d‘ì
+ * @brief é›»å“
  */
 //---------------------------------------------------------------------------
 #ifndef CalcDlgH
@@ -19,14 +19,15 @@
 #include <Vcl.ActnList.hpp>
 #include <Vcl.Menus.hpp>
 #include <math.h>
+#include <memory>
 
 //---------------------------------------------------------------------------
 /**
- * @brief “d‘ì
+ * @brief é›»å“
  */
 class TCalculator : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *AngleAction;
 	TAction *EditDefAction;
 	TAction *NotAction;
@@ -50,7 +51,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall LineEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall LineEditKeyPress(TObject *Sender, System::WideChar &Key);
@@ -67,9 +67,9 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall NotActionUpdate(TObject *Sender);
 	void __fastcall AcBtnClick(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	TStringList *ConstList;
-	TStringList *FuncList;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<TStringList> ConstList;
+	std::unique_ptr<TStringList> FuncList;
 	int  AngleMode;
 	int  OutDigit;
 	int  DefConstCount;
@@ -103,7 +103,7 @@ private:	// ƒ†[ƒU[éŒ¾
 	UnicodeString __fastcall EvalLine(UnicodeString s);
 	UnicodeString __fastcall SetLineStr(UnicodeString s);
 	void __fastcall SetLineEdit(UnicodeString s);
-	void __fastcall ShowError(_TCHAR *msg = NULL);
+	void __fastcall ShowError(_TCHAR *msg = nullptr);
 	void __fastcall AppendToLine(UnicodeString s);
 
 	bool __fastcall is_IllegalVal(long double v)
@@ -111,7 +111,7 @@ private:	// ƒ†[ƒU[éŒ¾
 		return (v==HUGE_VALL || IsInfinite(v) || IsNan(v));
 	}
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString InitialLine;
 	UnicodeString OutputLine;
 

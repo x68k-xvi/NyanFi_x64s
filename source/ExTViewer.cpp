@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒeƒLƒXƒgƒrƒ…[ƒA(ŠO•”ƒEƒBƒ“ƒhƒE)									//
+//  ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢(å¤–éƒ¨ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦)									//
 //----------------------------------------------------------------------//
 #include "UserFunc.h"
 #include "UserMdl.h"
@@ -15,14 +15,50 @@
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 
+namespace {
+struct CursorRestorer
+{
+	~CursorRestorer()
+	{
+		cursor_Default();
+	}
+};
+
+class BoolValueRestorer
+{
+public:
+	BoolValueRestorer(bool &value, bool new_value)
+		: Value(value), OriginalValue(value)
+	{
+		Value = new_value;
+	}
+
+	~BoolValueRestorer()
+	{
+		Value = OriginalValue;
+	}
+
+private:
+	bool &Value;
+	bool OriginalValue;
+};
+}
+
 //---------------------------------------------------------------------------
 __fastcall TExTxtViewer::TExTxtViewer(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  DlgInitialized(false),
+	  Wait2ndKey(false),
+	  ActionOk(false),
+	  isViewText(false),
+	  isRichText(false),
+	  isXDoc2Txt(false),
+	  LastWidth(0),
+	ExViewer(nullptr),
+	FileRec(nullptr),
+	  LineNo(0),
+	  isClip(false)
 {
-	LastWidth  = 0;
-	LineNo	   = 0;
-	isClip	   = false;
-	isXDoc2Txt = isRichText = isViewText = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::FormCreate(TObject *Sender)
@@ -33,22 +69,25 @@ void __fastcall TExTxtViewer::FormCreate(TObject *Sender)
 
 	TextRulerBox->Enabled = false;
 
-	TxtViewScrPanel = new UsrScrollPanel(TxtScrollPanel, TextScrollBar, USCRPNL_FLAG_TV|USCRPNL_FLAG_L_WP);
+	TxtViewScrPanel = std::make_unique<UsrScrollPanel>(TxtScrollPanel, TextScrollBar,
+		USCRPNL_FLAG_TV|USCRPNL_FLAG_L_WP);
 
-	ExViewer = new TTxtViewer(this, TextPaintBox, TextScrollBar, TxtViewScrPanel, TxtSttHeader, TextRulerBox);
-	ExViewer->isHtm2Txt   = TxtViewer->isHtm2Txt;	//“à•”ƒrƒ…[ƒA‚©‚ç”½‰f
+	ExViewerOwner = std::make_unique<TTxtViewer>(this, TextPaintBox, TextScrollBar,
+		TxtViewScrPanel.get(), TxtSttHeader, TextRulerBox);
+	ExViewer = ExViewerOwner.get();
+	ExViewer->isHtm2Txt   = TxtViewer->isHtm2Txt;	//å†…éƒ¨ãƒ“ãƒ¥ãƒ¼ã‚¢ã‹ã‚‰åæ˜ 
 	ExViewer->isFixedLen  = TxtViewer->isFixedLen;
-	ExViewer->ShowRuby	  = IniFile->ReadBoolGen(_T("ShowRuby"), true);
-	ExViewer->TopIsHeader = IniFile->ReadBoolGen(_T("TopIsHeader"));
-	ExViewer->isIncMigemo = IniFile->ReadBoolGen(_T("TvIncMigemo"));
+	ExViewer->ShowRuby	  = IniFile->ReadBoolGen(L"ShowRuby", true);
+	ExViewer->TopIsHeader = IniFile->ReadBoolGen(L"TopIsHeader");
+	ExViewer->isIncMigemo = IniFile->ReadBoolGen(L"TvIncMigemo");
 
-	//ƒhƒƒbƒvƒ^[ƒQƒbƒg‚ğ“o˜^
-	IDropTarget *pDropTarget = NULL;
+	//ãƒ‰ãƒ­ãƒƒãƒ—ã‚¿ãƒ¼ã‚²ãƒƒãƒˆã‚’ç™»éŒ²
+	IDropTarget *pDropTarget = nullptr;
 	TDropTarget::CreateInstance(&pDropTarget);
 	if (pDropTarget) {
-		::RegisterDragDrop(this->Handle, pDropTarget);
+		HRESULT hr = ::RegisterDragDrop(this->Handle, pDropTarget);
 		pDropTarget->Release();
-		usr_SH->AddTargetList(this, TxtScrollPanel);
+		if (SUCCEEDED(hr)) usr_SH->AddTargetList(this, TxtScrollPanel);
 	}
 }
 //---------------------------------------------------------------------------
@@ -62,45 +101,46 @@ void __fastcall TExTxtViewer::FormShow(TObject *Sender)
 	TxtViewPanel->Color   = get_ViewBgCol();
 	TxtScrollPanel->Color = get_ViewBgCol();
 
-	//î•ñƒwƒbƒ_
+	//æƒ…å ±ãƒ˜ãƒƒãƒ€
 	TxtSttHeader->Align = TxtSttIsBottom? alBottom : alTop;
 	AssignScaledFont(TxtSttHeader, ViewHdrFont);
 
-	set_UsrScrPanel(TxtViewScrPanel);
+	set_UsrScrPanel(TxtViewScrPanel.get());
 
 	::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::WmFormShowed(TMessage &msg)
 {
-	//ƒtƒ@ƒCƒ‹
+	//ãƒ•ã‚¡ã‚¤ãƒ«
 	if (!FileName.IsEmpty()) {
-		if (!OpenViewer(false, 0, LineNo)) msgbox_ERR(USTR_FileNotOpen);
+		if (!OpenViewer(false, 0, LineNo)) msgbox_ERR(GlobalErrMsg);
 	}
 	else {
 		cursor_HourGlass();
+		CursorRestorer cursor_restorer;
 		TxtMainPanel->Visible	= false;
 		TxtScrollPanel->Visible = false;
 		TxtViewPanel->Font->Color = col_Teal;
-		TxtViewPanel->Caption = "“Ç’†...";	TxtViewPanel->Repaint();
+		TxtViewPanel->Caption = L"èª­è¾¼ä¸­...";	TxtViewPanel->Repaint();
 		ExViewer->Clear();
 		ExViewer->FileName = ExViewer->OrgName = EmptyStr;
 		UnicodeString tmp;
 
-		//ƒNƒŠƒbƒvƒ{[ƒh
+		//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰
 		if (isClip) {
-			set_FormTitle(this, _T("ƒNƒŠƒbƒvƒ{[ƒh - ƒeƒLƒXƒgƒrƒ…[ƒA"));
-			std::unique_ptr<TStringList> vbuf(new TStringList());
-			vbuf->Text = GetClipboardText();
-			ExViewer->isClip = isClip;
-			ExViewer->AssignText(vbuf.get());
-			ExViewer->SttHdrInf = tmp.sprintf(_T("ƒNƒŠƒbƒvƒ{[ƒh  s”:%u"), ExViewer->MaxLine);
+			set_FormTitle(this, L"ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ - ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢");
+				auto vbuf = std::make_unique<TStringList>();
+				vbuf->Text = GetClipboardText();
+				ExViewer->isClip = isClip;
+				ExViewer->AssignText(vbuf.get());
+			ExViewer->SttHdrInf = tmp.sprintf(L"ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰  è¡Œæ•°:%u", ExViewer->MaxLine);
 		}
-		//ƒƒO
+		//ãƒ­ã‚°
 		else {
-			set_FormTitle(this, _T("ƒ^ƒXƒNƒƒO - ƒeƒLƒXƒgƒrƒ…[ƒA"));
-			ExViewer->AssignText(LogBufList);
-			ExViewer->SttHdrInf = tmp.sprintf(_T("ƒ^ƒXƒNƒƒO  s”:%s"), get_size_str_B(ExViewer->MaxLine, 0).c_str());
+			set_FormTitle(this, L"ã‚¿ã‚¹ã‚¯ãƒ­ã‚° - ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢");
+				ExViewer->AssignText(LogBufList);
+			ExViewer->SttHdrInf = tmp.sprintf(L"ã‚¿ã‚¹ã‚¯ãƒ­ã‚°  è¡Œæ•°:%s", get_size_str_B(ExViewer->MaxLine, 0).c_str());
 		}
 
 		ExViewer->AdjustSttHdr();
@@ -108,7 +148,6 @@ void __fastcall TExTxtViewer::WmFormShowed(TMessage &msg)
 		TxtViewPanel->Caption	= EmptyStr;
 		TxtScrollPanel->Visible = true;
 		TxtMainPanel->Visible	= true;
-		cursor_Default();
 	}
 
 	DlgInitialized = true;
@@ -117,6 +156,8 @@ void __fastcall TExTxtViewer::WmFormShowed(TMessage &msg)
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	DlgInitialized = false;
+
 	usr_SH->DelTargetItem(this);
 	IniFile->SavePosInfo(this);
 
@@ -126,20 +167,17 @@ void __fastcall TExTxtViewer::FormClose(TObject *Sender, TCloseAction &Action)
 void __fastcall TExTxtViewer::FormDestroy(TObject *Sender)
 {
 	::RevokeDragDrop(this->Handle);
-
-	delete ExViewer;
-	delete TxtViewScrPanel;
 }
 
 //---------------------------------------------------------------------------
-//ƒƒbƒvó‚¯“ü‚ê
+//ãƒ­ãƒƒãƒ—å—ã‘å…¥ã‚Œ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::WmDropped(TMessage &msg)
 {
-	if (DroppedList->Count>0) {
-		ExViewer->add_ViewHistory();
-		if (!OpenViewer(DroppedList->Strings[0])) GlobalAbort();
-	}
+	if (!DroppedList || DroppedList->Count==0) return;
+
+	ExViewer->add_ViewHistory();
+	if (!OpenViewer(DroppedList->Strings[0])) msgbox_ERR(GlobalErrMsg);
 }
 
 //---------------------------------------------------------------------------
@@ -154,7 +192,7 @@ void __fastcall TExTxtViewer::FormDeactivate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------
-//ƒTƒCƒY•ÏXI—¹
+//ã‚µã‚¤ã‚ºå¤‰æ›´çµ‚äº†
 //---------------------------------------------------------------------
 void __fastcall TExTxtViewer::WmExitSizeMove(TMessage &msg)
 {
@@ -174,39 +212,39 @@ void __fastcall TExTxtViewer::FormResize(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒL[‘€ì
+//ã‚­ãƒ¼æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	try {
 		bool hadled = true;
-		//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`
+		//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒ
 		if (ExViewer->isIncSea) {
 			UnicodeString KeyStr = get_KeyStr(Key, Shift);		if (KeyStr.IsEmpty()) return;
 			ExViewer->IncSearch(KeyStr);
 		}
-		//’Êí
+		//é€šå¸¸
 		else {
 			UnicodeString KeyStr = TwoStrokeSeq(Key, Shift);	if (KeyStr.IsEmpty()) return;
 			UnicodeString CmdStr = Key_to_CmdV(KeyStr);
 			if (CmdStr.IsEmpty()) CmdStr = ExViewer->GetStdKeyCommand(KeyStr);
-			CancelHelp	= !CmdStr.IsEmpty() && EndsStr("F1", KeyStr);
+			CancelHelp	= !CmdStr.IsEmpty() && EndsStr(L"F1", KeyStr);
 			ActionParam = EmptyStr;
 
-			//ƒRƒ}ƒ“ƒhˆ—
+			//ã‚³ãƒãƒ³ãƒ‰å‡¦ç†
 			if (ExeCommandV(CmdStr)) {
 				if (!ActionOk) throw EAbort(ActionErrMsg);
 				ClearKeyBuff(true);
 			}
-			//‰EƒNƒŠƒbƒNƒƒjƒ…[
+			//å³ã‚¯ãƒªãƒƒã‚¯ãƒ¡ãƒ‹ãƒ¥ãƒ¼
 			else if (contained_wd_i(KeysStr_Popup, KeyStr)) {
 				show_PopupMenu(ViewPopupMenu, TextPaintBox);
 			}
-			//•Â‚¶‚é
+			//é–‰ã˜ã‚‹
 			else if (equal_ESC(KeyStr) || equal_ENTER(KeyStr)) {
-				ExeCommandV(_T("Close"));
+				ExeCommandV(L"Close");
 			}
-			//‚»‚Ì‘¼
+			//ãã®ä»–
 			else {
 				hadled = SpecialKeyProc(this, Key, Shift);
 				if (hadled && LastWidth!=Width) {
@@ -233,7 +271,7 @@ void __fastcall TExTxtViewer::FormMouseWheel(TObject *Sender, TShiftState Shift,
 	if (Shift.Contains(ssShift)) kmd |= 2;
 
 	UnicodeString cmd_V = WheelCmdV[kmd];
-	cmd_V = Trim((WheelDelta>0)? get_tkn(cmd_V, '/') : get_tkn_r(cmd_V, '/'));
+	cmd_V = Trim((WheelDelta>0)? get_tkn(cmd_V, L'/') : get_tkn_r(cmd_V, L'/'));
 
 	CancelKeySeq();
 	Handled = ExeCommandV(cmd_V);
@@ -247,11 +285,10 @@ void __fastcall TExTxtViewer::TextPaintBoxPaint(TObject *Sender)
 void __fastcall TExTxtViewer::TextScrollBarChange(TObject *Sender)
 {
 	ExViewer->ScrollAdjust();
-	TxtViewScrPanel->Repaint();
 }
 
 //---------------------------------------------------------------------------
-//ƒ}ƒEƒX‘€ì
+//ãƒã‚¦ã‚¹æ“ä½œ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::TextPaintBoxMouseDown(TObject *Sender, TMouseButton Button,
 	TShiftState Shift, int X, int Y)
@@ -275,11 +312,11 @@ void __fastcall TExTxtViewer::TextPaintBoxMouseUp(TObject *Sender, TMouseButton 
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::TextPaintBoxDblClick(TObject *Sender)
 {
-	if (ExViewer->ExtClicked) ExeCommandV(_T("Close")); else ExViewer->onDblClick();
+	if (ExViewer->ExtClicked) ExeCommandV(L"Close"); else ExViewer->onDblClick();
 }
 
 //---------------------------------------------------------------------------
-//î•ñƒwƒbƒ_‚Ì•`‰æ
+//æƒ…å ±ãƒ˜ãƒƒãƒ€ã®æç”»
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::TxtSttHeaderDrawPanel(TStatusBar *StatusBar, TStatusPanel *Panel, const TRect &Rect)
 {
@@ -288,78 +325,79 @@ void __fastcall TExTxtViewer::TxtSttHeaderDrawPanel(TStatusBar *StatusBar, TStat
 
 //---------------------------------------------------------------------------
 bool __fastcall TExTxtViewer::OpenViewer(
-	bool bin_mode,		//ƒoƒCƒiƒŠ	(default = false)
-	int  code_page,		//ƒR[ƒhƒy[ƒW (default = 0 : ”»’è)
-	int  lno,			//s”Ô†	(default = 0 : —š—ğ‚ğQÆ)
-	bool force_txt)		//‹­§“I‚ÉƒeƒLƒXƒg‚Æ‚µ‚ÄŠJ‚­(bin_mode=false ‚Ìê‡ default = false)
+	bool bin_mode,		//ãƒã‚¤ãƒŠãƒª	(default = false)
+	int  code_page,		//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ (default = 0 : åˆ¤å®š)
+	int  lno,			//è¡Œç•ªå·	(default = 0 : å±¥æ­´ã‚’å‚ç…§)
+	bool force_txt)		//å¼·åˆ¶çš„ã«ãƒ†ã‚­ã‚¹ãƒˆã¨ã—ã¦é–‹ã(bin_mode=false ã®å ´åˆ default = false)
 {
 	GlobalErrMsg = EmptyStr;
 
 	try {
+		if (!file_exists(FileName)) Abort();
 		ExViewer->Clear();
 
-		if (!file_exists(FileName)) Abort();
 		UnicodeString fext = get_extension(FileName);
-		Caption = UnicodeString().sprintf(_T("%s - ƒeƒLƒXƒgƒrƒ…[ƒA"), yen_to_delimiter(OrgName).c_str());
+		Caption = UnicodeString().sprintf(L"%s - ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢", yen_to_delimiter(OrgName).c_str());
 
 		int cpag = 0;
 
 		isXDoc2Txt = bin_mode? false : (UseXd2tx && xd2tx_TestExt(fext));
-		isRichText = bin_mode? false : test_FileExt(fext, ".rtf.wri");
+		isRichText = bin_mode? false : test_FileExt(fext, L".rtf.wri");
 		isViewText = bin_mode? false : (force_txt? true : is_TextFile(FileName, &cpag, NULL, &ExViewer->HasBOM));
 
 		TxtMainPanel->Visible	= false;
 		TxtScrollPanel->Visible = false;
 
 		cursor_HourGlass();
+		CursorRestorer cursor_restorer;
 
 		ExViewer->FileName = FileName;
 		ExViewer->OrgName  = OrgName;
 
 		TxtViewPanel->Font->Color = col_Teal;
-		TxtViewPanel->Caption = "“Ç’†...";	TxtViewPanel->Repaint();
+		TxtViewPanel->Caption = L"èª­è¾¼ä¸­...";	TxtViewPanel->Repaint();
 
 		UnicodeString inf_str;
-		inf_str.sprintf(_T("%s  %s"), ExtractFileName(FileName).c_str(), get_FileInfStr(FileName).c_str());
+		inf_str.sprintf(L"%s  %s", ExtractFileName(FileName).c_str(), get_FileInfStr(FileName).c_str());
 
 		//------------------------------
 		//xdoc2txt
 		//------------------------------
 		if (isXDoc2Txt) {
-			std::unique_ptr<TStringList> vbuf(new TStringList());
+			auto vbuf = std::make_unique<TStringList>();
 			if (!xd2tx_Extract(FileName, vbuf.get())) Abort();
 			ExViewer->AssignText(vbuf.get(), lno);
 			ExViewer->LineBreakStr = EmptyStr;
 		}
 		//------------------------------
-		//ƒŠƒbƒ`ƒeƒLƒXƒg
+		//ãƒªãƒƒãƒãƒ†ã‚­ã‚¹ãƒˆ
 		//------------------------------
 		else if (isRichText) {
 			TempRichEdit->Lines->LoadFromFile(FileName);
 			ExViewer->AssignText(TempRichEdit->Lines, lno);
 		}
 		//------------------------------
-		//ƒeƒLƒXƒg•\¦
+		//ãƒ†ã‚­ã‚¹ãƒˆè¡¨ç¤º
 		//------------------------------
 		else if (isViewText) {
-			//ƒR[ƒh”»’è‚µ‚Ä“Ç(ƒTƒCƒY§ŒÀ)
-			std::unique_ptr<TStringList> vbuf(new TStringList());
+			//ã‚³ãƒ¼ãƒ‰åˆ¤å®šã—ã¦èª­è¾¼(ã‚µã‚¤ã‚ºåˆ¶é™)
+			auto vbuf = std::make_unique<TStringList>();
 			if (code_page==0) code_page = cpag;
 			load_text_ex(FileName, vbuf.get(), code_page, ViewTxtLimitSize, force_txt, &ExViewer->LineBreakStr);
 			if (!GlobalErrMsg.IsEmpty()) Abort();
 			ExViewer->AssignText(vbuf.get(), lno);
-			//s”
-			inf_str.cat_sprintf(_T("  %s:%s"),
-				(test_HtmlExt(fext)? _T("ƒ\[ƒXs”") : _T("s”")),
+			//è¡Œæ•°
+			inf_str.cat_sprintf(L"  %s:%s",
+				(test_HtmlExt(fext)? L"ã‚½ãƒ¼ã‚¹è¡Œæ•°" : L"è¡Œæ•°"),
 				get_size_str_B(vbuf->Count, 0).c_str());
-			if (ExViewer->isLimited) inf_str += "(•”•ª)";
+			if (ExViewer->isLimited) inf_str += L"(éƒ¨åˆ†)";
 		}
 		//------------------------------
-		//ƒoƒCƒiƒŠEƒ_ƒ“ƒv•\¦
+		//ãƒã‚¤ãƒŠãƒªãƒ»ãƒ€ãƒ³ãƒ—è¡¨ç¤º
 		//------------------------------
 		else {
 			if (!ExViewer->AssignBin()) Abort();
-			if (ExViewer->isLimited) inf_str += "    (•”•ª)";
+			if (ExViewer->isLimited) inf_str += L"    (éƒ¨åˆ†)";
 		}
 
 		ExViewer->AdjustSttHdr();
@@ -369,7 +407,6 @@ bool __fastcall TExTxtViewer::OpenViewer(
 		TxtViewPanel->Caption	= EmptyStr;
 		TxtScrollPanel->Visible = true;
 		TxtMainPanel->Visible	= true;
-		cursor_Default();
 
 		if (!ExViewer->JsonErrMsg.IsEmpty()) msgbox_ERR(ExViewer->JsonErrMsg);
 
@@ -378,16 +415,17 @@ bool __fastcall TExTxtViewer::OpenViewer(
 	catch (...) {
 		if (GlobalErrMsg.IsEmpty()) GlobalErrMsg = LoadUsrMsg(USTR_FileNotOpen);
 		TxtViewPanel->Caption	= EmptyStr;
-		cursor_Default();
+		TxtScrollPanel->Visible = true;
+		TxtMainPanel->Visible	= true;
 		return false;
 	}
 }
 //---------------------------------------------------------------------------
 bool __fastcall TExTxtViewer::OpenViewer(
-	UnicodeString fnam,	//ƒtƒ@ƒCƒ‹–¼
-	bool bin_mode,		//ƒoƒCƒiƒŠ	(default = false)
-	int  code_page,		//ƒR[ƒhƒy[ƒW (default = 0 : ”»’è)
-	int  lno)			//s”Ô†	(default = 0 : —š—ğ‚ğQÆ)
+	UnicodeString fnam,	//ãƒ•ã‚¡ã‚¤ãƒ«å
+	bool bin_mode,		//ãƒã‚¤ãƒŠãƒª	(default = false)
+	int  code_page,		//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ (default = 0 : åˆ¤å®š)
+	int  lno)			//è¡Œç•ªå·	(default = 0 : å±¥æ­´ã‚’å‚ç…§)
 {
 	FileName = OrgName = fnam;
 	return OpenViewer(bin_mode, code_page, lno);
@@ -400,32 +438,32 @@ void __fastcall TExTxtViewer::GlobalAbort()
 }
 
 //---------------------------------------------------------------------------
-//2ƒXƒgƒ[ƒN‘€ì‚Ìˆ—
+//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯æ“ä½œã®å‡¦ç†
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TExTxtViewer::TwoStrokeSeq(WORD &Key, TShiftState Shift)
 {
 	UnicodeString key_str = get_KeyStr(Key);	if (key_str.IsEmpty()) return EmptyStr;
 	key_str = get_ShiftStr(Shift) + key_str;
 
-	//2ƒXƒgƒ[ƒN–Ú
+	//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ç›®
 	if (Wait2ndKey) {
 		Wait2ndKey = false;
-		key_str.sprintf(_T("%s~%s"), FirstKey.c_str(), get_KeyStr(Key).c_str());
+		key_str.sprintf(L"%s~%s", FirstKey.c_str(), get_KeyStr(Key).c_str());
 		CancelKeySeq();
 		if (Key_to_CmdV(key_str).IsEmpty()) Key = 0;
 	}
-	//1ƒXƒgƒ[ƒN–Ú
-	else if (is_FirstKey("V", key_str)) {
+	//1ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ç›®
+	else if (is_FirstKey(L"V", key_str)) {
 		FirstKey   = key_str;
 		Wait2ndKey = true;
-		ExViewer->SetSttInf(!FirstKey.IsEmpty()? "2ƒXƒgƒ[ƒNƒL[: " + FirstKey : EmptyStr);
+		ExViewer->SetSttInf(!FirstKey.IsEmpty()? L"2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯ã‚­ãƒ¼: " + FirstKey : EmptyStr);
 		Key = 0;
 	}
 
 	return key_str;
 }
 //---------------------------------------------------------------------------
-//2ƒXƒgƒ[ƒN‘€ì‚ğ’†’f
+//2ã‚¹ãƒˆãƒ­ãƒ¼ã‚¯æ“ä½œã‚’ä¸­æ–­
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::CancelKeySeq()
 {
@@ -435,16 +473,16 @@ void __fastcall TExTxtViewer::CancelKeySeq()
 }
 
 //---------------------------------------------------------------------------
-//ƒ_ƒCƒŒƒNƒgƒ^ƒOƒWƒƒƒ“ƒv
-//I¸”s‚µ‚½‚ç EAbort —áŠO
+//ãƒ€ã‚¤ãƒ¬ã‚¯ãƒˆã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ—
+//ï¼å¤±æ•—ã—ãŸã‚‰ EAbort ä¾‹å¤–
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::DirectTagJumpCore(
-	bool is_edit,			//true = •ÒW/ false = ‰{——	(default = false)
-	UnicodeString prm)		//’PŒêw’è					(default = EmptyStr)
+	bool is_edit,			//true = ç·¨é›†/ false = é–²è¦§	(default = false)
+	UnicodeString prm)		//å˜èªæŒ‡å®š					(default = EmptyStr)
 {
 	UnicodeString tnam = prm.IsEmpty()? ExViewer->GetCurWord() : prm;
 	UnicodeString rnam = ExtractFilePath(ExViewer->FileName);
-	std::unique_ptr<TStringList> j_lst(new TStringList());
+	auto j_lst = std::make_unique<TStringList>();
 	if (get_FileNameByTag(tnam, rnam, j_lst.get())==0) GlobalAbort();
 
 	UnicodeString fnam;
@@ -465,17 +503,17 @@ void __fastcall TExTxtViewer::DirectTagJumpCore(
 	if (!fnam.IsEmpty()) {
 		int lno = 1;
 		if (!divide_FileName_LineNo(fnam, lno, rnam)) throw EAbort(GlobalErrMsg);
-		//•ÒW
+		//ç·¨é›†
 		if (is_edit) {
 			if (!open_by_TextEditor(fnam, lno)) GlobalAbort();
 		}
-		//‰{——
+		//é–²è¦§
 		else {
-			//‰{——’†ƒtƒ@ƒCƒ‹“à
+			//é–²è¦§ä¸­ãƒ•ã‚¡ã‚¤ãƒ«å†…
 			if (SameText(ExViewer->FileName, fnam)) {
 				ExViewer->ToLine(lno);
 			}
-			//‚»‚Ì‘¼‚Ìƒtƒ@ƒCƒ‹
+			//ãã®ä»–ã®ãƒ•ã‚¡ã‚¤ãƒ«
 			else {
 				ExViewer->add_ViewHistory();
 				if (test_HtmlExt(get_extension(fnam)) && lno>1) ExViewer->isHtm2Txt = false;
@@ -486,7 +524,7 @@ void __fastcall TExTxtViewer::DirectTagJumpCore(
 }
 
 //---------------------------------------------------------------------------
-//ƒRƒ}ƒ“ƒhˆ—
+//ã‚³ãƒãƒ³ãƒ‰å‡¦ç†
 //---------------------------------------------------------------------------
 bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 {
@@ -497,41 +535,41 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 		cmd = get_CmdStr(cmd);
 	}
 
-	AddCmdHistory(cmd, ActionParam, "V",
+	AddCmdHistory(cmd, prm, L"V",
 		!ExViewer->FileName.IsEmpty()? ExViewer->FileName :
-					 ExViewer->isClip? UnicodeString("<ƒNƒŠƒbƒvƒ{[ƒh>")
-					 				 : UnicodeString("<ƒ^ƒXƒNƒƒO>"));
+		ExViewer->isClip? UnicodeString(L"<ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰>")
+						: UnicodeString(L"<ã‚¿ã‚¹ã‚¯ãƒ­ã‚°>"));
 
 	ActionParam = extract_ExeParam(prm, &ActionDesc);
-	ActionOk	= true;
-	Application->ProcessMessages();
+	ActionErrMsg = EmptyStr;
+	ActionOk	 = true;
 
 	bool res;
-	InhCmdHistory = true;
+	BoolValueRestorer cmd_history_restorer(InhCmdHistory, true);
 	try {
 		bool handled = ExViewer->ExeCommand(cmd.c_str(), ActionParam);
 		if (handled && !GlobalErrMsg.IsEmpty()) GlobalAbort();
-		if (handled) TextAbort(_T("HANDLED"));
+		if (handled) TextAbort(L"HANDLED");
 
 		bool req_tEdit = false;
 		bool req_bEdit = false;
 		bool req_close = false;
 		handled = true;
 
-		//ƒNƒŠƒbƒvƒ{[ƒh‚ÉƒRƒs[
-		if (SameText(cmd, "ClipCopy")) {
-			ExViewer->ClipCopy(SameText(ActionParam, "AD"));
+		//ã‚¯ãƒªãƒƒãƒ—ãƒœãƒ¼ãƒ‰ã«ã‚³ãƒ”ãƒ¼
+		if (SameText(cmd, L"ClipCopy")) {
+			ExViewer->ClipCopy(SameText(ActionParam, L"AD"));
 		}
-		//‘O/Ÿ‚ÌƒEƒBƒ“ƒhƒE‚ğ•\¦
-		else if (contained_wd_i("PrevFile|NextFile", cmd)) {
-			std::unique_ptr<TStringList> lst(new TStringList());
+		//å‰/æ¬¡ã®ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚’è¡¨ç¤º
+		else if (contained_wd_i(L"PrevFile|NextFile", cmd)) {
+			auto lst = std::make_unique<TStringList>();
 			get_ExViewerList(lst.get());
 
 			int idx = -1;
 			for (int i=0; i<lst->Count; i++) if ((TForm *)lst->Objects[i]==this) idx = i;
 
 			if (lst->Count>1 && idx!=-1) {
-				if (SameText(cmd, "PrevFile")) {
+			if (SameText(cmd, L"PrevFile")) {
 					idx--; if (idx<0) idx = lst->Count -1;
 				}
 				else {
@@ -540,46 +578,46 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 				((TForm *)lst->Objects[idx])->SetFocus();
 			}
 		}
-		//ƒtƒ@ƒCƒ‹‚ÌÄ“Ç‚İ‚İ
-		else if (SameText(cmd, "ReloadFile")) {
+		//ãƒ•ã‚¡ã‚¤ãƒ«ã®å†èª­ã¿è¾¼ã¿
+		else if (SameText(cmd, L"ReloadFile")) {
 			if (!OpenViewer(ExViewer->isBinary)) GlobalAbort();
 		}
-		//ƒeƒLƒXƒg/ƒoƒCƒiƒŠ•\¦‚ÌØ‚èŠ·‚¦
-		else if (SameText(cmd, "ChangeViewMode")) {
-			//ƒoƒCƒiƒŠ•\¦
+		//ãƒ†ã‚­ã‚¹ãƒˆ/ãƒã‚¤ãƒŠãƒªè¡¨ç¤ºã®åˆ‡ã‚Šæ›ãˆ
+		else if (SameText(cmd, L"ChangeViewMode")) {
+			//ãƒã‚¤ãƒŠãƒªè¡¨ç¤º
 			if (isXDoc2Txt || isRichText || isViewText) {
 				if (!OpenViewer(true)) GlobalAbort();
 			}
-			//ƒeƒLƒXƒg•\¦(‹­§)
+			//ãƒ†ã‚­ã‚¹ãƒˆè¡¨ç¤º(å¼·åˆ¶)
 			else {
 				if (!OpenViewer(false, 0, 0, true)) GlobalAbort();
 			}
 		}
-		//•¶šƒR[ƒh•ÏX
-		else if (SameText(cmd, "ChangeCodePage")) {
+		//æ–‡å­—ã‚³ãƒ¼ãƒ‰å¤‰æ›´
+		else if (SameText(cmd, L"ChangeCodePage")) {
 			if (ExViewer->isXDoc2Txt || ExViewer->isBinary) UserAbort(USTR_InvalidCmd);
 			int code_page = ExViewer->change_CodePage(ActionParam);
 			if (code_page==0) UserAbort(USTR_IllegalParam);
 			if (!OpenViewer(false, code_page, 0, true)) GlobalAbort();
 		}
-		//•ÒW
-		else if (SameText(cmd, "FileEdit")) {
+		//ç·¨é›†
+		else if (SameText(cmd, L"FileEdit")) {
 			if (isXDoc2Txt || !ActionParam.IsEmpty()) UserAbort(USTR_OpeNotSuported);
 			req_tEdit = true;
 			req_close = true;
 		}
-		//ƒoƒCƒiƒŠ•ÒW
-		else if (SameText(cmd, "BinaryEdit")) {
+		//ãƒã‚¤ãƒŠãƒªç·¨é›†
+		else if (SameText(cmd, L"BinaryEdit")) {
 			if (!file_exists(get_actual_path(BinaryEditor))) UserAbort(USTR_AppNotFound);
 			req_bEdit = true;
 			req_close = true;
 		}
-		//ƒ_ƒ“ƒvƒŠƒXƒg‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
-		else if (SameText(cmd, "SaveDump"))	{
+		//ãƒ€ãƒ³ãƒ—ãƒªã‚¹ãƒˆã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
+		else if (SameText(cmd, L"SaveDump"))	{
 			SaveDumpAction->Execute();
 		}
-		//ƒ^ƒOƒWƒƒƒ“ƒv
-		else if (contained_wd_i("TagJump|TagView", cmd)) {
+		//ã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ—
+		else if (contained_wd_i(L"TagJump|TagView", cmd)) {
 			if (ExViewer->isBinary) UserAbort(USTR_InvalidCmd);
 
 			int lno = 1, pos = 0;
@@ -589,7 +627,7 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 				pos  = ExViewer->CurPos.x;
 			}
 
-			bool is_edit = ContainsText(cmd, "Jump");
+			bool is_edit = ContainsText(cmd, L"Jump");
 			if (divide_FileName_LineNo(fnam, lno, ExViewer->FileName, pos)) {
 				if (is_edit) {
 					if (!open_by_TextEditor(fnam, lno)) GlobalAbort();
@@ -600,31 +638,31 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 					if (!OpenViewer(fnam, false, 0, lno)) GlobalAbort();
 				}
 			}
-			else if (SameText(ActionParam, "DJ")) {
+			else if (SameText(ActionParam, L"DJ")) {
 				DirectTagJumpCore(is_edit);
 			}
 			else GlobalAbort();
 		}
-		//ƒ_ƒCƒŒƒNƒgƒ^ƒOƒWƒƒƒ“ƒv
-		else if (contained_wd_i("TagJumpDirect|TagViewDirect", cmd)) {
-			DirectTagJumpCore(ContainsText(cmd, "Jump"), ActionParam);
+		//ãƒ€ã‚¤ãƒ¬ã‚¯ãƒˆã‚¿ã‚°ã‚¸ãƒ£ãƒ³ãƒ—
+		else if (contained_wd_i(L"TagJumpDirect|TagViewDirect", cmd)) {
+			DirectTagJumpCore(ContainsText(cmd, L"Jump"), ActionParam);
 		}
-		//ƒrƒ…[ƒA‚Ì—š—ğ‚ğ–ß‚é
-		else if (SameText(cmd, "BackViewHist")) {
+		//ãƒ“ãƒ¥ãƒ¼ã‚¢ã®å±¥æ­´ã‚’æˆ»ã‚‹
+		else if (SameText(cmd, L"BackViewHist")) {
 			if (TextViewHistory->Count==0) Abort();
 			TStringDynArray itm_buf = get_csv_array(TextViewHistory->Strings[0], 2, true);
 			TextViewHistory->Delete(0);
 			if (!OpenViewer(itm_buf[0], false, 0, itm_buf[1].ToIntDef(0))) GlobalAbort();
 		}
-		//ƒtƒ@ƒCƒ‹–¼å•”‚ª“¯‚¶Ÿ‚Ìƒtƒ@ƒCƒ‹‚ÉØ‚è‘Ö‚¦
-		else if (SameText(cmd, "SwitchSameName")) {
+		//ãƒ•ã‚¡ã‚¤ãƒ«åä¸»éƒ¨ãŒåŒã˜æ¬¡ã®ãƒ•ã‚¡ã‚¤ãƒ«ã«åˆ‡ã‚Šæ›¿ãˆ
+		else if (SameText(cmd, L"SwitchSameName")) {
 			UnicodeString fnam = get_NextSameName(ExViewer->FileName, true);
 			if (fnam.IsEmpty()) SysErrAbort(ERROR_FILE_NOT_FOUND);
 			ExViewer->add_ViewHistory();
 			if (!OpenViewer(fnam)) GlobalAbort();
 		}
-		//ƒ\[ƒX^ƒwƒbƒ_‚ÌØ‚èŠ·‚¦
-		else if (SameText(cmd, "SwitchSrcHdr")) {
+		//ã‚½ãƒ¼ã‚¹ï¼ãƒ˜ãƒƒãƒ€ã®åˆ‡ã‚Šæ›ãˆ
+		else if (SameText(cmd, L"SwitchSrcHdr")) {
 			UnicodeString kwd  = ExViewer->get_SelText();
 			UnicodeString fnam = get_SrcHdrName(ExViewer->FileName);
 			if (fnam.IsEmpty()) SysErrAbort(ERROR_FILE_NOT_FOUND);
@@ -633,55 +671,57 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 			SearchOption opt; opt << soCaseSens << soFromPos;
 			if (!kwd.IsEmpty()) ExViewer->SearchDown(kwd, opt);
 		}
-		//•¶š—ñŒŸõ
-		else if (SameText(cmd, "FindText")) {
+		//æ–‡å­—åˆ—æ¤œç´¢
+		else if (SameText(cmd, L"FindText")) {
 			FindTextAction->Execute();
 		}
-		//ƒCƒ“ƒNƒŠƒƒ“ƒ^ƒ‹ƒT[ƒ`‚Ö
-		else if (SameText(cmd, "IncSearch")) {
-			if (SameText(ActionParam, "MM") && usr_Migemo->DictReady)
+		//ã‚¤ãƒ³ã‚¯ãƒªãƒ¡ãƒ³ã‚¿ãƒ«ã‚µãƒ¼ãƒã¸
+		else if (SameText(cmd, L"IncSearch")) {
+			if (SameText(ActionParam, L"MM") && usr_Migemo->DictReady)
 				ExViewer->isIncMigemo = true;
-			else if (SameText(ActionParam, "NM"))
+			else if (SameText(ActionParam, L"NM"))
 				ExViewer->isIncMigemo = false;
 			ExViewer->IncSeaWord = EmptyStr;
 			ExViewer->isIncSea   = true;
 			ExViewer->SetSttInf();
 		}
-		//ƒeƒLƒXƒgƒrƒ…[ƒA‚ğ•Â‚¶‚é
-		else if (SameText(cmd, "Close")) {
+		//ãƒ†ã‚­ã‚¹ãƒˆãƒ“ãƒ¥ãƒ¼ã‚¢ã‚’é–‰ã˜ã‚‹
+		else if (SameText(cmd, L"Close")) {
 			req_close = true;
-			if (SameText(ActionParam, "AL")) close_all_ExViewer(this);
+			if (SameText(ActionParam, L"AL")) close_all_ExViewer(this);
 		}
-		//ƒƒCƒ“ƒtƒH[ƒ€‚Å‚ÌƒRƒ}ƒ“ƒhÀs
-		else if (contained_wd_i("AppList|Calculator|OptionDLg|RegExChecker", cmd)) {
+		//ãƒ¡ã‚¤ãƒ³ãƒ•ã‚©ãƒ¼ãƒ ã§ã®ã‚³ãƒãƒ³ãƒ‰å®Ÿè¡Œ
+		else if (contained_wd_i(L"AppList|Calculator|OptionDLg|RegExChecker", cmd)) {
 			UnicodeString cmds = cmd;
-			if (!ActionParam.IsEmpty()) cmds.cat_sprintf(_T("_%s"), ActionParam.c_str());
+			if (!ActionParam.IsEmpty()) cmds.cat_sprintf(L"_%s", ActionParam.c_str());
 			COPYDATASTRUCT cd;
 			cd.dwData = CPYDTID_EXECMDS;
 			cd.cbData = sizeof(_TCHAR) * (cmds.Length() + 1);
 			cd.lpData = cmds.c_str();
 			::SendMessage(Application->MainForm->Handle, WM_COPYDATA, 0, (LPARAM)&cd);
 		}
-		//–¢‘Î‰ƒRƒ}ƒ“ƒh
+		//æœªå¯¾å¿œã‚³ãƒãƒ³ãƒ‰
 		else {
-			msgbox_WARN(LoadUsrMsg(USTR_OpeNotSuported, UnicodeString().sprintf(_T("[%s] "), cmd.c_str())));
+			msgbox_WARN(LoadUsrMsg(USTR_OpeNotSuported, UnicodeString().sprintf(L"[%s] ", cmd.c_str())));
 			handled = false;
 		}
 
 		//------------------
-		//•Â‚¶‚é
+		//é–‰ã˜ã‚‹
 		//------------------
 		if (req_close) {
+			const UnicodeString file_name = ExViewer->FileName;
+			const int cur_line_no = ExViewer->get_CurLineNo();
 			ExViewer->add_ViewHistory();
 			ExViewer->Clear();
 
-			//ƒeƒLƒXƒg•ÒW
+			//ãƒ†ã‚­ã‚¹ãƒˆç·¨é›†
 			if (req_tEdit) {
-				if (!open_by_TextEditor(ExViewer->FileName, ExViewer->get_CurLineNo())) GlobalAbort();
+				if (!open_by_TextEditor(file_name, cur_line_no)) GlobalAbort();
 			}
-			//ƒoƒCƒiƒŠ•ÒW
+			//ãƒã‚¤ãƒŠãƒªç·¨é›†
 			else if (req_bEdit) {
-				if (!Execute_ex(get_actual_path(BinaryEditor), add_quot_if_spc(ExViewer->FileName))) UserAbort(USTR_FaildExec);
+				if (!Execute_ex(get_actual_path(BinaryEditor), add_quot_if_spc(file_name))) UserAbort(USTR_FaildExec);
 			}
 
 			Close();
@@ -690,15 +730,13 @@ bool __fastcall TExTxtViewer::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 	}
 	catch (EAbort &e) {
 		UnicodeString msg = e.Message;
-		if (!contained_wd_i("SKIP|HANDLED", msg)) {
-			if (StartsText("Abort", msg)) msg = EmptyStr;
+		if (!contained_wd_i(L"SKIP|HANDLED", msg)) {
+			if (StartsText(L"Abort", msg)) msg = EmptyStr;
 			ActionErrMsg = msg;
 			ActionOk	 = false;
 		}
 		res = true;
 	}
-	InhCmdHistory = false;
-
 	return res;
 }
 //---------------------------------------------------------------------------
@@ -708,7 +746,7 @@ bool __fastcall TExTxtViewer::ExeCommandV(const _TCHAR *cmd)
 }
 
 //---------------------------------------------------------------------------
-//•¶š—ñŒŸõ
+//æ–‡å­—åˆ—æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::FindTextActionExecute(TObject *Sender)
 {
@@ -717,7 +755,7 @@ void __fastcall TExTxtViewer::FindTextActionExecute(TObject *Sender)
 	FindTextDlg->ShowModal();
 }
 //---------------------------------------------------------------------------
-//ƒRƒs[
+//ã‚³ãƒ”ãƒ¼
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::CopyActionExecute(TObject *Sender)
 {
@@ -735,7 +773,7 @@ void __fastcall TExTxtViewer::CopyActionUpdate(TObject *Sender)
 	ap->Enabled = ExViewer->SelStart!=ExViewer->SelEnd;
 }
 //---------------------------------------------------------------------------
-//‚·‚×‚Ä‘I‘ğ
+//ã™ã¹ã¦é¸æŠ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::SelectAllActionExecute(TObject *Sender)
 {
@@ -743,11 +781,11 @@ void __fastcall TExTxtViewer::SelectAllActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//Web ‚ÅŒŸõ
+//Web ã§æ¤œç´¢
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::WebSearchActionExecute(TObject *Sender)
 {
-	ExeCommandV(_T("WebSearch"));
+	ExeCommandV(L"WebSearch");
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::WebSearchActionUpdate(TObject *Sender)
@@ -764,21 +802,21 @@ void __fastcall TExTxtViewer::PopWebSearchItemMeasureItem(TObject *Sender, TCanv
 }
 
 //---------------------------------------------------------------------------
-//ƒ\[ƒg
+//ã‚½ãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::SortAscActionExecute(TObject *Sender)
 {
-	ExViewer->ExeCommand(_T("Sort_AO"));
+	ExViewer->ExeCommand(L"Sort_AO");
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::SortDesActionExecute(TObject *Sender)
 {
-	ExViewer->ExeCommand(_T("Sort_DO"));
+	ExViewer->ExeCommand(L"Sort_DO");
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::OrgOrderActionExecute(TObject *Sender)
 {
-	ExViewer->ExeCommand(_T("Sort"));
+	ExViewer->ExeCommand(L"Sort");
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::SortActionUpdate(TObject *Sender)
@@ -789,11 +827,11 @@ void __fastcall TExTxtViewer::SortActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒR[ƒhƒy[ƒW•ÏX
+//ã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸å¤‰æ›´
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::PopCodePageActionExecute(TObject *Sender)
 {
-	//ƒ_ƒ~[
+	//ãƒ€ãƒŸãƒ¼
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::CodePageActionUpdate(TObject *Sender)
@@ -805,7 +843,7 @@ void __fastcall TExTxtViewer::CodePageActionExecute(TObject *Sender)
 {
 	int code_page = ((TAction*)Sender)->Tag;
 	ExViewer->saveDef_CodePage(code_page);
-	OpenViewer(false, code_page, 0, true);
+	if (!OpenViewer(false, code_page, 0, true)) msgbox_ERR(GlobalErrMsg);
 }
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::CP_xxx_ActionUpdate(TObject *Sender)
@@ -815,11 +853,11 @@ void __fastcall TExTxtViewer::CP_xxx_ActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//CSV/TSVƒGƒNƒXƒ|[ƒg
+//CSV/TSVã‚¨ã‚¯ã‚¹ãƒãƒ¼ãƒˆ
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::ExportCsvActionExecute(TObject *Sender)
 {
-	if (!ExpCsvDlg) ExpCsvDlg = new TExpCsvDlg(this);	//‰‰ñ‚É“®“Iì¬
+	if (!ExpCsvDlg) ExpCsvDlg = new TExpCsvDlg(this);	//åˆå›ã«å‹•çš„ä½œæˆ
 	ExpCsvDlg->Viewer = ExViewer;
 	ExpCsvDlg->ShowModal();
 }
@@ -832,18 +870,18 @@ void __fastcall TExTxtViewer::ExportCsvActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//ƒ_ƒ“ƒvƒŠƒXƒg‚ğƒtƒ@ƒCƒ‹‚É•Û‘¶
+//ãƒ€ãƒ³ãƒ—ãƒªã‚¹ãƒˆã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã«ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TExTxtViewer::SaveDumpActionExecute(TObject *Sender)
 {
-	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, _T("ƒ_ƒ“ƒvƒŠƒXƒg"));
-	UserModule->SaveTxtDlg->FileName	  = ChangeFileExt(ExViewer->FileName, ".txt");
+	UserModule->SaveTxtDlg->Title		  = LoadUsrMsg(USTR_SaveAs, L"ãƒ€ãƒ³ãƒ—ãƒªã‚¹ãƒˆ");
+	UserModule->SaveTxtDlg->FileName	  = ChangeFileExt(ExViewer->FileName, L".txt");
 	UserModule->SaveTxtDlg->InitialDir	  = ExtractFileDir(ExViewer->FileName);
 	UserModule->SaveTxtDlg->EncodingIndex = SaveEncIndex;
 	if (UserModule->SaveTxtDlg->Execute()) {
 		SaveEncIndex = UserModule->SaveTxtDlg->EncodingIndex;
 
-		std::unique_ptr<TStringList> fbuf(new TStringList());
+		auto fbuf = std::make_unique<TStringList>();
 		ExViewer->GetDumpList(fbuf.get());
 
 		if (!saveto_TextFile(UserModule->SaveTxtDlg->FileName, fbuf.get(), SaveEncIndex)) msgbox_ERR(USTR_FaildSave);

@@ -1,6 +1,6 @@
-//----------------------------------------------------------------------//
+ï»¿//----------------------------------------------------------------------//
 // NyanFi																//
-//  ƒfƒBƒŒƒNƒgƒŠˆêŠ‡ì¬ƒ_ƒCƒAƒƒO										//
+//  ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªä¸€æ‹¬ä½œæˆãƒ€ã‚¤ã‚¢ãƒ­ã‚°										//
 //----------------------------------------------------------------------//
 #include "Global.h"
 #include "UserFunc.h"
@@ -11,17 +11,20 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
-TCreateDirsDlg *CreateDirsDlg = NULL;
+TCreateDirsDlg *CreateDirsDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TCreateDirsDlg::TCreateDirsDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner),
+	  UndoAvailable(false),
+	  HasCreatableItem(false)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::FormCreate(TObject *Sender)
 {
 	StrEdit->Tag = EDTAG_REF_CDIR;
+	ListMemo->OnChange = ListMemoChange;
 	UserModule->SetUsrPopupMenu(this);
 }
 //---------------------------------------------------------------------------
@@ -29,31 +32,34 @@ void __fastcall TCreateDirsDlg::FormShow(TObject *Sender)
 {
 	IniFile->LoadPosInfo(this, DialogCenter);
 
-	StartEdit->Text = IniFile->ReadStrGen(_T("CreDirsDlgStart"));
-	IncEdit->Text	= IniFile->ReadStrGen(_T("CreDirsDlgInc"));
+	StartEdit->Text = IniFile->ReadStrGen(L"CreDirsDlgStart");
+	IncEdit->Text	= IniFile->ReadStrGen(L"CreDirsDlgInc");
 
-	if (IniFile->ReadIntGen(_T("CreDirsDlgSerMod"), 1)>0)
+	if (IniFile->ReadIntGen(L"CreDirsDlgSerMod", 1)>0)
 		PstSerRadioBtn->Checked = true;
 	else
 		PreSerRadioBtn->Checked = true;
 
-	StrEdit->Text	= IniFile->ReadStrGen(_T("CreDirsDlgStr"));
-	if (IniFile->ReadIntGen(_T("CreDirsDlgStrMod"), 1)>0)
+	StrEdit->Text	= IniFile->ReadStrGen(L"CreDirsDlgStr");
+	if (IniFile->ReadIntGen(L"CreDirsDlgStrMod", 1)>0)
 		PstStrRadioBtn->Checked = true;
 	else
 		PreStrRadioBtn->Checked = true;
 
-	DtFmtEdit->Text    = IniFile->ReadStrGen(_T("CreDirsDlgDtFmt"));
-	DateMaskEdit->Text = IniFile->ReadStrGen(_T("CreDirsDlgDate"), FormatDateTime("yyyy'/'01'/'01", Now()));
+	DtFmtEdit->Text    = IniFile->ReadStrGen(L"CreDirsDlgDtFmt");
+	DateMaskEdit->Text = IniFile->ReadStrGen(L"CreDirsDlgDate", FormatDateTime("yyyy'/'01'/'01", Now()));
 
-	if (IniFile->ReadIntGen(_T("CreDirsDlgDateMod"), 1)>0)
+	if (IniFile->ReadIntGen(L"CreDirsDlgDateMod", 1)>0)
 		PstDateRadioBtn->Checked = true;
 	else
 		PreDateRadioBtn->Checked = true;
 
-	RefDir = IniFile->ReadStrGen(_T("CreDirsDlgRefDir"));
+	RefDir = IniFile->ReadStrGen(L"CreDirsDlgRefDir");
 
 	ListMemo->Lines->Clear();
+	UndoBuf = EmptyStr;
+	UndoAvailable = false;
+	UpdateCreateState();
 	ListMemo->SetFocus();
 }
 //---------------------------------------------------------------------------
@@ -61,15 +67,15 @@ void __fastcall TCreateDirsDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
 
-	IniFile->WriteStrGen(_T("CreDirsDlgStart"),		StartEdit);
-	IniFile->WriteStrGen(_T("CreDirsDlgInc"),		IncEdit);
-	IniFile->WriteIntGen(_T("CreDirsDlgSerMod"),	PstSerRadioBtn->Checked? 1 : 0);
-	IniFile->WriteStrGen(_T("CreDirsDlgStr"),		StrEdit);
-	IniFile->WriteIntGen(_T("CreDirsDlgStrMod"),	PstStrRadioBtn->Checked? 1 : 0);
-	IniFile->WriteStrGen(_T("CreDirsDlgDtFmt"),		DtFmtEdit);
-	IniFile->WriteStrGen(_T("CreDirsDlgDate"),		DateMaskEdit->Text);
-	IniFile->WriteIntGen(_T("CreDirsDlgDateMod"),	PstDateRadioBtn->Checked? 1 : 0);
-	IniFile->WriteStrGen(_T("CreDirsDlgRefDir"),	RefDir);
+	IniFile->WriteStrGen(L"CreDirsDlgStart",	StartEdit);
+	IniFile->WriteStrGen(L"CreDirsDlgInc",		IncEdit);
+	IniFile->WriteIntGen(L"CreDirsDlgSerMod",	PstSerRadioBtn->Checked? 1 : 0);
+	IniFile->WriteStrGen(L"CreDirsDlgStr",		StrEdit);
+	IniFile->WriteIntGen(L"CreDirsDlgStrMod",	PstStrRadioBtn->Checked? 1 : 0);
+	IniFile->WriteStrGen(L"CreDirsDlgDtFmt",	DtFmtEdit);
+	IniFile->WriteStrGen(L"CreDirsDlgDate",		DateMaskEdit->Text);
+	IniFile->WriteIntGen(L"CreDirsDlgDateMod",	PstDateRadioBtn->Checked? 1 : 0);
+	IniFile->WriteStrGen(L"CreDirsDlgRefDir",	RefDir);
 }
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -77,50 +83,86 @@ void __fastcall TCreateDirsDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftSt
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
-//˜A”Ô‚ğ•t‰Á
+void __fastcall TCreateDirsDlg::SaveUndoState()
+{
+	UndoBuf = ListMemo->Lines->Text;
+	UndoAvailable = true;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TCreateDirsDlg::UpdateCreateState()
+{
+	HasCreatableItem = false;
+	for (int i=0; i<ListMemo->Lines->Count && !HasCreatableItem; i++)
+		HasCreatableItem = !ExtractFileName(ListMemo->Lines->Strings[i]).IsEmpty();
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TCreateDirsDlg::ListMemoChange(TObject *Sender)
+{
+	UpdateCreateState();
+}
+//---------------------------------------------------------------------------
+//é€£ç•ªã‚’ä»˜åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddSerActionExecute(TObject *Sender)
 {
-	int sn	 = EditToInt(StartEdit);
-	int dn	 = EditToInt(IncEdit, 1);
+	int start, increment;
+	if (!TryStrToInt(StartEdit->Text, start) ||
+		!TryStrToInt(IncEdit->Text, increment) || start<0 || increment<=0) return;
+
+	__int64 sn = start;
 	int n_wd = StartEdit->Text.Length();
 
 	cursor_HourGlass();
-	UndoBuf = ListMemo->Lines->Text;
-	std::unique_ptr<TStringList> lst(new TStringList());
-	lst->Assign(ListMemo->Lines);
-	for (int i=0; i<lst->Count; i++) {
-		UnicodeString lbuf = lst->Strings[i];
-		UnicodeString sno;
-		sno.cat_sprintf(_T("%0*u"), n_wd, sn);
-		if (PreSerRadioBtn->Checked) lbuf = sno + lbuf; else lbuf += sno;
-		lst->Strings[i] = lbuf;
-		sn += dn;
+	try {
+		SaveUndoState();
+		auto lst = std::make_unique<TStringList>();
+		lst->Assign(ListMemo->Lines);
+		for (int i=0; i<lst->Count; i++) {
+			UnicodeString lbuf = lst->Strings[i];
+			UnicodeString sno;
+			sno.cat_sprintf(L"%0*lld", n_wd, sn);
+			if (PreSerRadioBtn->Checked) lbuf = sno + lbuf; else lbuf += sno;
+			lst->Strings[i] = lbuf;
+			sn += increment;
+		}
+		ListMemo->Lines->Assign(lst.get());
 	}
-	ListMemo->Lines->Assign(lst.get());
-	cursor_Default();
+	__finally {
+		cursor_Default();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddSerActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !StartEdit->Text.IsEmpty() && EditToInt(IncEdit, 0)>0;
+	int start, increment;
+	((TAction*)Sender)->Enabled =
+		TryStrToInt(StartEdit->Text, start) && TryStrToInt(IncEdit->Text, increment) &&
+		start>=0 && increment>0;
 }
 //---------------------------------------------------------------------------
-//•¶š—ñ‚ğ•t‰Á
+//æ–‡å­—åˆ—ã‚’ä»˜åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddStrActionExecute(TObject *Sender)
 {
+	if (StrEdit->Text.IsEmpty()) return;
+
 	cursor_HourGlass();
-	UndoBuf = ListMemo->Lines->Text;
-	std::unique_ptr<TStringList> lst(new TStringList());
-	lst->Assign(ListMemo->Lines);
-	for (int i=0; i<lst->Count; i++) {
-		UnicodeString lbuf = lst->Strings[i];
-		if (PreStrRadioBtn->Checked) lbuf = StrEdit->Text + lbuf; else lbuf += StrEdit->Text;
-		lst->Strings[i] = lbuf;
+	try {
+		SaveUndoState();
+		auto lst = std::make_unique<TStringList>();
+		lst->Assign(ListMemo->Lines);
+		for (int i=0; i<lst->Count; i++) {
+			UnicodeString lbuf = lst->Strings[i];
+			if (PreStrRadioBtn->Checked) lbuf = StrEdit->Text + lbuf; else lbuf += StrEdit->Text;
+			lst->Strings[i] = lbuf;
+		}
+		ListMemo->Lines->Assign(lst.get());
 	}
-	ListMemo->Lines->Assign(lst.get());
-	cursor_Default();
+	__finally {
+		cursor_Default();
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddStrActionUpdate(TObject *Sender)
@@ -128,27 +170,33 @@ void __fastcall TCreateDirsDlg::AddStrActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = !StrEdit->Text.IsEmpty();
 }
 //---------------------------------------------------------------------------
-//“ú•t‚ğ•t‰Á
+//æ—¥ä»˜ã‚’ä»˜åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddDateActionExecute(TObject *Sender)
 {
+	if (DtFmtEdit->Text.IsEmpty()) return;
+
 	try {
 		TDateTime dt = str_to_DateTime(DateMaskEdit->Text);
 		cursor_HourGlass();
-		UndoBuf = ListMemo->Lines->Text;
-		std::unique_ptr<TStringList> lst(new TStringList());
-		lst->Assign(ListMemo->Lines);
-		UnicodeString fmt = DtFmtEdit->Text;
-		int inc_mod = ContainsStr(fmt, "d")? 0 : ContainsStr(fmt, "m")? 1 : 2;
-		for (int i=0; i<lst->Count; i++) {
-			UnicodeString lbuf = lst->Strings[i];
-			UnicodeString dbuf = FormatDateTime(DtFmtEdit->Text, dt);
-			if (PreStrRadioBtn->Checked) lbuf = dbuf + lbuf; else lbuf += dbuf;
-			lst->Strings[i] = lbuf;
-			dt = (inc_mod==0)? IncDay(dt, 1) : (inc_mod==1)? IncMonth(dt, 1) : IncYear(dt, 1);
+		try {
+			SaveUndoState();
+			auto lst = std::make_unique<TStringList>();
+			lst->Assign(ListMemo->Lines);
+			UnicodeString fmt = DtFmtEdit->Text;
+			int inc_mod = ContainsText(fmt, L"d")? 0 : ContainsText(fmt, L"m")? 1 : 2;
+			for (int i=0; i<lst->Count; i++) {
+				UnicodeString lbuf = lst->Strings[i];
+				UnicodeString dbuf = FormatDateTime(fmt, dt);
+				if (PreDateRadioBtn->Checked) lbuf = dbuf + lbuf; else lbuf += dbuf;
+				lst->Strings[i] = lbuf;
+				dt = (inc_mod==0)? IncDay(dt, 1) : (inc_mod==1)? IncMonth(dt, 1) : IncYear(dt, 1);
+			}
+			ListMemo->Lines->Assign(lst.get());
 		}
-		ListMemo->Lines->Assign(lst.get());
-		cursor_Default();
+		__finally {
+			cursor_Default();
+		}
 	}
 	catch (...) {
 		msgbox_ERR(USTR_IllegalDate);
@@ -157,91 +205,127 @@ void __fastcall TCreateDirsDlg::AddDateActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddDateActionUpdate(TObject *Sender)
 {
+	bool date_ng = false;
+	bool fmt_ng = DtFmtEdit->Text.IsEmpty();
+	TDateTime dt;
+
 	try {
-		if (DtFmtEdit->Text.IsEmpty()) Abort();
-		str_to_DateTime(DateMaskEdit->Text);
-		DateMaskEdit->Color 	  = get_WinColor();
-		DateMaskEdit->Font->Color = get_TextColor();
-		((TAction*)Sender)->Enabled = true;
+		dt = str_to_DateTime(DateMaskEdit->Text);
 	}
 	catch (...) {
-		ErrMarkList->SetErrFrame(this, DateMaskEdit, true);
-		((TAction*)Sender)->Enabled = false;
+		date_ng = true;
 	}
+
+	if (!date_ng && !fmt_ng) {
+		try {
+			FormatDateTime(DtFmtEdit->Text, dt);
+		}
+		catch (...) {
+			fmt_ng = true;
+		}
+	}
+
+	ErrMarkList->SetErrFrame(this, DateMaskEdit, date_ng);
+	ErrMarkList->SetErrFrame(this, DtFmtEdit, fmt_ng);
+	((TAction*)Sender)->Enabled = !date_ng && !fmt_ng;
 }
 
 //---------------------------------------------------------------------------
-//‹ó€–Ú‚ğ’Ç‰Á
+//ç©ºé …ç›®ã‚’è¿½åŠ 
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::AddEmptyItemClick(TObject *Sender)
 {
-	int n = inputbox_ex_n(_T("‹ó€–Ú‚ğ’Ç‰Á"), _T("€–Ú”"));
+	int n = inputbox_ex_n(L"ç©ºé …ç›®ã‚’è¿½åŠ ", L"é …ç›®æ•°");
 	if (n>0) {
-		for (int i=0; i<n; i++) ListMemo->Lines->Add(EmptyStr);
+		SaveUndoState();
+		ListMemo->Lines->BeginUpdate();
+		try {
+			for (int i=0; i<n; i++) ListMemo->Lines->Add(EmptyStr);
+		}
+		__finally {
+			ListMemo->Lines->EndUpdate();
+		}
 	}
 }
 
 //---------------------------------------------------------------------------
-//ƒfƒBƒŒƒNƒgƒŠ\‘¢‚ğQÆ
+//ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªæ§‹é€ ã‚’å‚ç…§
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::GetSubDirItemClick(TObject *Sender)
 {
 	UnicodeString dnam = RefDir;
-	if (UserModule->SelectDirEx(_T("ƒTƒuƒfƒBƒŒƒNƒgƒŠ‚ğæ“¾"), dnam)) {
+	if (UserModule->SelectDirEx(L"ã‚µãƒ–ãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã‚’å–å¾—", dnam)) {
 		cursor_HourGlass();
-		StatusBar1->Panels->Items[0]->Text = "æ“¾’†...";
-		RefDir = dnam;
-		std::unique_ptr<TStringList> lst(new TStringList());
-		get_SubDirs(dnam, lst.get(), StatusBar1, 1);
-		dnam = IncludeTrailingPathDelimiter(dnam);
-		for (int i=0; i<lst->Count; i++) {
-			UnicodeString lbuf = lst->Strings[i];
-			remove_top_text(lbuf, dnam);
-			lst->Strings[i] = lbuf;
+		try {
+			StatusBar1->Panels->Items[0]->Text = L"å–å¾—ä¸­...";
+			RefDir = dnam;
+			auto lst = std::make_unique<TStringList>();
+			get_SubDirs(dnam, lst.get(), StatusBar1, 1);
+			dnam = IncludeTrailingPathDelimiter(dnam);
+			for (int i=0; i<lst->Count; i++) {
+				UnicodeString lbuf = lst->Strings[i];
+				remove_top_text(lbuf, dnam);
+				lst->Strings[i] = lbuf;
+			}
+			lst->Sort();
+			SaveUndoState();
+			ListMemo->Lines->BeginUpdate();
+			try {
+				ListMemo->Lines->AddStrings(lst.get());
+			}
+			__finally {
+				ListMemo->Lines->EndUpdate();
+			}
 		}
-		lst->Sort();
-		UndoBuf = ListMemo->Lines->Text;
-		ListMemo->Lines->AddStrings(lst.get());
+		__finally {
+			cursor_Default();
+		}
+	}
+}
+
+//---------------------------------------------------------------------------
+//ç¦æ­¢æ–‡å­—ã®ç½®æ›
+//---------------------------------------------------------------------------
+void __fastcall TCreateDirsDlg::RepCharItemClick(TObject *Sender)
+{
+	cursor_HourGlass();
+	try {
+		SaveUndoState();
+		auto lst = std::make_unique<TStringList>();
+		lst->Assign(ListMemo->Lines);
+		for (int i=0; i<lst->Count; i++) {
+			lst->Strings[i] = ApplyCnvCharList(lst->Strings[i]);
+		}
+		ListMemo->Lines->Assign(lst.get());
+	}
+	__finally {
 		cursor_Default();
 	}
 }
 
 //---------------------------------------------------------------------------
-//‹Ö~•¶š‚Ì’uŠ·
-//---------------------------------------------------------------------------
-void __fastcall TCreateDirsDlg::RepCharItemClick(TObject *Sender)
-{
-	cursor_HourGlass();
-	UndoBuf = ListMemo->Lines->Text;
-	std::unique_ptr<TStringList> lst(new TStringList());
-	lst->Assign(ListMemo->Lines);
-	for (int i=0; i<lst->Count; i++) {
-		lst->Strings[i] = ApplyCnvCharList(lst->Strings[i]);
-	}
-	ListMemo->Lines->Assign(lst.get());
-	cursor_Default();
-}
-
-//---------------------------------------------------------------------------
-//Œ³‚É–ß‚·
+//å…ƒã«æˆ»ã™
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::UndoActionExecute(TObject *Sender)
 {
+	if (!UndoAvailable) return;
+
 	ListMemo->Lines->Text = UndoBuf;
 	UndoBuf = EmptyStr;
+	UndoAvailable = false;
 }
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::UndoActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = !UndoBuf.IsEmpty();
+	((TAction*)Sender)->Enabled = UndoAvailable;
 }
 
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚É–¼‘O‚ğ•t‚¯‚Ä•Û‘¶
+//ãƒªã‚¹ãƒˆã«åå‰ã‚’ä»˜ã‘ã¦ä¿å­˜
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::SaveListActionExecute(TObject *Sender)
 {
-	UserModule->PrepareSaveDlg(_T("ƒŠƒXƒg‚Ì•Û‘¶"), F_FILTER_TXT);
+	UserModule->PrepareSaveDlg(L"ãƒªã‚¹ãƒˆã®ä¿å­˜", F_FILTER_TXT);
 	UnicodeString fnam = UserModule->SaveDlgExecute();
 	if (!fnam.IsEmpty() && !saveto_TextUTF8(fnam, ListMemo->Lines)) msgbox_ERR(USTR_FaildSave);
 }
@@ -251,27 +335,27 @@ void __fastcall TCreateDirsDlg::SaveListActionUpdate(TObject *Sender)
 	((TAction*)Sender)->Enabled = ListMemo->Lines->Count>0;
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚ğƒtƒ@ƒCƒ‹‚©‚ç“Ç‚İ‚Ş
+//ãƒªã‚¹ãƒˆã‚’ãƒ•ã‚¡ã‚¤ãƒ«ã‹ã‚‰èª­ã¿è¾¼ã‚€
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::LoadListActionExecute(TObject *Sender)
 {
-	UserModule->PrepareOpenDlg(_T("ƒŠƒXƒg‚Ì“Ç‚İ‚İ"), F_FILTER_TXT, NULL);
+	UserModule->PrepareOpenDlg(L"ãƒªã‚¹ãƒˆã®èª­ã¿è¾¼ã¿", F_FILTER_TXT, NULL);
 	UnicodeString fnam = UserModule->OpenDlgExecute();
 	if (!fnam.IsEmpty()) {
-		std::unique_ptr<TStringList> lst(new TStringList());
+		auto lst = std::make_unique<TStringList>();
 		if (load_text_ex(fnam, lst.get())!=0) {
-			UndoBuf = ListMemo->Lines->Text;
+			SaveUndoState();
 			ListMemo->Lines->Assign(lst.get());
 		}
 		else msgbox_ERR(USTR_FileNotOpen);
 	}
 }
 //---------------------------------------------------------------------------
-//ƒŠƒXƒg‚ğƒNƒŠƒA
+//ãƒªã‚¹ãƒˆã‚’ã‚¯ãƒªã‚¢
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::ClearListItemClick(TObject *Sender)
 {
-	UndoBuf = ListMemo->Lines->Text;
+	SaveUndoState();
 	ListMemo->Lines->Clear();
 }
 
@@ -287,7 +371,7 @@ void __fastcall TCreateDirsDlg::ListMemoKeyDown(TObject *Sender, WORD &Key, TShi
 }
 
 //---------------------------------------------------------------------------
-//ì¬
+//ä½œæˆ
 //---------------------------------------------------------------------------
 void __fastcall TCreateDirsDlg::CreateActionExecute(TObject *Sender)
 {
@@ -304,16 +388,16 @@ void __fastcall TCreateDirsDlg::CreateActionExecute(TObject *Sender)
 void __fastcall TCreateDirsDlg::CreateActionUpdate(TObject *Sender)
 {
 	int itm_cnt = ListMemo->Lines->Count;
-	((TAction*)Sender)->Enabled = itm_cnt>0;
+	((TAction*)Sender)->Enabled = HasCreatableItem;
 
 	if (itm_cnt>0) {
 		UnicodeString tmp;
-		StatusBar1->Panels->Items[0]->Text = tmp.cat_sprintf(_T("€–Ú”: %u"), itm_cnt);
+		StatusBar1->Panels->Items[0]->Text = tmp.cat_sprintf(L"é …ç›®æ•°: %d", itm_cnt);
 		StatusBar1->Panels->Items[1]->Text = EmptyStr;
 	}
 	else {
 		StatusBar1->Panels->Items[0]->Text = EmptyStr;
-		StatusBar1->Panels->Items[1]->Text = "ì¬‚·‚é€–Ú‚ğ“ü—Í‚µ‚Ä‚­‚¾‚³‚¢B";
+		StatusBar1->Panels->Items[1]->Text = L"ä½œæˆã™ã‚‹é …ç›®ã‚’å…¥åŠ›ã—ã¦ãã ã•ã„ã€‚";
 	}
 }
 //---------------------------------------------------------------------------

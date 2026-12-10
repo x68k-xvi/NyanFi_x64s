@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file DebugFrm.h
- * @brief ƒfƒoƒbƒOî•ñ
+ * @brief ãƒ‡ãƒãƒƒã‚°æƒ…å ±
  */
 //---------------------------------------------------------------------------
 #ifndef DebugFrmH
@@ -16,14 +16,16 @@
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.ToolWin.hpp>
 #include <Vcl.ActnList.hpp>
+#include <memory>
+#include "usr_scrpanel.h"
 
 //---------------------------------------------------------------------------
 /**
- * @brief ƒfƒoƒbƒOî•ñ
+ * @brief ãƒ‡ãƒãƒƒã‚°æƒ…å ±
  */
 class TDebugForm : public TForm
 {
-__published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
+__published:	// IDE ã§ç®¡ç†ã•ã‚Œã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ
 	TAction *BreakAction;
 	TAction *EditAction;
 	TAction *EditCopyAction;
@@ -62,7 +64,6 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormCloseQuery(TObject *Sender, bool &CanClose);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall PreviewListBoxEnter(TObject *Sender);
 	void __fastcall PreviewListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
@@ -86,15 +87,15 @@ __published:	// IDE ‚ÅŠÇ—‚³‚ê‚éƒRƒ“ƒ|[ƒlƒ“ƒg
 	void __fastcall EditActionUpdate(TObject *Sender);
 	void __fastcall HelpActionExecute(TObject *Sender);
 
-private:	// ƒ†[ƒU[éŒ¾
-	UsrScrollPanel *PrevScrPanel;	//ƒVƒ“ƒvƒ‹ƒXƒNƒ[ƒ‹ƒo[
-	UsrScrollPanel *ReferScrPanel;
+private:	// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
+	std::unique_ptr<UsrScrollPanel> PrevScrPanel;	//ã‚·ãƒ³ãƒ—ãƒ«ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ãƒãƒ¼
+	std::unique_ptr<UsrScrollPanel> ReferScrPanel;
 
-	TStringList *ListBuff;
+	std::unique_ptr<TStringList> ListBuff;
 
 	void __fastcall UpdateToolBar();
 
-public:		// ƒ†[ƒU[éŒ¾
+public:		// ãƒ¦ãƒ¼ã‚¶ãƒ¼å®£è¨€
 	UnicodeString FileName;
 
 	__fastcall TDebugForm(TComponent* Owner);
