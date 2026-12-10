@@ -60,6 +60,9 @@ private:
 	TStatusBar	*SttHeader;			//ステータスヘッダ
 	TPaintBox	*MarginBox;			//右余白
 
+	std::unique_ptr<HtmConv> HtmlConverter;
+	UnicodeString HtmlCacheSettings;
+
 	bool isExtWnd;					//外部ウィンドウで表示
 
 	UnicodeString EmPtn[MAX_EM_PTN];	//強調表示パターン

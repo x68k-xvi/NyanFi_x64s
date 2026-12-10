@@ -4830,6 +4830,34 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 		}
 	}
 
+	//一時的なエラーを再取得する。恒常的なエラーでは最大30秒まで間隔を延ばす。
+	if (Initialized && !Closing && !UnInitializing && ScrMode==SCMD_FLIST
+		&& !CurWorking && !DisReload && !InhUpdate && !WaitTimer->Enabled
+		&& !has_KeyDownMsg() && !CurStt->is_Arc && !CurStt->is_Find
+		&& !CurStt->is_Work && !CurStt->is_FTP && !CurStt->is_ADS)
+	{
+		file_rec *fp = GetCurFrecPtr();
+		bool retry = false;
+		if (fp && !fp->is_dir && !fp->is_dummy && fp->inf_list) {
+			for (int i=0; i<fp->inf_list->Count; i++) {
+				if ((NativeInt)fp->inf_list->Objects[i] & LBFLG_ERR_FIF) {
+					retry = true;
+					break;
+				}
+			}
+		}
+		if (!retry || !SameStr(RetryFinfName, fp->f_name)) {
+			RetryFinfName = retry? fp->f_name : EmptyStr;
+			RetryFinfTick = GetTickCount();
+			RetryFinfInterval = 2000;
+		}
+		else if ((DWORD)(GetTickCount() - RetryFinfTick)>=RetryFinfInterval) {
+			RetryFinfTick = GetTickCount();
+			RetryFinfInterval = std::min<DWORD>(RetryFinfInterval * 2, 30000);
+			ReloadList(CurListTag);
+		}
+	}
+
 	if (Initialized && !UnInitializing) {
 		//タイマーイベント処理
 		UnicodeString msg;
@@ -4986,6 +5014,8 @@ void __fastcall TNyanFiForm::WatchDirTimerTimer(TObject *Sender)
 		if (!hWatchDir[i]) continue;
 		DWORD waitResult = ::WaitForSingleObject(hWatchDir[i], 0);
 		if (waitResult==WAIT_OBJECT_0) {
+			//更新できない間は通知を保持し、次のタイマーで処理する。
+			if (ScrMode!=SCMD_FLIST || DisReload || InhUpdate || CurWorking) continue;
 			if (::FindNextChangeNotification(hWatchDir[i])==0) {
 				::FindCloseChangeNotification(hWatchDir[i]);
 				hWatchDir[i] = NULL;
@@ -9563,8 +9593,10 @@ void __fastcall TNyanFiForm::SetCurPath(
 				//同じディレクトリ
 				if (SameText(dnam, l_pnam) && !ApplyDotNyan) {
 					FCurPath[Index] = get_case_name(dnam);
+					//監視を維持し、リスト取得中の変更通知も残す。
+					if (!hWatchDir[Index] || !SameText(WatchPath[Index], dnam))
+						SetDirWatch(dnam, Index);
 					UpdateList(FileList[Index], l_pnam, Index);
-					SetDirWatch(dnam, Index);
 					assign_FileListBox(lp, FileList[Index],
 						((tab_idx==CurTabIndex)? lp->ItemIndex : h_idx), FlScrPanel[Index]);
 				}
@@ -31912,6 +31944,9 @@ void __fastcall TNyanFiForm::ConvertHtm2TxtActionExecute(TObject *Sender)
 		else							htmcnv->ToMarkdown = ToMarkdown;
 
 		int ok_cnt = 0, er_cnt = 0;
+		auto output_names = std::make_unique<TStringList>();
+		output_names->CaseSensitive = false;
+		output_names->Sorted = true;
 		int enc_code_page = 0;
 		std::unique_ptr<TEncoding> enc;
 		int cur_idx = FileListBox[CurListTag]->ItemIndex;
@@ -31926,6 +31961,12 @@ void __fastcall TNyanFiForm::ConvertHtm2TxtActionExecute(TObject *Sender)
 			try {
 				msg = make_LogHdr(L"HTM2TX", fp);
 				if (!test_HtmlExt(fp->f_ext)) TextAbort(L"HTML文書ではありません。");
+				UnicodeString fnam = dst_dir + get_base_name(fp->f_name) + (htmcnv->ToMarkdown? L".md" : L".txt");
+				cat_DestFile(msg, fnam);
+				if (output_names->IndexOf(fnam)>=0)
+					TextAbort(L"他の変換対象と出力ファイル名が重複しています。");
+				if (FileExists(fnam) && !msgbox_Sure(fnam + L"\r\n" + LoadUsrMsg(USTR_OverwriteQ), true))
+					SkipAbort();
 				int code_page = load_text_ex(fp->f_name, htmcnv->HtmBuf);
 				if (code_page==0) GlobalAbort();
 
@@ -31934,13 +31975,12 @@ void __fastcall TNyanFiForm::ConvertHtm2TxtActionExecute(TObject *Sender)
 				htmcnv->Convert();
 
 				//保存
-				UnicodeString fnam = dst_dir + get_base_name(fp->f_name) + (htmcnv->ToMarkdown? L".md" : L".txt");
-				cat_DestFile(msg, fnam);
 				if (!enc || enc_code_page!=code_page) {
 					enc.reset(TEncoding::GetEncoding(code_page));
 					enc_code_page = code_page;
 				}
 				if (!saveto_TextFile(fnam, htmcnv->TxtBuf, enc.get())) UserAbort(USTR_FaildSave);
+				output_names->Add(fnam);
 				fp->selected = false;
 				ok_cnt++;
 			}

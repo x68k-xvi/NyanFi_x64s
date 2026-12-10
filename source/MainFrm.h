@@ -2080,6 +2080,9 @@ private:	// ユーザー宣言
 	bool ThumbClicked;					//直前にサムネイルがクリックされている
 	int  InhThumbGrid;					//サムネイル・グリッド処理の抑止
 	bool FinfSkipped;					//ファイル情報取得がスキップされた
+	UnicodeString RetryFinfName;			//エラー情報の再取得対象
+	DWORD RetryFinfTick = 0;
+	DWORD RetryFinfInterval = 2000;
 	bool isLoopHint;
 	TPoint LastP;						//イメージ移動中の前回のマウス位置
 	TPoint ButtonPos;					//メニュー表示用ボタン位置

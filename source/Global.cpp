@@ -13587,12 +13587,6 @@ void ini_HtmConv_def(HtmConv *htmcnv, UnicodeString fnam, UnicodeString url)
 		try {
 			if (url.Pos(L"%")==0) url = TIdURI::URLEncode(url, IndyTextEncoding_UTF8());
 			htmcnv->UrlStr   = url;
-			htmcnv->TopLevel = TRegEx::Replace(url, L"(^https?://[\\w\\.\\-]+)(/.*)*", L"$1");
-			htmcnv->Scheme   = get_tkn(htmcnv->TopLevel, L"//");
-			if (!EndsStr(L"/", url)) {
-				int p = pos_r(L"/", url);
-				if (p>0) url = url.SubString(1, p);
-			}
 			htmcnv->BaseUrl = url;
 		}
 		catch (Exception &exception) {
