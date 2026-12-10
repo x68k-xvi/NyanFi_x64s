@@ -46,18 +46,148 @@ void copy_WicSourceToBitmap(TWicSource &source, Graphics::TBitmap *o_bmp)
 	o_bmp->Assign(bitmap.get());
 }
 
+//---------------------------------------------------------------------------
+//WICソース(32bppBGRA)を背景色と合成して24bitビットマップへ安全にコピー
+//---------------------------------------------------------------------------
+template <class TWicSource>
+void copy_WicSourceToBitmapBg(TWicSource &source, Graphics::TBitmap *o_bmp, TColor trans_bg)
+{
+	if (!source.operator->() || !o_bmp) Abort();
+
+	UINT width = 0;
+	UINT height = 0;
+	if (FAILED(source->GetSize(&width, &height)) || width==0 || height==0) Abort();
+	if (width>static_cast<UINT>(std::numeric_limits<int>::max())
+		|| height>static_cast<UINT>(std::numeric_limits<int>::max())
+		|| width>std::numeric_limits<UINT>::max()/4)
+		Abort();
+
+	UINT stride = width * 4;
+	if (height>std::numeric_limits<UINT>::max()/stride) Abort();
+	UINT buffer_size = stride * height;
+	auto buffer = std::make_unique<BYTE[]>(buffer_size);
+	if (FAILED(source->CopyPixels(nullptr, stride, buffer_size, buffer.get()))) Abort();
+
+	int bg = ColorToRGB(trans_bg);
+	unsigned int bg_r = GetRValue(bg), bg_g = GetGValue(bg), bg_b = GetBValue(bg);
+
+	auto bitmap = std::make_unique<Graphics::TBitmap>();
+	bitmap->PixelFormat = pf24bit;
+	bitmap->SetSize(static_cast<int>(width), static_cast<int>(height));
+	BYTE *src = buffer.get();
+	for (UINT y=0; y<height; ++y, src+=stride) {
+		BYTE *sp = src;
+		BYTE *dp = (BYTE*)bitmap->ScanLine[static_cast<int>(y)];
+		for(UINT x=0; x<width; ++x, sp+=4, dp+=3) {
+			unsigned int a  = sp[3];
+			unsigned int na = 255 - a;
+			dp[0] = (BYTE)((sp[0]*a + bg_b*na + 127)/255);
+			dp[1] = (BYTE)((sp[1]*a + bg_g*na + 127)/255);
+			dp[2] = (BYTE)((sp[2]*a + bg_r*na + 127)/255);
+		}
+	}
+	o_bmp->Assign(bitmap.get());
 }
 
 //---------------------------------------------------------------------------
-//WIC拡張コーデック一覧の取得
+//Windows 標準のデコーダ (FEXT_WICSTD 側で扱う、または従来から対象外)
+//	値は wincodec.h の CLSID_WIC～Decoder と同じ (CUR は wincodec.h に定義なし)
 //---------------------------------------------------------------------------
-int WIC_get_ex_list(
-	TStringList *lst,		//情報一覧
-	UnicodeString *fxstr)	//拡張子	(default = NULL);
+const GUID WIC_StdDecoders[] = {
+	{0x6b462062, 0x7cbf, 0x400d, {0x9f, 0xdb, 0x81, 0x3d, 0xd1, 0x0f, 0x27, 0x78}},	//BMP
+	{0x389ea17b, 0x5078, 0x4cde, {0xb6, 0xef, 0x25, 0xc1, 0x51, 0x75, 0xc7, 0x51}},	//PNG (1)
+	{0xe018945b, 0xaa86, 0x4008, {0x9b, 0xd4, 0x67, 0x77, 0xa1, 0xe4, 0x0c, 0x11}},	//PNG (2)
+	{0xc61bfcdf, 0x2e0f, 0x4aad, {0xa8, 0xd7, 0xe0, 0x6b, 0xaf, 0xeb, 0xcd, 0xfe}},	//ICO
+	{0x22696b76, 0x881b, 0x48d7, {0x88, 0xf0, 0xdc, 0x61, 0x11, 0xff, 0x9f, 0x0b}},	//CUR
+	{0x9456a480, 0xe88b, 0x43ea, {0x9e, 0x73, 0x0b, 0x2d, 0x9b, 0x71, 0xb1, 0xca}},	//JPEG
+	{0x381dda3c, 0x9ce9, 0x4834, {0xa2, 0x3e, 0x1f, 0x98, 0xf8, 0xfc, 0x52, 0xbe}},	//GIF
+	{0xb54e85d9, 0xfe23, 0x499f, {0x8b, 0x88, 0x6a, 0xce, 0xa7, 0x13, 0x75, 0x2b}},	//TIFF
+	{0xa26cec36, 0x234c, 0x4950, {0xae, 0x16, 0xe3, 0x4a, 0xac, 0xe7, 0x1d, 0x0d}},	//WMPhoto
+	{0x9053699f, 0xa341, 0x429d, {0x9e, 0x90, 0xee, 0x43, 0x7c, 0xf8, 0x0c, 0x73}},	//DDS
+	{0x981d9411, 0x909e, 0x42a7, {0x8f, 0x5d, 0xa7, 0x47, 0xff, 0x05, 0x2e, 0xdb}},	//DNG
+};
+//---------------------------------------------------------------------------
+bool is_WicStdDecoder(const GUID &id)
+{
+	for(size_t i=0; i<sizeof(WIC_StdDecoders)/sizeof(WIC_StdDecoders[0]); i++) {
+		if(::IsEqualGUID(id, WIC_StdDecoders[i])) return true;
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
+//拡張コーデックの情報を追加
+//---------------------------------------------------------------------------
+void add_WicExInfo(TStringList *lst, TStringList *x_lst,
+	UnicodeString xstr, UnicodeString name, UnicodeString id)
+{
+	xstr = xstr.LowerCase();
+	TStringDynArray x_buf = SplitString(xstr, L",");
+	for(int j=0; j<x_buf.Length; j++) {
+		UnicodeString x = Trim(x_buf[j]);
+		if(!x.IsEmpty()) x_lst->Add(x);
+	}
+	if(lst) {
+		lst->Add(xstr);
+		lst->Add(L"  " + name);
+		lst->Add(L"  " + id);
+		lst->Add(EmptyStr);
+	}
+}
+//---------------------------------------------------------------------------
+//WIC のコンポーネント列挙で拡張コーデックを取得
+//	ストアアプリ(MSIX)として入る WebP / HEIF / AVIF などのコーデックも得られる
+//	戻り値: コーデック数 (列挙できなかった場合は -1)
+//---------------------------------------------------------------------------
+int WIC_enum_ex_codec(TStringList *lst, TStringList *x_lst)
+{
+	TComInterface<IWICImagingFactory> factory;
+	if(FAILED(::CoCreateInstance(CLSID_WICImagingFactory, NULL,
+		CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (LPVOID*)&factory)))
+			return -1;
+
+	IEnumUnknown *e_unk = nullptr;
+	if(FAILED(factory->CreateComponentEnumerator(WICDecoder, WICComponentEnumerateDefault, &e_unk)) || !e_unk)
+		return -1;
+
+	int cnt = 0;
+	IUnknown *unk = nullptr;
+	ULONG n = 0;
+	while(e_unk->Next(1, &unk, &n)==S_OK && unk) {
+		IWICBitmapDecoderInfo *info = nullptr;
+		if(SUCCEEDED(unk->QueryInterface(IID_IWICBitmapDecoderInfo, (LPVOID*)&info)) && info) {
+			CLSID cls;
+			if(SUCCEEDED(info->GetCLSID(&cls)) && !is_WicStdDecoder(cls)) {
+				UnicodeString xstr, name;
+				UINT len = 0;
+				if(SUCCEEDED(info->GetFileExtensions(0, nullptr, &len)) && len>0) {
+					auto buf = std::make_unique<WCHAR[]>(len);
+					if(SUCCEEDED(info->GetFileExtensions(len, buf.get(), &len))) xstr = buf.get();
+				}
+				len = 0;
+				if(SUCCEEDED(info->GetFriendlyName(0, nullptr, &len)) && len>0) {
+					auto buf = std::make_unique<WCHAR[]>(len);
+					if(SUCCEEDED(info->GetFriendlyName(len, buf.get(), &len))) name = buf.get();
+				}
+				if(!xstr.IsEmpty()) {
+					add_WicExInfo(lst, x_lst, xstr, name, Sysutils::GUIDToString(cls));
+					cnt++;
+				}
+			}
+			info->Release();
+		}
+		unk->Release();
+		unk = nullptr;
+	}
+	e_unk->Release();
+	return cnt;
+}
+//---------------------------------------------------------------------------
+//レジストリから拡張コーデックを取得 (従来の方法、列挙できない場合の代替)
+//	ストアアプリとして入るコーデックはここには現れない
+//---------------------------------------------------------------------------
+int WIC_reg_ex_codec(TStringList *lst, TStringList *x_lst)
 {
 	int cnt = 0;
-	if (fxstr) fxstr->SetLength(0);
-
 	auto reg = std::make_unique<TRegistry>();
 	reg->RootKey = HKEY_CLASSES_ROOT;
 	if (reg->OpenKeyReadOnly(L"CLSID\\{7ED96837-96F0-4812-B211-F13C24117ED3}\\Instance")) {
@@ -74,30 +204,40 @@ int WIC_get_ex_list(
 			}
 		}
 
-		auto x_lst = std::make_unique<TStringList>();	//拡張子リスト
-		x_lst->Sorted = true;
-		x_lst->Duplicates = System::Classes::dupIgnore;
 		for (int i=0; i<id_lst->Count; i++) {
 			if (reg->OpenKeyReadOnly(tmp.sprintf(L"CLSID\\%s", id_lst->Strings[i].c_str()))) {
-				UnicodeString xstr = reg->ReadString(L"FileExtensions").LowerCase();
-				TStringDynArray x_buf = SplitString(xstr, L",");
-				for (int j=0; j<x_buf.Length; j++) x_lst->Add(x_buf[j]);
-				if (lst) {
-					lst->Add(xstr);
-					lst->Add(L"  " + reg->ReadString(L"FriendlyName"));
-					lst->Add(L"  " + id_lst->Strings[i]);
-					lst->Add(EmptyStr);
-				}
+				add_WicExInfo(lst, x_lst, reg->ReadString(L"FileExtensions"),
+					reg->ReadString(L"FriendlyName"), id_lst->Strings[i]);
 				reg->CloseKey();
 				cnt++;
 			}
 		}
+	}
+	return cnt;
+}
 
-		if (fxstr && x_lst->Count>0) {
-			for (int i=0; i<x_lst->Count; i++) *fxstr += x_lst->Strings[i];
-			//PDF は除外
-			*fxstr = ReplaceStr(*fxstr, L".pdf", EmptyStr);
-		}
+}
+
+//---------------------------------------------------------------------------
+//WIC拡張コーデック一覧の取得
+//---------------------------------------------------------------------------
+int WIC_get_ex_list(
+	TStringList *lst,		//情報一覧
+	UnicodeString *fxstr)	//拡張子	(default = NULL);
+{
+	if (fxstr) fxstr->SetLength(0);
+
+	auto x_lst = std::make_unique<TStringList>();	//拡張子リスト
+	x_lst->Sorted = true;
+	x_lst->Duplicates = System::Classes::dupIgnore;
+
+	int cnt = WIC_enum_ex_codec(lst, x_lst.get());
+	if(cnt<0) cnt = WIC_reg_ex_codec(lst, x_lst.get());
+
+	if (fxstr && x_lst->Count>0) {
+		for (int i=0; i<x_lst->Count; i++) *fxstr += x_lst->Strings[i];
+		//PDF は除外
+		*fxstr = ReplaceStr(*fxstr, L".pdf", EmptyStr);
 	}
 	return cnt;
 }
@@ -149,7 +289,8 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 //ファイルから指定した種類のビットマップを取得
 //---------------------------------------------------------------------------
 bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
-	int img_type)	//default = WICIMG_PREVIEW
+	int img_type,		//default = WICIMG_PREVIEW
+	TColor trans_bg)	//透過部分の背景色 (default = clNone : 透過を無視)
 {
 	if (fnam.IsEmpty() || !o_bmp || img_type<WICIMG_FRAME || img_type>WICIMG_THUMBNAIL)
 		return false;
@@ -175,6 +316,10 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 		if (test_FileExt(get_extension(fnam), FEXT_FRAME_PRI) && img_type==WICIMG_PREVIEW)
 			img_type = WICIMG_FRAME;
 
+		//背景色指定時は 32bppBGRA で取得して合成
+		bool alpha_bg = (trans_bg!=Graphics::clNone);
+		WICPixelFormatGUID pix_fmt = (alpha_bg)? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat24bppBGR;
+
 		for (int i=0; i<3; i++) {
 			HRESULT res = S_FALSE;
 
@@ -189,17 +334,17 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 				switch (img_type) {
 				case WICIMG_THUMBNAIL:
 					if (FAILED(converter->Initialize(thumbnail,
-						GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
+						pix_fmt, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 							Abort();
 					break;
 				case WICIMG_PREVIEW:
 					if (FAILED(converter->Initialize(preview,
-						GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
+						pix_fmt, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 							Abort();
 					break;
 				default:
 					if (FAILED(converter->Initialize(frame,
-						GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
+						pix_fmt, WICBitmapDitherTypeNone, NULL, 0.0f, WICBitmapPaletteTypeCustom)))
 							Abort();
 				}
 				break;
@@ -213,7 +358,10 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 			}
 		}
 
-		copy_WicSourceToBitmap(converter, o_bmp);
+		if(alpha_bg)
+			copy_WicSourceToBitmapBg(converter, o_bmp, trans_bg);
+		else
+			copy_WicSourceToBitmap(converter, o_bmp);
 		return true;
 	}
 	catch (...) {

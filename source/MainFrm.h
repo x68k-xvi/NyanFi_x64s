@@ -2498,6 +2498,7 @@ private:	// ユーザー宣言
 
 	bool __fastcall ChangeArcFileList(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
 
+	bool __fastcall ChangeSpiArcList(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
 	bool __fastcall ChangeArcFileListEx(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
 	bool __fastcall ChangeAdsList(UnicodeString fnam, int tag);
 	bool __fastcall ChangeFtpFileList(int tag = CurListTag, UnicodeString dnam = EmptyStr, UnicodeString last_nam = EmptyStr);

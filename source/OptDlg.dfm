@@ -4299,6 +4299,66 @@ object OptionDlg: TOptionDlg
         Caption = #12484#12540#12523#12496#12540#12434#12469#12452#12489#12496#12540#19978#12395#34920#31034
         TabOrder = 13
       end
+      object SpiGroupBox: TGroupBox
+        Left = 460
+        Top = 220
+        Width = 434
+        Height = 351
+        Caption = 'Susie '#12503#12521#12464#12452#12531
+        TabOrder = 23
+        DesignSize = (
+          434
+          351)
+        object SusieDirEdit: TLabeledEdit
+          Left = 10
+          Top = 34
+          Width = 379
+          Height = 23
+          Anchors = [akLeft, akTop, akRight]
+          EditLabel.Width = 113
+          EditLabel.Height = 15
+          EditLabel.Caption = #12503#12521#12464#12452#12531#12398#12487#12451#12524#12463#12488#12522
+          TabOrder = 0
+          Text = ''
+        end
+        object RefSusieDirBtn: TButton
+          Left = 391
+          Top = 33
+          Width = 36
+          Height = 22
+          Anchors = [akTop, akRight]
+          Caption = '...'
+          TabOrder = 1
+          OnClick = RefSusieDirBtnClick
+        end
+        object SpiListBox: TListBox
+          Left = 10
+          Top = 96
+          Width = 414
+          Height = 214
+          Style = lbOwnerDrawFixed
+          Anchors = [akLeft, akTop, akRight, akBottom]
+          TabOrder = 3
+          OnDrawItem = OptListBoxDrawItem
+        end
+        object SpiConfigBtn: TButton
+          Left = 345
+          Top = 319
+          Width = 79
+          Height = 24
+          Action = ConfigSpiAction
+          Anchors = [akRight, akBottom]
+          TabOrder = 4
+        end
+        object UseSpiFirstCheckBox: TCheckBox
+          Left = 15
+          Top = 63
+          Width = 370
+          Height = 17
+          Caption = 'Susie '#12503#12521#12464#12452#12531#12434' WIC '#12424#12426#12418#20778#20808#30340#12395#20351#29992#12377#12427
+          TabOrder = 2
+        end
+      end
     end
     object EditorSheet: TTabSheet
       HelpContext = 12
@@ -7291,6 +7351,11 @@ object OptionDlg: TOptionDlg
       Caption = #21066#38500
       OnExecute = DelDrvActionExecute
       OnUpdate = DelDrvActionUpdate
+    end
+    object ConfigSpiAction: TAction
+      Caption = #35373#23450
+      OnExecute = ConfigSpiActionExecute
+      OnUpdate = ConfigSpiActionUpdate
     end
     object AddStdCmdAction: TAction
       Caption = #36861#21152

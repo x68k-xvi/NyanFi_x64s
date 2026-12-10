@@ -746,6 +746,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 	AnimateGifCheckBox->Tag 	= (NativeInt)&AnimateGif;
 	ThumbScrCheckBox->Tag		= (NativeInt)&ShowThumbScroll;
 	MarkImgCheckBox->Tag		= (NativeInt)&MarkImgClose;
+	UseSpiFirstCheckBox->Tag	= (NativeInt)&UseSpiFirst;
 	SureCopyCheckBox->Tag		= (NativeInt)&SureCopy;
 	SureMoveCheckBox->Tag		= (NativeInt)&SureMove;
 	SureDeleteCheckBox->Tag 	= (NativeInt)&SureDelete;
@@ -978,6 +979,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	//タグを用いない設定
 	TempDirEdit->Text	 = TempPath;
 	MigemoDirEdit->Text  = MigemoPath;
+	SusieDirEdit->Text	 = SpiDir;
 	LimitTxtEdit->Text	 = ViewTxtLimitSize/1024;
 	LimitBinEdit->Text	 = ViewBinLimitSize/1048576;
 	IniWinLeftEdit->Text = IniWinLeft;
@@ -1063,6 +1065,8 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	IniSeaShiftCheckBox->Checked  = ContainsText(IniSeaShift, KeyStr_Shift);
 	IniSeaCtrlCheckBox->Checked   = ContainsText(IniSeaShift, KeyStr_Ctrl);
 	IniSeaAltCheckBox->Checked	  = ContainsText(IniSeaShift, KeyStr_Alt);
+
+	UpdateSpiListBox();
 
 	//イベント
 	EventListBox->Clear();
@@ -1159,6 +1163,7 @@ void __fastcall TOptionDlg::InitializeOptListBox()
 	set_ListBoxItemHi(TimColListBox);
 	set_ListBoxItemHi(ExtColListBox);
 	set_ListBoxItemHi(TagColListBox);
+	set_ListBoxItemHi(SpiListBox);
 	set_ListBoxItemHi(EtcEditorListBox, NULL, true);
 	set_ListBoxItemHi(AssociateListBox, NULL, true);
 	set_ListBoxItemHi(ExtMenuListBox,   NULL, true);
@@ -2192,6 +2197,58 @@ void __fastcall TOptionDlg::OptListBoxKeyDown(TObject *Sender, WORD &Key, TShift
 }
 
 //---------------------------------------------------------------------------
+//Susie プラグインのディレクトリを参照
+//---------------------------------------------------------------------------
+void __fastcall TOptionDlg::RefSusieDirBtnClick(TObject *Sender)
+{
+	UnicodeString dnam = ExePath;
+	if (UserModule->SelectDirEx(L"Susie プラグイン", dnam, true)) {
+		SusieDirEdit->Text = dnam;
+		auto spi = std::make_unique<SpiUnit>(to_absolute_name(SusieDirEdit->Text));
+		delete SPI;
+		SPI = spi.release();
+		UpdateSpiListBox();
+	}
+}
+//---------------------------------------------------------------------------
+//Susie プラグイン一覧を更新
+//---------------------------------------------------------------------------
+void __fastcall TOptionDlg::UpdateSpiListBox()
+{
+	SpiListBox->Clear();
+	for (int i=0; i<SPI->PlgList->Count; i++) {
+		spi_info *sp = SPI->PlgList->Items[i];
+		SpiListBox->Items->Add(
+			UnicodeString().sprintf(L"%s \t[%s] %s",
+				ExtractFileName(sp->FileName).c_str(),
+					sp->VerType.c_str(), sp->FileType.c_str()));
+	}
+}
+//---------------------------------------------------------------------------
+//Susie プラグインの設定
+//---------------------------------------------------------------------------
+void __fastcall TOptionDlg::ConfigSpiActionExecute(TObject *Sender)
+{
+	int idx = SpiListBox->ItemIndex;
+	if (idx!=-1) {
+		spi_info *sp = SPI->PlgList->Items[idx];
+		if (sp->ConfigurationDlg) sp->ConfigurationDlg(this->Handle, 1);
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TOptionDlg::ConfigSpiActionUpdate(TObject *Sender)
+{
+	int idx = SpiListBox->ItemIndex;
+	if (idx!=-1) {
+		spi_info *sp = SPI->PlgList->Items[idx];
+		((TAction*)Sender)->Enabled = (sp->ConfigurationDlg!=NULL);
+	}
+	else {
+		((TAction*)Sender)->Enabled = false;
+	}
+}
+
+//---------------------------------------------------------------------------
 //その他のエディタの追加
 //---------------------------------------------------------------------------
 void __fastcall TOptionDlg::AddEtcEditorActionExecute(TObject *Sender)
@@ -2891,8 +2948,21 @@ void __fastcall TOptionDlg::OptListBoxDrawItem(TWinControl *Control, int Index,
 	int yp = Rect.Top + (Rect.Height() - cv->TextHeight(L"Q"))/2;
 	UnicodeString lbuf = lp->Items->Strings[Index];
 	bool brk = false;
+	//Susie プラグイン
+	if (lp==SpiListBox) {
+		int w_x = 0;
+		for (int i=0; i<lp->Count; i++)
+			w_x = std::max(cv->TextWidth(get_pre_tab(lp->Items->Strings[i])), w_x);
+		cv->TextOut(xp, yp, split_pre_tab(lbuf));
+		cv->TextOut(xp + w_x + 20, yp, lbuf);
+		if (Index>0) {
+			UnicodeString vt   = lbuf.SubString(1, 4);
+			UnicodeString u_vt = get_post_tab(lp->Items->Strings[Index - 1]).SubString(1, 4);
+			brk = !SameText(vt, u_vt);
+		}
+	}
 	//イベント
-	if (lp==EventListBox) {
+	else if (lp==EventListBox) {
 		UnicodeString tmp = split_pre_tab(lbuf);
 		brk = remove_top_s(tmp, L'|');
 		cv->TextOut(xp, yp, tmp);
@@ -4540,6 +4610,20 @@ void __fastcall TOptionDlg::OkActionExecute(TObject *Sender)
 		AddLog(tmp.sprintf(L"  LOAD migemo.dll   %s", usr_Migemo->DictReady? L"OK" : L"NONE"));
 	}
 	usr_Migemo->MinLength = IncSeaMigemoMin;
+
+	//Susie プラグインの再初期化
+	if (!SameText(SpiDir, SusieDirEdit->Text)) {
+		UnicodeString spi_dir = to_path_name(SusieDirEdit->Text);
+		auto spi = std::make_unique<SpiUnit>(to_absolute_name(spi_dir));
+		delete SPI;
+		SPI = spi.release();
+		SpiDir = spi_dir;
+		for (int i=0; i<SPI->PlgList->Count; i++) {
+			spi_info *sp = SPI->PlgList->Items[i];
+			AddLog(tmp.sprintf(L"  LOAD %-12s %s",
+				ExtractFileName(sp->FileName).c_str(), sp->FileType.c_str()));
+		}
+	}
 
 	//7z.dll対応拡張子
 	usr_ARC->FExt7zDll = FExt7zDll;

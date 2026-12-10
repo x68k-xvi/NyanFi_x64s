@@ -1,0 +1,656 @@
+﻿//----------------------------------------------------------------------//
+// Susie 64bit Plug-in (SPH) 操作クラス									//
+//   NyanFi 15.66 32bit版 spiunit.cpp をベースに SPH 対応へ改変			//
+//   ・*.SPH を読み込む												//
+//   ・W 系 API を優先的に使用 (ANSI 変換層を廃止)						//
+//   ・x64 でのポインタ切り詰めを修正									//
+//----------------------------------------------------------------------//
+#include "usr_str.h"
+#include "usr_file_ex.h"
+#include "usr_shell.h"
+#include "usr_arc.h"
+#include "spiunit.h"
+
+//---------------------------------------------------------------------------
+#pragma package(smart_init)
+
+//---------------------------------------------------------------------------
+__fastcall TSpiList::TSpiList(): TList()
+{
+}
+
+//---------------------------------------------------------------------------
+//PEのインポートテーブルから依存DLL名を取得し、所在を調べる
+//---------------------------------------------------------------------------
+static UnicodeString ImportList(UnicodeString fnam)
+{
+	UnicodeString ret;
+	HANDLE hf = INVALID_HANDLE_VALUE, hm = NULL;
+	LPVOID base = NULL;
+	try {
+		hf = ::CreateFile(fnam.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL,
+						  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (hf==INVALID_HANDLE_VALUE) return L"(読み込めません)";
+		hm = ::CreateFileMapping(hf, NULL, PAGE_READONLY, 0, 0, NULL);
+		if (!hm) return L"(マップできません)";
+		base = ::MapViewOfFile(hm, FILE_MAP_READ, 0, 0, 0);
+		if (!base) return L"(マップできません)";
+
+		PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)base;
+		if (dos->e_magic != IMAGE_DOS_SIGNATURE) return L"(PEではありません)";
+		PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)((BYTE*)base + dos->e_lfanew);
+		if (nt->Signature != IMAGE_NT_SIGNATURE) return L"(PEではありません)";
+
+		DWORD rva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+		if (!rva) return L"(インポートなし)";
+
+		//RVA -> ファイルオフセット
+		PIMAGE_SECTION_HEADER sec = IMAGE_FIRST_SECTION(nt);
+		int nsec = nt->FileHeader.NumberOfSections;
+		DWORD off = 0;
+		for (int i=0; i<nsec; i++) {
+			if (rva>=sec[i].VirtualAddress && rva<sec[i].VirtualAddress + sec[i].Misc.VirtualSize) {
+				off = rva - sec[i].VirtualAddress + sec[i].PointerToRawData;
+				break;
+			}
+		}
+		if (!off) return L"(解析できません)";
+
+		PIMAGE_IMPORT_DESCRIPTOR imp = (PIMAGE_IMPORT_DESCRIPTOR)((BYTE*)base + off);
+		for (int i=0; imp[i].Name; i++) {
+			DWORD nrva = imp[i].Name, noff = 0;
+			for (int j=0; j<nsec; j++) {
+				if (nrva>=sec[j].VirtualAddress && nrva<sec[j].VirtualAddress + sec[j].Misc.VirtualSize) {
+					noff = nrva - sec[j].VirtualAddress + sec[j].PointerToRawData;
+					break;
+				}
+			}
+			if (!noff) continue;
+			UnicodeString dnam = UnicodeString(AnsiString((char*)base + noff));
+			HMODULE h = ::LoadLibraryEx(dnam.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+			ret += dnam + (h? L"[OK] " : L"[NG] ");
+			if (h) ::FreeLibrary(h);
+		}
+	}
+	catch(...) {
+		ret += L"(例外)";
+	}
+	if (base) ::UnmapViewOfFile(base);
+	if (hm) ::CloseHandle(hm);
+	if (hf!=INVALID_HANDLE_VALUE) ::CloseHandle(hf);
+	return ret;
+}
+
+//---------------------------------------------------------------------------
+//プラグインを読み込む
+//---------------------------------------------------------------------------
+SpiUnit::SpiUnit(UnicodeString spidir)
+{
+	PlgList = new TSpiList();
+	LoadLog = new TStringList();
+
+	if (spidir.IsEmpty()) {
+		LoadLog->Add(L"SpiDir が空です");
+		return;
+	}
+
+	try {
+		UnicodeString tmp;
+
+		SpiDir = IncludeTrailingPathDelimiter(spidir);
+		LoadLog->Add(L"dir : " + SpiDir);
+		if (!DirectoryExists(SpiDir)) {
+			LoadLog->Add(L"  ディレクトリが存在しません");
+			return;
+		}
+
+		//拡張子の判定は自前で行う (マスクの大文字小文字の扱いを回避)
+		TSearchOption opt = TSearchOption::soTopDirectoryOnly;
+		TStringDynArray all = TDirectory::GetFiles(SpiDir, L"*.*", opt);
+		tmp.sprintf(L"  ファイル数 %d", (int)all.Length);
+		LoadLog->Add(tmp);
+
+		for (int i=0; i<all.Length; ++i) {
+			UnicodeString dllnam = all[i];
+			if (!SameText(ExtractFileExt(dllnam), L".sph")) continue;
+
+			LoadLog->Add(L"--- " + ExtractFileName(dllnam));
+
+			//プラグイン自身のディレクトリを検索パスに含めて読み込む
+			//(依存DLLが SpiDir に置かれている場合に必要)
+			HMODULE handle = ::LoadLibraryEx(dllnam.c_str(), NULL,
+											 LOAD_WITH_ALTERED_SEARCH_PATH);
+			if (!handle) {
+				DWORD le = ::GetLastError();
+				tmp.sprintf(L"  LoadLibraryEx 失敗 GetLastError=%d", (int)le);
+				LoadLog->Add(tmp);
+				if (le==ERROR_MOD_NOT_FOUND) {
+					LoadLog->Add(L"    依存DLLが見つかりません");
+					LoadLog->Add(L"    " + ImportList(dllnam));
+				}
+				else if (le==ERROR_BAD_EXE_FORMAT) {
+					LoadLog->Add(L"    32bit DLL の可能性があります");
+				}
+				//従来の検索パスでも試す
+				handle = ::LoadLibrary(dllnam.c_str());
+				if (!handle) continue;
+				LoadLog->Add(L"  (通常の LoadLibrary では成功)");
+			}
+
+			spi_info *sp = new spi_info;
+			sp->is_Arc  = false;
+			sp->hDLL    = handle;
+			sp->GetPluginInfo    = (SPI_GetPluginInfo)   ::GetProcAddress(handle, "GetPluginInfo");
+			sp->GetPluginInfoW   = (SPI_GetPluginInfoW)  ::GetProcAddress(handle, "GetPluginInfoW");
+			sp->IsSupported      = (SPI_IsSupported)     ::GetProcAddress(handle, "IsSupported");
+			sp->IsSupportedW     = (SPI_IsSupportedW)    ::GetProcAddress(handle, "IsSupportedW");
+			sp->GetPictureInfo   = (SPI_GetPictureInfo)  ::GetProcAddress(handle, "GetPictureInfo");
+			sp->GetPictureInfoW  = (SPI_GetPictureInfoW) ::GetProcAddress(handle, "GetPictureInfoW");
+			sp->GetPicture       = (SPI_GetPicture)      ::GetProcAddress(handle, "GetPicture");
+			sp->GetPictureW      = (SPI_GetPictureW)     ::GetProcAddress(handle, "GetPictureW");
+			sp->ConfigurationDlg = (SPI_ConfigurationDlg)::GetProcAddress(handle, "ConfigurationDlg");
+			sp->GetArchiveInfo   = (SPI_GetArchiveInfo)  ::GetProcAddress(handle, "GetArchiveInfo");
+			sp->GetArchiveInfoW  = (SPI_GetArchiveInfoW) ::GetProcAddress(handle, "GetArchiveInfoW");
+			sp->GetFileInfo      = (SPI_GetFileInfo)     ::GetProcAddress(handle, "GetFileInfo");
+			sp->GetFileInfoW     = (SPI_GetFileInfoW)    ::GetProcAddress(handle, "GetFileInfoW");
+			sp->GetFile          = (SPI_GetFile)         ::GetProcAddress(handle, "GetFile");
+			sp->GetFileW         = (SPI_GetFileW)        ::GetProcAddress(handle, "GetFileW");
+
+			UnicodeString ex;
+			if (sp->GetPluginInfoW)  ex += L"GetPluginInfoW ";
+			if (sp->GetPluginInfo)   ex += L"GetPluginInfo ";
+			if (sp->IsSupportedW)    ex += L"IsSupportedW ";
+			if (sp->IsSupported)     ex += L"IsSupported ";
+			if (sp->GetArchiveInfoW) ex += L"GetArchiveInfoW ";
+			if (sp->GetArchiveInfo)  ex += L"GetArchiveInfo ";
+			if (sp->GetFileInfoW)    ex += L"GetFileInfoW ";
+			if (sp->GetFileW)        ex += L"GetFileW ";
+			if (sp->GetPictureW)     ex += L"GetPictureW ";
+			if (sp->GetPicture)      ex += L"GetPicture ";
+			LoadLog->Add(L"  export: " + ex);
+
+			//---- 各種情報を取得 ----------------------------------------
+			//	buflen の単位 (文字数/バイト数) が仕様上あいまいなため
+			//	十分大きい値を渡し、戻り値ではなく書き込まれた内容で判定する
+			UnicodeString istr[4];
+			for (int k=0; k<4; k++) {
+				int rw = -1, ra = -1;
+				if (sp->GetPluginInfoW) {
+					wchar_t wbuf[512];
+					::ZeroMemory(wbuf, sizeof(wbuf));
+					rw = (*sp->GetPluginInfoW)(k, wbuf, 256);
+					if (wbuf[0]) istr[k] = UnicodeString(wbuf);
+				}
+				if (istr[k].IsEmpty() && sp->GetPluginInfo) {
+					char abuf[512];
+					::ZeroMemory(abuf, sizeof(abuf));
+					ra = (*sp->GetPluginInfo)(k, abuf, 256);
+					if (abuf[0]) istr[k] = UnicodeString(AnsiString(abuf));
+				}
+				tmp.sprintf(L"  info[%d] W=%d A=%d \"%s\"", k, rw, ra, istr[k].c_str());
+				LoadLog->Add(tmp);
+			}
+
+			UnicodeString vt = istr[0];
+			bool ok = false;
+
+			if (vt.Length()>=4) {
+				sp->FileName = dllnam;
+				sp->VerType  = vt.SubString(1, 4);
+				sp->FileInfo = istr[1];
+				sp->FileExt  = istr[2];
+				sp->FileType = istr[3];
+
+				UnicodeString kind = vt.SubString(3, 2);		//"IN" or "AM"
+
+				//画像型
+				if (SameText(kind, L"IN")) {
+					if (sp->GetPictureW || sp->GetPicture) {
+						sp->is_Arc = false;
+						ok = true;
+					}
+					else LoadLog->Add(L"  却下: 画像型だが GetPicture が無い");
+				}
+				//書庫型
+				else if (SameText(kind, L"AM")) {
+					if ((sp->GetArchiveInfoW || sp->GetArchiveInfo) &&
+						(sp->GetFileW        || sp->GetFile)) {
+						sp->is_Arc = true;
+						//アーカイバDLLが対応している形式は除外
+						TStringDynArray xlst = split_strings_semicolon(sp->FileExt);
+						bool dup = false;
+						for (int j=0; j<xlst.Length; j++) {
+							UnicodeString fext = ReplaceStr(ExtractFileExt(xlst[j]), "*", EmptyStr);
+							if (test_FileExt(fext, FEXT_ZIP FEXT_7Z FEXT_LHA FEXT_CAB FEXT_TAR FEXT_RAR FEXT_ISO)) {
+								dup = true;
+								LoadLog->Add(L"  却下: アーカイバDLLと重複 " + fext);
+								break;
+							}
+						}
+						ok = !dup;
+					}
+					else LoadLog->Add(L"  却下: 書庫型だが GetArchiveInfo/GetFile が無い");
+				}
+				else {
+					LoadLog->Add(L"  却下: 未知の種別 " + vt);
+				}
+			}
+			else {
+				LoadLog->Add(L"  却下: 種別文字列を取得できない");
+			}
+
+			if (ok) {
+				PlgList->Add(sp);
+				LoadLog->Add(L"  => 登録 " + sp->VerType + L" " + sp->FileExt);
+			}
+			else {
+				::FreeLibrary(handle);
+				delete sp;
+			}
+		}
+
+		tmp.sprintf(L"登録数 %d", PlgList->Count);
+		LoadLog->Add(tmp);
+	}
+	catch(...) {
+		LoadLog->Add(L"例外が発生しました");
+		return;
+	}
+}
+
+//---------------------------------------------------------------------------
+SpiUnit::~SpiUnit()
+{
+	for (int i=0; i<PlgList->Count; i++) {
+		::FreeLibrary(PlgList->Items[i]->hDLL);
+		delete PlgList->Items[i];
+	}
+	delete PlgList;
+	delete LoadLog;
+}
+
+//---------------------------------------------------------------------------
+//対応拡張子かチェック
+//---------------------------------------------------------------------------
+bool SpiUnit::TestFExt(UnicodeString fext, bool is_arc)
+{
+	if (fext.IsEmpty() || SameStr(fext, ".")) return false;
+	if (!StartsStr('.', fext)) fext.Insert(".", 1);
+
+	bool found = false;
+	for (int i=0; i<PlgList->Count; i++) {
+		spi_info *sp = PlgList->Items[i];
+		if (is_arc && !sp->is_Arc) continue;
+		if (!is_arc && sp->is_Arc) continue;
+		if (test_FileExt(fext, ReplaceStr(ReplaceStr(sp->FileExt, "*", EmptyStr), ";", "."))) {
+			found = true; break;
+		}
+	}
+	return found;
+}
+
+//---------------------------------------------------------------------------
+//対応画像拡張子のリストを取得
+//---------------------------------------------------------------------------
+UnicodeString SpiUnit::GetImgFExt()
+{
+	UnicodeString ret_str;
+	for (int i=0; i<PlgList->Count; i++) {
+		spi_info *sp = PlgList->Items[i];
+		if (sp->is_Arc) continue;
+		ret_str += ReplaceStr(ReplaceStr(sp->FileExt, "*", EmptyStr), ";", EmptyStr);
+	}
+	return ret_str;
+}
+
+//---------------------------------------------------------------------------
+//対応するプラグインを探す
+//---------------------------------------------------------------------------
+spi_info* SpiUnit::FindPlugin(UnicodeString fnam, bool is_arc)
+{
+	if (!FileExists(fnam)) return NULL;
+	if (PlgList->Count==0) return NULL;
+
+	UnicodeString fext = ExtractFileExt(fnam);
+	if (fext.IsEmpty() || SameStr(fext, ".")) return NULL;
+
+	spi_info *r_sp = NULL;
+
+	//書庫系はまず拡張子でチェック
+	if (is_arc) {
+		for (int i=0; i<PlgList->Count; i++) {
+			spi_info *sp = PlgList->Items[i];
+			if (sp->is_Arc && ContainsText(sp->FileExt, fext)) {
+				r_sp = sp; break;
+			}
+		}
+		if (r_sp) return r_sp;
+	}
+
+	try {
+		//ファイルの先頭2KBを読み込む
+		std::unique_ptr<TFileStream> fs(new TFileStream(fnam, fmOpenRead | fmShareDenyNone));
+		std::unique_ptr<char[]> fbuf(new char[SPI_CHECKSIZE]);
+		::ZeroMemory(fbuf.get(), SPI_CHECKSIZE);
+		//※32bit版では DWORD にキャストしていたが x64 では切り詰められるため
+		//　必ずポインタ幅で渡すこと
+		DWORD_PTR dw = (DWORD_PTR)(fbuf.get());
+		if (fs->Read(fbuf.get(), SPI_CHECKSIZE)>0) {
+			//プラグインを探す
+			for (int i=0; i<PlgList->Count; i++) {
+				spi_info *sp = PlgList->Items[i];
+				if (is_arc && !sp->is_Arc) continue;
+				if (!is_arc && sp->is_Arc) continue;
+
+				int res;
+				if (sp->IsSupportedW) {
+					res = (*sp->IsSupportedW)(fnam.c_str(), dw);
+				}
+				else {
+					AnsiString anam = AnsiString(fnam);
+					res = (*sp->IsSupported)(anam.c_str(), dw);
+				}
+				if (res != 0) {
+					r_sp = sp; break;
+				}
+			}
+		}
+		return r_sp;
+	}
+	catch(...) {
+		return NULL;
+	}
+}
+
+//---------------------------------------------------------------------------
+//画像のサイズを取得
+//---------------------------------------------------------------------------
+bool SpiUnit::GetImgSize(UnicodeString fnam, unsigned int *w, unsigned int *h)
+{
+	if (!FileExists(fnam) || !w || !h) return false;
+
+	try {
+		spi_info *sp = FindPlugin(fnam);
+		if (!sp) throw Exception(EmptyStr);
+
+		pic_info pinf;
+		::ZeroMemory(&pinf, sizeof(pinf));
+
+		int res;
+		if (sp->GetPictureInfoW) {
+			res = (*sp->GetPictureInfoW)(fnam.c_str(), 0, 0, &pinf);
+		}
+		else if (sp->GetPictureInfo) {
+			AnsiString anam = AnsiString(fnam);
+			res = (*sp->GetPictureInfo)(anam.c_str(), 0, 0, &pinf);
+		}
+		else {
+			throw Exception(EmptyStr);
+		}
+		if (res!=0) throw Exception(EmptyStr);
+
+		*w = (unsigned int)pinf.width;
+		*h = (unsigned int)pinf.height;
+		return true;
+	}
+	catch(...) {
+		return false;
+	}
+}
+
+//---------------------------------------------------------------------------
+//画像をビットマップに読み込む
+//	trans_bg : 透過部分に敷く背景色 (clNone ならアルファを無視)
+//---------------------------------------------------------------------------
+bool SpiUnit::LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp,
+						spi_info *sp, TColor trans_bg)
+{
+	if (PlgList->Count==0) return false;
+
+	HANDLE bmp_inf = NULL, bmp_dat = NULL;
+	bool locked_inf = false, locked_dat = false;
+
+	try {
+		//対応しているプラグインを探す
+		if (!sp) sp = FindPlugin(fnam);
+		if (!sp) Abort();
+
+		int res;
+		if (sp->GetPictureW) {
+			res = (*sp->GetPictureW)(fnam.c_str(), 0, 0, &bmp_inf, &bmp_dat, NULL, 0);
+		}
+		else if (sp->GetPicture) {
+			AnsiString anam = AnsiString(fnam);
+			res = (*sp->GetPicture)(anam.c_str(), 0, 0, &bmp_inf, &bmp_dat, NULL, 0);
+		}
+		else {
+			Abort();
+		}
+		if (res!=0 || !bmp_inf || !bmp_dat) Abort();
+
+		BITMAPINFO *p_inf = (BITMAPINFO*)::LocalLock(bmp_inf);	locked_inf = (p_inf!=NULL);
+		BYTE	   *p_dat = (BYTE*)::LocalLock(bmp_dat);		locked_dat = (p_dat!=NULL);
+		if (!p_inf || !p_dat) Abort();
+
+		BITMAPINFOHEADER *bih = &p_inf->bmiHeader;
+		int  wd  = (int)bih->biWidth;
+		int  hraw = (int)bih->biHeight;
+		int  hi  = (hraw<0)? -hraw : hraw;		//トップダウンDIBは負値
+		bool top_down = (hraw<0);
+		int  bpp = (int)bih->biBitCount;
+		if (wd<=0 || hi<=0) Abort();
+
+		bmp->PixelFormat = pf24bit;
+		bmp->SetSize(wd, hi);
+
+		//---- 32bpp は自前で展開する -----------------------------------
+		//	SetDIBits だとアルファが落ちるか、全面が透過扱いになって
+		//	真っ黒/真っ白になることがある
+		if (bpp==32 && (bih->biCompression==BI_RGB || bih->biCompression==BI_BITFIELDS)) {
+
+			//BI_BITFIELDS の場合はマスクが標準の BGRA 並びかを確認
+			bool std_order = true;
+			if (bih->biCompression==BI_BITFIELDS) {
+				DWORD *msk = (DWORD*)((BYTE*)p_inf + bih->biSize);
+				std_order = (msk[0]==0x00FF0000 && msk[1]==0x0000FF00 && msk[2]==0x000000FF);
+			}
+
+			if (std_order) {
+				size_t stride = (size_t)wd * 4;		//32bppは常に4バイト境界
+
+				//アルファが全て 0 のプラグインが多いので不透明とみなす
+				bool has_alpha = false;
+				for (int y=0; y<hi && !has_alpha; y++) {
+					BYTE *s = p_dat + (size_t)y * stride + 3;
+					for (int x=0; x<wd; x++, s+=4) {
+						if (*s) { has_alpha = true; break; }
+					}
+				}
+
+				BYTE bg_b=0, bg_g=0, bg_r=0;
+				bool use_bg = (has_alpha && trans_bg!=Graphics::clNone);
+				if (use_bg) {
+					COLORREF cr = ::ColorToRGB(trans_bg);
+					bg_r = GetRValue(cr);  bg_g = GetGValue(cr);  bg_b = GetBValue(cr);
+				}
+
+				for (int y=0; y<hi; y++) {
+					//ボトムアップDIBは行順が逆
+					int sy = top_down? y : (hi - 1 - y);
+					BYTE *s = p_dat + (size_t)sy * stride;
+					BYTE *d = (BYTE*)bmp->ScanLine[y];
+					if (!use_bg) {
+						for (int x=0; x<wd; x++, s+=4, d+=3) {
+							d[0] = s[0];  d[1] = s[1];  d[2] = s[2];
+						}
+					}
+					else {
+						for (int x=0; x<wd; x++, s+=4, d+=3) {
+							unsigned a = s[3];
+							if (a==255) {
+								d[0] = s[0];  d[1] = s[1];  d[2] = s[2];
+							}
+							else {
+								unsigned ia = 255 - a;
+								d[0] = (BYTE)((s[0]*a + bg_b*ia) / 255);
+								d[1] = (BYTE)((s[1]*a + bg_g*ia) / 255);
+								d[2] = (BYTE)((s[2]*a + bg_r*ia) / 255);
+							}
+						}
+					}
+				}
+				goto done;
+			}
+		}
+
+		//---- それ以外は DIB をそのまま描画 ----------------------------
+		//	SetDIBits は「DCに選択されているビットマップ」に対しては
+		//	動作が未定義。load_ImageFile は Canvas を掴んでから呼ぶので
+		//	SetDIBitsToDevice で DC に描き込む。トップダウンDIBの扱いも
+		//	こちらが面倒を見てくれる。
+		{
+			int ret = ::SetDIBitsToDevice(bmp->Canvas->Handle,
+							0, 0, wd, hi, 0, 0, 0, hi, p_dat, p_inf, DIB_RGB_COLORS);
+			if (ret<=0) Abort();
+		}
+
+done:
+		::LocalUnlock(bmp_inf);	locked_inf = false;
+		::LocalUnlock(bmp_dat);	locked_dat = false;
+		::LocalFree(bmp_inf);	bmp_inf = NULL;
+		::LocalFree(bmp_dat);	bmp_dat = NULL;
+		return true;
+	}
+	catch(...) {
+		if (locked_inf) ::LocalUnlock(bmp_inf);
+		if (locked_dat) ::LocalUnlock(bmp_dat);
+		if (bmp_inf) ::LocalFree(bmp_inf);
+		if (bmp_dat) ::LocalFree(bmp_dat);
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+//書庫内のファイルを取得
+//---------------------------------------------------------------------------
+bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms)
+{
+	try {
+		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
+
+		AnsiString aarc = AnsiString(arc_file);
+
+		HLOCAL lphInfo = NULL;
+		fileInfo  *pinf  = NULL;
+		fileInfoW *pinfW = NULL;
+		if (sp->GetArchiveInfoW) {
+			if ((*sp->GetArchiveInfoW)(arc_file.c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
+		}
+		else {
+			if ((*sp->GetArchiveInfo)(aarc.c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinf = reinterpret_cast<fileInfo *>(lphInfo);
+		}
+		if (!lphInfo) Abort();
+
+		HANDLE hMem = NULL;
+		for (int f_idx=0; ; f_idx++) {
+			int ret;
+			if (pinfW) {
+				fileInfoW *ipW = &pinfW[f_idx];	if (ipW->method[0]=='\0') break;
+				if (!SameText(fnam, ipW->filename)) continue;
+				ret = (*sp->GetFileW)(arc_file.c_str(), (INT_PTR)ipW->position,
+										(LPWSTR)&hMem, 0x100, NULL, 0);
+			}
+			else {
+				fileInfo *ip = &pinf[f_idx];	if (ip->method[0]=='\0') break;
+				if (!SameText(fnam, UnicodeString(AnsiString(ip->filename)))) continue;
+				ret = (*sp->GetFile)(aarc.c_str(), (INT_PTR)ip->position,
+										(LPSTR)&hMem, 0x100, NULL, 0);
+			}
+			if (ret!=0) Abort();
+
+			if (hMem) {
+				void *bp = ::LocalLock(hMem);
+				SIZE_T sz = ::LocalSize(hMem);
+				if (ms && bp && sz>0) {
+					ms->WriteBuffer(bp, (int)sz);
+					ms->Seek((__int64)0, soFromBeginning);
+				}
+				::LocalUnlock(hMem);
+				::LocalFree(hMem);
+			}
+			break;
+		}
+		return true;
+	}
+	catch(...) {
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir)
+{
+	try {
+		std::unique_ptr<TStringList> f_lst(new TStringList());
+		if (remove_top_AT(fnam)) {
+			f_lst->LoadFromFile(fnam);
+			for (int i=0; i<f_lst->Count; i++)
+				f_lst->Strings[i] = exclude_quot(f_lst->Strings[i]);
+		}
+		else {
+			f_lst->Add(fnam);
+		}
+
+		for (int i=0; i<f_lst->Count; i++) {
+			UnicodeString bnam = f_lst->Strings[i];
+			std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+			if (!UnPack(arc_file, bnam, ms.get())) Abort();
+			ms->SaveToFile(IncludeTrailingPathDelimiter(dst_dir) + bnam);
+		}
+
+		ErrMsg = EmptyStr;
+		return true;
+	}
+	catch(...) {
+		ErrMsg = L"展開に失敗しました";
+		return false;
+	}
+}
+
+//---------------------------------------------------------------------------
+//構造体レイアウト検証用
+//	書庫の先頭数件を文字列化して返す。項目名やサイズが化けている場合は
+//	spiunit.h の SPH_FILEINFO_64BIT を切り替えて再確認すること。
+//---------------------------------------------------------------------------
+UnicodeString SpiUnit::DumpArchiveInfo(UnicodeString arc_file, int max_entry)
+{
+	UnicodeString ret;
+	try {
+		spi_info *sp = FindPlugin(arc_file, true);
+		if (!sp) return "plugin not found";
+
+		ret.cat_sprintf(L"plugin  : %s\r\n", sp->FileName.c_str());
+		ret.cat_sprintf(L"type    : %s\r\n", sp->VerType.c_str());
+		ret.cat_sprintf(L"fileInfoW size = %d\r\n", (int)sizeof(fileInfoW));
+
+		HLOCAL lphInfo = NULL;
+		if (!sp->GetArchiveInfoW) return ret + "GetArchiveInfoW not available";
+		if ((*sp->GetArchiveInfoW)(arc_file.c_str(), 0, 0, &lphInfo)!=0 || !lphInfo)
+			return ret + "GetArchiveInfoW failed";
+
+		fileInfoW *pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
+		for (int i=0; i<max_entry; i++) {
+			fileInfoW *ip = &pinfW[i];
+			if (ip->method[0]=='\0') break;
+			ret.cat_sprintf(L"[%d] name=\"%s\" path=\"%s\" size=%I64u pos=%I64u\r\n",
+				i, ip->filename, ip->path,
+				(unsigned __int64)ip->filesize, (unsigned __int64)ip->position);
+		}
+		::LocalFree(lphInfo);
+	}
+	catch(...) {
+		ret += "exception";
+	}
+	return ret;
+}
+//---------------------------------------------------------------------------

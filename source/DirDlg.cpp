@@ -290,6 +290,7 @@ void __fastcall TRegDirDlg::UpdateSpDirList(bool reload, bool force_update)
 			SpDirList->Add(TempPathA + L"\t一時ディレクトリ");
 			if (!DownloadPath.IsEmpty())	SpDirList->Add(DownloadPath + L"\tダウンロード");
 			if (usr_Migemo->Available)		SpDirList->Add(to_absolute_name(MigemoPath) + L"\tMigemo");
+			if (!SpiDir.IsEmpty())			SpDirList->Add(to_absolute_name(SpiDir) + L"\tSusie プラグイン");
 			if (!CmdGitExe.IsEmpty())		SpDirList->AddObject(CmdGitExe + L"\tgit.exe", (TObject*)SPITM_EXE);
 			if (!CmdGrepExe.IsEmpty())		SpDirList->AddObject(CmdGrepExe + L"\tgrep.exe", (TObject*)SPITM_EXE);
 

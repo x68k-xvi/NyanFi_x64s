@@ -101,6 +101,10 @@ UnicodeString FExt7zDll;
 
 MigemoUnit  *usr_Migemo;
 UnicodeString MigemoPath;
+
+SpiUnit *SPI = nullptr;			//Susieプラグイン
+UnicodeString SpiDir;			//Susieプラグインのディレクトリ
+bool UseSpiFirst;				//Susieプラグインを優先的に使う
 bool LastMigemoMode;
 bool LastMigemoModeF;
 
@@ -1532,6 +1536,7 @@ void InitializeGlobal()
 		{L"X1BtnCmdI=\"\"",						(TObject*)&X1BtnCmdI},
 		{L"X2BtnCmdI=\"\"",						(TObject*)&X2BtnCmdI},
 		{L"MigemoPath=\"\"",					(TObject*)&MigemoPath},
+		{L"SpiDir=\"\"",						(TObject*)&SpiDir},
 		{L"BgImgName=\"\"",						(TObject*)&BgImgName[0]},
 		{L"BgImgName2=\"\"",					(TObject*)&BgImgName[1]},
 		{L"SpImgName=\"\"",						(TObject*)&BgImgName[2]},
@@ -1650,6 +1655,7 @@ void InitializeGlobal()
 		{L"InactiveAdjust=32",			(TObject*)&InactiveAdjust},		//隠し設定
 
 		//Bool (デフォルト値を true または false で指定)
+		{L"UseSpiFirst=false",			(TObject*)&UseSpiFirst},
 		{L"LastMigemoMode=false",		(TObject*)&LastMigemoMode},
 		{L"LastMigemoModeF=false",		(TObject*)&LastMigemoModeF},
 		{L"DivFileListUD=false",		(TObject*)&DivFileListUD},
@@ -2154,6 +2160,8 @@ void InitializeGlobal()
 	usr_ARC->FExt7zDll = FExt7zDll;
 	usr_ARC->fpAddDebugLog = AddDebugLog;
 
+	SPI = new SpiUnit(to_absolute_name(SpiDir));
+
 	usr_Migemo = new MigemoUnit(to_absolute_name(MigemoPath));
 	usr_Migemo->MinLength = IncSeaMigemoMin;
 
@@ -2235,6 +2243,7 @@ void EndGlobal()
 	for (int i=0; i<MAX_BGIMAGE; i++) delete BgImgBuff[i];
 
 	delete usr_Migemo;
+	delete SPI;
 	delete usr_ARC;
 	delete usr_TAG;
 	delete usr_SH;
@@ -4321,7 +4330,7 @@ bool SetTmpFile(
 				tmp_path = lst_stt->arc_TmpList->Strings[0];
 			}
 			//多重アーカイブ
-			else if (test_ArcExt(fp->f_ext)) {
+			else if (test_ArcExt2(fp->f_ext)) {
 				tmp_path = UpdateTempArcList();
 				if (tmp_path.IsEmpty()) Abort();
 			}
@@ -4335,6 +4344,12 @@ bool SetTmpFile(
 
 			if (!not_unpk && !file_exists(tmp_name)) {
 				fp->tmp_name = EmptyStr;
+				//Susie 書庫プラグインで展開
+				if (SPI->TestFExt(get_extension(fp->arc_name), true)) {
+					if (!SPI->UnPack(fp->arc_name, fp->f_name, tmp_path)) Abort();
+					fp->tmp_name = tmp_name;
+					return true;
+				}
 				UnicodeString fnam = fp->f_name;
 				if (contains_Slash(fnam)) fnam = get_tkn_r(fnam, L'/');
 				UnicodeString res_file = make_ResponseFile(fnam, usr_ARC->GetArcType(fp->arc_name, true));
@@ -10140,12 +10155,19 @@ bool test_ArcExt(UnicodeString fext)
 	return test_FileExt(fext, FEXT_ARCHIVE) || (usr_ARC->Use7zDll && test_FileExt(fext, FExt7zDll));
 }
 //---------------------------------------------------------------------------
+//対応アーカイブの拡張子か? (Susie 書庫プラグインを含む)
+//---------------------------------------------------------------------------
+bool test_ArcExt2(UnicodeString fext)
+{
+	return (test_ArcExt(fext) || SPI->TestFExt(fext, true));
+}
+//---------------------------------------------------------------------------
 //利用可能なアーカイブか?
 //---------------------------------------------------------------------------
 bool is_AvailableArc(UnicodeString fnam,
 	bool ex_sw)		//7z.dll対応版のものを含む	(default = false)
 {
-	return (usr_ARC->IsAvailable(fnam, ex_sw));
+	return (usr_ARC->IsAvailable(fnam, ex_sw) || SPI->TestFExt(get_extension(fnam), true));
 }
 
 //---------------------------------------------------------------------------
@@ -10153,7 +10175,7 @@ bool is_AvailableArc(UnicodeString fnam,
 //---------------------------------------------------------------------------
 UnicodeString get_img_fext()
 {
-	return FEXT_WICSTD + WicFextStr;
+	return FEXT_WICSTD + WicFextStr + SPI->GetImgFExt();
 }
 
 //---------------------------------------------------------------------------
@@ -10231,7 +10253,7 @@ bool get_img_size(UnicodeString fnam, unsigned int *wd, unsigned int *hi)
 
 	if (test_PspExt(fext) && get_PspInf(fnam, NULL, wd, hi)) return true;
 
-	bool size_ok = WIC_get_img_size(fnam, wd, hi);
+	bool size_ok = WIC_get_img_size(fnam, wd, hi) || SPI->GetImgSize(fnam, wd, hi);
 
 	if (!size_ok && test_ExifExt(fext)) {
 		auto i_lst = std::make_unique<TStringList>();	//ファイル情報用
@@ -10297,8 +10319,14 @@ int load_ImageFile(
 				o_bmp->Canvas->Draw(0, 0, gif_img.get());
 				res = LOADED_BY_STD;
 			}
-			else if (WIC_load_image(fnam, o_bmp, wic_type)) {
+			else if (UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg)) {
+				res = LOADED_BY_SPI;
+			}
+			else if (WIC_load_image(fnam, o_bmp, wic_type, trans_bg)) {
 				res = test_FileExt(fext, FEXT_WICSTD)? LOADED_BY_STD : LOADED_BY_WIC;
+			}
+			else if (!UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg)) {
+				res = LOADED_BY_SPI;
 			}
 		}
 		catch (...) {

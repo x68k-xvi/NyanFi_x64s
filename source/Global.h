@@ -22,6 +22,7 @@
 #include "usr_scrpanel.h"
 #include "usr_highlight.h"
 #include "usr_tag.h"
+#include "spiunit.h"
 #include "htmconv.h"
 #include "UIniFile.h"
 #include "UserFunc.h"
@@ -219,6 +220,7 @@ extern  FUNC_GetFontResourceInfo	lpfGetFontResourceInfo;
 //load_ImageFile の戻り値
 #define LOADED_BY_STD	1		//!< WIC標準
 #define LOADED_BY_WIC	2		//!< WICその他
+#define LOADED_BY_SPI	3		//!< Susie プラグイン
 
 //---------------------------------------------------------------------------
 enum SeaOpt {soMigemo, soRegEx, soAndOr, soFuzzy, soCaseSens, soWord, soBytes, soFromPos,
@@ -320,6 +322,10 @@ extern MigemoUnit  *usr_Migemo;				//!< Migemo 処理ユニット
 extern UnicodeString MigemoPath;			//!< Migemo ディレクトリ
 extern bool LastMigemoMode;
 extern bool LastMigemoModeF;
+
+extern SpiUnit *SPI;						//!< Susie プラグイン処理ユニット
+extern UnicodeString SpiDir;				//!< Susie プラグインのディレクトリ
+extern bool UseSpiFirst;					//!< Susie プラグインを優先的に使う
 
 extern int  WicScaleOpt;			//!< WICの縮小・拡大アルゴリズム
 extern UnicodeString WicFextStr;	//!< WICが対応している拡張子
@@ -2594,6 +2600,7 @@ bool is_ViewableFext(UnicodeString fext);	//!< ビューアで表示可能か(�
 bool is_Viewable(file_rec *fp);
 bool is_ExtractIcon(file_rec *fp);			//!< アイコン抽出可能か？
 bool test_ArcExt(UnicodeString fext);		//!< アーカイバの対応拡張子か？
+bool test_ArcExt2(UnicodeString fext);		//!< 対応アーカイブの拡張子か？(Susie含む)
 bool is_AvailableArc(UnicodeString fnam, bool ex_sw = false);	//!< 利用可能なアーカイブか？
 
 bool test_TxtFile(UnicodeString fnam);		//!< テキストファイルか？

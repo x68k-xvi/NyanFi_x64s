@@ -54,6 +54,17 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *AddMenuAction;
 	TAction *AddPrtDirAction;
 	TAction *AddStdCmdAction;
+	TAction *ConfigSpiAction;
+	TButton *RefSusieDirBtn;
+	TButton *SpiConfigBtn;
+	TCheckBox *UseSpiFirstCheckBox;
+	TGroupBox *SpiGroupBox;
+	TLabeledEdit *SusieDirEdit;
+	TListBox *SpiListBox;
+	void __fastcall RefSusieDirBtnClick(TObject *Sender);
+	void __fastcall ConfigSpiActionExecute(TObject *Sender);
+	void __fastcall ConfigSpiActionUpdate(TObject *Sender);
+	void __fastcall UpdateSpiListBox();
 	TAction *AddToolAction;
 	TAction *ChgAssoAction;
 	TAction *ChgDrvAction;

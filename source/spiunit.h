@@ -1,0 +1,181 @@
+﻿//----------------------------------------------------------------------//
+// Susie 64bit Plug-in (SPH) 操作クラス									//
+//   NyanFi 15.66 32bit版 spiunit.h をベースに SPH 対応へ改変			//
+//----------------------------------------------------------------------//
+#ifndef SpiUnitH
+#define SpiUnitH
+
+//---------------------------------------------------------------------------
+#include <time.h>
+
+//---------------------------------------------------------------------------
+#define SPI_CHECKSIZE	2048
+#define SPH_FILE_MASK	L"*.SPH"
+
+//---------------------------------------------------------------------------
+//【要検証】fileInfo のメンバ幅
+//	SPH 仕様では position/compsize/filesize が 64bit 幅に拡張されている前提で
+//	定義している。実機で項目名やサイズが化ける場合は次の define を無効にして
+//	32bit 幅（SPI と同一レイアウト）で試すこと。
+//	判定は SpiUnit::DumpArchiveInfo() の出力で行える。
+//---------------------------------------------------------------------------
+#define SPH_FILEINFO_64BIT
+
+#if defined(SPH_FILEINFO_64BIT)
+  typedef unsigned __int64	sph_uint;
+  typedef __int64			sph_int;
+#else
+  typedef unsigned long		sph_uint;
+  typedef long				sph_int;
+#endif
+
+//---------------------------------------------------------------------------
+#pragma pack(push, 1)
+//---------------------------------------------------------------------------
+typedef struct pic_info {
+	sph_int  left, top;
+	sph_int  width;
+	sph_int  height;
+	WORD	 x_density;
+	WORD	 y_density;
+	short	 color;
+	HLOCAL	 info;
+} pic_info;
+
+//---------------------------------------------------------------------------
+typedef struct fileInfo
+{
+	unsigned char method[8];	//圧縮法
+	sph_uint position;			//ファイル上での位置
+	sph_uint compsize;			//圧縮されたサイズ
+	sph_uint filesize;			//元のファイルサイズ
+	time_t	 timestamp;			//更新日時
+	char	 path[200];			//相対パス
+	char	 filename[200];		//ファイルネーム
+	unsigned long crc;			//CRC
+} fileInfo;
+//---------------------------------------------------------------------------
+typedef struct fileInfoW
+{
+	unsigned char method[8];	//圧縮法
+	sph_uint position;			//ファイル上での位置
+	sph_uint compsize;			//圧縮されたサイズ
+	sph_uint filesize;			//元のファイルサイズ
+	time_t	 timestamp;			//更新日時
+	wchar_t  path[200];			//相対パス
+	wchar_t  filename[200];		//ファイルネーム
+	unsigned long crc;			//CRC
+} fileInfoW;
+//---------------------------------------------------------------------------
+#pragma pack(pop)
+
+//---------------------------------------------------------------------------
+//	x64 では第2引数・コールバックの lData をポインタ幅にする必要がある。
+//	32bit 版の long / DWORD のままだと切り詰められて動作しない。
+//---------------------------------------------------------------------------
+typedef int (CALLBACK *SPI_PROGRESS)(int, int, LONG_PTR);
+
+typedef int (__stdcall *SPI_GetPluginInfo)(int infono, LPSTR buf, int buflen);
+typedef int (__stdcall *SPI_GetPluginInfoW)(int infono, LPWSTR buf, int buflen);
+
+typedef int (__stdcall *SPI_IsSupported)(LPCSTR filename, DWORD_PTR dw);
+typedef int (__stdcall *SPI_IsSupportedW)(LPCWSTR filename, DWORD_PTR dw);
+
+typedef int (__stdcall *SPI_GetPictureInfo)(LPCSTR buf, INT_PTR len,
+					unsigned int flag, struct pic_info *lpInfo);
+typedef int (__stdcall *SPI_GetPictureInfoW)(LPCWSTR buf, INT_PTR len,
+					unsigned int flag, struct pic_info *lpInfo);
+
+typedef int (__stdcall *SPI_GetPicture)(LPCSTR buf, INT_PTR len, unsigned int flag,
+					HANDLE *pHBInfo, HANDLE *pHBm, SPI_PROGRESS lpPrgressCallback, LONG_PTR lData);
+typedef int (__stdcall *SPI_GetPictureW)(LPCWSTR buf, INT_PTR len, unsigned int flag,
+					HANDLE *pHBInfo, HANDLE *pHBm, SPI_PROGRESS lpPrgressCallback, LONG_PTR lData);
+
+typedef int (__stdcall *SPI_ConfigurationDlg)(HWND hWnd, int function);
+
+typedef int (__stdcall *SPI_GetArchiveInfo)(LPCSTR buf, INT_PTR len, unsigned int flag, HLOCAL *lphInf);
+typedef int (__stdcall *SPI_GetArchiveInfoW)(LPCWSTR buf, INT_PTR len, unsigned int flag, HLOCAL *lphInf);
+typedef int (__stdcall *SPI_GetFileInfo)(LPCSTR buf, INT_PTR len, LPCSTR filename,
+					unsigned int flag, fileInfo *lpInfo);
+typedef int (__stdcall *SPI_GetFileInfoW)(LPCWSTR buf, INT_PTR len, LPCWSTR filename,
+					unsigned int flag, fileInfoW *lpInfo);
+typedef int (__stdcall *SPI_GetFile)(LPCSTR src, INT_PTR len, LPSTR dest, unsigned int flag,
+					SPI_PROGRESS prgressCallback, LONG_PTR lData);
+typedef int (__stdcall *SPI_GetFileW)(LPCWSTR src, INT_PTR len, LPWSTR dest, unsigned int flag,
+					SPI_PROGRESS prgressCallback, LONG_PTR lData);
+
+//---------------------------------------------------------------------------
+struct spi_info {
+	HMODULE hDLL;
+	SPI_GetPluginInfo		GetPluginInfo;
+	SPI_GetPluginInfoW		GetPluginInfoW;
+	SPI_IsSupported			IsSupported;
+	SPI_IsSupportedW		IsSupportedW;
+	SPI_GetPictureInfo		GetPictureInfo;
+	SPI_GetPictureInfoW		GetPictureInfoW;
+	SPI_GetPicture	 		GetPicture;
+	SPI_GetPictureW	 		GetPictureW;
+	SPI_ConfigurationDlg	ConfigurationDlg;
+
+	SPI_GetArchiveInfo		GetArchiveInfo;
+	SPI_GetArchiveInfoW		GetArchiveInfoW;
+	SPI_GetFileInfo			GetFileInfo;
+	SPI_GetFileInfoW		GetFileInfoW;
+	SPI_GetFile				GetFile;
+	SPI_GetFileW			GetFileW;
+
+	bool is_Arc;
+	UnicodeString VerType;	//"00IN" or "00AM"
+	UnicodeString FileName;
+	UnicodeString FileInfo;
+	UnicodeString FileExt;
+	UnicodeString FileType;
+};
+
+//---------------------------------------------------------------------------
+//SPIリスト (TList から継承)
+//---------------------------------------------------------------------------
+class TSpiList : public TList
+{
+private:
+	spi_info * __fastcall Get(int Index)
+	{
+		return (spi_info*)(TList::Get(Index));
+	}
+	void __fastcall Put(int Index, spi_info *Item)
+	{
+		TList::Put(Index, Item);
+	}
+
+public:
+	__fastcall TSpiList();
+	__property spi_info * Items[int Index] = {read=Get, write=Put};
+};
+
+//---------------------------------------------------------------------------
+class SpiUnit
+{
+public:
+	UnicodeString SpiDir;
+	TSpiList *PlgList;
+	UnicodeString ErrMsg;
+	TStringList *LoadLog;		//読み込み診断ログ
+
+	SpiUnit(UnicodeString spidir);
+	~SpiUnit();
+
+	bool TestFExt(UnicodeString fext, bool is_arc = false);
+	UnicodeString GetImgFExt();
+	bool GetImgSize(UnicodeString fnam, unsigned int *w, unsigned int *h);
+	spi_info* FindPlugin(UnicodeString fnam, bool is_arc = false);
+	bool LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp, spi_info *sp = NULL,
+				   TColor trans_bg = Graphics::clNone);
+
+	bool UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms);
+	bool UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir);
+
+	//構造体レイアウト検証用 (書庫の内容を文字列化して返す)
+	UnicodeString DumpArchiveInfo(UnicodeString arc_file, int max_entry = 8);
+};
+//---------------------------------------------------------------------------
+#endif

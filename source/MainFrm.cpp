@@ -95,6 +95,7 @@
 #include "GraphFrm.h"
 #include "DuplDlg.h"
 #include "FindKey.h"
+#include "scope_guard.h"
 
 #pragma link "IdAllFTPListParsers"
 #ifdef _WIN64
@@ -483,6 +484,14 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 			}
 		}
 		if (cnt>0) get_DriveInfoList();
+	}
+
+	//Susie プラグイン情報
+	for (int i=0; i<SPI->PlgList->Count; i++) {
+		spi_info *sp = SPI->PlgList->Items[i];
+		UnicodeString tmp = make_LogHdr(L"LOAD", ExtractFileName(sp->FileName), false, 12);
+		tmp.cat_sprintf(L" %s %s", sp->VerType.c_str(), sp->FileExt.c_str());
+		AddInitialLog(tmp);
 	}
 
 	//アーカイバDLL情報
@@ -10144,10 +10153,127 @@ bool __fastcall TNyanFiForm::ChangeArcFileList(UnicodeString anam, UnicodeString
 }
 
 //---------------------------------------------------------------------------
+//Susie 書庫プラグインでファイルリストを更新
+//---------------------------------------------------------------------------
+bool __fastcall TNyanFiForm::ChangeSpiArcList(UnicodeString anam, UnicodeString dnam, int tag,
+	UnicodeString last_nam)
+{
+	if (tag<0 || tag>=MAX_FILELIST || !SPI || !FileListBox[tag] || !ArcFileList[tag]) return false;
+	flist_stt *lst_stt = &ListStt[tag];
+	cursor_HourGlass();
+
+	try {
+		spi_info *sp = SPI->FindPlugin(anam, true);	if (!sp) Abort();
+		TListBox *lp = FileListBox[tag];
+		int last_idx = lst_stt->is_Arc? lp->ItemIndex : 0;
+		int last_top = lst_stt->is_Arc? lp->TopIndex : 0;
+		lst_stt->is_Arc  = true;
+		UpdateBgImage();
+
+		TStringList *lst = ArcFileList[tag];
+		clear_FileList(lst);
+		//戻り用
+		file_rec *fp = cre_new_up_rec(tag);
+		try {
+			fp->is_virtual = true;
+			fp->arc_name   = lst_stt->arc_Name;
+			fp->f_time	   = get_file_age(fp->arc_name);
+			lst->AddObject(fp->f_name, (TObject*)fp);
+		}
+		catch (...) {
+			del_file_rec(fp);
+			throw;
+		}
+
+		//一覧を取得
+		AnsiString aarc = AnsiString(anam);
+
+		HLOCAL lphInfo = NULL;
+		fileInfo  *pinf  = NULL;
+		fileInfoW *pinfW = NULL;
+		if (sp->GetArchiveInfoW) {
+			if ((*sp->GetArchiveInfoW)(anam.c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
+		}
+		else {
+			if ((*sp->GetArchiveInfo)(aarc.c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinf = reinterpret_cast<fileInfo *>(lphInfo);
+		}
+		if (!lphInfo) Abort();
+		//プラグインが確保した一覧は呼び出し側で解放する
+		SCOPE_EXIT(
+		::LocalFree(lphInfo);
+		);
+
+		for (int f_idx=0; ; f_idx++) {
+			UnicodeString fnam, pnam;
+			__int64 fsz;
+			time_t  ftm;
+
+			if (pinfW) {
+				fileInfoW *ipW = &pinfW[f_idx];	if (ipW->method[0]=='\0') break;
+				fnam = ipW->filename;
+				pnam = ipW->path;
+				fsz  = (__int64)ipW->filesize;
+				ftm  = (time_t)ipW->timestamp;
+			}
+			else {
+				fileInfo *ip = &pinf[f_idx];	if (ip->method[0]=='\0') break;
+				fnam = UnicodeString(AnsiString(ip->filename));
+				pnam = UnicodeString(AnsiString(ip->path));
+				fsz  = (__int64)ip->filesize;
+				ftm  = (time_t)ip->timestamp;
+			}
+			if (!pnam.IsEmpty()) continue;
+
+			//項目を作成
+			file_rec *fp = cre_new_file_rec();
+			try {
+				fp->tag 	   = tag;
+				fp->is_virtual = true;
+				fp->p_name	   = dnam;
+				fp->f_name	   = dnam + fnam;
+				fp->n_name	   = fnam;
+				fp->arc_name   = lst_stt->arc_Name;
+				fp->r_name.sprintf(L"%s/%s", fp->arc_name.c_str(), fp->f_name.c_str());
+				fp->b_name	   = get_base_name(fp->f_name);
+				fp->f_ext	   = get_extension(fp->f_name);
+				fp->f_size	   = fsz;
+
+				//更新日時
+				if ((int)ftm != 0) {
+					struct tm *f_t = localtime(&ftm);
+					if (f_t) {
+						fp->f_time = TDateTime(f_t->tm_year + 1900, f_t->tm_mon + 1, f_t->tm_mday,
+												f_t->tm_hour, f_t->tm_min, f_t->tm_sec, 0);
+					}
+				}
+
+				lst->AddObject(fp->f_name, (TObject*)fp);
+			}
+			catch (...) {
+				del_file_rec(fp);
+				throw;
+			}
+		}
+
+		ApplySelMask(lst, tag, dnam);
+		AssignFileList(lst, tag, last_nam, last_idx, last_top);
+	}
+	catch (...) {
+		RecoverFileList(tag);
+	}
+
+	cursor_Default();
+	return lst_stt->is_Arc;
+}
+
+//---------------------------------------------------------------------------
 bool __fastcall TNyanFiForm::ChangeArcFileListEx(UnicodeString anam, UnicodeString dnam, int tag,
 	UnicodeString last_nam)
 {
-	return ChangeArcFileList(anam, dnam, tag, last_nam);
+	return (SPI && SPI->TestFExt(get_extension(anam), true))? ChangeSpiArcList(anam, dnam, tag, last_nam)
+															: ChangeArcFileList(anam, dnam, tag, last_nam);
 }
 
 //---------------------------------------------------------------------------
@@ -10956,11 +11082,17 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 		try {
 			//直接指定
 			if (!files.IsEmpty()) {
-				if (!usr_ARC->UnPack(anam, tmp_dir, files, true, !ShowArcCopyProg, true)) err_msg = usr_ARC->ErrMsg;
+				if (SPI->TestFExt(get_extension(anam), true)) {
+					if (!SPI->UnPack(anam, files, tmp_dir)) err_msg = LoadUsrMsg(USTR_FaildTmpUnpack);
+				}
+				else if (!usr_ARC->UnPack(anam, tmp_dir, files, true, !ShowArcCopyProg, true)) err_msg = usr_ARC->ErrMsg;
 			}
 			//レスポンスファイル指定
 			if (!rnam.IsEmpty()) {
-				if (!usr_ARC->UnPack(anam, tmp_dir, add_quot_if_spc(L"@" + rnam), true, !ShowArcCopyProg, true))
+				if (SPI->TestFExt(get_extension(anam), true)) {
+					if (!SPI->UnPack(anam, L"@" + rnam, tmp_dir)) err_msg = LoadUsrMsg(USTR_FaildTmpUnpack);
+				}
+				else if (!usr_ARC->UnPack(anam, tmp_dir, add_quot_if_spc(L"@" + rnam), true, !ShowArcCopyProg, true))
 					err_msg = usr_ARC->ErrMsg;
 			}
 		}
@@ -22973,6 +23105,32 @@ void __fastcall TNyanFiForm::ListNyanFiActionExecute(TObject *Sender)
 				}
 			}
 		}
+	}
+
+	//Susie プラグイン
+	if (SPI->PlgList->Count>0) {
+		i_lst->Add(L"[Susie Plug-in] " + hr_str);
+		for (int i=0; i<SPI->PlgList->Count; i++) {
+			spi_info *sp = SPI->PlgList->Items[i];
+			get_FileNamePathInf(sp->FileName, i_lst, true);
+			add_PropLine(L"種別", sp->VerType + (sp->is_Arc? L" (書庫)" : L" (画像)"), i_lst);
+			add_PropLine(L"名称", sp->FileInfo, i_lst);
+			add_PropLine(L"拡張子", sp->FileExt, i_lst);
+			add_PropLine(L"形式", sp->FileType, i_lst);
+			i_lst->Add(EmptyStr);
+		}
+	}
+	else if (!SpiDir.IsEmpty()) {
+		i_lst->Add(L"[Susie Plug-in] " + hr_str);
+		add_PropLine(L"エラー", L"プラグインを読み込めません", i_lst, LBFLG_ERR_FIF);
+		i_lst->Add(EmptyStr);
+	}
+
+	//Susie 読み込み診断ログ
+	if (!SpiDir.IsEmpty() && SPI->LoadLog->Count>0) {
+		i_lst->Add(L"[Susie 診断ログ] " + hr_str);
+		for (int i=0; i<SPI->LoadLog->Count; i++) i_lst->Add(SPI->LoadLog->Strings[i]);
+		i_lst->Add(EmptyStr);
 	}
 
 	//Migemo
