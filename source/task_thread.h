@@ -294,6 +294,7 @@ public:
 	bool IsSamePath;
 	UnicodeString CopyName;
 	UnicodeString CloneName;
+	UnicodeString CheckedDstPath;	//!< 存在を確認済みのコピー先ディレクトリ
 
 	UnicodeString CmdName;
 

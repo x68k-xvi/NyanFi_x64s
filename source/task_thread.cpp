@@ -654,18 +654,23 @@ void __fastcall TTaskThread::CPY_core(
 
 	UnicodeString msg;
 
-	//コピー先がなければ作成
-	if (!dir_exists(dst_path)) {
-		msg = make_LogHdr(L"CREATE", dst_path, true);
-		SetLastError(NO_ERROR);
-		if (create_ForceDirs(dst_path)) {
-			UnicodeString src_dnam = ExtractFileDir(fnam);
-			dir_CopyAttr(src_dnam, dst_path, remove_ro);
-			if (CopyTags) usr_TAG->Copy(src_dnam, dst_path);
-			if (mov_sw) move_FolderIcon(src_dnam, dst_path); else copy_FolderIcon(src_dnam, dst_path);
+	//コピー先がなければ作成 (同じコピー先の確認は一度だけ)
+	if(!SameStr(dst_path, CheckedDstPath)) {
+		bool dst_ok = dir_exists(dst_path);
+		if(!dst_ok) {
+			msg = make_LogHdr(L"CREATE", dst_path, true);
+			SetLastError(NO_ERROR);
+			dst_ok = create_ForceDirs(dst_path);
+			if(dst_ok) {
+				UnicodeString src_dnam = ExtractFileDir(fnam);
+				dir_CopyAttr(src_dnam, dst_path, remove_ro);
+				if(CopyTags) usr_TAG->Copy(src_dnam, dst_path);
+				if(mov_sw) move_FolderIcon(src_dnam, dst_path); else copy_FolderIcon(src_dnam, dst_path);
+			}
+			else set_LogErrMsg(msg);
+			AddLog(msg);
 		}
-		else set_LogErrMsg(msg);
-		AddLog(msg);
+		if(dst_ok) CheckedDstPath = dst_path;
 	}
 
 	if (ends_PathDlmtr(fnam)) return;
@@ -686,8 +691,11 @@ void __fastcall TTaskThread::CPY_core(
 
 	UnicodeString dst_fnam = dst_path + CopyName;
 
+	//コピー先の状態は一度の問い合わせで調べる
+	int dst_attr = file_GetAttr(dst_fnam);
+
 	//同名ディレクトリが存在
-	if (dir_exists(dst_fnam)) {
+	if(dst_attr!=faInvalid && (dst_attr & faDirectory)) {
 		ErrCount++;
 		set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
 		AddLog(msg);
@@ -697,12 +705,14 @@ void __fastcall TTaskThread::CPY_core(
 	}
 
 	//同名処理
-	if (!Config->CopyAll && file_exists(dst_fnam)) {
+	if(!Config->CopyAll && dst_attr!=faInvalid) {
 		CurSrcName  = fnam;
 		CurDstName	= dst_fnam;
 		IsSamePath	= SameText(ExtractFilePath(fnam), dst_path);
 		TaskAskSame = true;
 		while (TaskAskSame && !TaskCancel && !Terminated) Sleep(250);
+		//確認画面の表示中に変化した可能性があるので取り直す
+		dst_attr = file_GetAttr(dst_fnam);
 	}
 
 	//中断
@@ -714,7 +724,7 @@ void __fastcall TTaskThread::CPY_core(
 	}
 
 	bool w_flag = true;
-	if (file_exists(dst_fnam) || Config->CopyMode==CPYMD_REN_CLONE) {
+	if(dst_attr!=faInvalid || Config->CopyMode==CPYMD_REN_CLONE) {
 		bool skiped = false;
 
 		switch (Config->CopyMode) {
@@ -861,6 +871,9 @@ void __fastcall TTaskThread::CPY_core(
 			failed = true;
 		}
 
+		//失敗した場合は、次のファイルでコピー先を確認し直す
+		if(failed) CheckedDstPath = EmptyStr;
+
 		//移動に失敗したファイルのディレクトリは処理後の削除対象から除外
 		if (mov_sw && failed && skip_list) {
 			UnicodeString dnam = ExtractFilePath(fnam);
@@ -885,6 +898,8 @@ void __fastcall TTaskThread::Task_CPY(
 	UnicodeString msg;
 
 	if (src_prm.IsEmpty() || dst_path.IsEmpty()) return;
+
+	CheckedDstPath = EmptyStr;
 
 	UINT src_drv_typ = get_drive_type(src_prm);
 	UINT dst_drv_typ = get_drive_type(dst_path);
