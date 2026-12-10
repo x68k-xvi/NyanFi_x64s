@@ -2,6 +2,7 @@
 // NyanFi																//
 //  名前の変更															//
 //----------------------------------------------------------------------//
+#include <algorithm>
 #include "usr_exif.h"
 #include "usr_id3.h"
 #include "UserFunc.h"
@@ -17,6 +18,7 @@ TRenameDlg *RenameDlg = nullptr;
 //---------------------------------------------------------------------------
 __fastcall TRenameDlg::TRenameDlg(TComponent* Owner)
 	: TForm(Owner),
+	  PreviewErrors(std::make_unique<TStringList>()),
 	  SerFormatList(std::make_unique<TStringList>()),
 	  CurNameList(std::make_unique<TStringList>()),
 	  ItemList(std::make_unique<TStringList>()),
@@ -28,6 +30,9 @@ __fastcall TRenameDlg::TRenameDlg(TComponent* Owner)
 void __fastcall TRenameDlg::FormCreate(TObject *Sender)
 {
 	DlgInitialized = false;
+	Previewing = Previewed = false;
+	ExistErr = false;
+	NameSheetInitialized = SerialSheetInitialized = false;
 
 	SerFmtComboBox->Tag  = CBTAG_HAS_POP;
 	UserModule->SetUsrPopupMenu(this);
@@ -59,6 +64,8 @@ void __fastcall TRenameDlg::FormCreate(TObject *Sender)
 
 	SttPrgBar = std::make_unique<SttProgressBar>(StatusBar1, 1);
 	SttPrgBar->MsgIndex = 0;
+	PreviewGrid->OnSelectCell = PreviewGridSelectCell;
+	PreviewGrid->OnMouseMove = PreviewGridMouseMove;
 
 	EditedList   = false;
 	IsMulti      = false;
@@ -72,6 +79,7 @@ void __fastcall TRenameDlg::FormCreate(TObject *Sender)
 void __fastcall TRenameDlg::FormShow(TObject *Sender)
 {
 	DlgInitialized = false;
+	NameSheetInitialized = SerialSheetInitialized = false;
 
 	set_ComboBox_AutoComp(this);
 
@@ -81,6 +89,7 @@ void __fastcall TRenameDlg::FormShow(TObject *Sender)
 
 	IsMulti = (ItemList->Count>1);
 
+	PreviewErrors->Clear();
 	NewNameList->Clear();
 	for (int i=0; i<ItemList->Count; i++) NewNameList->Add(EmptyStr);
 
@@ -287,6 +296,7 @@ void __fastcall TRenameDlg::WmFormShowed(TMessage &msg)
 	UserModule->RenInsNameAction->Update();
 
 	//※起動後最初に開いたとき、名前欄が全選択になってしまう現象への対処
+	NameSheetInitialized = false;
 	NamePageControlChange(NULL);
 
 	if (EditedList) {
@@ -390,6 +400,8 @@ void __fastcall TRenameDlg::FormResize(TObject *Sender)
 	if (wd < 0) wd = 0;
 	gp->ColWidths[0] = wd;
 	gp->ColWidths[2] = wd;
+	if (DlgInitialized)
+		SetStatusMessageWidth(Previewed && !Previewing && CanButton->Enabled);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::Opt2MainPanelResize(TObject *Sender)
@@ -420,7 +432,11 @@ void __fastcall TRenameDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPa
 	cv->Brush->Color = TStyleManager::ActiveStyle->GetSystemColor(clBtnFace);
 	cv->FillRect(Rect);
 	cv->Font->Color = (ExistErr && Panel->Index==0)? col_Error : TStyleManager::ActiveStyle->GetSystemColor(clBtnText);
-	cv->TextOut(Rect.Left + SCALED_THIS(2), Rect.Top, Panel->Text);
+	TRect text_rect = Rect;
+	text_rect.Inflate(-SCALED_THIS(2), 0);
+	const UnicodeString text = Panel->Text;
+	::DrawTextW(cv->Handle, text.c_str(), text.Length(), &text_rect,
+		DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
 //---------------------------------------------------------------------------
@@ -428,6 +444,7 @@ void __fastcall TRenameDlg::StatusBar1DrawPanel(TStatusBar *StatusBar, TStatusPa
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::NamePageControlChange(TObject *Sender)
 {
+	Timer1->Enabled = false;
 	LastEdit	 = NULL;
 	LastComboBox = NULL;
 
@@ -451,70 +468,82 @@ void __fastcall TRenameDlg::NamePageControlChange(TObject *Sender)
 
 	//名前
 	if (IsNameSheet()) {
-		UnicodeString f_name = ItemList->Strings[0];
-		bool is_dir = ends_PathDlmtr(f_name);
-		f_name = ExcludeTrailingPathDelimiter(f_name);
-		RenameEdit->Text = ExtractFileName(f_name);
-		RenameEdit->SetFocus();
+		if (!NameSheetInitialized) {
+			UnicodeString f_name = ItemList->Strings[0];
+			bool is_dir = ends_PathDlmtr(f_name);
+			f_name = ExcludeTrailingPathDelimiter(f_name);
+			RenameEdit->Text = ExtractFileName(f_name);
+			RenameEdit->SetFocus();
 
-		//初期状態の設定
-		int p = !is_dir? (pos_r(".", RenameEdit->Text) - 1) : -1;
-		if (p<0) p = RenameEdit->Text.Length();
+			//初期状態の設定
+			int p = !is_dir? (pos_r(".", RenameEdit->Text) - 1) : -1;
+			if (p<0) p = RenameEdit->Text.Length();
 
-		int idx = IniSttComboBox->ItemIndex;
-		int wd_p = 0, wd_len = 0;
-		if (idx==4 || idx==5) {
-			//指定語のチェック
-			TStringDynArray wlst = split_strings_semicolon(IniSttWdEdit->Text);
-			for (int i=0; i<wlst.Length; i++) {
-				wd_p = (EndMatchCheckBox->Checked)? pos_r(wlst[i], RenameEdit->Text) : pos_i(wlst[i], RenameEdit->Text);
-				if (wd_p>0) {
-					wd_len = wlst[i].Length();
-					break;
+			int idx = IniSttComboBox->ItemIndex;
+			int wd_p = 0, wd_len = 0;
+			if (idx==4 || idx==5) {
+				//指定語のチェック
+				TStringDynArray wlst = split_strings_semicolon(IniSttWdEdit->Text);
+				for (int i=0; i<wlst.Length; i++) {
+					wd_p = (EndMatchCheckBox->Checked)? pos_r(wlst[i], RenameEdit->Text) : pos_i(wlst[i], RenameEdit->Text);
+					if (wd_p>0) {
+						wd_len = wlst[i].Length();
+						break;
+					}
 				}
+				//指定語が含まれていなければ次候補
+				if (wd_p==0) idx = IniStt2ComboBox->ItemIndex;
 			}
-			//指定語が含まれていなければ次候補
-			if (wd_p==0) idx = IniStt2ComboBox->ItemIndex;
-		}
 
-		switch (idx) {
-		case 1:	//名前の先頭
-			RenameEdit->SelStart = 0;
-			break;
-		case 2:	//ファイル名主部を選択
-			RenameEdit->SelStart  = 0;
-			RenameEdit->SelLength = p;
-			break;
-		case 3:	//ファイル名全体を選択
-			RenameEdit->SelectAll();
-			break;
-		case 4:	//指定語の後
-			p = wd_p;
-			if (p>0) p += (wd_len - 1);
-			RenameEdit->SelStart = p;
-			break;
-		case 5:	//指定語の前
-			p = wd_p;
-			if (p>0) p--;
-			RenameEdit->SelStart = p;
-			break;
-		default:
-			RenameEdit->SelStart = p;
+			switch (idx) {
+			case 1:	//名前の先頭
+				RenameEdit->SelStart = 0;
+				break;
+			case 2:	//ファイル名主部を選択
+				RenameEdit->SelStart  = 0;
+				RenameEdit->SelLength = p;
+				break;
+			case 3:	//ファイル名全体を選択
+				RenameEdit->SelectAll();
+				break;
+			case 4:	//指定語の後
+				p = wd_p;
+				if (p>0) p += (wd_len - 1);
+				RenameEdit->SelStart = p;
+				break;
+			case 5:	//指定語の前
+				p = wd_p;
+				if (p>0) p--;
+				RenameEdit->SelStart = p;
+				break;
+			default:
+				RenameEdit->SelStart = p;
+			}
+			NameSheetInitialized = true;
+		}
+		else {
+			const int ss = RenameEdit->SelStart, sl = RenameEdit->SelLength;
+			RenameEdit->SetFocus();
+			RenameEdit->SelStart = ss;
+			RenameEdit->SelLength = sl;
 		}
 	}
 	//連番
 	else if (IsSerialSheet()) {
-		PreNameEdit->Text	= EmptyStr;
-		PreNameEdit->Color	= bg_inv;
-		SerNoEdit->Color	= bg_inv;
-		IncNoEdit->Color	= bg_inv;
-		PostNameEdit->Text  = EmptyStr;
-		PostNameEdit->Color = bg_inv;
-		ExtEdit->Color		= bg_inv;
-		NameChanged = FExtChanged = false;
+		if (!SerialSheetInitialized) {
+			PreNameEdit->Text	= EmptyStr;
+			PreNameEdit->Color	= bg_inv;
+			SerNoEdit->Color	= bg_inv;
+			IncNoEdit->Color	= bg_inv;
+			PostNameEdit->Text  = EmptyStr;
+			PostNameEdit->Color = bg_inv;
+			ExtEdit->Color		= bg_inv;
+			NameChanged = FExtChanged = false;
+			SerFmtComboBox->ItemIndex = -1;
+			SerFmtComboBox->Text = EmptyStr;
+			SerialSheetInitialized = true;
+		}
 		PreNameEdit->SetFocus();
-		SerFmtComboBox->ItemIndex = -1;
-		SerFmtComboBox->Text = EmptyStr;
 	}
 	//置換
 	else if (IsReplaceSheet()) {
@@ -618,14 +647,16 @@ bool __fastcall TRenameDlg::LoadListFile()
 void __fastcall TRenameDlg::UpdateNewNameList()
 {
 	if (Previewing || ModalResult!=mrNone) return;
+	Timer1->Enabled = false;
+	Previewed = false;
 	Previewing = true;
+	const bool panel_enabled = MainPanel->Enabled;
+	bool grid_locked = false, completed = false;
+	try {
 
 	//フォーカス状態を待避
 	Application->ProcessMessages();
-	if (ModalResult!=mrNone) {
-		Previewing = false;
-		return;
-	}
+	if (ModalResult!=mrNone) return;
 	TWinControl *last_cp = Screen->ActiveControl;
 	TCustomEdit *last_ep = class_is_CustomEdit(last_cp)? (TCustomEdit *)last_cp : nullptr;
 	TComboBox	*last_bp = class_is_ComboBox(last_cp)? (TComboBox *)last_cp : nullptr;
@@ -633,6 +664,7 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	int last_sl = last_ep? last_ep->SelLength : last_bp? last_bp->SelLength : 0;
 
 	MainPanel->Enabled = false;
+	SetStatusMessageWidth(false);
 	ExistErr   = false;
 	SttPrgBar->Begin(L"プレビュー...");
 
@@ -659,7 +691,11 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	}
 
 	TStringGrid *gp = PreviewGrid;
+	const int saved_row = gp->Row, saved_top = gp->TopRow;
+	PreviewErrors->Clear();
+	for (int i=0; i<ItemList->Count; i++) PreviewErrors->Add(EmptyStr);
 	gp->LockDrawing();
+	grid_locked = true;
 
 	int max_flen = 0;
 	int max_plen = 0;
@@ -675,7 +711,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	for (int i=0; i<ItemList->Count; i++) {
 		if (show_prg) {
 			SttPrgBar->SetPosI(i, ItemList->Count);
-			if (i%100==0) Application->ProcessMessages();
+			if (i%100==0) {
+				Application->ProcessMessages();
+				if (ModalResult!=mrNone) return;
+			}
 		}
 
 		UnicodeString f_name = ItemList->Strings[i];
@@ -890,7 +929,6 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	//エラーチェック
 	//-------------------
 	int err_cnt = 0;
-	int err_row = -1;
 
 	if (ChangeCount==0) {
 		for (int i=0; i<NewNameList->Count; i++) gp->Cells[1][i] = "＝";
@@ -904,32 +942,36 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 		for (int i=0; i<NewNameList->Count; i++) {
 			if (show_prg) {
 				SttPrgBar->SetPosI(i, NewNameList->Count);
-				if (i%100==0) Application->ProcessMessages();
+				if (i%100==0) {
+					Application->ProcessMessages();
+					if (ModalResult!=mrNone) return;
+				}
 			}
 			UnicodeString old_name = gp->Cells[0][i];
 			UnicodeString new_name = gp->Cells[2][i];
-			try {
-				if (new_name.IsEmpty()) {
-					gp->Cells[2][i] = "(empty)";  Abort();
+			UnicodeString reason;
+			if (new_name.IsEmpty()) {
+				gp->Cells[2][i] = L"(empty)";
+				reason = L"変更後の名前が空です。";
+			}
+			else if (SameStr(new_name, L" ")) {
+				reason = L"名前に空白だけを指定することはできません。";
+			}
+			else {
+				UnicodeString ngstr = L"\\/:*?\"<>|";
+				for (int j=1; j<=ngstr.Length(); j++) {
+					if (new_name.Pos(ngstr[j])) {
+						reason = UnicodeString().sprintf(L"名前に使用できない文字「%s」があります。",
+							ngstr.SubString(j, 1).c_str());
+						break;
+					}
 				}
-
-				if (SameStr(new_name, " ")) Abort();
-
-				//禁止文字
-				UnicodeString ngstr = "\\/:*?\"<>|";
-				for (int j=1; j<=ngstr.Length(); j++) if (new_name.Pos(ngstr[j])) Abort();
-
-				//既存名との衝突
-				if (CurNameList->IndexOf(NewNameList->Strings[i])!=-1
-					&& item_names->IndexOf(NewNameList->Strings[i])==-1) Abort();
-
-				gp->Cells[1][i] = SameStr(old_name, new_name)? "＝" : "→";
+				if (reason.IsEmpty() && CurNameList->IndexOf(NewNameList->Strings[i])!=-1 &&
+					item_names->IndexOf(NewNameList->Strings[i])==-1)
+					reason = L"変更先に同じ名前のファイルまたはフォルダがあります。";
 			}
-			catch (...) {
-				gp->Cells[1][i] = "×";
-				err_row = i;
-				err_cnt++;
-			}
+			PreviewErrors->Strings[i] = reason;
+			gp->Cells[1][i] = !reason.IsEmpty()? L"×" : SameStr(old_name, new_name)? L"＝" : L"→";
 		}
 		SttPrgBar->End(EmptyStr, 0);
 
@@ -940,7 +982,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 			for (int i=0; i<NewNameList->Count; i++) {
 				if (show_prg) {
 					SttPrgBar->SetPosI(i, NewNameList->Count);
-					if (i%100==0) Application->ProcessMessages();
+					if (i%100==0) {
+						Application->ProcessMessages();
+						if (ModalResult!=mrNone) return;
+					}
 				}
 
 				int idx = seen_names->IndexOf(NewNameList->Strings[i]);
@@ -948,8 +993,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 					int first_idx = static_cast<int>(reinterpret_cast<NativeInt>(seen_names->Objects[idx]));
 					gp->Cells[1][first_idx] = "×";
 					gp->Cells[1][i] = "×";
-					if (err_row==-1) err_row = first_idx;
-					err_cnt++;
+					if (PreviewErrors->Strings[first_idx].IsEmpty())
+						PreviewErrors->Strings[first_idx] = L"変更後の名前が他の対象と重複しています。";
+					if (PreviewErrors->Strings[i].IsEmpty())
+						PreviewErrors->Strings[i] = L"変更後の名前が他の対象と重複しています。";
 				}
 				seen_names->AddObject(NewNameList->Strings[i], reinterpret_cast<TObject*>(static_cast<NativeInt>(i)));
 			}
@@ -957,18 +1004,24 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 		}
 	}
 
+	//A malformed replacement/list expression must also be reported when no name changed.
+	for (int i=0; i<PreviewErrors->Count; i++) {
+		if (illegal && PreviewErrors->Strings[i].IsEmpty()) {
+			PreviewErrors->Strings[i] = IsRenListSheet()? ListErrLabel->Caption :
+				UnicodeString(L"置換の正規表現または置換文字列を確認してください。");
+		}
+		if (!PreviewErrors->Strings[i].IsEmpty()) {
+			gp->Cells[1][i] = L"×";
+			err_cnt++;
+		}
+	}
 	ExistErr = (err_cnt>0);
 	RenameEdit->Font->Color = (!IsMulti && ExistErr)? col_Error : get_TextColor();
-	if (ExistErr) {
-		gp->Row = err_row;
-		StatusBar1->Panels->Items[0]->Text = "設定に問題があります。";
-	}
-	else {
-		gp->Row = 0;
-		StatusBar1->Panels->Items[0]->Text = EmptyStr;
-	}
+	gp->Row = std::clamp(saved_row, 0, gp->RowCount - 1);
+	gp->TopRow = std::clamp(saved_top, 0, gp->RowCount - 1);
 
 	gp->Color = get_WinColor(ChangeCount==0);
+	grid_locked = false;
 	gp->UnlockDrawing();
 
 	//文字数情報の表示
@@ -988,11 +1041,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	//状態表示
 	msg.sprintf(L"改名:%u /%u", ChangeCount, ItemList->Count);
 	if (IsReplaceSheet()) msg = UnicodeString().sprintf(L"マッチ:%u %s", mat_cnt, msg.c_str());
+	if (err_cnt>0) msg.cat_sprintf(L" エラー:%u", err_cnt);
 	SttInfLabel->Caption = msg;
 
-	Previewed  = true;
-	Previewing = false;
-	MainPanel->Enabled = true;
+	MainPanel->Enabled = panel_enabled;
 
 	//フォーカス状態を復帰
 	if (last_cp && last_cp->Visible && last_cp->Enabled) {
@@ -1006,12 +1058,62 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 			last_bp->SelLength = last_sl;
 		}
 	}
+	completed = true;
+	}
+	__finally {
+		Previewing = false;
+		Previewed = completed;
+		if (!completed) ExistErr = true;
+		try {
+			if (grid_locked) PreviewGrid->UnlockDrawing();
+		}
+		__finally {
+			MainPanel->Enabled = panel_enabled;
+			if (!completed && SttPrgBar && SttPrgBar->PrgBox && SttPrgBar->PrgBox->Visible)
+				SttPrgBar->End(EmptyStr, 0);
+		}
+	}
+	if (ModalResult==mrNone) UpdatePreviewStatus(PreviewGrid->Row);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRenameDlg::SetStatusMessageWidth(bool message_only)
+{
+	if (!StatusBar1 || StatusBar1->Panels->Count==0) return;
+	//Reserve room for the resize grip; restore the progress layout before work.
+	const int width = message_only?
+		std::max(StatusBar1->ClientWidth - get_SysMetricsForPPI(SM_CXVSCROLL, CurrentPPI), 0) :
+		SCALED_THIS(160);
+	if (StatusBar1->Panels->Items[0]->Width!=width)
+		StatusBar1->Panels->Items[0]->Width = width;
+}
+//---------------------------------------------------------------------------
+void __fastcall TRenameDlg::UpdatePreviewStatus(int row)
+{
+	UnicodeString message;
+	if (!Previewed)
+		message = L"プレビュー未更新です。再プレビューして結果を確認してください。";
+	else if (row>=0 && row<PreviewErrors->Count && !PreviewErrors->Strings[row].IsEmpty())
+		message.sprintf(L"%u行目: %s", row + 1, PreviewErrors->Strings[row].c_str());
+	else if (ExistErr)
+		message = L"変更できない項目があります。プレビューの×印の行を選択してください。";
+	SetStatusMessageWidth(true);
+	StatusBar1->Panels->Items[0]->Text = message;
+	StatusBar1->Hint = message;
+	StatusBar1->ShowHint = !message.IsEmpty();
+}
+//---------------------------------------------------------------------------
+void __fastcall TRenameDlg::PreviewGridSelectCell(TObject *Sender, System::LongInt ACol,
+	System::LongInt ARow, bool &CanSelect)
+{
+	if (Previewed && !Previewing) UpdatePreviewStatus(ARow);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::UpdatePreview()
 {
+	if (Previewing) return;
 	Previewed = false;
 	if (!DlgInitialized) return;
+	UpdatePreviewStatus(PreviewGrid->Row);
 
 	if (AutoPrvCheckBox->Checked || !IsMulti) {
 		int wt = IsMulti? EditToInt(PrvWaitEdit) : REPEAT_WAIT;
@@ -1468,6 +1570,24 @@ void __fastcall TRenameDlg::PreviewGridDrawCell(TObject *Sender, System::LongInt
 //---------------------------------------------------------------------------
 //プレビューでのキー操作
 //---------------------------------------------------------------------------
+void __fastcall TRenameDlg::PreviewGridMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
+{
+	UnicodeString hint;
+	int col, row;
+	PreviewGrid->MouseToCell(X, Y, col, row);
+	if (Previewed && !Previewing && col>=0 && row>=0 && row<ItemList->Count &&
+		row<NewNameList->Count && row<PreviewGrid->RowCount) {
+		hint = L"変更前: " + PreviewGrid->Cells[0][row] + L"\n変更後: " + PreviewGrid->Cells[2][row];
+		if (row<PreviewErrors->Count && !PreviewErrors->Strings[row].IsEmpty())
+			hint += L"\n" + PreviewErrors->Strings[row];
+	}
+	if (!SameStr(PreviewGrid->Hint, hint)) {
+		Application->CancelHint();
+		PreviewGrid->Hint = hint;
+		PreviewGrid->ShowHint = !hint.IsEmpty();
+	}
+}
+//---------------------------------------------------------------------------
 void __fastcall TRenameDlg::PreviewGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	TStringGrid *gp = (TStringGrid*)Sender;
@@ -1749,12 +1869,24 @@ void __fastcall TRenameDlg::IniSttComboBoxClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::PreviewBtnClick(TObject *Sender)
 {
+	Timer1->Enabled = false;
 	UpdateNewNameList();
+	//An explicit preview locates the first error; automatic updates keep the viewport.
+	if (ExistErr && !Previewing) {
+		for (int i=0; i<PreviewErrors->Count; i++) {
+			if (!PreviewErrors->Strings[i].IsEmpty()) {
+				PreviewGrid->Row = i;
+				UpdatePreviewStatus(i);
+				break;
+			}
+		}
+	}
 }
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::AutoPrvCheckBoxClick(TObject *Sender)
 {
 	if (DlgInitialized && (AutoPrvCheckBox->Checked || !IsMulti)) UpdateNewNameList(); else Previewed = false;
+	if (DlgInitialized && !Previewed && !Previewing) UpdatePreviewStatus(PreviewGrid->Row);
 }
 
 //---------------------------------------------------------------------------
@@ -1762,15 +1894,17 @@ void __fastcall TRenameDlg::AutoPrvCheckBoxClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 {
+	if (Previewing) return;
 	Timer1->Enabled = false;
 
 	if (!Previewed) {
 		UpdateNewNameList();
-		if (ExistErr) return;
 	}
+	if (!Previewed || ExistErr || ModalResult!=mrNone) return;
 
 	OkButton->Enabled  = false;
 	CanButton->Enabled = false;
+	SetStatusMessageWidth(false);
 
 	NamePageControl->Enabled = false;
 	CommonPanel->Enabled	 = false;
@@ -2078,6 +2212,11 @@ void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 void __fastcall TRenameDlg::RenOkActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
+	if (Previewing) {
+		ap->Enabled = false;
+		PreviewBtn->Enabled = false;
+		return;
+	}
 
 	bool time_ng = (TimeChanged && TimeMaskEdit->EditText.Pos('_'));
 

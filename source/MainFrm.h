@@ -5,6 +5,26 @@
 //---------------------------------------------------------------------------
 #ifndef MainFrmH
 #define MainFrmH
+#include <System.Actions.hpp>
+#include <System.Classes.hpp>
+#include <System.ImageList.hpp>
+#include <Vcl.ActnList.hpp>
+#include <Vcl.AppEvnts.hpp>
+#include <Vcl.BaseImageCollection.hpp>
+#include <Vcl.Buttons.hpp>
+#include <Vcl.ComCtrls.hpp>
+#include <Vcl.Controls.hpp>
+#include <Vcl.ExtCtrls.hpp>
+#include <Vcl.Forms.hpp>
+#include <Vcl.Grids.hpp>
+#include <Vcl.ImageCollection.hpp>
+#include <Vcl.ImgList.hpp>
+#include <Vcl.Mask.hpp>
+#include <Vcl.Menus.hpp>
+#include <Vcl.StdActns.hpp>
+#include <Vcl.StdCtrls.hpp>
+#include <Vcl.ToolWin.hpp>
+#include <Vcl.VirtualImageList.hpp>
 
 //---------------------------------------------------------------------------
 #include <array>

@@ -20,7 +20,7 @@ TRegDirDlg *RegDirDlg = nullptr;
 
 //---------------------------------------------------------------------------
 __fastcall TRegDirDlg::TRegDirDlg(TComponent* Owner)
-	: TForm(Owner)
+	: TForm(Owner), InputReady(false), ValidationLabel(nullptr)
 {
 }
 //---------------------------------------------------------------------------
@@ -37,11 +37,27 @@ void __fastcall TRegDirDlg::FormCreate(TObject *Sender)
 	KeyHandled = false;
 	SpDirColumnInitialized = false;
 	IsAddMode  = IsSelect = false;
+	ValidationLabel = new TLabel(this);
+	ValidationLabel->Parent = OptPanel;
+	ValidationLabel->AutoSize = false;
+	ValidationLabel->EllipsisPosition = epEndEllipsis;
+	ValidationLabel->Caption = EmptyStr;
+	ValidationLabel->ShowHint = true;
+	KeyEdit->OnChange = InputChanged;
+	DescEdit->OnChange = InputChanged;
+	DirEdit->OnChange = InputChanged;
+	RegDirListBox->OnMouseMove = RegDirMouseMove;
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 {
+	InputReady = false;
+	ExecutionProblem = EmptyStr;
+	ValidationLabel->Visible = !IsSpecial;
+	ValidationLabel->Caption = EmptyStr;
+	ValidationLabel->Hint = EmptyStr;
+	RegDirListBox->Hint = EmptyStr;
 	Caption = IsSpecial? L"特殊フォルダ一覧" : L"登録ディレクトリ";
 	CmdStr	= EmptyStr;
 	KeyHandled = false;
@@ -173,6 +189,8 @@ void __fastcall TRegDirDlg::FormShow(TObject *Sender)
 	SelIndex = -1;
 
 	set_EditColor(FilterEdit, !ToFilter);
+	InputReady = true;
+	InputChanged(nullptr);
 
 	if (use_VclStyle()) ::PostMessage(Handle, WM_FORM_SHOWED, 0, 0);
 }
@@ -186,6 +204,7 @@ void __fastcall TRegDirDlg::WmFormShowed(TMessage &msg)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	InputReady = false;
 	UserModule->UninitializeListBox();
 
 	if (IsSpecial) {
@@ -627,11 +646,22 @@ void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Inde
 				int xp = rc.Left + SCALED_THIS(2);
 				int yp = rc.Top  + get_TopMargin2(cv);
 				if (s_wd<c_wd) xp += (c_wd - s_wd)/2;	//センタリング
-				cv->TextOut(xp, yp, itm_buf[0]);
+				TRect key_rect = rc;
+				key_rect.Left = xp;
+				key_rect.Top = yp;
+				key_rect.Right = std::max(xp, std::min((int)rc.Right, sp->Items[0]->Width));
+				::DrawTextW(cv->Handle, itm_buf[0].c_str(), itm_buf[0].Length(), &key_rect,
+					DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 				//名前
 				xp = sp->Items[0]->Width + 1;
 				cv->Font->Style = cv->Font->Style >> fsBold;
-				cv->TextOut(xp, yp, itm_buf[1]);
+				TRect name_rect = rc;
+				name_rect.Left = xp;
+				name_rect.Top = yp;
+				name_rect.Right = std::max(xp, std::min((int)rc.Right,
+					xp + sp->Items[1]->Width - SCALED_THIS(2)));
+				::DrawTextW(cv->Handle, itm_buf[1].c_str(), itm_buf[1].Length(), &name_rect,
+					DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 				xp += sp->Items[1]->Width + 1;
 				//場所
 				lp->Tag &= 0x7fff0000;
@@ -861,13 +891,16 @@ void __fastcall TRegDirDlg::RegDirListBoxDblClick(TObject *Sender)
 void __fastcall TRegDirDlg::ChangeItemActionExecute(
 	int chg_mod)	//変更モード 0:追加/ 1:変更/ 2:挿入
 {
-	UnicodeString dnam = DirEdit->Text;
-	UnicodeString unam = split_user_name(dnam);
-
-	if (chg_mod==0 && IndexOfDir(dnam)!=-1) {
-		msgbox_WARN(LoadUsrMsg(USTR_Registered));
+	if (IsSpecial) return;
+	const UnicodeString problem = InputProblem(chg_mod);
+	if (!problem.IsEmpty()) {
+		ValidationLabel->Caption = problem;
+		ValidationLabel->Hint = problem;
+		ValidationLabel->Font->Color = col_Error;
 		return;
 	}
+	UnicodeString dnam = DirEdit->Text;
+	UnicodeString unam = split_user_name(dnam);
 
 	if (is_separator(DescEdit->Text)
 		|| StartsText(L"shell:", dnam) || StartsText(L"#:", dnam)
@@ -913,8 +946,15 @@ void __fastcall TRegDirDlg::ChangeItemActionExecute(
 		lp->SetFocus();
 		ListScrPanel->UpdateKnob();
 		IsAddMode = false;
+		ExecutionProblem = EmptyStr;
+		InputChanged(nullptr);
 	}
-	else msgbox_WARN(LoadUsrMsg(USTR_DirNotFound));
+	else {
+		const UnicodeString reason = L"指定されたディレクトリが見つかりません。場所を確認してください。";
+		ExecutionProblem = reason;
+		InputChanged(nullptr);
+		msgbox_WARN(LoadUsrMsg(USTR_DirNotFound));
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -927,7 +967,8 @@ void __fastcall TRegDirDlg::AddItemActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::AddItemActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (!IsSpecial && !DescEdit->Text.IsEmpty());
+	((TAction*)Sender)->Enabled = (!IsSpecial && InputProblem(0).IsEmpty());
+	InputChanged(nullptr);
 	if (!IsSpecial) Caption = IsAddMode? L"登録ディレクトリ(追加)" : L"登録ディレクトリ";
 }
 //---------------------------------------------------------------------------
@@ -943,11 +984,11 @@ void __fastcall TRegDirDlg::EditItemActionUpdate(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 	if (IsAddMode) {
 		ap->Caption = L"挿入";
-		ap->Enabled = (!IsSpecial && RegDirListBox->ItemIndex!=-1 && !DescEdit->Text.IsEmpty());
+		ap->Enabled = (!IsSpecial && RegDirListBox->ItemIndex!=-1 && InputProblem(-1).IsEmpty());
 	}
 	else {
 		ap->Caption = L"変更";
-		ap->Enabled = (!IsSpecial && !ListBoxGetStr(RegDirListBox).IsEmpty());
+		ap->Enabled = (!IsSpecial && !ListBoxGetStr(RegDirListBox).IsEmpty() && InputProblem(-1).IsEmpty());
 	}
 }
 //---------------------------------------------------------------------------
@@ -1131,8 +1172,94 @@ void __fastcall TRegDirDlg::SaveAsWorkActionUpdate(TObject *Sender)
 //---------------------------------------------------------------------------
 //設定パネルの開閉
 //---------------------------------------------------------------------------
+void __fastcall TRegDirDlg::LayoutOptions()
+{
+	if (!ValidationLabel) return;
+	Canvas->Font->Assign(MoveTopCheckBox->Font);
+	const int margin = SCALED_THIS(8), gap = SCALED_THIS(6);
+	const int option_gap = SCALED_THIS(18);
+	const int available = std::max(OptPanel->ClientWidth - margin * 2, 0);
+	const int item_height = std::max(SCALED_THIS(17), Canvas->TextHeight(L"Q") + SCALED_THIS(4));
+	const int first_width = std::min(available,
+		std::max(SCALED_THIS(135), Canvas->TextWidth(MoveTopCheckBox->Caption) + SCALED_THIS(24)));
+	const int second_width = std::min(available,
+		Canvas->TextWidth(CursorTopCheckBox->Caption) + SCALED_THIS(24));
+	int button_right = 0, button_bottom = 0;
+	TButton *buttons[] = {AddButton, EditButton, DelButton, UpButton, DowButton};
+	for (TButton *button : buttons) {
+		button_right = std::max(button_right, button->Left + button->Width);
+		button_bottom = std::max(button_bottom, button->Top + button->Height);
+	}
+	const bool inline_options = button_right + option_gap + first_width + gap + second_width<=
+		OptPanel->ClientWidth - margin;
+	const int left = inline_options? button_right + option_gap : margin;
+	const int top = inline_options?
+		AddButton->Top + std::max((AddButton->Height - item_height)/2, 0) : button_bottom + gap;
+	MoveTopCheckBox->SetBounds(left, top, first_width, item_height);
+	const bool wrap = !inline_options && first_width + gap + second_width>available;
+	const int second_top = wrap? top + item_height + gap : top;
+	CursorTopCheckBox->SetBounds(wrap? margin : left + first_width + gap,
+		second_top, second_width, item_height);
+	const int message_top = std::max(button_bottom, second_top + item_height) + gap;
+	ValidationLabel->SetBounds(margin, message_top,
+		std::max(available - HideOptBtn->Width - gap, 0), item_height);
+	OptPanel->Height = message_top + item_height + margin;
+	HideOptBtn->Top = OptPanel->Height - HideOptBtn->Height - SCALED_THIS(2);
+}
+//---------------------------------------------------------------------------
+UnicodeString __fastcall TRegDirDlg::InputProblem(int mode)
+{
+	if (DescEdit->Text.IsEmpty()) return L"名前を入力してください。区切り線は「-」を指定します。";
+	if (is_separator(DescEdit->Text)) return EmptyStr;
+	UnicodeString path = DirEdit->Text;
+	split_user_name(path);
+	if (path.IsEmpty()) return L"登録する場所を入力してください。";
+	if (mode==0 && IndexOfDir(path)!=-1) return L"同じ場所が登録済みです。内容の編集には「変更」を使ってください。";
+	return EmptyStr;
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegDirDlg::InputChanged(TObject *Sender)
+{
+	if (!InputReady || IsSpecial) return;
+	if (Sender) ExecutionProblem = EmptyStr;
+	const UnicodeString common = InputProblem(-1);
+	const UnicodeString add = InputProblem(0);
+	const UnicodeString message = !common.IsEmpty()? common :
+		!ExecutionProblem.IsEmpty()? ExecutionProblem : add;
+	const UnicodeString hint = !ExecutionProblem.IsEmpty()? message + L"\n" + DirEdit->Text : message;
+	if (!SameStr(ValidationLabel->Caption, message)) ValidationLabel->Caption = message;
+	if (!SameStr(ValidationLabel->Hint, hint)) ValidationLabel->Hint = hint;
+	ValidationLabel->Font->Color = (!common.IsEmpty() || !ExecutionProblem.IsEmpty() || IsAddMode)?
+		col_Error : get_TextColor();
+	AddButton->Hint = add;
+	EditButton->Hint = common;
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegDirDlg::RegDirMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
+{
+	if (IsSpecial) return;
+	UnicodeString hint;
+	const int index = RegDirListBox->ItemAtPos(Point(X, Y), true);
+	if (index>=0 && index<RegDirListBox->Count) {
+		const UnicodeString item = RegDirListBox->Items->Strings[index];
+		if (!item.IsEmpty()) {
+			const TStringDynArray fields = get_csv_array(item, REGDIR_CSVITMCNT, true);
+			if (!is_separator(fields[1])) {
+				hint = L"名前: " + fields[1] + L"\n場所: " + fields[2];
+				if (!fields[0].IsEmpty()) hint += L"\nキー: " + fields[0];
+				if (!fields[3].IsEmpty()) hint += L"\nユーザ名: " + fields[3];
+			}
+		}
+	}
+	if (!SameStr(RegDirListBox->Hint, hint)) {
+		Application->CancelHint();
+		RegDirListBox->Hint = hint;
+	}
+}
+//---------------------------------------------------------------------------
 void __fastcall TRegDirDlg::SetOptBtn()
 {
+	if (!IsSpecial) LayoutOptions();
 	if (ScrBarStyle==0)
 		set_ControlRBCorner(RegDirListBox, BlankPanel);
 	else

@@ -129,6 +129,9 @@ __published:	// IDE で管理されるコンポーネント
 
 private:	// ユーザー宣言
 	int SelIndex;
+	bool InputReady;
+	TLabel *ValidationLabel;
+	UnicodeString ExecutionProblem;
 
 	bool KeyHandled;
 	bool SpDirColumnInitialized;
@@ -150,6 +153,10 @@ private:	// ユーザー宣言
 
 	void __fastcall UpdateSpDirList(bool reload = false, bool force_update = false);
 	void __fastcall SetOptBtn();
+	void __fastcall LayoutOptions();
+	UnicodeString __fastcall InputProblem(int mode);
+	void __fastcall InputChanged(TObject *Sender);
+	void __fastcall RegDirMouseMove(TObject *Sender, TShiftState Shift, int X, int Y);
 	int  __fastcall IndexOfDir(UnicodeString dnam);
 	void __fastcall ChangeItemActionExecute(int chg_mod);
 

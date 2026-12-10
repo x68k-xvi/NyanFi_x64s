@@ -102,8 +102,10 @@ int __fastcall FextComp_Path(TStringList *List, int Index1, int Index2)
 //---------------------------------------------------------------------------
 __fastcall TFileExtensionDlg::TFileExtensionDlg(TComponent* Owner)
 	: TForm(Owner),
+	  AllFextInfoList(std::make_unique<TStringList>()),
 	  FextInfoList(std::make_unique<TStringList>()),
 	  FileItemList(std::make_unique<TStringList>()),
+	  CurExtInfo(nullptr),
 	  TotalFileCount(0),
 	  TotalSize(0),
 	  AverageSize(0),
@@ -115,7 +117,11 @@ __fastcall TFileExtensionDlg::TFileExtensionDlg(TComponent* Owner)
 	  PercSctWd(0),
 	  ExtSortMode(0),
 	  FileSortMode(0),
-	  AccDeniedCnt(0)
+	  AccDeniedCnt(0),
+	  Scanning(false),
+	  CancelScan(false),
+	  FilteredFileCount(0),
+	  FilteredSize(0)
 {
 }
 //---------------------------------------------------------------------------
@@ -132,6 +138,10 @@ void __fastcall TFileExtensionDlg::FormCreate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormShow(TObject *Sender)
 {
+	Scanning = true;
+	FilterEdit->Clear();
+	SubDirCheckBox->Checked = IniFile->ReadBoolGen(L"FileExtSubDir", true);
+	SummaryLabel->Caption = EmptyStr;
 	Caption = UnicodeString().sprintf(L"拡張子別一覧 - [%s]", yen_to_delimiter(PathName).c_str());
 	IniFile->LoadPosInfo(this, DialogCenter);
 
@@ -205,6 +215,31 @@ void __fastcall TFileExtensionDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 {
+	RebuildInfo();
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::RebuildInfo()
+{
+	Scanning = true;
+	CancelScan = false;
+	FilterPanel->Enabled = false;
+	InfoPanel->Enabled = false;
+	FilePanel->Enabled = false;
+	try {
+	InfoListBox->Count = 0;
+	FileListBox->Count = 0;
+	ClearFextInfoList();
+	FileItemList->Clear();
+	CurFileCount = 0;
+	FilteredFileCount = 0;
+	FilteredSize = 0;
+	FileInfBar->Panels->Items[0]->Text = EmptyStr;
+	SummaryLabel->Caption = EmptyStr;
+	SummaryLabel->Hint = EmptyStr;
+	ErrMesage = EmptyStr;
+	for (int i=0; i<FextInfBar->Panels->Count; i++)
+		FextInfBar->Panels->Items[i]->Text = EmptyStr;
 	Repaint();
 
 	//検索中ヒント表示の設定
@@ -222,37 +257,23 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 	TotalFileCount = TotalSize = 0;
 	AccDeniedCnt = 0;
 	// 集計中は拡張子をソート状態で保持し、IndexOf を二分探索にする。
-	FextInfoList->Sorted = true;
+	AllFextInfoList->Sorted = true;
 
 	if (GetInfo(PathName)) {
-		FextInfoList->Sorted = false;
+		AllFextInfoList->Sorted = false;
 		//平均サイズ計算/ 拡張子の最大表示幅を取得
 		TCanvas *cv = InfoListBox->Canvas;
 		cv->Font->Assign(InfoListBox->Font);
-		for (int i=0; i<FextInfoList->Count; i++) {
-			ext_inf_rec *ip = (ext_inf_rec*)FextInfoList->Objects[i];
+		for (int i=0; i<AllFextInfoList->Count; i++) {
+			ext_inf_rec *ip = (ext_inf_rec*)AllFextInfoList->Objects[i];
 			ip->av_size = (ip->f_count>0)? ip->f_size/ip->f_count : 0;
 		}
-		SortListX();
 		AverageSize = (TotalFileCount>0)? TotalSize/TotalFileCount : 0;
-
-		//総計表示
-		FextInfBar->Panels->Items[0]->Text = FextInfoList->Count;
-		FextInfBar->Panels->Items[1]->Text = get_size_str_B(TotalFileCount, 0);
-		FextInfBar->Panels->Items[2]->Text = get_size_str_G(TotalSize,   10, SizeDecDigits);
-		FextInfBar->Panels->Items[3]->Text = get_size_str_G(AverageSize, 10, SizeDecDigits);
-
-		//リストボックスに割り当て(仮想)
-		InfoListBox->Count = FextInfoList->Count;
-		if (FextInfoList->Count>0) {
-			InfoListBox->ItemIndex = 0;
-			InfoListBoxClick(NULL);
-		}
-		InfoScrPanel->UpdateKnob();
+		ApplyFilter();
 
 	}
 	else {
-		FextInfoList->Sorted = false;
+		AllFextInfoList->Sorted = false;
 		InfoListBox->Count = 0;
 		ClearFextInfoList();
 		FileListBox->Count = 0;
@@ -265,6 +286,7 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 		FileInfBar->Panels->Items[0]->Text = EmptyStr;
 		InfoScrPanel->UpdateKnob();
 		FileScrPanel->UpdateKnob();
+		SummaryLabel->Caption = L"集計を中断しました。範囲を切り替えると再集計します。";
 	}
 	HintPanel->Visible = false;
 	cursor_Default();
@@ -272,13 +294,108 @@ void __fastcall TFileExtensionDlg::WmFormShowed(TMessage &msg)
 	if (AccDeniedCnt>0)
 		msgbox_OK(ErrMesage.sprintf(L"警告: %u個のディレクトリでアクセスが拒否されました。", AccDeniedCnt));
 
+	}
+	__finally {
+		Scanning = false;
+		FilterPanel->Enabled = true;
+		InfoPanel->Enabled = true;
+		FilePanel->Enabled = true;
+	}
 	InfoListBox->SetFocus();
 }
 
 //---------------------------------------------------------------------------
+//集計結果から表示する拡張子を絞り込む(集計データは保持)
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::ApplyFilter()
+{
+	UnicodeString cur_ext;
+	int idx = InfoListBox->ItemIndex;
+	if (idx>=0 && idx<FextInfoList->Count) cur_ext = FextInfoList->Strings[idx];
+	SaveFileListPosition();
+	CurExtInfo = nullptr;
+	InfoListBox->Count = 0;
+	FextInfoList->Clear();
+	FilteredFileCount = 0;
+	FilteredSize = 0;
+
+	TStringDynArray patterns = split_strings_semicolon(FilterEdit->Text);
+	for (int i=0; i<patterns.Length; i++) {
+		patterns[i] = Trim(patterns[i]);
+		if (!patterns[i].IsEmpty() && patterns[i][1]!=L'.' && patterns[i][1]!=L'*'
+			&& patterns[i][1]!=L'?') patterns[i] = L"." + patterns[i];
+	}
+	bool has_pattern = false;
+	for (int i=0; i<patterns.Length; i++) if (!patterns[i].IsEmpty()) has_pattern = true;
+	for (int i=0; i<AllFextInfoList->Count; i++) {
+		UnicodeString ext = AllFextInfoList->Strings[i];
+		bool match = !has_pattern;
+		for (int j=0; j<patterns.Length && !match; j++) {
+			if (!patterns[j].IsEmpty()) match = str_match(patterns[j], ext);
+		}
+		if (!match) continue;
+		ext_inf_rec *ip = (ext_inf_rec*)AllFextInfoList->Objects[i];
+		FextInfoList->AddObject(ext, (TObject*)ip);
+		FilteredFileCount += ip->f_count;
+		FilteredSize += ip->f_size;
+	}
+	SortListX();
+	InfoListBox->Count = FextInfoList->Count;
+	if (FextInfoList->Count>0) {
+		idx = FextInfoList->IndexOf(cur_ext);
+		InfoListBox->ItemIndex = (idx>=0)? idx : 0;
+	}
+	InfoListBoxClick(NULL);
+	InfoScrPanel->UpdateKnob();
+	InfoListBox->Invalidate();
+
+	__int64 average = (FilteredFileCount>0)? FilteredSize/FilteredFileCount : 0;
+	FextInfBar->Panels->Items[0]->Text = FextInfoList->Count;
+	FextInfBar->Panels->Items[1]->Text = get_size_str_B(FilteredFileCount, 0);
+	FextInfBar->Panels->Items[2]->Text = get_size_str_G(FilteredSize, 10, SizeDecDigits);
+	FextInfBar->Panels->Items[3]->Text = get_size_str_G(average, 10, SizeDecDigits);
+	SummaryLabel->Caption = UnicodeString().sprintf(
+		L"表示: %u種類 / %sファイル / %s   全体: %u種類 / %sファイル / %s",
+		FextInfoList->Count, get_size_str_B(FilteredFileCount, 0).c_str(),
+		get_size_str_G(FilteredSize, 0, SizeDecDigits).c_str(),
+		AllFextInfoList->Count, get_size_str_B(TotalFileCount, 0).c_str(),
+		get_size_str_G(TotalSize, 0, SizeDecDigits).c_str());
+	SummaryLabel->Hint = SummaryLabel->Caption + L"\r\nサイズ比率とグラフは全体に対する割合です。";
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::FilterEditChange(TObject *Sender)
+{
+	if (!Scanning && Visible) ApplyFilter();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
+{
+	if ((Key==VK_RETURN || Key==VK_DOWN) && InfoListBox->Count>0) {
+		InfoListBox->SetFocus();
+		Key = 0;
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::SubDirCheckBoxClick(TObject *Sender)
+{
+	if (!Scanning && Visible) RebuildInfo();
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
+{
+	//集計中のメッセージ処理で閉じられても、使用中の集計データを破棄しない
+	if (Scanning) {
+		CancelScan = true;
+		CanClose = false;
+	}
+}
+//---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	IniFile->SavePosInfo(this);
+	IniFile->WriteBoolGen(L"FileExtSubDir", SubDirCheckBox->Checked);
 	IniFile->WriteScaledIntGen(L"FileExtListHeight",	FilePanel->Height, this);
 	IniFile->WriteScaledIntGen(L"FileExtFileHdrW0",	FileListHeader->Sections->Items[0]->Width, this);
 
@@ -301,10 +418,12 @@ void __fastcall TFileExtensionDlg::FormClose(TObject *Sender, TCloseAction &Acti
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::ClearFextInfoList()
 {
-	for (int i=0; i<FextInfoList->Count; i++) {
-		delete reinterpret_cast<ext_inf_rec *>(FextInfoList->Objects[i]);
-	}
+	CurExtInfo = nullptr;
 	FextInfoList->Clear();
+	for (int i=0; i<AllFextInfoList->Count; i++) {
+		delete reinterpret_cast<ext_inf_rec *>(AllFextInfoList->Objects[i]);
+	}
+	AllFextInfoList->Clear();
 }
 
 //---------------------------------------------------------------------------
@@ -318,6 +437,22 @@ void __fastcall TFileExtensionDlg::FormResize(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
+	if (Scanning) {
+		if (Key==VK_ESCAPE) CancelScan = true;
+		Key = 0;
+		return;
+	}
+	if (Key==L'F' && Shift.Contains(ssCtrl) && !Shift.Contains(ssAlt)) {
+		FilterEdit->SetFocus();
+		FilterEdit->SelectAll();
+		Key = 0;
+		return;
+	}
+	if (FilterEdit->Focused() && Key==VK_ESCAPE && !FilterEdit->Text.IsEmpty()) {
+		FilterEdit->Clear();
+		Key = 0;
+		return;
+	}
 	SpecialKeyProc(this, Key, Shift);
 }
 //---------------------------------------------------------------------------
@@ -346,11 +481,11 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 				UnicodeString fext = ((sr.Attr & faDirectory)==0)? get_extension(sr.Name).LowerCase() : EmptyStr;
 				//サブディレクトリを検索
 				if (sr.Attr & faDirectory) {
-					if ((sr.Attr & faSymLink)==0
+					if (SubDirCheckBox->Checked && (sr.Attr & faSymLink)==0
 						&& !ContainsStr(L"..", sr.Name) && !GetInfo(pnam + sr.Name)) Abort();
 				}
 				//ライブラリ
-				else if (snam.IsEmpty() && test_LibExt(fext)) {
+				else if (SubDirCheckBox->Checked && snam.IsEmpty() && test_LibExt(fext)) {
 					auto lib = std::make_unique<TStringList>();
 					get_LibraryList(pnam + sr.Name, lib.get());
 					for (int i=0; i<lib->Count; i++) if (!GetInfo(lib->Strings[i])) Abort();
@@ -358,10 +493,10 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 				//ファイル
 				else {
 					if (fext.IsEmpty()) fext = L".";
-					int idx = FextInfoList->IndexOf(fext);
+					int idx = AllFextInfoList->IndexOf(fext);
 					//既存
 					if (idx!=-1) {
-						ext_inf_rec *ip = (ext_inf_rec*)FextInfoList->Objects[idx];
+						ext_inf_rec *ip = (ext_inf_rec*)AllFextInfoList->Objects[idx];
 						ip->f_count++;
 						ip->f_size += sr.Size;
 						if (ClusterSize>0) {
@@ -383,10 +518,10 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 						}
 						ip->f_names.sprintf(L"%s%s\r\n", snam.c_str(), sr.Name.c_str());
 
-						FextInfoList->AddObject(fext, reinterpret_cast<TObject *>(ip.get()));
+						AllFextInfoList->AddObject(fext, reinterpret_cast<TObject *>(ip.get()));
 						ip.release();
 						//拡張子数表示更新
-						FextInfBar->Panels->Items[0]->Text = FextInfoList->Count;
+						FextInfBar->Panels->Items[0]->Text = AllFextInfoList->Count;
 					}
 					TotalFileCount++;
 					TotalSize += sr.Size;
@@ -397,7 +532,7 @@ bool __fastcall TFileExtensionDlg::GetInfo(UnicodeString pnam)
 					FextInfBar->Repaint();
 				}
 
-				if (is_KeyPress_ESC()) Abort();
+				if (is_KeyPress_ESC() || CancelScan) Abort();
 			} while(FindNext(sr)==0);
 			res = true;
 		}
@@ -465,9 +600,10 @@ void __fastcall TFileExtensionDlg::GetResult(TStringList *lst, int mode)
 			lst->Add(hr_str);
 			lst->Add(lbuf.sprintf(L"%-*u  %s  %s         %s",
 				max_fext, FextInfoList->Count,
-				get_size_str_B(TotalFileCount, 7).c_str(),
-				get_size_str_G(TotalSize,   10, SizeDecDigits).c_str(),
-				get_size_str_G(AverageSize, 10, SizeDecDigits).c_str()));
+				get_size_str_B(FilteredFileCount, 7).c_str(),
+				get_size_str_G(FilteredSize, 10, SizeDecDigits).c_str(),
+				get_size_str_G((FilteredFileCount>0)? FilteredSize/FilteredFileCount : 0,
+					10, SizeDecDigits).c_str()));
 			//警告
 			if (!ErrMesage.IsEmpty()) lst->Add(ErrMesage);
 		}
@@ -718,6 +854,8 @@ void __fastcall TFileExtensionDlg::InfoListBoxKeyPress(TObject *Sender, System::
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::InfoListBoxClick(TObject *Sender)
 {
+	SaveFileListPosition();
+	CurExtInfo = nullptr;
 	FileListBox->Clear();
 	FileItemList->Clear();
 	CurFileCount = 0;
@@ -730,7 +868,15 @@ void __fastcall TFileExtensionDlg::InfoListBoxClick(TObject *Sender)
 		FileItemList->Text = ip->f_names;
 		SortListF();
 		FileListBox->Count = FileItemList->Count + ((ip->f_count>MAX_FLIST_CNT)? 1 : 0);
-		FileListBox->ItemIndex = -1;
+		CurExtInfo = ip;
+		if (FileItemList->Count>0) {
+			int file_idx = FileItemList->IndexOf(ip->cur_file);
+			FileListBox->ItemIndex = (file_idx>=0)? file_idx : 0;
+			//ソート順が変わった場合も、カーソルの画面内の位置を保つ
+			int top_idx = ip->top_index;
+			if (file_idx>=0 && ip->cur_index>=0) top_idx += file_idx - ip->cur_index;
+			FileListBox->TopIndex = std::max(0, std::min(top_idx, FileListBox->Count - 1));
+		}
 		UnicodeString msg = FextInfoList->Strings[idx];
 		__int64 g_size = ip->oc_size - ip->f_size;
 		msg.cat_sprintf(L"    ファイル数:%s  合計:%s  占有:%s",
@@ -785,7 +931,7 @@ void __fastcall TFileExtensionDlg::FileListBoxDrawItem(TWinControl *Control, int
 
 		//拡張子非分離
 		if (NoSpaceFExt) {
-			cv->TextOut(xp, yp, minimize_str(fnam, cv, w_fn, OmitEndOfName));
+			cv->TextOut(xp, yp, minimize_str(ExtractFileName(fnam), cv, w_fn, OmitEndOfName));
 		}
 		//拡張子分離
 		else {
@@ -821,16 +967,29 @@ void __fastcall TFileExtensionDlg::FileListBoxData(TWinControl *Control, int Ind
 void __fastcall TFileExtensionDlg::FileListBoxEnter(TObject *Sender)
 {
 	TListBox *lp = (TListBox*)Sender;
-	if (lp->Count>0) lp->ItemIndex = 0;
+	if (lp->Count>0 && lp->ItemIndex<0) lp->ItemIndex = 0;
 	FileListBoxClick(NULL);
 }
 //---------------------------------------------------------------------------
 void __fastcall TFileExtensionDlg::FileListBoxExit(TObject *Sender)
 {
-	TListBox *lp = (TListBox*)Sender;
-	lp->ItemIndex = -1;
+	SaveFileListPosition();
 
 	FileInfBar->Panels->Items[0]->Text = EmptyStr;
+}
+
+//---------------------------------------------------------------------------
+//拡張子ごとにファイル一覧の位置を保持
+//---------------------------------------------------------------------------
+void __fastcall TFileExtensionDlg::SaveFileListPosition()
+{
+	if (!CurExtInfo) return;
+	int idx = FileListBox->ItemIndex;
+	if (idx>=0 && idx<FileItemList->Count) {
+		CurExtInfo->cur_file = FileItemList->Strings[idx];
+		CurExtInfo->cur_index = idx;
+	}
+	CurExtInfo->top_index = FileListBox->TopIndex;
 }
 
 //---------------------------------------------------------------------------
@@ -964,8 +1123,8 @@ void __fastcall TFileExtensionDlg::FextSaveActionExecute(TObject *Sender)
 
 	UserModule->SaveTxtDlg->Title = LoadUsrMsg(USTR_SaveAs, (mode==1)? L"一覧(CSV)" : (mode==2)? L"一覧(TSV)" : L"一覧");
 	UserModule->SaveTxtDlg->Filter		  = (mode==1)? F_FILTER_CSV : (mode==2)? F_FILTER_TSV : F_FILTER_TXT;
-	UserModule->SaveTxtDlg->DefaultExt	  = (mode==1)? L"csv" : L"txt";
-	UserModule->SaveTxtDlg->FileName	  = (mode==1)? L"*.csv" : L"*.txt";
+	UserModule->SaveTxtDlg->DefaultExt	  = (mode==1)? L"csv" : (mode==2)? L"tsv" : L"txt";
+	UserModule->SaveTxtDlg->FileName	  = (mode==1)? L"*.csv" : (mode==2)? L"*.tsv" : L"*.txt";
 	UserModule->SaveTxtDlg->InitialDir	  = PathName;
 	UserModule->SaveTxtDlg->EncodingIndex = SaveEncIndex;
 	if (UserModule->SaveTxtDlg->Execute()) {

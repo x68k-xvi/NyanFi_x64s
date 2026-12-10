@@ -27,6 +27,9 @@ struct ext_inf_rec {
 	__int64 oc_size;		//!< 占有サイズ
 	__int64 av_size;		//!< 平均サイズ
 	UnicodeString f_names;	//!< タブ区切りのファイル名リスト(最大数=MAX_FLIST_CNT)
+	UnicodeString cur_file;	//!< ファイル一覧のカーソル位置(相対ファイル名)
+	int cur_index = -1;		//!< 記憶時のカーソル行
+	int top_index = 0;		//!< ファイル一覧の先頭表示位置
 };
 
 #define MAX_FLIST_CNT	1000
@@ -84,10 +87,20 @@ __published:	// IDE で管理されるコンポーネント
 	TSplitter *ListSplitter;
 	TStatusBar *FextInfBar;
 	TStatusBar *FileInfBar;
+	TPanel *FilterPanel;
+	TLabel *FilterLabel;
+	TEdit *FilterEdit;
+	TCheckBox *SubDirCheckBox;
+	TLabel *SummaryLabel;
+
+	void __fastcall FilterEditChange(TObject *Sender);
+	void __fastcall FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
+	void __fastcall SubDirCheckBoxClick(TObject *Sender);
 
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
+	void __fastcall FormCloseQuery(TObject *Sender, bool &CanClose);
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall ListSplitterMoved(TObject *Sender);
@@ -122,8 +135,10 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall PropertyActionUpdate(TObject *Sender);
 
 private:	// ユーザー宣言
+	std::unique_ptr<TStringList> AllFextInfoList;
 	std::unique_ptr<TStringList> FextInfoList;
 	std::unique_ptr<TStringList> FileItemList;
+	ext_inf_rec *CurExtInfo;
 	int TotalFileCount;
 	__int64 TotalSize;
 	__int64 AverageSize;
@@ -134,9 +149,16 @@ private:	// ユーザー宣言
 	int ExtSortMode, FileSortMode;
 	int AccDeniedCnt;
 	UnicodeString ErrMesage;
+	bool Scanning;
+	bool CancelScan;
+	int FilteredFileCount;
+	__int64 FilteredSize;
 
 	void __fastcall WmFormShowed(TMessage &msg);
 	void __fastcall ClearFextInfoList();
+	void __fastcall SaveFileListPosition();
+	void __fastcall RebuildInfo();
+	void __fastcall ApplyFilter();
 
 	bool __fastcall GetInfo(UnicodeString pnam);
 	void __fastcall GetResult(TStringList *lst, int mode = 0);

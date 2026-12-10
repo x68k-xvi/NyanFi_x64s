@@ -28,6 +28,8 @@ int valid_item_index(TRadioGroup *group, int index)
 __fastcall TFindFileDlg::TFindFileDlg(TComponent* Owner)
 	: TForm(Owner),
 	  DlgInitialized(false),
+	  ValidationLabel(nullptr),
+	  FirstInvalidControl(nullptr),
 	  FindDir(false),
 	  FindBoth(false),
 	  Narrow(false),
@@ -99,6 +101,17 @@ void __fastcall TFindFileDlg::FormCreate(TObject *Sender)
 		L"65001: UTF-8\n");
 
 	set_ComboBoxText(LineBrkComboBox, L"\nCR/LF\nLF\nCR\n混在\n");
+	//Use the free line above OK/Cancel without changing the dialog dimensions.
+	ValidationLabel = new TLabel(this);
+	ValidationLabel->Parent = OkPanel;
+	ValidationLabel->AutoSize = false;
+	ValidationLabel->SetBounds(SCALED_THIS(12), SCALED_THIS(60),
+		OkPanel->ClientWidth - SCALED_THIS(24), SCALED_THIS(18));
+	ValidationLabel->Anchors = TAnchors() << akLeft << akTop << akRight;
+	ValidationLabel->EllipsisPosition = epEndEllipsis;
+	ValidationLabel->Caption = EmptyStr;
+	ValidationLabel->ParentShowHint = false;
+	ValidationLabel->ShowHint = true;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFindFileDlg::FormShow(TObject *Sender)
@@ -106,6 +119,13 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 	set_ComboBox_AutoComp(this);
 
 	DlgInitialized = false;
+	//Reset once per opening; retain these values when the mask changes.
+	CodePageComboBox->ItemIndex = -1;
+	LineBrkComboBox->ItemIndex = -1;
+	BomRadioGroup->ItemIndex = 0;
+	ValidationLabel->Caption = EmptyStr;
+	ValidationLabel->Hint = EmptyStr;
+	FirstInvalidControl = nullptr;
 
 	Caption = ( FindDir? L"ディレクトリ名検索" :
 			   FindBoth? L"ファイル/ディレクトリ名検索" : L"ファイル名検索") + SubTitle;
@@ -285,6 +305,12 @@ void __fastcall TFindFileDlg::FormShow(TObject *Sender)
 void __fastcall TFindFileDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 {
 	if (ModalResult==mrOk) {
+		FindOkActionUpdate(FindOkAction);
+		if (!FindOkAction->Enabled) {
+			CanClose = false;
+			if (FirstInvalidControl && FirstInvalidControl->CanFocus()) FirstInvalidControl->SetFocus();
+			return;
+		}
 		try {
 			if (DateRadioGroup->ItemIndex==1 && ContainsStr(DateMaskEdit->Text, L"?")) {
 				FindDateStr = DateMaskEdit->Text;
@@ -298,7 +324,7 @@ void __fastcall TFindFileDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
 				FindDateStr = EmptyStr;
 			}
 
-			if (TimePanel->Visible && TimeRadioGroup->ItemIndex>0)
+			if (!FindDir && ExtPanel->Visible && hasTime && TimeRadioGroup->ItemIndex>0)
 				FindTime = str_to_DateTime(TimeMaskEdit->Text);
 			else
 				FindTime = 0;
@@ -497,8 +523,7 @@ void __fastcall TFindFileDlg::ArcCheckBoxClick(TObject *Sender)
 void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 {
 	if (!ExtPanel->Visible) {
-		hasTime = hasRate = hasFrame = hasFormat = hasImage = hasProp = hasText = hasIcon = hasCode = false;
-		hasTags	= hasLCnt = hasOther =  false;
+		ClearExtraCond();
 		return;
 	}
 
@@ -566,11 +591,7 @@ void __fastcall TFindFileDlg::MaskComboBoxChange(TObject *Sender)
 		LCntPanel->Visible  = hasLCnt;		LCntPanel->Align  = alTop;
 		OtherPanel->Visible = hasOther;		OtherPanel->Align = alTop;
 		SetDlgHeight();
-
-		CodePageComboBox->ItemIndex = -1;
-		LineBrkComboBox->ItemIndex	= -1;
-		BomRadioGroup->ItemIndex	= 0;
-
+		//Hidden conditions retain their inputs; hasCode gates their use in searches.
 	}
 
 	//パネル構成が同じ拡張子間でも見出しは更新する
@@ -733,6 +754,10 @@ bool __fastcall TFindFileDlg::IsInvalidRegEx(
 void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
+	if (!DlgInitialized || !ValidationLabel) {
+		ap->Enabled = false;
+		return;
+	}
 
 	//正規表現パターンのチェック
 	bool k_reg_ng = IsInvalidRegEx(KeywordRegExCache,
@@ -740,12 +765,19 @@ void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 	ErrMarkList->SetErrFrame(this, KeywordComboBox, k_reg_ng);
 
 	bool p_reg_ng = IsInvalidRegEx(PropRegExCache,
-		hasProp && PrpRegExCheckBox->Checked && !PrpKwdEdit->Text.IsEmpty(), PrpKwdEdit->Text);
+		!FindDir && ExtPanel->Visible && hasProp && PrpRegExCheckBox->Checked &&
+		!PrpKwdEdit->Text.IsEmpty(), PrpKwdEdit->Text);
 	ErrMarkList->SetErrFrame(this, PrpKwdEdit, p_reg_ng);
 
 	bool t_reg_ng = IsInvalidRegEx(TextRegExCache,
-		hasText && TxtRegExCheckBox->Checked && !TxtKwdComboBox->Text.IsEmpty(), TxtKwdComboBox->Text);
+		!FindDir && ExtPanel->Visible && hasText && TxtRegExCheckBox->Checked &&
+		!TxtKwdComboBox->Text.IsEmpty(), TxtKwdComboBox->Text);
 	ErrMarkList->SetErrFrame(this, TxtKwdComboBox, t_reg_ng);
+
+	bool e_reg_ng = IsInvalidRegEx(ExifRegExCache,
+		!FindDir && ExtPanel->Visible && hasExif && ExifRegExCheckBox->Checked &&
+		!ExifKwdEdit->Text.IsEmpty(), ExifKwdEdit->Text);
+	ErrMarkList->SetErrFrame(this, ExifKwdEdit, e_reg_ng);
 
 	//日付のチェック
 	UnicodeString dtstr = DateMaskEdit->Text;
@@ -781,7 +813,7 @@ void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 
 	//タイムのチェック
 	bool time_ng = false;
-	if (TimePanel->Visible && TimeRadioGroup->ItemIndex>0) {
+	if (!FindDir && ExtPanel->Visible && hasTime && TimeRadioGroup->ItemIndex>0) {
 		try {
 			FindTime = str_to_DateTime(TimeMaskEdit->Text);
 		}
@@ -791,12 +823,34 @@ void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 	}
 	ErrMarkList->SetErrFrame(this, TimeMaskEdit, time_ng);
 
-	ap->Enabled = (!k_reg_ng && !p_reg_ng && !t_reg_ng && !date_ng && !time_ng);
+	ap->Enabled = (!k_reg_ng && !p_reg_ng && !t_reg_ng && !e_reg_ng && !date_ng && !time_ng);
+
+	UnicodeString first_error, errors;
+	FirstInvalidControl = nullptr;
+	auto add_error = [&](bool invalid, TWinControl *control, const UnicodeString &message) {
+		if (!invalid) return;
+		if (first_error.IsEmpty()) {
+			first_error = message;
+			FirstInvalidControl = control;
+		}
+		if (!errors.IsEmpty()) errors += L"\n";
+		errors += message;
+	};
+	add_error(k_reg_ng, KeywordComboBox, L"検索語の正規表現が正しくありません。");
+	add_error(p_reg_ng, PrpKwdEdit, L"ファイル情報の検索語の正規表現が正しくありません。");
+	add_error(t_reg_ng, TxtKwdComboBox, L"本文検索語の正規表現が正しくありません。");
+	add_error(e_reg_ng, ExifKwdEdit, L"Exif検索語の正規表現が正しくありません。");
+	add_error(date_ng, DateMaskEdit, L"更新日付の入力を確認してください。");
+	add_error(time_ng, TimeMaskEdit, L"再生時間の入力を確認してください。");
+	if (!SameStr(ValidationLabel->Caption, first_error)) ValidationLabel->Caption = first_error;
+	if (!SameStr(ValidationLabel->Hint, errors)) ValidationLabel->Hint = errors;
+	ValidationLabel->Font->Color = col_Error;
 
 	ImgWdEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? L"長" : L"幅";
 	ImgHiEdit->EditLabel->Caption = ImgMaxCheckBox->Checked? L"短" : L"高";
 
 	AndCheckBox->Enabled	 = !RegExCheckBox->Checked;
+	ExifAndCheckBox->Enabled = !ExifRegExCheckBox->Checked;
 	PrpAndCheckBox->Enabled  = !PrpRegExCheckBox->Checked;
 	TxtAndCheckBox->Enabled  = !TxtRegExCheckBox->Checked;
 
@@ -804,6 +858,8 @@ void __fastcall TFindFileDlg::FindOkActionUpdate(TObject *Sender)
 		= CBTAG_HISTORY | (KeywordComboBox->Focused()? CBTAG_RGEX_V : 0) | (RegExCheckBox->Checked? CBTAG_RGEX_E : 0);
 	TxtKwdComboBox->Tag
 		= CBTAG_HISTORY | (TxtKwdComboBox->Focused()? CBTAG_RGEX_V : 0) | (TxtRegExCheckBox->Checked? CBTAG_RGEX_E : 0);
+	ExifKwdEdit->Tag
+		= (ExifKwdEdit->Focused()? EDTAG_RGEX_V : 0) | (ExifRegExCheckBox->Checked? EDTAG_RGEX_E : 0);
 	PrpKwdEdit->Tag
 		= (PrpKwdEdit->Focused()? EDTAG_RGEX_V : 0) | (PrpRegExCheckBox->Checked? EDTAG_RGEX_E : 0);
 }
