@@ -19,3 +19,6 @@ NyanFi.chm
 
 # editor extensions
 .github/modernize/
+
+# Claude Code (local only)
+.claude/
