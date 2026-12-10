@@ -5,6 +5,9 @@
 #include "usr_str.h"
 #include "htmconv.h"
 #include <vector>
+#include <string>
+#include <shlwapi.h>
+#include <limits>
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -19,6 +22,10 @@ HtmConv::HtmConv()
 	  TxtBuf(TxtBufOwner.get())
 {
 	CodePage = 65001;
+	Skip = PendingSpace = fPRE = fXMP = false;
+	InlineStart = 0;
+	BQ_level = 0;
+	CodeFenceLine = -1;
 
 	ToMarkdown	 = false;
 	InsHdrInf	 = false;
@@ -33,43 +40,29 @@ HtmConv::~HtmConv() = default;
 //---------------------------------------------------------------------------
 //URLを絶対パスに変換
 //---------------------------------------------------------------------------
-UnicodeString HtmConv::ToAbsUrl(UnicodeString url)
+bool HtmConv::is_rel_url(const UnicodeString &s)
 {
-	if (!url.IsEmpty()) {
-		if (!Scheme.IsEmpty() && TRegEx::IsMatch(url, L"^//[^/]")) {
-			url.Insert(Scheme, 1);
-		}
-		else if (!TopLevel.IsEmpty() && TRegEx::IsMatch(url, L"^/[^/]")) {
-			url.Insert(TopLevel, 1);
-		}
-		else if (!BaseUrl.IsEmpty() && is_rel_url(url)) {
-			url.Insert(BaseUrl, 1);
-		}
+	if (s.IsEmpty()) return false;
+	for (int i=1; i<=s.Length(); i++) {
+		WideChar c = s[i];
+		if (c==L':') return i==1;
+		bool alpha = (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z');
+		if (!alpha && (i==1 || !((c>=L'0' && c<=L'9') || c==L'+' || c==L'-' || c==L'.'))) break;
 	}
-	return url;
+	return true;
 }
 
-//---------------------------------------------------------------------------
-//ファイル名を相対パスから絶対パスへ変換
-// ドライブ名が指定されていたら、変換せずにそのまま返す
-//---------------------------------------------------------------------------
-UnicodeString HtmConv::rel_to_abs(
-	UnicodeString fnam,		//変換対象ファイル名
-	UnicodeString rnam)		//基準ファイル名
+UnicodeString HtmConv::ToAbsUrl(UnicodeString url)
 {
-	if (fnam.IsEmpty() || !ExtractFileDrive(fnam).IsEmpty()) return fnam;
-
-	UnicodeString dnam = ExtractFileDir(rnam);
-	if (dnam.IsEmpty()) return fnam;
-
-	for (;;) {
-		if (!StartsStr(L"..\\", fnam)) break;
-		int p = pos_r(L"\\", dnam); if (p==0) break;
-		dnam = dnam.SubString(1, p - 1);
-		fnam.Delete(1, 3);
+	if (url.IsEmpty() || !is_rel_url(url) || BaseUrl.IsEmpty()) return url;
+	DWORD size = 256;
+	std::vector<wchar_t> buffer(size);
+	HRESULT result = UrlCombineW(BaseUrl.c_str(), url.c_str(), buffer.data(), &size, 0);
+	if (result==E_POINTER) {
+		buffer.resize(size);
+		result = UrlCombineW(BaseUrl.c_str(), url.c_str(), buffer.data(), &size, 0);
 	}
-
-	return IncludeTrailingPathDelimiter(dnam) + fnam;
+	return SUCCEEDED(result)? UnicodeString(buffer.data()) : url;
 }
 
 //---------------------------------------------------------------------------
@@ -140,185 +133,244 @@ UnicodeString HtmConv::int_to_roman(int n)
 	return ret_str;
 }
 
-//---------------------------------------------------------------------------
-//指定文字列で囲まれた部分を削除
-//---------------------------------------------------------------------------
-void HtmConv::del_tag_block(TStringList *lst,
-	const _TCHAR *start_wd,	//開始文字列
-	const _TCHAR *end_wd)		//終了文字列
+namespace {
+bool html_space(WideChar c)
 {
-	bool flag = false;
-	int i = 0;
-	while (i<lst->Count) {
-		UnicodeString s = lst->Strings[i];
-		if (!flag) {
-			if (StartsText(start_wd, s)) {
-				flag = !ContainsText(s, end_wd);
-				lst->Delete(i);
-			}
-			else {
-				i++;
-			}
-		}
-		else {
-			flag = !ContainsText(s, end_wd);
-			lst->Delete(i);
-		}
+	return c==L' ' || c==L'\t' || c==L'\r' || c==L'\n' || c==L'\f';
+}
+
+bool html_alpha(WideChar c)
+{
+	return (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z');
+}
+
+bool has_html_class(const UnicodeString &classes, const UnicodeString &name)
+{
+	if (name.IsEmpty()) return false;
+	for (int i=1; i<=classes.Length();) {
+		while (i<=classes.Length() && html_space(classes[i])) i++;
+		int start = i;
+		while (i<=classes.Length() && !html_space(classes[i])) i++;
+		if (SameStr(classes.SubString(start, i - start), name)) return true;
 	}
+	return false;
+}
 }
 
 //---------------------------------------------------------------------------
-//指定属性のブロックを削除
+//引用符内の >、行をまたぐタグ、コメント、raw text を考慮して分解する。
+//文字列の先頭削除や、トークンリストの途中削除を行わない。
+//---------------------------------------------------------------------------
+void HtmConv::Tokenize(TStringList *tokens)
+{
+	UnicodeString source = HtmBuf->Text;
+	const int length = source.Length();
+	UnicodeString raw_tag;
+	int start = 1, p = 1;
+	auto emit_text = [&](int first, int last) {
+		int begin = first;
+		for (int j=first; j<last; j++) {
+			if (source[j]!=L'\r' && source[j]!=L'\n') continue;
+			if (j>begin) tokens->AddObject(source.SubString(begin, j - begin), reinterpret_cast<TObject*>(1));
+			if (source[j]==L'\r' && j+1<last && source[j+1]==L'\n') j++;
+			tokens->Add(L"</>");
+			begin = j + 1;
+		}
+		if (begin<last) tokens->AddObject(source.SubString(begin, last - begin), reinterpret_cast<TObject*>(1));
+	};
+	while (p<=length) {
+		if (source[p]!=L'<') { p++; continue; }
+		if (!raw_tag.IsEmpty()) {
+			//raw text 内の引用符や比較演算子はタグの解析状態に影響させない。
+			int n = raw_tag.Length();
+			if (p+n+2>length || source[p+1]!=L'/' ||
+				!SameText(source.SubString(p+2, n), raw_tag) ||
+				(!html_space(source[p+n+2]) && source[p+n+2]!=L'>')) { p++; continue; }
+		}
+		else if (source.SubString(p, 4)==L"<!--") {
+			emit_text(start, p);
+			p += 4;
+			while (p<=length && source.SubString(p, 3)!=L"-->") p++;
+			p = std::min(p + 3, length + 1);
+			start = p;
+			continue;
+		}
+		else if (source.SubString(p, 2)==L"<?") {
+			emit_text(start, p);
+			p += 2;
+			while (p<=length && source.SubString(p, 2)!=L"?>") p++;
+			p = std::min(p + 2, length + 1);
+			start = p;
+			continue;
+		}
+		else if (p==length || (!html_alpha(source[p+1]) && source[p+1]!=L'!' &&
+			!(source[p+1]==L'/' && p+2<=length && html_alpha(source[p+2])))) { p++; continue; }
+		int end = p + 1;
+		WideChar quote = 0;
+		for (; end<=length; end++) {
+			WideChar c = source[end];
+			if (quote) { if (c==quote) quote = 0; }
+			else if (c==L'\'' || c==L'"') quote = c;
+			else if (c==L'>') break;
+		}
+		if (end>length) break; //未完の通常タグはテキストとして残す。
+		UnicodeString token = source.SubString(p, end - p + 1);
+		UnicodeString tag = GetTag(token);
+		if (!raw_tag.IsEmpty()) {
+			if (contained_wd_i(L"XMP|TITLE|TEXTAREA", raw_tag)) {
+				emit_text(start, p);
+				tokens->Add(token);
+			}
+			raw_tag = EmptyStr;
+		}
+		else {
+			emit_text(start, p);
+			if (contained_wd_i(L"SCRIPT|STYLE|NOSCRIPT", tag)) raw_tag = tag;
+			else {
+				tokens->Add(token);
+				if (contained_wd_i(L"XMP|TITLE|TEXTAREA", tag)) raw_tag = tag;
+			}
+		}
+		p = end + 1;
+		start = p;
+	}
+	if (raw_tag.IsEmpty() || contained_wd_i(L"XMP|TITLE|TEXTAREA", raw_tag)) emit_text(start, length + 1);
+}
+
+//---------------------------------------------------------------------------
+//空の強調要素はMarkdown記号を出さない。内部の空白やbrはそのまま残す。
+//テキストと画像の出現数で内容の有無を判定し、入れ子の空要素にも対応する。
+//---------------------------------------------------------------------------
+void HtmConv::RemoveEmptyEmphasis(TStringList *tokens)
+{
+	struct Frame {
+		UnicodeString Tag;
+		int Index;
+		std::size_t Content;
+	};
+	std::vector<Frame> frames;
+	std::size_t content = 0;
+	bool pre = false;
+	for (int i=0; i<tokens->Count; i++) {
+		UnicodeString text = tokens->Strings[i];
+		if (tokens->Objects[i]) {
+			if (!frames.empty()) {
+				UnicodeString decoded = RefEntity(text);
+				for (int j=1; j<=decoded.Length(); j++) {
+					if (!html_space(decoded[j]) && decoded[j]!=0x00a0) { content++; break; }
+				}
+			}
+			continue;
+		}
+		UnicodeString tag = GetTag(text);
+		if (contained_wd_i(L"PRE|XMP|TEXTAREA", tag)) { pre = true; continue; }
+		if (contained_wd_i(L"/PRE|/XMP|/TEXTAREA", tag)) { pre = false; continue; }
+		if (pre) continue;
+		if (SameStr(tag, L"IMG")) { content++; continue; }
+		if (contained_wd_i(L"B|STRONG|I|EM|S|DEL", tag)) {
+			frames.push_back({tag, i, content});
+		}
+		else if (StartsStr(L"/", tag)) {
+			UnicodeString name = tag.SubString(2, tag.Length() - 1);
+			for (std::size_t j=frames.size(); j>0; j--) {
+				const Frame &frame = frames[j-1];
+				if (!SameStr(frame.Tag, name)) continue;
+				if (content==frame.Content) {
+					tokens->Strings[frame.Index] = EmptyStr;
+					tokens->Strings[i] = EmptyStr;
+				}
+				frames.erase(frames.begin() + j - 1);
+				break;
+			}
+		}
+	}
+	//終端まで内容がなかった開始タグも、余分な記号として残さない。
+	for (const auto &frame : frames)
+		if (content==frame.Content) tokens->Strings[frame.Index] = EmptyStr;
+}
+
+//---------------------------------------------------------------------------
+//指定属性のブロックを削除。残す要素を前に詰め、末尾だけを削除する。
 //---------------------------------------------------------------------------
 void HtmConv::DelAtrBlock(TStringList *lst, UnicodeString anam, UnicodeString aval)
 {
-	if (!lst) return;
-
+	aval = aval.Trim();
+	if (!lst || aval.IsEmpty()) return;
 	UnicodeString tag;
-	bool del_sw = false;
-	int t_level = 0;
-	int i = 0;
-	while (i<lst->Count) {
+	int level = 0, write = 0;
+	for (int i=0; i<lst->Count; i++) {
 		UnicodeString s = lst->Strings[i];
-		if (!del_sw) {
-			UnicodeString tnam = GetTag(s);
-			if (contained_wd_i(L"DIV|SECTION|ARTICLE|NAV|TABLE|UL|OL|DL", tnam)) {
-				if (SameStr(GetTagAtr(s, tnam, anam.c_str()), aval)) {
-					tag = tnam;
-					t_level = 1;
-					del_sw = true;
-				}
+		UnicodeString tnam = lst->Objects[i]? EmptyStr : GetTag(s);
+		bool remove = level>0;
+		if (level==0 && contained_wd_i(L"DIV|SECTION|ARTICLE|NAV|TABLE|UL|OL|DL", tnam)) {
+			UnicodeString value = GetTagAtr(s, tnam, anam.c_str());
+			if (SameText(anam, L"class")? has_html_class(value, aval) : SameStr(value, aval)) {
+				tag = tnam;
+				level = 1;
+				remove = true;
 			}
 		}
-		else {
-			UnicodeString tnam = GetTag(s);
-			if (StartsStr(L"/", tnam)) {
-				tnam.Delete(1, 1);
-				if (SameText(tag, tnam)) t_level--;
-			}
-			else {
-				if (SameText(tag, tnam)) t_level++;
-			}
+		else if (level>0) {
+			if (SameStr(tnam, tag)) level++;
+			else if (SameStr(tnam, L"/" + tag)) level--;
 		}
-
-		if (del_sw) {
-			lst->Delete(i);
-			if (t_level==0) del_sw = false;
-		}
-		else {
-			i++;
+		if (!remove) {
+			if (write!=i) {
+				lst->Strings[write] = s;
+				lst->Objects[write] = lst->Objects[i];
+			}
+			write++;
 		}
 	}
+	while (lst->Count>write) lst->Delete(lst->Count - 1);
 }
 
 //---------------------------------------------------------------------------
-//タグ名を取得
+//タグ名を取得。末尾の / は名前に含めない。
 //---------------------------------------------------------------------------
 UnicodeString HtmConv::GetTag(UnicodeString s)
 {
-	UnicodeString ret_str;
-	if (s.IsEmpty()) return ret_str;
-
-	int flag = 0;
-	for (int i=1; i<=s.Length(); i++) {
-		WideChar c = s[i];
-		switch (flag) {
-		case 0:
-			flag = (c!=L'<')? -1 : 1;
-			break;
-		case 1:
-			if (c==L'>' || c==L' ')
-				flag = -1;
-			else
-				ret_str += UpperCase(c);
-			break;
-		}
-		if (flag==-1) break;
-	}
-	return ret_str;
+	if (s.Length()<2 || s[1]!=L'<') return EmptyStr;
+	if (SameStr(s, L"</>")) return L"/";
+	int p = (s[2]==L'/')? 3 : 2;
+	int start = p;
+	while (p<=s.Length() && !html_space(s[p]) && s[p]!=L'>' && s[p]!=L'/') p++;
+	if (p==start || (!html_alpha(s[start]) && s[start]!=L'!')) return EmptyStr;
+	return s.SubString(2, p - 2).UpperCase();
 }
 
 //---------------------------------------------------------------------------
-//要素から指定した属性の値を取得
+//単一引用符、二重引用符、引用符なしの属性値とHTML空白を扱う。
 //---------------------------------------------------------------------------
-UnicodeString HtmConv::GetTagAtr(UnicodeString s,
-	UnicodeString t,	//タグ名
-	const _TCHAR *a)	//属性名
+UnicodeString HtmConv::GetTagAtr(UnicodeString s, UnicodeString t, const _TCHAR *a, bool *present)
 {
-	if (s.IsEmpty()) return EmptyStr;
-
-	UnicodeString retstr, tag, atr, vstr;
-	int flag = 0;
-	bool qflag;
-
-	for (int i=1; i<=s.Length(); i++) {
-		WideChar c = s[i];
-		switch (flag) {
-		case 0:
-			if (c==L'<') {
-				tag  = EmptyStr;
-				flag = 1;
-			}
-			break;
-		case 1:
-			if (c==L'>') {
-				flag = 0;
-			}
-			else if (c==L' ') {	//タグ確定
-				tag  = tag.Trim();
-				atr  = EmptyStr;
-				flag = 2;
-			}
-			else {
-				tag.cat_sprintf(L"%c", c);
-			}
-			break;
-		case 2:
-			if (c==L'=') {		//属性名確定
-				atr  = atr.Trim();
-				flag = 3;
-			}
-			else if (c==L' ') {
-				atr = EmptyStr;
-			}
-			else if (c==L'>') {
-				flag = 0;
-			}
-			else {
-				atr.cat_sprintf(L"%c", c);
-			}
-			break;
-		case 3:
-			if (c==L'>') {
-				flag = 0;
-			}
-			else if (c!=L' ') {	//属性値開始
-				qflag = (c==L'\"');
-				if (qflag) vstr = EmptyStr; else vstr = c;
-				flag = 4;
-			}
-			break;
-		case 4:
-			if ((qflag && c==L'\"') || (!qflag && (c==L' ' || c==L'>'))) {
-				if (SameText(tag, t) && SameText(atr, a)) {
-					retstr = vstr;
-					flag   = -1;	//属性値確定!
-				}
-				else {
-					atr = EmptyStr;
-					if (c==L'>') flag = 0; else flag = 2;
-				}
-			}
-			else {
-				vstr.cat_sprintf(L"%c", c);
-			}
-			break;
+	if (present) *present = false;
+	if (!SameText(GetTag(s), t)) return EmptyStr;
+	int p = 2;
+	while (p<=s.Length() && !html_space(s[p]) && s[p]!=L'>') p++;
+	while (p<=s.Length()) {
+		while (p<=s.Length() && (html_space(s[p]) || s[p]==L'/')) p++;
+		if (p>s.Length() || s[p]==L'>') break;
+		int start = p;
+		while (p<=s.Length() && !html_space(s[p]) && s[p]!=L'=' && s[p]!=L'>') p++;
+		UnicodeString name = s.SubString(start, p - start);
+		while (p<=s.Length() && html_space(s[p])) p++;
+		if (p>s.Length() || s[p]!=L'=') {
+			if (SameText(name, a)) { if (present) *present = true; return EmptyStr; }
+			continue; //boolean属性
 		}
-
-		if (flag==-1) break;
+		p++;
+		while (p<=s.Length() && html_space(s[p])) p++;
+		WideChar quote = (p<=s.Length() && (s[p]==L'\'' || s[p]==L'"'))? s[p++] : 0;
+		start = p;
+		while (p<=s.Length() && (quote? s[p]!=quote : (!html_space(s[p]) && s[p]!=L'>'))) p++;
+		if (SameText(name, a)) {
+			if (present) *present = true;
+			return s.SubString(start, p - start);
+		}
+		if (quote && p<=s.Length()) p++;
 	}
-
-	return retstr;
+	return EmptyStr;
 }
 
 //---------------------------------------------------------------------------
@@ -326,103 +378,445 @@ UnicodeString HtmConv::GetTagAtr(UnicodeString s,
 //---------------------------------------------------------------------------
 UnicodeString HtmConv::RefEntity(UnicodeString s)
 {
-	if (!ContainsStr(s, L"&")) return s;
-
-	//文字実体参照から数値文字参照に一旦変換
-	s = ChEntRef_to_NumChRef(s);
-
-	//非ユニコードの場合、適当な文字に変換
-	if (CodePage!=1200 && CodePage!=1201 && CodePage!=65000 && CodePage!=65001) {
-		auto ent_lst = std::make_unique<TStringList>();
-		ent_lst->Text =
-			L"&#160;\t \n"		//&nbsp;
-			L"&#169;\t(c)\n"		//&copy;
-			L"&#174;\t(R)\n"		//&reg;
-			L"&#8194;\t \n"		//&ensp;
-			L"&#8195;\t　\n"		//&emsp;
-			L"&#8211;\t-\n"		//&ndash;
-			L"&#8212;\t－\n";	//&mdash;
-		s = replace_str_by_list(s, ent_lst.get());
-	}
-
-	//数値文字参照を解決
-	if (ContainsStr(s, L"&")) {
-		int stt = 0;
-		int p = 1;
-		int p0;
-		while (p<=s.Length()) {
-			if (s[p]==L'&') {
-				stt = 1;
-				p++;
+	if (s.Pos(L'&')==0) return s;
+	std::wstring result;
+	result.reserve(s.Length());
+	for (int p=1; p<=s.Length();) {
+		if (s[p]!=L'&') { result += s[p++]; continue; }
+		int end = p + 1;
+		unsigned int code = 0;
+		bool found = false;
+		if (end<=s.Length() && s[end]==L'#') {
+			end++;
+			int base = 10;
+			if (end<=s.Length() && (s[end]==L'x' || s[end]==L'X')) { base = 16; end++; }
+			int first = end;
+			while (end<=s.Length()) {
+				WideChar c = s[end];
+				int digit = (c>=L'0' && c<=L'9')? c-L'0' :
+					(c>=L'a' && c<=L'f')? c-L'a'+10 : (c>=L'A' && c<=L'F')? c-L'A'+10 : 16;
+				if (digit>=base) break;
+				//範囲外を保持し、整数のオーバーフローを防ぐ。
+				code = (code>0x10ffffU)? 0x110000U : code * base + digit;
+				end++;
 			}
-			else {
-				switch (stt) {
-				case 1:
-					if (s[p]==L'#') {
-						p0 = p + 1;
-						stt = 2;
-					}
-					else {
-						stt = 0;
-					}
-					p++;
-					break;
-				case 2:
-					if (s[p]==L';') {
-						int cn = s.SubString(p0, p - p0).ToIntDef(0);
-						p0 -= 2;
-						s.Delete(p0, p - p0 + 1);
-						if (ToMarkdown && (cn==60 || cn==62))
-							s.Insert((cn==60)? L"&lt;" : L"&gt;", p0);
-						else if (cn>=32 && cn<65535)
-							s.Insert((WideChar)cn, p0);
-						else
-							s.Insert(L"?", p0);
-						p = p0 + 1;
-						stt = 0;
-					}
-					else {
-						p++;
-					}
-					break;
-				default:
-					p++;
-				}
+			found = end>first && end<=s.Length() && s[end]==L';';
+		}
+		else {
+			while (end<=s.Length() && (html_alpha(s[end]) || (s[end]>=L'0' && s[end]<=L'9'))) end++;
+			if (end<=s.Length() && s[end]==L';') {
+				UnicodeString entity = s.SubString(p, end - p + 1);
+				code = SameStr(entity, L"&amp;")? 38 : CharEntityCodePoint(entity);
+				found = code!=0;
 			}
 		}
+		if (!found) { result += s[p++]; continue; }
+		p = end + 1;
+		if (code==0 || code>0x10ffffU || (code>=0xd800U && code<=0xdfffU)) code = 0xfffd;
+		//従来の非Unicode出力向け代替表記は、16進参照にも共通に適用する。
+		if (CodePage!=1200 && CodePage!=1201 && CodePage!=65000 && CodePage!=65001) {
+			switch (code) {
+			case 160: case 8194: result += L" "; continue;
+			case 169: result += L"(c)"; continue;
+			case 174: result += L"(R)"; continue;
+			case 8195: result += L"　"; continue;
+			case 8211: result += L"-"; continue;
+			case 8212: result += L"－"; continue;
+			}
+		}
+		if (code<=0xffffU) result += static_cast<wchar_t>(code);
+		else {
+			code -= 0x10000U;
+			result += static_cast<wchar_t>(0xd800U + (code >> 10));
+			result += static_cast<wchar_t>(0xdc00U + (code & 0x3ffU));
+		}
 	}
+	return UnicodeString(result.c_str(), static_cast<int>(result.length()));
+}
 
-	s = ReplaceStr(s, L"&amp;", L"&");
+//---------------------------------------------------------------------------
+//本文やラベルの文字だけを保護する。変換処理が生成するMarkdown記号には適用しない。
+//---------------------------------------------------------------------------
+UnicodeString HtmConv::EscapeMarkdown(const UnicodeString &text)
+{
+	if (!ToMarkdown) return text;
+	static const std::wstring punctuation = L"\\`*_{}[]()#+-.!|~=";
+	std::wstring result;
+	result.reserve(text.Length());
+	for (int i=1; i<=text.Length(); i++) {
+		WideChar c = text[i];
+		if (c==L'<') result += L"&lt;";
+		else if (c==L'>') result += L"&gt;";
+		else if (c==L'&') result += L"&amp;";
+		else {
+			if (punctuation.find(c)!=std::wstring::npos) result += L'\\';
+			result += c;
+		}
+	}
+	return UnicodeString(result.c_str(), static_cast<int>(result.length()));
+}
 
-	return s;
+UnicodeString HtmConv::MarkdownUrl(const UnicodeString &url)
+{
+	//括弧や空白をURLのパーセント表記にし、既存の%xxやクエリ区切りは保持する。
+	std::wstring result;
+	const wchar_t *hex = L"0123456789ABCDEF";
+	for (int i=1; i<=url.Length(); i++) {
+		unsigned int c = url[i];
+		if (c==L'&') result += L"&amp;";
+		else if (c<=32 || c==127 || c==L'(' || c==L')' || c==L'<' || c==L'>' ||
+			c==L'[' || c==L']' || c==L'\\' || c==L'"') {
+			result += L'%'; result += hex[c >> 4]; result += hex[c & 15];
+		}
+		else result += static_cast<wchar_t>(c);
+	}
+	return UnicodeString(result.c_str(), static_cast<int>(result.length()));
+}
+
+//---------------------------------------------------------------------------
+//元の空白だけを畳み込み、インラインタグの境界には空白を補わない。
+//---------------------------------------------------------------------------
+void HtmConv::AppendPendingSpace()
+{
+	if (PendingSpace && !TxtLineBuf.IsEmpty()) {
+		if (InlineStart>0) {
+			//開始記号直後の空白は記号の前へ移す。行頭の空白は出力しない。
+			if (InlineStart>1 && !html_space(TxtLineBuf[InlineStart-1])) {
+				TxtLineBuf.Insert(L" ", InlineStart);
+				InlineStart++;
+			}
+		}
+		else if (!html_space(TxtLineBuf[TxtLineBuf.Length()])) TxtLineBuf += L" ";
+	}
+	PendingSpace = false;
+}
+
+//ブロック境界ごとにリンクを閉じ、次の本文で同じリンク先を開き直す。
+void HtmConv::OpenLinkSegment()
+{
+	if (LinkUrl.IsEmpty() || LinkSegment || fPRE || fXMP) return;
+	AppendPendingSpace();
+	if (ToMarkdown) {
+		InlineStart = TxtLineBuf.Length() + 1;
+		TxtLineBuf += L"[";
+	}
+	LinkSegment = LinkUsed = true;
+}
+
+void HtmConv::CloseLinkSegment()
+{
+	if (!LinkSegment) return;
+	if (ToMarkdown) TxtLineBuf += L"](" + MarkdownUrl(LinkUrl) + L")";
+	else TxtLineBuf += L"（" + LinkUrl + L"）";
+	LinkSegment = false;
+	InlineStart = 0;
+}
+
+void HtmConv::AppendInlineOpen(const UnicodeString &mark)
+{
+	OpenLinkSegment();
+	AppendPendingSpace();
+	if (InlineStart==0) InlineStart = TxtLineBuf.Length() + 1;
+	TxtLineBuf += mark;
+}
+
+void HtmConv::AppendText(const UnicodeString &text)
+{
+	std::wstring result;
+	result.reserve(text.Length() + 1);
+	for (int i=1; i<=text.Length(); i++) {
+		if (html_space(text[i])) { PendingSpace = true; continue; }
+		if (PendingSpace) {
+			if (result.empty()) AppendPendingSpace();
+			else { result += L' '; PendingSpace = false; }
+		}
+		if (result.empty()) OpenLinkSegment();
+		InlineStart = 0;
+		result += text[i];
+	}
+	if (!result.empty()) {
+		TxtLineBuf += EscapeMarkdown(UnicodeString(result.c_str(), static_cast<int>(result.length())));
+		InlineStart = 0;
+	}
 }
 
 //---------------------------------------------------------------------------
 //TxtLineBuf を TxtBuf へ
 //---------------------------------------------------------------------------
-void HtmConv::FlushText(UnicodeString s)
+void HtmConv::FlushText(UnicodeString s, bool force_line)
 {
-	if (s.IsEmpty()) s = TxtLineBuf;
-	if (s.IsEmpty()) return;
+	if (s.IsEmpty()) { CloseLinkSegment(); s = TxtLineBuf; }
+	PendingSpace = false;
+	InlineStart = 0;
+	if (s.IsEmpty() && !force_line) return;
 
 	if (!Skip) {
-		if (!fXMP) s = RefEntity(s);
-
-		if (s.IsEmpty()) {
-			TxtBuf->Add(EmptyStr);
+		s = ContainerPrefix() + s;
+		if (!fPRE && !fXMP && ToMarkdown && !s.IsEmpty()) {
+			if (!TRegEx::IsMatch(s, NO_CRSPC_PTN)) s += L"  ";
 		}
-		else {
-			if (!fPRE && !fXMP && ToMarkdown) {
-				//改行(半角スペース×2)を付加
-				if (!TRegEx::IsMatch(s, NO_CRSPC_PTN)) s += L"  ";
-			}
-			//引用
-			if (BQ_level>0) s = StringOfChar(L'>', BQ_level) + s;
-			TxtBuf->Add(s);
-		}
+		//引用とリストの接頭辞はContainerPrefixで入れ子順に一度だけ付ける。
+		Output()->AddObject(s, (fPRE || fXMP)? reinterpret_cast<TObject*>(1) : nullptr);
 	}
 
 	TxtLineBuf = EmptyStr;
+}
+
+//---------------------------------------------------------------------------
+UnicodeString HtmConv::ContainerPrefix(bool continuation)
+{
+	std::size_t deepest = ListItems.size();
+	for (const auto &block : BlockContexts)
+		if (!block.Quote && block.TableDepth==Tables.size() && block.Item<ListItems.size() && ListItems[block.Item].Active)
+			deepest = block.Item;
+	UnicodeString prefix;
+	for (const auto &block : BlockContexts) {
+		if (block.TableDepth!=Tables.size()) continue;
+		if (block.Quote) {
+			if (!prefix.IsEmpty() && !EndsStr(L">", prefix) && !EndsStr(L" ", prefix)) prefix += L" ";
+			prefix += L">";
+		}
+		else if (block.Item<ListItems.size() && ListItems[block.Item].Active) {
+			ListItem &item = ListItems[block.Item];
+			if (ToMarkdown && EndsStr(L">", prefix)) prefix += L" ";
+			prefix += (!continuation && block.Item==deepest && item.FirstLine)? item.Prefix : item.Continuation;
+			if (!continuation) item.FirstLine = false;
+		}
+	}
+	return prefix;
+}
+
+void HtmConv::RemoveBlockContext(bool quote, std::size_t item)
+{
+	for (std::size_t i=BlockContexts.size(); i>0; i--) {
+		const auto &block = BlockContexts[i-1];
+		if (block.Quote==quote && block.TableDepth==Tables.size() && (quote || block.Item==item)) {
+			BlockContexts.erase(BlockContexts.begin() + i - 1);
+			break;
+		}
+	}
+}
+
+void HtmConv::AddBlankLine()
+{
+	bool quoted = false, pending_item = false;
+	for (const auto &item : ListItems)
+		if (item.Active && item.FirstLine && item.TableDepth==Tables.size()) pending_item = true;
+	for (const auto &block : BlockContexts)
+		if (block.Quote && block.TableDepth==Tables.size()) quoted = true;
+	Output()->Add((quoted && !pending_item)? ContainerPrefix(true) : EmptyStr);
+}
+
+//文字参照を解決した後のCR/LFも、物理改行と同じ行バッファへ展開する。
+void HtmConv::AppendPreText(const UnicodeString &text, bool &first)
+{
+	int begin = 1;
+	for (int i=1; i<=text.Length(); i++) {
+		if (text[i]!=L'\r' && text[i]!=L'\n') continue;
+		if (i>begin) { TxtLineBuf += text.SubString(begin, i - begin); first = false; }
+		if (!first) FlushText(EmptyStr, true);
+		first = false;
+		if (text[i]==L'\r' && i<text.Length() && text[i+1]==L'\n') i++;
+		begin = i + 1;
+	}
+	if (begin<=text.Length()) { TxtLineBuf += text.SubString(begin, text.Length() - begin + 1); first = false; }
+}
+
+//---------------------------------------------------------------------------
+void HtmConv::BeginCodeBlock()
+{
+	CodeFenceLine = -1;
+	if (!ToMarkdown) return;
+	AddBlankLine();
+	CodeFenceOpeningPrefix = ContainerPrefix();
+	CodeFencePrefix = ContainerPrefix(true);
+	if (EndsStr(L">", CodeFenceOpeningPrefix)) CodeFenceOpeningPrefix += L" ";
+	if (EndsStr(L">", CodeFencePrefix)) CodeFencePrefix += L" ";
+	CodeFenceLine = Output()->AddObject(CodeFenceOpeningPrefix + L"```", reinterpret_cast<TObject*>(4));
+}
+
+void HtmConv::EndCodeBlock()
+{
+	if (!ToMarkdown || CodeFenceLine<0) return;
+	int width = 3;
+	for (int i=CodeFenceLine+1; i<Output()->Count; i++) {
+		UnicodeString text = Output()->Strings[i];
+		int run = 0;
+		for (int j=1; j<=text.Length(); j++) {
+			run = (text[j]==L'`')? run + 1 : 0;
+			width = std::max(width, run + 1);
+		}
+	}
+	UnicodeString fence = CodeFencePrefix + StringOfChar(L'`', width);
+	Output()->Strings[CodeFenceLine] = CodeFenceOpeningPrefix + StringOfChar(L'`', width);
+	Output()->AddObject(fence, reinterpret_cast<TObject*>(4));
+	AddBlankLine();
+	CodeFenceLine = -1;
+}
+
+//---------------------------------------------------------------------------
+//セル内の段落・改行・リストは、文書本体とは別の行バッファで受ける。
+//---------------------------------------------------------------------------
+TStringList *HtmConv::Output()
+{
+	if (Tables.empty()) return TxtBuf;
+	return Tables.back()->CellOpen? Tables.back()->CellLines.get() : Tables.back()->ExtraLines.get();
+}
+
+//Occupiedは現在行を含む残り行数。-1はrowspan=0(行グループ末尾まで)。
+void HtmConv::BeginRow()
+{
+	TableBuffer &table = *Tables.back();
+	table.RowOpen = true;
+	table.NextColumn = 0;
+	table.Used.assign(table.Occupied.size(), false);
+}
+
+void HtmConv::BeginCell(const UnicodeString &token, const UnicodeString &tag)
+{
+	FinishCell();
+	TableBuffer &table = *Tables.back();
+	if (!table.RowOpen) BeginRow();
+	//HTMLで定められた範囲へ収め、異常値による過大な確保を避ける。
+	table.ColSpan = std::min(1000, std::max(1, GetTagAtr(token, tag, L"COLSPAN").ToIntDef(1)));
+	int rows = GetTagAtr(token, tag, L"ROWSPAN").ToIntDef(1);
+	table.RowSpan = rows==0? -1 : std::min(65534, std::max(1, rows));
+	std::size_t column = table.NextColumn;
+	for (;;) {
+		bool free = true;
+		for (int k=0; k<table.ColSpan; k++) {
+			std::size_t c = column + k;
+			if ((c<table.Occupied.size() && table.Occupied[c]!=0) || (c<table.Used.size() && table.Used[c])) {
+				column = c + 1;
+				free = false;
+				break;
+			}
+		}
+		if (free) break;
+	}
+	table.CellColumn = column;
+	table.CellOpen = true;
+}
+
+void HtmConv::FinishRowGroup()
+{
+	FinishRow();
+	Tables.back()->Occupied.clear();
+	Tables.back()->Used.clear();
+}
+
+void HtmConv::FinishCell()
+{
+	TableBuffer &table = *Tables.back();
+	FlushText();
+	if (!table.CellOpen) return;
+	//セルを一行へ畳み込まない。br・段落・リスト・コードの行をそのまま保持する。
+	TableCell cell;
+	for (int i=0; i<table.CellLines->Count; i++) {
+		UnicodeString line = table.CellLines->Strings[i];
+		NativeInt kind = reinterpret_cast<NativeInt>(table.CellLines->Objects[i]);
+		//通常行のMarkdown改行は、表を出力するときに一度だけ付け直す。
+		if (ToMarkdown && kind==0 && EndsStr(L"  ", line)) line.SetLength(line.Length() - 2);
+		cell.push_back({line, kind});
+	}
+	//段落開始・終了などの装飾用空行だけを端から取り除く。pre内の空行は残す。
+	std::size_t first = 0, last = cell.size();
+	while (first<last && cell[first].Kind==0 && cell[first].Text.IsEmpty()) first++;
+	while (last>first && cell[last-1].Kind==0 && cell[last-1].Text.IsEmpty()) last--;
+	if (last<cell.size()) cell.erase(cell.begin() + last, cell.end());
+	if (first>0) cell.erase(cell.begin(), cell.begin() + first);
+	std::size_t end = table.CellColumn + table.ColSpan;
+	if (table.Cells.size()<end) table.Cells.resize(end);
+	if (table.Occupied.size()<end) table.Occupied.resize(end, 0);
+	if (table.Used.size()<end) table.Used.resize(end, false);
+	table.Cells[table.CellColumn] = std::move(cell);
+	for (std::size_t c=table.CellColumn; c<end; c++) {
+		table.Used[c] = true;
+		table.Occupied[c] = table.RowSpan;
+	}
+	table.NextColumn = end;
+	table.CellLines->Clear();
+	table.CellOpen = false;
+}
+
+void HtmConv::FinishRow()
+{
+	FinishCell();
+	TableBuffer &table = *Tables.back();
+	if (!table.RowOpen) return;
+	//末尾の列が上の行から結合されている場合も、空きセルを明示する。
+	for (std::size_t c=0; c<table.Occupied.size(); c++)
+		if (table.Occupied[c]!=0 && table.Cells.size()<=c) table.Cells.resize(c + 1);
+	table.Rows.push_back(std::move(table.Cells));
+	table.Cells.clear();
+	for (int &rows : table.Occupied) if (rows>0) rows--;
+	table.Used.clear();
+	table.RowOpen = false;
+}
+
+void HtmConv::BeginTable()
+{
+	auto table = std::make_unique<TableBuffer>();
+	CloseLinkSegment();
+	if (Tables.empty()) { FlushText(); AddBlankLine(); }
+	table->ParentText = TxtLineBuf;
+	table->ParentSpace = PendingSpace;
+	Tables.push_back(std::move(table));
+	TxtLineBuf = EmptyStr;
+	PendingSpace = false;
+	InlineStart = 0;
+}
+
+void HtmConv::EndTable()
+{
+	FinishRow();
+	auto table = std::move(Tables.back());
+	Tables.pop_back();
+	TxtLineBuf = table->ParentText;
+	PendingSpace = table->ParentSpace;
+	InlineStart = 0;
+	const bool nested = !Tables.empty();
+	//入れ子の表は親セルの中で行として展開する。前後の本文も行を保って出力する。
+	FlushText();
+	for (int i=0; i<table->ExtraLines->Count; i++)
+		Output()->AddObject(table->ExtraLines->Strings[i], table->ExtraLines->Objects[i]);
+	std::vector<int> widths;
+	for (const auto &row : table->Rows) {
+		if (widths.size()<row.size()) widths.resize(row.size(), 0);
+		for (std::size_t column=0; column<row.size(); column++)
+			for (const auto &line : row[column]) widths[column] = std::max(widths[column], str_len_half(line.Text));
+	}
+	UnicodeString rule;
+	if (ToMarkdown && !nested) {
+		for (int width : widths) { if (!rule.IsEmpty()) rule += L" "; rule += StringOfChar(L'-', std::max(width + 2, 3)); }
+		if (!rule.IsEmpty()) FlushText(rule);
+	}
+	for (const auto &row : table->Rows) {
+		std::size_t height = 1;
+		for (const auto &cell : row) height = std::max(height, cell.size());
+		for (std::size_t index=0; index<height; index++) {
+			UnicodeString text;
+			NativeInt kind = 0;
+			for (std::size_t column=0; column<row.size(); column++) {
+				const CellLine *line = index<row[column].size()? &row[column][index] : nullptr;
+				UnicodeString value = line? line->Text : EmptyStr;
+				if (line && line->Kind==1) kind = 1;
+				else if (line && line->Kind==4 && kind==0) kind = 4;
+				if (column>0) text += (ToMarkdown || nested)? L" " : L"\t";
+				//一列だけの表(ページ全体のレイアウト用など)には桁揃えの空白を付けない。
+				if ((ToMarkdown || nested) && row.size()>1 && column+1<row.size())
+					text += align_l_str(value, widths[column] + 2);
+				else text += value;
+			}
+			bool saved_pre = fPRE;
+			if (kind==1 || kind==4) fPRE = true;
+			int previous_count = Output()->Count;
+			FlushText(text, true);
+			fPRE = saved_pre;
+			if (kind!=0 && Output()->Count>previous_count) Output()->Objects[Output()->Count - 1] = reinterpret_cast<TObject*>(kind);
+		}
+	}
+	if (!rule.IsEmpty()) FlushText(rule);
 }
 
 //---------------------------------------------------------------------------
@@ -431,14 +825,33 @@ void HtmConv::FlushText(UnicodeString s)
 void HtmConv::AddHR()
 {
 	UnicodeString s;
+	//レイアウト用の表に入ったhrも、文書本体と同じ行幅で出力する。
 	int line_width = std::max(LineWidth, 1);
+	if (!Tables.empty()) TableRules = true;
 	if (ToMarkdown) {
-		s = StringOfChar(L'-', line_width);
+		s = StringOfChar(L'-', std::max(line_width, 3));
 	}
 	else {
 		s = StringOfChar(L'─', std::max(line_width/2, 1));
 	}
-	TxtBuf->Add(s);
+	Output()->AddObject(ContainerPrefix() + s, Tables.empty()? reinterpret_cast<TObject*>(2) : nullptr);
+}
+
+//---------------------------------------------------------------------------
+void HtmConv::SetLineWidth(int width)
+{
+	width = std::max(width, 1);
+	if (LineWidth==width) return;
+	LineWidth = width;
+	if (TableRules) {
+		//表の列幅や継続行の構成にも影響するため、罫線を含む行だけの置換は行わない。
+		Convert();
+		return;
+	}
+	for (const auto &rule : RuleLines) {
+		TxtBuf->Strings[rule.Index] = rule.Prefix + ((ToMarkdown && !rule.Header)?
+			StringOfChar(L'-', std::max(LineWidth, 3)) : StringOfChar(L'─', std::max(LineWidth/2, 1)));
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -446,9 +859,32 @@ void HtmConv::AddHR()
 //---------------------------------------------------------------------------
 void HtmConv::Convert()
 {
+	Tables.clear();
+	ListItems.clear();
+	BlockContexts.clear();
+	LinkUrl = EmptyStr;
+	LinkSegment = LinkUsed = false;
 	TxtBuf->Clear();
 	Title = Description = Keywords = EmptyStr;
-	BaseUrl = TopLevel = Scheme = EmptyStr;
+	RuleLines.clear();
+	TableRules = false;
+	CodeFenceLine = -1;
+	PendingSpace = false;
+	InlineStart = 0;
+	//UrlStrは文書自身のURL。前回のbase要素の状態を次の文書へ持ち越さない。
+	BaseUrl = UrlStr;
+	TopLevel = Scheme = EmptyStr;
+	if (BaseUrl.IsEmpty() && !FileName.IsEmpty()) {
+		UnicodeString document_path = ExpandFileName(FileName);
+		DWORD size = 256;
+		std::vector<wchar_t> buffer(size);
+		HRESULT result = UrlCreateFromPathW(document_path.c_str(), buffer.data(), &size, 0);
+		if (result==E_POINTER) {
+			buffer.resize(size);
+			result = UrlCreateFromPathW(document_path.c_str(), buffer.data(), &size, 0);
+		}
+		if (SUCCEEDED(result)) BaseUrl = UnicodeString(buffer.data());
+	}
 
 	if (ToMarkdown) {
 		HeaderStr = L"# ;## ;### ;#### ;##### ;###### ";
@@ -461,98 +897,7 @@ void HtmConv::Convert()
 	auto lst = std::make_unique<TStringList>();
 	TStringList *tmp_buf = lst.get();
 
-	//------------------------------
-	//タグを行毎に分解
-	//------------------------------
-	for (int i=0; i<HtmBuf->Count; i++) {
-		UnicodeString s = HtmBuf->Strings[i];
-		if (!s.IsEmpty()) {
-			for (;;) {
-				int p0 = s.Pos(L'<');
-				int p1 = s.Pos(L'>');
-				if (p0>1) {
-					int n = (p1>0)? ((p0<p1)? p0 - 1 : p1) : p0 - 1;
-					tmp_buf->Add(s.SubString(1, n));
-					s.Delete(1, n);
-				}
-				else if (p1>0) {
-					tmp_buf->Add(s.SubString(1, p1));
-					s.Delete(1, p1);
-				}
-				else break;
-			}
-			if (!s.IsEmpty()) tmp_buf->Add(s);
-		}
-		tmp_buf->Add(L"</>");	//改行マーク
-	}
-
-	//------------------------------
-	//コメント部分を削除
-	//------------------------------
-	del_tag_block(tmp_buf, L"<!--", L"-->");
-
-	//------------------------------
-	//script、sytle 部分を削除
-	//コメントアウトされていない場合の対策
-	//------------------------------
-	del_tag_block(tmp_buf, L"<SCRIPT", 	 L"</SCRIPT>");
-	del_tag_block(tmp_buf, L"<NOSCRIPT",  L"</NOSCRIPT>");
-	del_tag_block(tmp_buf, L"<STYLE",	 L"</STYLE>");
-
-	//php 部分を削除
-	del_tag_block(tmp_buf, L"<?PHP",	 L"?>");
-
-	//------------------------------
-	//行分断されているタグを連結
-	//------------------------------
-	int i = 0;
-	bool flag = false;
-	while (i<tmp_buf->Count) {
-		UnicodeString s = tmp_buf->Strings[i];
-		if (!flag) {
-			flag = (StartsStr(L'<', s) && !EndsStr(L'>', s));
-			i++;
-		}
-		else {
-			if (SameStr(s, L"</>")) {
-				tmp_buf->Delete(i);
-			}
-			else {
-				if (EndsStr(L'>', s)) flag = false;
-				tmp_buf->Strings[i - 1] = tmp_buf->Strings[i - 1] + L" " + tmp_buf->Strings[i];
-				tmp_buf->Delete(i);
-			}
-		}
-	}
-
-	//------------------------------
-	//余分な半角スペースなどを削除
-	//------------------------------
-	fPRE = fXMP = false;
-	i = 0;
-	while (i<tmp_buf->Count) {
-		UnicodeString s = tmp_buf->Strings[i];
-		UnicodeString tag = GetTag(s);
-		if (fPRE) {
-			if (SameStr(tag, L"/PRE")) fPRE = false;
-			i++;
-		}
-		else if (fXMP) {
-			if (SameStr(tag, L"/XMP")) fXMP = false;
-			i++;
-		}
-		else if (!tag.IsEmpty()) {
-			if		(SameStr(tag, L"PRE")) fPRE = true;
-			else if (SameStr(tag, L"XMP")) fXMP = true;
-			tmp_buf->Strings[i++] = Trim(s);
-		}
-		else {
-			//連続した半角スペースを一つに
-			s = Trim(s);
-			while (ContainsStr(s, L"  ")) s = ReplaceStr(s, L"  ", L" ");
-			if (s.IsEmpty()) tmp_buf->Delete(i); else tmp_buf->Strings[i++] = s;
-		}
-	}
+	Tokenize(tmp_buf);
 
 	//指定クラスのブロックを削除
 	TStringDynArray cls_lst = SplitString(DelBlkCls, L";");
@@ -560,6 +905,7 @@ void HtmConv::Convert()
 	//指定IDのブロックを削除
 	TStringDynArray id_lst = SplitString(DelBlkId, L";");
 	for (int i=0; i<id_lst.Length; i++)  DelAtrBlock(tmp_buf, L"id", id_lst[i]);
+	if (ToMarkdown) RemoveEmptyEmphasis(tmp_buf);
 	TStringDynArray hdr_lst = split_strings_semicolon(HeaderStr);
 
 	//------------------------------
@@ -568,46 +914,49 @@ void HtmConv::Convert()
 	int  fTITLE   = 0;
 	int  DL_level = 0;
 	int  LI_level = 0;
-	std::vector<int>  LI_No(1);
+	std::vector<__int64> LI_No(1);
+	std::vector<bool> LI_Ordered(1, false);
+	std::vector<int> LI_Step(1, 1);
 	std::vector<char> OL_type(1, '1');
-	int  fTR    = 0;
+	std::vector<bool> LI_Literal(1, false);
 	int  fP_al  = 0;
-	int  fTABLE = 0;
-	bool fRUBY  = false;
 	bool fRP	= false;
-	bool fRT	= false;
-	bool noSPC  = false;
+	bool pre_first = false;
+	bool base_seen = false;
 
 	fPRE = fXMP = false;
 	BQ_level = 0;
 	Skip = false;
 
 	TxtLineBuf = EmptyStr;
-	UnicodeString HrefStr, tmpstr;
-	auto tr_list = std::make_unique<TStringList>();
+	UnicodeString tmpstr;
 	for (int i=0; i<tmp_buf->Count; i++) {
 		UnicodeString lbuf = tmp_buf->Strings[i];
-		UnicodeString tag  = GetTag(lbuf);
+		UnicodeString tag  = tmp_buf->Objects[i]? EmptyStr : GetTag(lbuf);
 		if (tag.IsEmpty()) {
 			if (fTITLE) {
 				Title += lbuf;
 			}
-			else if (fPRE || fXMP || fRUBY) {
-				TxtLineBuf += lbuf;
+			else if (fPRE || fXMP) {
+				AppendPreText(fXMP? lbuf : RefEntity(lbuf), pre_first);
 			}
-			else if (!Skip) {
-				//半角文字間にスペースを挿入
-				do {
-					if (TxtLineBuf.IsEmpty() || lbuf.IsEmpty()) break;
-					if (EndsStr(L" ", TxtLineBuf) || StartsStr(L" ", lbuf)) break;
-					if (noSPC) { noSPC = false; break; }
-					if (fRT)   { fRT = false; break; }
-					TxtLineBuf += L" ";
-				} while (0);
-				TxtLineBuf += lbuf;
-			}
+			else if (!Skip) AppendText(RefEntity(lbuf));
 		}
 		else {
+			//表の構造はセルの段落処理より先に確定する。セル内の出力は専用バッファへ送る。
+			if (!Skip && !fPRE && !fXMP) {
+				if (SameStr(tag, L"TABLE")) { BeginTable(); fP_al = 0; continue; }
+				if (!Tables.empty()) {
+					if (contained_wd_i(L"TD|TH", tag)) {
+						BeginCell(lbuf, tag); fP_al = 0; continue;
+					}
+					if (contained_wd_i(L"/TD|/TH", tag)) { FinishCell(); fP_al = 0; continue; }
+					if (SameStr(tag, L"TR")) { FinishRow(); BeginRow(); fP_al = 0; continue; }
+					if (SameStr(tag, L"/TR")) { FinishRow(); fP_al = 0; continue; }
+					if (contained_wd_i(L"THEAD|/THEAD|TBODY|/TBODY|TFOOT|/TFOOT", tag)) { FinishRowGroup(); fP_al = 0; continue; }
+					if (SameStr(tag, L"/TABLE")) { EndTable(); fP_al = 0; continue; }
+				}
+			}
 			//<P> がブレークされたか？
 			if (fP_al>0 && contained_wd_i(L"H1|H2|H3|H4|H5|H6|P|HR|DIV|CENTER|BLOCKQUOTE|TABLE|TR|TH|TD|UL|OL|DL|LI|PRE|XMP", tag)) {
 				FlushText();
@@ -635,19 +984,26 @@ void HtmConv::Convert()
 			//要素
 			if (SameStr(tag, L"/")) {
 				if (fPRE || fXMP) {
-					UnicodeString s = trim_ex(TxtLineBuf);
-					if (s.IsEmpty() && !ToMarkdown) TxtBuf->Add(TxtLineBuf); else FlushText();
+					if (!pre_first) FlushText(EmptyStr, true);
+					pre_first = false;
 				}
+				else if (fTITLE) Title += L" ";
+				else PendingSpace = true;
 			}
 			else if (SameStr(tag, L"/XMP")) {
-				FlushText();	fXMP = false;
+				FlushText();
+				EndCodeBlock();
+				fXMP = false;
 			}
 			else if (fXMP) {
 				TxtLineBuf += lbuf;
 			}
+			else if (fPRE && !contained_wd_i(L"/PRE|/TEXTAREA|BR", tag)) {
+				//pre内のインライン要素はMarkdown記号へ変換しない。
+			}
 			else if (SameStr(tag, L"P")) {
 				FlushText();
-				TxtBuf->Add(EmptyStr);
+				AddBlankLine();
 				fP_al++;
 			}
 			else if (SameStr(tag, L"/P")) {
@@ -656,36 +1012,35 @@ void HtmConv::Convert()
 			}
 			else if (SameStr(tag, L"BLOCKQUOTE")) {
 				FlushText();
-				if (ToMarkdown && BQ_level==0) TxtBuf->Add(EmptyStr);
+				if (ToMarkdown && BQ_level==0) AddBlankLine();
+				BlockContexts.push_back({true, 0, Tables.size()});
 				BQ_level++;
 			}
 			else if (SameStr(tag, L"/BLOCKQUOTE")) {
 				FlushText();
+				RemoveBlockContext(true);
 				DecLevel(BQ_level);
 			}
 			else if (contained_wd_i(L"BR|BR/|BR /", tag)) {
-				if (!TxtLineBuf.IsEmpty()) FlushText(); else TxtBuf->Add(EmptyStr);
-				TxtLineBuf += indent_str;
+				if (!TxtLineBuf.IsEmpty()) FlushText(); else AddBlankLine();
+				if (ListItems.empty() || !ListItems.back().Active || ListItems.back().TableDepth!=Tables.size()) TxtLineBuf += indent_str;
 			}
-			else if (SameStr(tag, L"PRE")) {
+			else if (contained_wd_i(L"PRE|TEXTAREA", tag)) {
 				FlushText();
-				if (ToMarkdown) {
-					TxtBuf->Add(EmptyStr);
-					TxtBuf->Add(L"```");
-				}
+				BeginCodeBlock();
 				fPRE = true;
+				pre_first = true;
 			}
-			else if (SameStr(tag, L"/PRE")) {
+			else if (contained_wd_i(L"/PRE|/TEXTAREA", tag)) {
 				FlushText();
-				if (ToMarkdown) {
-					TxtBuf->Add(L"```");
-					TxtBuf->Add(EmptyStr);
-				}
+				EndCodeBlock();
 				fPRE = false;
 			}
 			else if (SameStr(tag, L"XMP")) {
 				FlushText();
+				BeginCodeBlock();
 				fXMP = true;
+				pre_first = false;
 			}
 			else if (contained_wd_i(L"CENTER|/CENTER", tag)) {
 				FlushText();
@@ -695,7 +1050,10 @@ void HtmConv::Convert()
 				//指定クラスの前に罫線挿入
 				if (SameStr(tag, L"DIV") && !InsHrClass.IsEmpty()) {
 					UnicodeString cnam = GetTagAtr(lbuf, tag, L"CLASS");
-					if (!cnam.IsEmpty() && ContainsText(L";" + InsHrClass + L";", L";" + cnam + L";")) AddHR();
+					TStringDynArray classes = SplitString(InsHrClass, L";");
+					for (int j=0; j<classes.Length; j++) {
+						if (has_html_class(cnam, classes[j].Trim())) { AddHR(); break; }
+					}
 				}
 			}
 			else if (contained_wd_i(L"SECTION|/SECTION", tag)) {
@@ -709,15 +1067,14 @@ void HtmConv::Convert()
 			}
 			else if (contained_wd_i(L"H1|H2|H3|H4|H5|H6", tag)) {
 				FlushText();
-				if (TxtBuf->Count>0) TxtBuf->Add(EmptyStr);
+				if (Output()->Count>0) AddBlankLine();
 				//見出し文字
 				int idx = tag.SubString(2, 1).ToIntDef(1) - 1;
 				TxtLineBuf = (idx<hdr_lst.Length)? hdr_lst[idx] : EmptyStr;
-				noSPC = true;
 			}
 			else if (contained_wd_i(L"/H1|/H2|/H3|/H4|/H5|/H6", tag)) {
 				FlushText();
-				if (ToMarkdown) TxtBuf->Add(EmptyStr);
+				if (ToMarkdown) AddBlankLine();
 			}
 			else if (SameStr(tag, L"HR")) {
 				FlushText();  AddHR();
@@ -725,56 +1082,123 @@ void HtmConv::Convert()
 			//箇条書き
 			else if (SameStr(tag, L"UL")) {
 				FlushText();
-				if (LI_level==0 && ToMarkdown) TxtBuf->Add(EmptyStr);
+				if (LI_level==0 && ToMarkdown) AddBlankLine();
+				if (!ListItems.empty() && ListItems.back().Active && ListItems.back().FirstLine) FlushText(L" ");
+				ListItems.emplace_back();
+				ListItems.back().TableDepth = Tables.size();
+				BlockContexts.push_back({false, ListItems.size()-1, Tables.size()});
 				LI_level++;
 				LI_No.resize(LI_level + 1);
 				OL_type.resize(LI_level + 1, '1');
-				LI_No[LI_level] = -1;
+				LI_Ordered.resize(LI_level + 1);
+				LI_Step.resize(LI_level + 1, 1);
+				LI_Ordered[LI_level] = false;
 			}
 			else if (SameStr(tag, L"OL")) {
 				FlushText();
-				if (LI_level==0 && ToMarkdown) TxtBuf->Add(EmptyStr);
+				if (LI_level==0 && ToMarkdown) AddBlankLine();
+				if (!ListItems.empty() && ListItems.back().Active && ListItems.back().FirstLine) FlushText(L" ");
+				ListItems.emplace_back();
+				ListItems.back().TableDepth = Tables.size();
+				BlockContexts.push_back({false, ListItems.size()-1, Tables.size()});
 				LI_level++;
 				LI_No.resize(LI_level + 1);
 				OL_type.resize(LI_level + 1, '1');
-				LI_No[LI_level] = GetTagAtr(lbuf, tag, L"START").ToIntDef(1);
+				LI_Ordered.resize(LI_level + 1);
+				LI_Step.resize(LI_level + 1, 1);
+				LI_Ordered[LI_level] = true;
+				bool reversed = false;
+				GetTagAtr(lbuf, tag, L"REVERSED", &reversed);
+				LI_Step[LI_level] = reversed? -1 : 1;
+				__int64 first = 1;
+				if (reversed) {
+					first = 0;
+					int depth = 1;
+					for (int j=i+1; j<tmp_buf->Count && depth>0; j++) {
+						UnicodeString child = tmp_buf->Objects[j]? EmptyStr : GetTag(tmp_buf->Strings[j]);
+						if (contained_wd_i(L"OL|UL", child)) depth++;
+						else if (contained_wd_i(L"/OL|/UL", child)) depth--;
+						else if (depth==1 && SameStr(child, L"LI")) first++;
+					}
+				}
+				LI_No[LI_level] = StrToInt64Def(GetTagAtr(lbuf, tag, L"START"), first);
 				tmpstr = GetTagAtr(lbuf, tag, L"TYPE");
-				if (tmpstr.IsEmpty()) OL_type[LI_level] = '1'; else OL_type[LI_level] = tmpstr[1];
+				OL_type[LI_level] = (tmpstr.Length()==1 && UnicodeString(L"1aAiI").Pos(tmpstr)>0)? tmpstr[1] : '1';
+				LI_Literal.resize(LI_level + 1, false);
+				//途中のvalue指定や逆順は、Markdownの自動採番では再現できない。
+				//そのリスト全体を文字として採番し、HTMLの番号を保持する。
+				bool literal = reversed || OL_type[LI_level]!='1';
+				__int64 expected = LI_No[LI_level];
+				int depth = 1;
+				for (int j=i+1; ToMarkdown && !literal && j<tmp_buf->Count && depth>0; j++) {
+					UnicodeString child = tmp_buf->Objects[j]? EmptyStr : GetTag(tmp_buf->Strings[j]);
+					if (contained_wd_i(L"OL|UL", child)) depth++;
+					else if (contained_wd_i(L"/OL|/UL", child)) depth--;
+					else if (depth==1 && SameStr(child, L"LI")) {
+						__int64 actual = StrToInt64Def(GetTagAtr(tmp_buf->Strings[j], child, L"VALUE"), expected);
+						if (actual!=expected || actual<0 || actual>999999999) literal = true;
+						expected = actual;
+						if (expected<std::numeric_limits<__int64>::max()) expected++;
+					}
+				}
+				LI_Literal[LI_level] = literal;
 			}
 			else if (contained_wd_i(L"/UL|/OL", tag)) {
 				FlushText();
+				if (!ListItems.empty()) { RemoveBlockContext(false, ListItems.size()-1); ListItems.pop_back(); }
 				DecLevel(LI_level);
-				if (LI_level==0 && ToMarkdown) TxtBuf->Add(EmptyStr);
+				if (LI_level==0 && ToMarkdown) AddBlankLine();
 			}
 			else if (SameStr(tag, L"LI")) {
 				FlushText();
 				if (LI_level>0) {
 					//順序付きリスト
-					TxtLineBuf += indent_str;
-					if (LI_No[LI_level]>0) {
-						n = LI_No[LI_level];
-						switch (OL_type[LI_level]) {
-						case '1': tmpstr = n;			 				break;
-						case 'a': tmpstr = int_to_alpha(n); 			break;
-						case 'A': tmpstr = int_to_alpha(n).UpperCase(); break;
-						case 'i': tmpstr = int_to_roman(n); 			break;
-						case 'I': tmpstr = int_to_roman(n).UpperCase(); break;
+					ListItem &item = ListItems.back();
+					item.Active = item.FirstLine = true;
+					bool parent_item = false;
+					for (std::size_t j=0; j+1<ListItems.size(); j++)
+						if (ListItems[j].Active && ListItems[j].TableDepth==Tables.size()) parent_item = true;
+					item.Prefix = ToMarkdown? EmptyStr : (parent_item? EmptyStr : UnicodeString(L"  "));
+					if (LI_Ordered[LI_level]) {
+						LI_No[LI_level] = StrToInt64Def(GetTagAtr(lbuf, tag, L"VALUE"), LI_No[LI_level]);
+						__int64 number = LI_No[LI_level];
+						tmpstr = IntToStr(number);
+						if (number>0 && number<=std::numeric_limits<int>::max()) {
+							n = static_cast<int>(number);
+							switch (OL_type[LI_level]) {
+							case 'a': tmpstr = int_to_alpha(n); break;
+							case 'A': tmpstr = int_to_alpha(n).UpperCase(); break;
+							case 'i': if (n<=999) tmpstr = int_to_roman(n); break;
+							case 'I': if (n<=999) tmpstr = int_to_roman(n).UpperCase(); break;
+							}
 						}
 						tmpstr += L".";
-						if (ToMarkdown) tmpstr += L" ";
-						TxtLineBuf += tmpstr;
-						LI_No[LI_level]++;
+						if (ToMarkdown) {
+							//Markdownで番号として表せない形式は、文字として番号を保持する。
+							if (LI_Literal[LI_level]) tmpstr = EscapeMarkdown(tmpstr);
+							tmpstr += L" ";
+						}
+						item.Prefix += tmpstr;
+						if (LI_Step[LI_level]>0 && number<std::numeric_limits<__int64>::max()) LI_No[LI_level]++;
+						else if (LI_Step[LI_level]<0 && number>std::numeric_limits<__int64>::min()) LI_No[LI_level]--;
 					}
 					//順序無しリスト
 					else {
-						TxtLineBuf += UlMarkStr;
+						item.Prefix += UlMarkStr;
 					}
-					noSPC = true;
+					//エスケープは表示桁に数えないが、ネイティブリストのマーカー幅には合わせる。
+					int width = str_len_half(item.Prefix);
+					if (ToMarkdown && LI_Ordered[LI_level] && LI_Literal[LI_level]) width = 0;
+					item.Continuation = StringOfChar(L' ', width);
 				}
+			}
+			else if (SameStr(tag, L"/LI")) {
+				FlushText();
+				if (!ListItems.empty()) ListItems.back().Active = false;
 			}
 			else if (SameStr(tag, L"DL")) {
 				FlushText();
-				if (DL_level==0 && ToMarkdown) TxtBuf->Add(EmptyStr);
+				if (DL_level==0 && ToMarkdown) AddBlankLine();
 				DL_level++;
 			}
 			else if (SameStr(tag, L"/DL")) {
@@ -791,74 +1215,17 @@ void HtmConv::Convert()
 					TxtLineBuf += indent_str;
 				}
 			}
-			//テーブル
-			else if (SameStr(tag, L"TABLE")) {
-				tr_list->Clear();
-				FlushText();
-				TxtBuf->Add(EmptyStr);
-				fTABLE++;
-			}
-			else if (SameStr(tag, L"/TABLE")) {
-				tr_list->Add(TxtLineBuf);
-				if (ToMarkdown && tr_list->Count>0) {
-					//セル幅を設定
-					TStringDynArray wd_lst = split_strings_tab(tr_list->Strings[0]);
-					for (int j=0; j<wd_lst.Length; j++) wd_lst[j] = L"0";
-					for (int j=0; j<tr_list->Count; j++) {
-						TStringDynArray td_lst = split_strings_tab(tr_list->Strings[j]);
-						for (int k=0; k<td_lst.Length && k<wd_lst.Length; k++) {
-							wd_lst[k] = std::max(str_len_half(RefEntity(Trim(td_lst[k]))), wd_lst[k].ToIntDef(2));
-						}
-					}
-					//行文字列作成
-					for (int j=0; j<tr_list->Count; j++) {
-						TStringDynArray td_lst = split_strings_tab(tr_list->Strings[j]);
-						UnicodeString trbuf;
-						for (int k=0; k<td_lst.Length; k++) {
-							if (k>0) trbuf += L" ";
-							int wd = (k<wd_lst.Length)? wd_lst[k].ToIntDef(2) : str_len_half(td_lst[k]);
-							trbuf += align_l_str(Trim(td_lst[k]), wd + 2);	//***
-						}
-						tr_list->Strings[j] = trbuf;
-					}
-					//上下罫線を挿入
-					UnicodeString hrstr;
-					for (int j=0; j<wd_lst.Length; j++) {
-						if (j>0) hrstr += L" ";
-						hrstr += StringOfChar(L'-', wd_lst[j].ToIntDef(2) + 2);	//***
-					}
-					tr_list->Insert(0, hrstr);
-					tr_list->Add(hrstr);
-				}
-				for (int j=0; j<tr_list->Count; j++) FlushText(tr_list->Strings[j]);
-				if (fTABLE>0) fTABLE--;
-			}
-			else if (contained_wd_i(L"CAPTION|/CAPTION", tag)) {
-				FlushText();
-			}
-			else if (contained_wd_i(L"TD|TH", tag)) {
-				if (fTR>0) fTR = 0; else TxtLineBuf += L"\t";
-			}
-			else if (SameStr(tag, L"TR")) {
-				if (!TxtLineBuf.IsEmpty()) {
-					tr_list->Add(TxtLineBuf);
-					TxtLineBuf = EmptyStr;
-				}
-				fTR = 1;
-			}
 			//ルビ
 			else if (SameStr(tag, L"RUBY")) {
-				fRUBY = true;
-				fRP   = fRT = false;
+				fRP = false;
 			}
 			else if (SameStr(tag, L"/RUBY")) {
-				fRUBY = false;
+				fRP = false;
 			}
 			else if (SameStr(tag, L"RP")) {
 				fRP   = true;
 			}
 			else if (SameStr(tag, L"RT")) {
-				fRT = true;
 				if (!fRP) TxtLineBuf += L"(";
 			}
 			else if (SameStr(tag, L"/RT")) {
@@ -866,27 +1233,17 @@ void HtmConv::Convert()
 			}
 			//リンク
 			else if (SameStr(tag, L"A")) {
-				HrefStr = ToAbsUrl(GetTagAtr(lbuf, tag, L"HREF"));
-				if (is_rel_url(HrefStr) && !FileName.IsEmpty()) {
-					UnicodeString fnam = ReplaceStr(get_tkn(HrefStr, L'#'), L"/", L"\\");
-					UnicodeString anam = get_tkn_r(HrefStr, L'#');
-					fnam = rel_to_abs(fnam, FileName);
-					if (FileExists(fnam)) {
-						HrefStr.sprintf(L"file:///%s", ReplaceStr(fnam, L"\\", L"/").c_str());
-						if (!anam.IsEmpty()) HrefStr.cat_sprintf(L"#%s", anam.c_str());
-					}
-				}
-				if (ToMarkdown && !HrefStr.IsEmpty()) TxtLineBuf += L"[";
-				noSPC = true;
+				CloseLinkSegment();
+				LinkUrl = ToAbsUrl(RefEntity(GetTagAtr(lbuf, tag, L"HREF")));
+				LinkUsed = false;
 			}
 			else if (SameStr(tag, L"/A")) {
-				if (!HrefStr.IsEmpty()) {
-					if (ToMarkdown)
-						TxtLineBuf.cat_sprintf(L"](%s)", HrefStr.c_str());
-					else
-						TxtLineBuf.cat_sprintf(L"（%s）", HrefStr.c_str());
+				CloseLinkSegment();
+				if (!LinkUsed && !LinkUrl.IsEmpty()) {
+					//空リンクやコードブロックだけを囲むリンクも、リンク先を失わない。
+					TxtLineBuf += ToMarkdown? L"[](" + MarkdownUrl(LinkUrl) + L")" : L"（" + LinkUrl + L"）";
 				}
-				HrefStr = EmptyStr;
+				LinkUrl = EmptyStr;
 			}
 
 			else if (SameStr(tag, L"HEAD")) {
@@ -904,11 +1261,9 @@ void HtmConv::Convert()
 			}
 			else if (SameStr(tag, L"BASE")) {
 				tmpstr = GetTagAtr(lbuf, tag, L"HREF");
-				if (!tmpstr.IsEmpty()) {
-					if (!EndsStr(L"/", tmpstr)) tmpstr += L"/";
-					BaseUrl  = tmpstr;
-					TopLevel = TRegEx::Replace(BaseUrl, L"(^https?://[\\w\\.\\-]+)(/.*)*", L"$1");
-					Scheme   = get_tkn(TopLevel, L"//");
+				if (!base_seen && !tmpstr.IsEmpty()) {
+					BaseUrl = ToAbsUrl(RefEntity(tmpstr));
+					base_seen = true;
 				}
 			}
 			else if (SameStr(tag, L"META")) {
@@ -921,68 +1276,92 @@ void HtmConv::Convert()
 			//Markdown の場合のみ
 			else if (ToMarkdown) {
 				if (contained_wd_i(L"B|/B|STRONG|/STRONG", tag)) {
-					TxtLineBuf += L"**";
-					noSPC = true;
+					if (!StartsStr(L"/", tag)) AppendInlineOpen(L"**");
+					else { TxtLineBuf += L"**"; InlineStart = 0; }
 				}
 				else if (contained_wd_i(L"I|/I|EM|/EM", tag)) {
-					TxtLineBuf += L"*";
-					noSPC = true;
+					if (!StartsStr(L"/", tag)) AppendInlineOpen(L"*");
+					else { TxtLineBuf += L"*"; InlineStart = 0; }
 				}
 				else if (contained_wd_i(L"S|/S|DEL|/DEL", tag)) {
-					TxtLineBuf += L"~~";
-					noSPC = true;
+					if (!StartsStr(L"/", tag)) AppendInlineOpen(L"~~");
+					else { TxtLineBuf += L"~~"; InlineStart = 0; }
 				}
 				//画像
 				else if (SameStr(tag, L"IMG")) {
-					UnicodeString alt_str = def_if_empty(GetTagAtr(lbuf, tag, L"ALT"), L"画像");
-					UnicodeString src_str = ToAbsUrl(GetTagAtr(lbuf, tag, L"SRC"));
-					TxtLineBuf.cat_sprintf(L"![%s](%s)", alt_str.c_str(), src_str.c_str());
+					AppendPendingSpace();
+					OpenLinkSegment();
+					UnicodeString alt_str = EscapeMarkdown(RefEntity(def_if_empty(GetTagAtr(lbuf, tag, L"ALT"), L"画像")));
+					UnicodeString src_str = ToAbsUrl(RefEntity(GetTagAtr(lbuf, tag, L"SRC")));
+					TxtLineBuf.cat_sprintf(L"![%s](%s)", alt_str.c_str(), MarkdownUrl(src_str).c_str());
+					InlineStart = 0;
 				}
 			}
 		}
 	}
+	if (fPRE || fXMP) { FlushText(); EndCodeBlock(); fPRE = fXMP = false; }
+	while (!Tables.empty()) EndTable();
 	FlushText();
 
-	//先頭空行の削除、連続空行の制限
-	i = 0;
+	//空行整理はpre/xmpの内容を除外し、別バッファへ一度だけコピーする。
+	auto cleaned = std::make_unique<TStringList>();
 	int blkln = 0;
-	while (i<TxtBuf->Count) {
-		if (TxtBuf->Strings[i].IsEmpty()) {
-			blkln++;
-			if (blkln>DEF_BLANK_LN_LIMIT) {
-				TxtBuf->Delete(i);
-			}
-			else if (ToMarkdown && blkln>1 && i>0 && i<TxtBuf->Count-1) {
-				if (TRegEx::IsMatch(TxtBuf->Strings[i + 1], NO_CRSPC_PTN)) {
-					if (TxtBuf->Strings[i - 1].IsEmpty()) TxtBuf->Delete(i); else i++;
-				}
-				else {
-					TxtBuf->Strings[i++] = L"<br>";
-				}
-			}
-			else {
-				i++;
-			}
-		}
-		else {
+	for (int j=0; j<TxtBuf->Count; j++) {
+		UnicodeString line = TxtBuf->Strings[j];
+		TObject *kind = TxtBuf->Objects[j];
+		if (kind==reinterpret_cast<TObject*>(1)) {
 			blkln = 0;
-			i++;
 		}
+		else if (line.IsEmpty()) {
+			if (cleaned->Count==0 || ++blkln>DEF_BLANK_LN_LIMIT) continue;
+			if (ToMarkdown && blkln>1 && j<TxtBuf->Count-1) {
+				if (TRegEx::IsMatch(TxtBuf->Strings[j + 1], NO_CRSPC_PTN)) continue;
+				line = L"<br>";
+			}
+		}
+		else blkln = 0;
+		cleaned->AddObject(line, kind);
 	}
+	TxtBuf->Assign(cleaned.get());
 
+	//メタデータ自体は通常の文字列で保持し、出力時だけMarkdown用に保護する。
+	Title = RefEntity(Title);
+	{
+		std::wstring normalized;
+		bool space = false;
+		for (int j=1; j<=Title.Length(); j++) {
+			if (html_space(Title[j])) { space = !normalized.empty(); continue; }
+			if (space) normalized += L' ';
+			space = false;
+			normalized += Title[j];
+		}
+		Title = UnicodeString(normalized.c_str(), static_cast<int>(normalized.length()));
+	}
+	Description = RefEntity(Description);
+	Keywords = RefEntity(Keywords);
 	//ヘッダ内容を挿入
 	if (InsHdrInf) {
 		int top = 0;
 		if (!Description.IsEmpty()) {
-			TxtBuf->Insert(0, L"Description : " + Description);
+			TxtBuf->Insert(0, L"Description : " + EscapeMarkdown(Description));
 			top++;
 		}
 		if (!Title.IsEmpty()) {
-			Title = RefEntity(Title);
-			TxtBuf->Insert(0, L"Title : " + Title);
+			TxtBuf->Insert(0, L"Title : " + EscapeMarkdown(Title));
 			top++;
 		}
-		if (top>0) TxtBuf->Insert(top, StringOfChar(L'─', std::max(LineWidth/2, 1)));
+		if (top>0) TxtBuf->InsertObject(top, StringOfChar(L'─', std::max(LineWidth/2, 1)), reinterpret_cast<TObject*>(3));
 	}
+	//変換中のメタデータを回収する。呼出元へはObjectsを渡さない。
+	for (int j=0; j<TxtBuf->Count; j++) {
+		NativeInt kind = reinterpret_cast<NativeInt>(TxtBuf->Objects[j]);
+		if (kind==2 || kind==3) {
+			int width = ToMarkdown? std::max(LineWidth, 3) : std::max(LineWidth/2, 1);
+			UnicodeString prefix = (kind==2)? TxtBuf->Strings[j].SubString(1, TxtBuf->Strings[j].Length() - width) : EmptyStr;
+			RuleLines.push_back({j, kind==3, prefix});
+		}
+		TxtBuf->Objects[j] = nullptr;
+	}
+
 }
 //---------------------------------------------------------------------------

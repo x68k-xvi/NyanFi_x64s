@@ -327,6 +327,8 @@ UnicodeString __fastcall TTxtViewer::get_DispLine(
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::Clear()
 {
+	HtmlConverter.reset();
+	HtmlCacheSettings = EmptyStr;
 	isReady = false;
 
 	TxtBufList->Clear();
@@ -1135,19 +1137,43 @@ void __fastcall TTxtViewer::UpdateScr(
 		isLimited = isContinue = false;
 
 		auto txt_buf = std::make_unique<TStringList>();
-		txt_buf->Assign(TxtBufList.get());
+		if (!(test_HtmlExt(fext) && isHtm2Txt)) txt_buf->Assign(TxtBufList.get());
 
 		//HTML→テキスト変換
 		if (test_HtmlExt(fext) && isHtm2Txt) {
-			auto htmcnv = std::make_unique<HtmConv>();
-			ini_HtmConv_def(htmcnv.get(), FileName);
-			htmcnv->LineWidth = MaxHchX;
-			htmcnv->InsHdrInf = true;
-			htmcnv->HtmBuf->Assign(txt_buf.get());
-			htmcnv->Convert();
-			for (int i=0; i<htmcnv->TxtBuf->Count; i++) htmcnv->TxtBuf->Objects[i] = (TObject*)(NativeInt)i;
-			TxtBufList2->Assign(htmcnv->TxtBuf);
-			txt_buf->Assign(htmcnv->TxtBuf);
+			//区切り文字を含む設定値も区別できるよう、長さを付けてキーにする。
+			UnicodeString settings;
+			auto add_setting = [&](const UnicodeString &value) {
+				settings += IntToStr(value.Length()) + L":" + value;
+			};
+			add_setting(FileName);
+			add_setting(HtmHdrStr);
+			add_setting(HtmInsHrCls);
+			add_setting(HtmDelBlkCls);
+			add_setting(HtmDelBlkId);
+			add_setting(IntToStr((int)ToMarkdown));
+			add_setting(IntToStr((int)HtmInsHrSct));
+			add_setting(IntToStr((int)HtmInsHrArt));
+			add_setting(IntToStr((int)HtmInsHrNav));
+			bool cached = HtmlConverter && SameStr(settings, HtmlCacheSettings) &&
+				HtmlConverter->HtmBuf->Count==TxtBufList->Count;
+			for (int i=0; cached && i<TxtBufList->Count; i++)
+				cached = SameStr(HtmlConverter->HtmBuf->Strings[i], TxtBufList->Strings[i]);
+			if (!cached) {
+				//失敗した変換結果を再利用しない。成功後にキャッシュを差し替える。
+				auto converted = std::make_unique<HtmConv>();
+				ini_HtmConv_def(converted.get(), FileName);
+				converted->LineWidth = MaxHchX;
+				converted->InsHdrInf = true;
+				converted->HtmBuf->Assign(TxtBufList.get());
+				converted->Convert();
+				HtmlConverter = std::move(converted);
+				HtmlCacheSettings = settings;
+			}
+			else HtmlConverter->SetLineWidth(MaxHchX);
+			TxtBufList2->Assign(HtmlConverter->TxtBuf);
+			for (int i=0; i<TxtBufList2->Count; i++) TxtBufList2->Objects[i] = (TObject*)(NativeInt)i;
+			txt_buf->Assign(TxtBufList2.get());
 		}
 		//.json ファイルを整形
 		else if (test_FileExt(fext, L".json")) {
@@ -1560,6 +1586,8 @@ void __fastcall TTxtViewer::AssignText(
 	isXDoc2Txt = UseXd2tx && xd2tx_TestExt(fext);
 
 	if (lst) {
+		HtmlConverter.reset();
+		HtmlCacheSettings = EmptyStr;
 		SortMode = 0;
 		TxtBufList->Assign(lst);
 		for (int i=0; i<TxtBufList->Count; i++) TxtBufList->Objects[i] = (TObject*)(NativeInt)i;
@@ -3178,6 +3206,9 @@ bool __fastcall TTxtViewer::SetToggleSw(bool &sw, UnicodeString prm)
 //---------------------------------------------------------------------------
 void __fastcall TTxtViewer::SetHtmlToText(UnicodeString prm)
 {
+	//再指定時はローカルリンク先の有無も含めて再評価する。
+	HtmlConverter.reset();
+	HtmlCacheSettings = EmptyStr;
 	TStringDynArray lst = split_strings_semicolon(prm);
 	UnicodeString tgl_prm;
 	for (int i=0; i<lst.Length; i++) {

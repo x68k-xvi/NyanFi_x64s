@@ -1260,6 +1260,9 @@ UnicodeString UnicodePointToStr(int uc);
  */
 int SurrogateToUnicodePoint(UnicodeString c);
 
+//既存の名前付き文字参照表を検索する。未登録は0。&amp;は呼出元で扱う。
+int CharEntityCodePoint(const UnicodeString &entity);
+
 /**
  * @brief 文字実体参照から数値文字参照へ
  * @param s 

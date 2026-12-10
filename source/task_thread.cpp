@@ -1875,14 +1875,26 @@ TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 		if (!WithinPastMilliSeconds(o_dt, dt, TimeTolerance) && i_cnt>0) {
 			UnicodeString msg = make_LogHdr(L"TIME", dnam, true, 14);	//***
 			msg.cat_sprintf(L"  %s ---> %s", format_DateTime(o_dt).c_str(), format_DateTime(dt).c_str());
-			SetLastError(NO_ERROR);
 			AddDebugLog(L"Call SetFileTime");
-			if (set_file_age(dnam, dt, ForceDel)) {
+			bool res = false;
+			DWORD err_id = NO_ERROR;
+			// 同期処理などによる一時的な共有違反だけ、最大1秒待って再試行する。
+			for (int retry=0; retry<=4; retry++) {
+				WaitIfPause();
+				if (TaskCancel || Terminated) return dt;
+				SetLastError(NO_ERROR);
+				res = set_file_age(dnam, dt, ForceDel);
+				if (res) break;
+				err_id = GetLastError();
+				if (err_id!=ERROR_SHARING_VIOLATION || retry==4) break;
+				Sleep(250);
+			}
+			if (res) {
 				OkCount++;
 			}
 			else {
 				ErrCount++;
-				set_LogErrMsg(msg);
+				set_LogErrMsg(msg, EmptyStr, EmptyStr, err_id);
 			}
 			AddDebugLog(L"Return");
 			AddLog(msg);
