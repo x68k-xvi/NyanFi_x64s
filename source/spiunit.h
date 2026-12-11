@@ -41,7 +41,14 @@ typedef struct pic_info {
 	short	 color;
 	HLOCAL	 info;
 } pic_info;
+//---------------------------------------------------------------------------
+#pragma pack(pop)
 
+//---------------------------------------------------------------------------
+//	fileInfo / fileInfoW は 8 バイト境界 (末尾の crc の後に 4 バイトの余白)。
+//	詰めて定義すると 2 件目以降がずれて、一覧が 1 件で終わる。
+//---------------------------------------------------------------------------
+#pragma pack(push, 8)
 //---------------------------------------------------------------------------
 typedef struct fileInfo
 {
@@ -68,6 +75,11 @@ typedef struct fileInfoW
 } fileInfoW;
 //---------------------------------------------------------------------------
 #pragma pack(pop)
+
+#if defined(SPH_FILEINFO_64BIT)
+static_assert(sizeof(fileInfo)==448,  "fileInfo size mismatch");
+static_assert(sizeof(fileInfoW)==848, "fileInfoW size mismatch");
+#endif
 
 //---------------------------------------------------------------------------
 //	x64 では第2引数・コールバックの lData をポインタ幅にする必要がある。
