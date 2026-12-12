@@ -63,6 +63,10 @@ public:
 //接続先の文字列をホスト名とポートに分ける
 void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6);
 
+//FTP のカレントディレクトリの一覧を取得する。
+//戻り値は ftp->DirectoryListing か own の中身で、次の取得まで有効
+TIdFTPListItems *get_ftp_list(TIdFTP *ftp, std::unique_ptr<TIdFTPListItems> &own);
+
 //サーバー証明書を Windows の信頼ストアで検証する (OnVerifyPeer 用)
 bool verify_server_cert(TIdX509 *Certificate, int ADepth, const UnicodeString &host,
 	void *&store, UnicodeString &error);

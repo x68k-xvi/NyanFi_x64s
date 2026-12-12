@@ -5,6 +5,8 @@
 #include <wincrypt.h>
 #include <vector>
 #include <System.StrUtils.hpp>
+#include <System.RegularExpressions.hpp>
+#include <IdFTPListParseBase.hpp>
 #include <IdSSLOpenSSLHeaders.hpp>
 #include <IdAllFTPListParsers.hpp>
 #include "usr_file_ex.h"
@@ -260,6 +262,56 @@ bool RemoteClient::Connected()
 	}
 }
 //---------------------------------------------------------------------------
+//Indy は、ファイル名に「年」「日」があると中国語形式の日付と見なして解析に失敗する。
+//英語形式の日付の行は、名前の部分のこれらの文字を一時的に置き換えてから解析する
+//---------------------------------------------------------------------------
+TIdFTPListItems *get_ftp_list(TIdFTP *ftp, std::unique_ptr<TIdFTPListItems> &own)
+{
+	own.reset();
+	if (ftp->CanUseMLS) {
+		ftp->List();
+		return ftp->DirectoryListing;
+	}
+
+	auto lines = std::make_unique<TStringList>();
+	try {
+		ftp->List(lines.get(), L"-a", true);	//ドットで始まる名前も含める
+	}
+	catch (...) {
+		lines->Clear();							//-a を受け付けないサーバー
+		ftp->List(lines.get(), EmptyStr, true);
+	}
+
+	//Unix 形式の「月 日 時刻(または年)」までと、名前に分ける
+	const UnicodeString ptn =
+		L"^(.*?\\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\\s+\\d{1,2}\\s+(?:\\d{1,2}:\\d{2}|\\d{4})\\s)(.*)$";
+	//文字として使われないコードに置き換える
+	const WideChar C_YEAR = 0xFDD0, C_DAY = 0xFDD1;
+
+	for (int i=0; i<lines->Count; i++) {
+		TMatch mt = TRegEx::Match(lines->Strings[i], ptn);
+		if (!mt.Success) continue;
+		UnicodeString name = mt.Groups.Item[2].Value;
+		name = ReplaceStr(name, L"年", UnicodeString(C_YEAR));
+		name = ReplaceStr(name, L"日", UnicodeString(C_DAY));
+		lines->Strings[i] = mt.Groups.Item[1].Value + name;
+	}
+
+	own = std::make_unique<TIdFTPListItems>();
+	if (lines->Count>0) {
+		UnicodeString format;
+		CheckListParse(lines.get(), own.get(), format, ftp->SystemDesc, true);
+	}
+
+	for (int i=0; i<own->Count; i++) {
+		TIdFTPListItem *it = own->Items[i];
+		UnicodeString name = ReplaceStr(it->FileName, UnicodeString(C_YEAR), L"年");
+		it->FileName = ReplaceStr(name, UnicodeString(C_DAY), L"日");
+	}
+	return own.get();
+}
+
+//---------------------------------------------------------------------------
 void RemoteClient::List(const UnicodeString &dnam, std::vector<RemoteEntry> &lst)
 {
 	lst.clear();
@@ -287,18 +339,8 @@ void RemoteClient::List(const UnicodeString &dnam, std::vector<RemoteEntry> &lst
 	}
 
 	Ftp->ChangeDir(dnam);
-	//MLSD が使えないサーバーは、ドットで始まる名前も一覧に含める
-	bool listed = false;
-	if (!Ftp->CanUseMLS) {
-		try {
-			Ftp->List(L"-a", true);
-			listed = true;
-		}
-		catch (...) { ; }
-	}
-	if (!listed) Ftp->List();
-
-	TIdFTPListItems *items = Ftp->DirectoryListing;
+	std::unique_ptr<TIdFTPListItems> own;
+	TIdFTPListItems *items = get_ftp_list(Ftp, own);
 	for (int i=0; i<items->Count; i++) {
 		TIdFTPListItem *it = items->Items[i];
 		const TIdDirItemType typ = it->ItemType;

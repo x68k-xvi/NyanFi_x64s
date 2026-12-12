@@ -10676,22 +10676,9 @@ bool __fastcall TNyanFiForm::ChangeFtpFileList(int tag, UnicodeString dnam, Unic
 
 		//一覧の取得
 		try {
-			if (Sftp) {
-				AddSftpFileList(tag, lst);
-			}
-			else {
-				//MLSD が使えないサーバーは、ドットで始まる名前も一覧に含める
-				bool listed = false;
-				if (!IdFTP1->CanUseMLS) {
-					try {
-						IdFTP1->List(L"-a", true);
-						listed = true;
-					}
-					catch (...) { ; }	//-a を受け付けないサーバーは通常の一覧にする
-				}
-				if (!listed) IdFTP1->List();
-			}
-			TIdFTPListItems *items = Sftp? nullptr : IdFTP1->DirectoryListing;
+			std::unique_ptr<TIdFTPListItems> own_items;
+			TIdFTPListItems *items = nullptr;
+			if (Sftp) AddSftpFileList(tag, lst); else items = get_ftp_list(IdFTP1, own_items);
 			for (int i=0, count=items? items->Count : 0; i<count; ++i) {
 				TIdFTPListItem *ftpItem = items->Items[i];
 				if (!ftpItem) continue;
