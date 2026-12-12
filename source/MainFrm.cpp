@@ -284,6 +284,9 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	CurWorking	 = false;
 	CancelHelp	 = false;
 	CancelWork	 = false;
+	ViewPrefetchTimer	= nullptr;
+	ViewPrefetchDir		= 1;
+	ViewPrefetchWaiting = false;
 	CurListWidth = CurListHeight = -1;
 	KeepModalScr = InhModalScr = false;
 	ApplyDotNyan = false;
@@ -1101,6 +1104,11 @@ void __fastcall TNyanFiForm::StopThreads()
 	TaskSttTimer->Enabled = false;
 	DriveChangeTimer->Enabled = false;
 	DeferredDriveInfoTimer->Enabled = false;
+
+	//画像の先読みを中止
+	if (ViewPrefetchTimer) ViewPrefetchTimer->Enabled = false;
+	ViewPrefetch.reset();
+	RemotePrefetcher::WaitAll(5000);
 
 	//コールバックを先に停止
 	if (ThumbnailThread) ThumbnailThread->CallbackWnd = NULL;
@@ -7354,6 +7362,7 @@ TModalResult __fastcall TNyanFiForm::DownloadWorkProgress(
 void __fastcall TNyanFiForm::CanDlBtnClick(TObject *Sender)
 {
 	CancelWork = true;
+	if (ViewPrefetchWaiting) return;	//先読みの完了待ちを止めるだけで、接続は切らない
 
 	try {
 		if (Sftp) {
@@ -21914,6 +21923,12 @@ void __fastcall TNyanFiForm::ImageViewerActionExecute(TObject *Sender)
 					ClearViewImage();
 					OpenImgViewer(ViewFileList->IndexOf(ViewFileName));
 				}
+			}
+			//FTP/SFTP (画像は前後のファイルも表示できる)
+			else if (is_Viewable(cfp)) {
+				SetViewFileList(true);
+				ViewPrefetchDir = 1;
+				ScheduleViewPrefetch(ViewFileList->IndexOf(ViewFileName));
 			}
 		}
 		ActionOk = true;
@@ -37182,8 +37197,8 @@ bool __fastcall TNyanFiForm::OpenImgViewer(file_rec *fp, bool fitted, int zoom)
 		ExeEventCommand(OnIvOpened);
 	}
 
-	if (isViewFTP) {
-		rqThumbnail = ThumbnailPanel->Visible;
+	if (isViewFTP && ThumbnailPanel->Visible) {
+		rqThumbnail = true;
 		ThumbnailPanel->Visible = false;
 	}
 
@@ -37394,6 +37409,7 @@ bool __fastcall TNyanFiForm::OpenImgViewer(file_rec *fp, bool fitted, int zoom)
 					}
 				}
 			}
+			ImgViewThread->AddRequest(L"CACHE", isViewFTP? 1 : 0);
 			ImgViewThread->AddRequest(L"FILE", ViewFileName, ViewFileName2);
 		}
 		else if (HistForm->Visible) {
@@ -37459,10 +37475,28 @@ bool __fastcall TNyanFiForm::OpenImgViewer(int idx)
 	bool res = false;
 	handling = true;
 	try {
+		file_rec *vfp = (file_rec*)ViewFileList->Objects[idx];
+		const bool is_ftp = vfp->is_ftp;
+		const int prv_idx = ViewFileList->IndexOf(ViewFileName);
+		//FTP/SFTP は、表示の前にファイルを用意する (失敗した場合は今の画像を残す)
+		if (is_ftp && !PrepareViewFtpFile(idx)) {
+			if (ScrMode==SCMD_IVIEW) SetViewFileIdx();
+			handling = false;
+			return false;
+		}
+
 		SetThumbnailIndex(idx, ViewFileList->Count);
 		SetCurFrecPtr(GetFrecPtrFromViewList(idx));
-		file_rec *vfp = (file_rec*)ViewFileList->Objects[idx];
 		res = OpenImgViewer(vfp);
+		if (res && is_ftp) {
+			//移動方向を記録 (ループで端をまたいだ場合は逆向きに見える)
+			const int cnt = ViewFileList->Count;
+			if (prv_idx!=-1 && prv_idx!=idx) {
+				ViewPrefetchDir = (idx>prv_idx)? 1 : -1;
+				if (cnt>2 && std::abs(idx - prv_idx)==cnt - 1) ViewPrefetchDir = -ViewPrefetchDir;
+			}
+			ScheduleViewPrefetch(idx);
+		}
 		if (res && NotThumbIfArc) {
 			if (vfp->is_virtual) {
 				ThumbnailThread->MakeIndex = idx;
@@ -37486,6 +37520,178 @@ bool __fastcall TNyanFiForm::OpenImgViewer(int idx)
 		handling = false;
 	}
 	return res;
+}
+
+
+//---------------------------------------------------------------------------
+//FTP/SFTP の画像ビューア: 表示と先読み
+//---------------------------------------------------------------------------
+#define VIEW_PREFETCH_AHEAD	5						//進行方向の先読み数
+#define VIEW_PREFETCH_BACK	1						//反対方向の先読み数
+#define VIEW_PREFETCH_MAXSIZE (100LL * 1024 * 1024)	//先読みする最大サイズ
+
+//---------------------------------------------------------------------------
+//取得したファイルを、ビューア用の一覧と元のファイルリストに設定
+void __fastcall TNyanFiForm::SetViewFtpFile(int idx, const UnicodeString &local)
+{
+	if (!ViewFileList || idx<0 || idx>=ViewFileList->Count) return;
+
+	file_rec *vfp = (file_rec*)ViewFileList->Objects[idx];
+	vfp->tmp_name = local;
+	ViewFileList->Strings[idx] = local;
+
+	file_rec *fp = GetFrecPtrFromViewList(idx);
+	if (fp && fp->is_ftp) fp->tmp_name = local;
+}
+//---------------------------------------------------------------------------
+//先読みが終わったファイルを受け取る
+void __fastcall TNyanFiForm::TakeViewPrefetched()
+{
+	if (!ViewPrefetch || !ViewFileList || VListMaking) return;
+
+	UnicodeString err = ViewPrefetch->TakeError();
+	if (!err.IsEmpty()) AddLog(L"FTP先読みを中止しました: " + err);
+
+	PrefetchItem item;
+	while (ViewPrefetch->TakeDone(item)) {
+		if (!item.Ok) continue;
+		for (int i=0; i<ViewFileList->Count; i++) {
+			file_rec *vfp = (file_rec*)ViewFileList->Objects[i];
+			if (vfp && vfp->is_ftp && SameStr(vfp->f_name, item.Name)) {
+				SetViewFtpFile(i, item.Local);
+				ImgViewThread->AddRequest(L"PRELOAD", item.Local);
+				break;
+			}
+		}
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ViewPrefetchTimerTimer(TObject *Sender)
+{
+	if (Closing || UnInitializing || ScrMode!=SCMD_IVIEW) return;
+	TakeViewPrefetched();
+}
+//---------------------------------------------------------------------------
+//表示位置に合わせて先読みの予定を作り直す (進行方向を優先)
+void __fastcall TNyanFiForm::ScheduleViewPrefetch(int idx)
+{
+	if (!ViewFileList || idx<0 || idx>=ViewFileList->Count) return;
+	if (!CurStt || !CurStt->is_FTP || !RemoteConnected()) return;
+	FTPLastWorkCnt = GetTickCount();	//閲覧中は自動切断しない
+
+	TakeViewPrefetched();
+
+	if (!ViewPrefetch) {
+		//SFTP は画面の接続で確認したホスト鍵を使う
+		UnicodeString host_key;
+		if (Sftp) {
+			UnicodeString host;
+			int port_no;
+			bool ipv6;
+			ParseFTPAddress(get_csv_item(FTPHostItem, 1), host, port_no, ipv6);
+			host_key = IniFile->ReadString(L"SftpKnownHosts", host + L":" + IntToStr((port_no>0)? port_no : 22));
+		}
+		ViewPrefetch = std::make_shared<RemotePrefetcher>(FTPHostItem, host_key, TempPathFTP, FTPDlKeepTime);
+	}
+	if (!ViewPrefetchTimer) {
+		ViewPrefetchTimer = new TTimer(this);
+		ViewPrefetchTimer->Interval = 100;
+		ViewPrefetchTimer->OnTimer	= ViewPrefetchTimerTimer;
+	}
+	ViewPrefetchTimer->Enabled = true;
+
+	//表示中、進行方向、反対方向の順
+	std::vector<int> offsets;
+	offsets.push_back(0);
+	for (int i=1; i<=VIEW_PREFETCH_AHEAD; i++) offsets.push_back(i * ViewPrefetchDir);
+	for (int i=1; i<=VIEW_PREFETCH_BACK; i++)  offsets.push_back(-i * ViewPrefetchDir);
+
+	const int cnt = ViewFileList->Count;
+	std::vector<int> done_idx;
+	std::vector<PrefetchItem> items;
+	ImgViewThread->AddRequest(L"PRELOADCLEAR");
+	for (int ofs : offsets) {
+		int i = idx + ofs;
+		if (LoopViewCursor) i = ((i % cnt) + cnt) % cnt;
+		if (i<0 || i>=cnt || std::find(done_idx.begin(), done_idx.end(), i)!=done_idx.end()) continue;
+		done_idx.push_back(i);
+
+		file_rec *vfp = (file_rec*)ViewFileList->Objects[i];
+		if (!vfp || !vfp->is_ftp || vfp->failed) continue;
+
+		if (!vfp->tmp_name.IsEmpty() && file_exists(vfp->tmp_name)) {
+			ImgViewThread->AddRequest(L"PRELOAD", vfp->tmp_name);
+		}
+		else if (ofs!=0 && vfp->f_size<=VIEW_PREFETCH_MAXSIZE) {
+			//保存先の外を指す名前は扱わない
+			if (vfp->n_name.IsEmpty() || vfp->n_name==L".." || vfp->n_name.LastDelimiter(L"\\/:")>0) continue;
+
+			PrefetchItem item;
+			item.Name	  = vfp->f_name;
+			item.Remote	  = yen_to_slash(vfp->f_name);
+			item.FileName = vfp->n_name;
+			item.Time	  = vfp->f_time;
+			item.Ok		  = false;
+			items.push_back(item);
+		}
+	}
+	ViewPrefetch->SetQueue(items);
+}
+//---------------------------------------------------------------------------
+//表示するファイルを用意する
+bool __fastcall TNyanFiForm::PrepareViewFtpFile(int idx)
+{
+	if (!ViewFileList || idx<0 || idx>=ViewFileList->Count) return false;
+
+	TakeViewPrefetched();
+	file_rec *vfp = (file_rec*)ViewFileList->Objects[idx];
+	auto is_ready = [](file_rec *fp) { return !fp->tmp_name.IsEmpty() && file_exists(fp->tmp_name); };
+	if (is_ready(vfp)) {
+		SetViewFtpFile(idx, vfp->tmp_name);
+		return true;
+	}
+
+	if (!CurStt || !CurStt->is_FTP || !RemoteConnected() || FTPBusy) return false;
+	CancelWork = false;
+
+	//先読みの取得中なら、完了を待つ
+	std::shared_ptr<RemotePrefetcher> prefetch = ViewPrefetch;
+	if (prefetch && prefetch->IsLoading(vfp->f_name)) {
+		const UnicodeString name = vfp->f_name;
+		const bool org_working = CurWorking;
+		CurWorking = true;
+		ViewPrefetchWaiting = true;
+		try {
+			BeginWorkProgress(LoadUsrMsg(USTR_Download), vfp->n_name,
+				(ScrMode==SCMD_IVIEW)? (TControl*)ImgViewPanel : (TControl*)FileListBox[CurListTag], true);
+			while (!CancelWork && !Closing && ViewPrefetch==prefetch && prefetch->IsLoading(name)) {
+				Application->ProcessMessages();
+				::Sleep(10);
+			}
+		}
+		__finally {
+			EndWorkProgress();
+			ViewPrefetchWaiting = false;
+			CurWorking = org_working;
+		}
+		if (CancelWork || Closing || ScrMode!=SCMD_IVIEW || idx>=ViewFileList->Count) return false;
+
+		TakeViewPrefetched();
+		vfp = (file_rec*)ViewFileList->Objects[idx];
+		if (is_ready(vfp)) return true;
+	}
+
+	if (ViewPrefetch) ViewPrefetch->Remove(vfp->f_name);	//二重に取得しない
+	UnicodeString local = DownloadFtpCore(vfp);
+	if (ScrMode!=SCMD_IVIEW || idx>=ViewFileList->Count) return false;
+	if (!local.IsEmpty() && file_exists(local)) {
+		SetViewFtpFile(idx, local);
+		return true;
+	}
+
+	//取得できないファイルは、次から飛ばす
+	if (!CancelWork && !FTPBusy && RemoteConnected()) ((file_rec*)ViewFileList->Objects[idx])->failed = true;
+	return false;
 }
 
 //---------------------------------------------------------------------------
@@ -37826,7 +38032,10 @@ void __fastcall TNyanFiForm::CloseIActionExecute(TObject *Sender)
 	Application->ProcessMessages();
 
 	ThumbnailThread->ReqClear = true;
-	if (rqThumbnail) ThumbnailPanel->Visible = true;
+
+	//画像の先読みを中止
+	if (ViewPrefetchTimer) ViewPrefetchTimer->Enabled = false;
+	ViewPrefetch.reset();
 
 	//マーク
 	if (!isViewClip && !isViewFTP && MarkImgClose) {
@@ -37844,8 +38053,14 @@ void __fastcall TNyanFiForm::CloseIActionExecute(TObject *Sender)
 	ViewFileName = EmptyStr;
 	ImgViewThread->AddRequest(L"GRAY", 0);
 	ImgViewThread->AddRequest(L"CLEAR");
+	ImgViewThread->AddRequest(L"CACHECLEAR");
 
 	SetFullScreen(false, false);
+
+	if (rqThumbnail) {
+		ThumbnailPanel->Visible = true;
+		rqThumbnail = false;
+	}
 
 	if (LoupeForm->Visible && LoupeForm->Floating) LoupeForm->Close();
 	if (HistForm->Visible && HistForm->Floating)   HistForm->Close();
@@ -38327,8 +38542,6 @@ void __fastcall TNyanFiForm::GrayScaleActionUpdate(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::NextPrevFileICore(bool is_next)
 {
-	if (CurStt->is_FTP) return;
-
 	if (usr_ARC->Busy) {
 		if (is_next) NextDenied = true;
 		return;
@@ -38660,7 +38873,7 @@ void __fastcall TNyanFiForm::SetFullScreen(
 		StatusBar1->Visible    = ShowSttBar;
 		Screen->Cursor		   = crDefault;
 
-		ThumbnailPanel->Visible = nrmThumbnail;
+		ThumbnailPanel->Visible = nrmThumbnail && !isViewFTP;
 		SetupThumbnail(idx);
 
 		//イベント: イメージビューアで通常表示に戻った時
@@ -39292,7 +39505,7 @@ void __fastcall TNyanFiForm::WorkListIActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = ScrMode==SCMD_IVIEW;
-	ap->Enabled = ap->Visible && !CurStt->is_Work;
+	ap->Enabled = ap->Visible && !CurStt->is_Work && !isViewFTP;
 }
 
 //---------------------------------------------------------------------------
@@ -39383,6 +39596,7 @@ void __fastcall TNyanFiForm::SetViewFileList(
 		if (fp->is_dir || contains_Slash(fp->f_name) || fp->f_attr==faInvalid)	continue;
 		if (test_FileExt(fp->f_ext, FExtNoIView))		continue;
 		if (!is_Viewable(fp) && !is_ExtractIcon(fp))	continue;
+		if (fp->is_ftp && !is_Viewable(fp))				continue;	//FTP は画像だけ
 		v_lst->AddObject(fp->f_name, (TObject *)fp);
 	}
 	int f_cnt = v_lst->Count;
@@ -39431,6 +39645,10 @@ void __fastcall TNyanFiForm::SetViewFileList(
 				}
 				fnam = fp->tmp_name;
 				has_vir = true;
+			}
+			//FTP は取得済みなら一時ファイル、未取得ならサーバー上の名前
+			else if (fp->is_ftp && !fp->tmp_name.IsEmpty() && file_exists(fp->tmp_name)) {
+				fnam = fp->tmp_name;
 			}
 			file_rec *vfp = cre_new_file_rec(fp);
 			ViewFileList->AddObject(fnam, (TObject*)vfp);
@@ -39887,7 +40105,7 @@ void __fastcall TNyanFiForm::ImgSttHeaderDrawPanel(TStatusBar *StatusBar, TStatu
 //---------------------------------------------------------------------------
 bool __fastcall TNyanFiForm::IsDoubleStep()
 {
-	return (DoublePage && ImgScrollPanel->Visible
+	return (DoublePage && !isViewFTP && ImgScrollPanel->Visible
 			&& !test_FileExt(ExtractFileExt(ViewFileName), FEXT_META FEXT_ICONVIEW));
 }
 
@@ -41302,6 +41520,7 @@ void __fastcall TNyanFiForm::add_FTPLogMsg(UnicodeString msg)
 void __fastcall TNyanFiForm::DisconnectFTP()
 {
 	if (FTPBusy) { FTPDisconnectPending = true; return; }
+	ViewPrefetch.reset();	//画像の先読みも中止
 	const bool org_inh_check = InhFTPCheck;
 	const bool org_connecting = FTPConnecting;
 	InhFTPCheck = true;
@@ -41878,7 +42097,8 @@ UnicodeString __fastcall TNyanFiForm::DownloadFtpCore(
 		if (!s_flag || o_flag || n_flag) {
 			if (tmp_ren) {
 				CurWorking = true;
-				BeginWorkProgress(LoadUsrMsg(USTR_Download), EmptyStr, FileListBox[CurListTag], true);
+				BeginWorkProgress(LoadUsrMsg(USTR_Download), EmptyStr,
+					(ScrMode==SCMD_IVIEW)? (TControl*)ImgViewPanel : (TControl*)FileListBox[CurListTag], true);
 				progress_started = true;
 			}
 

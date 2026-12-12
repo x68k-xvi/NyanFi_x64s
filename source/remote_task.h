@@ -60,6 +60,48 @@ public:
 };
 
 //---------------------------------------------------------------------------
+//イメージビューアの先読み項目
+struct PrefetchItem
+{
+	UnicodeString Name;		//ファイルリストの f_name (対応付け用)
+	UnicodeString Remote;	//サーバー上の絶対パス
+	UnicodeString FileName;	//保存するファイル名
+	UnicodeString Local;	//保存先 (取得できた場合)
+	TDateTime Time;
+	bool Ok;
+};
+
+/**
+ * @brief イメージビューア用の先読み
+ *
+ * 画面の接続とは別の接続を持つスレッドで、指定された順にダウンロードする。
+ * スレッドは VCL の画面に触らないので、呼び出し側が TakeDone で結果を受け取る。
+ */
+class RemotePrefetcher
+{
+public:
+	struct Shared;
+
+	RemotePrefetcher(const UnicodeString &host_item, const UnicodeString &host_key,
+		const UnicodeString &tmp_dir, bool keep_time);
+	~RemotePrefetcher();		//中止を要求する (終了は待たない)
+
+	void SetQueue(const std::vector<PrefetchItem> &items);	//予定を入れ替える
+	bool IsLoading(const UnicodeString &name);				//取得中か
+	void Remove(const UnicodeString &name);					//予定から外す
+	bool TakeDone(PrefetchItem &item);
+	UnicodeString TakeError();								//接続できなかった場合の内容
+
+	static void WaitAll(DWORD timeout);		//全スレッドの終了を待つ (終了処理用)
+
+private:
+	std::shared_ptr<Shared> Data;
+
+	RemotePrefetcher(const RemotePrefetcher&) = delete;
+	RemotePrefetcher& operator=(const RemotePrefetcher&) = delete;
+};
+
+//---------------------------------------------------------------------------
 //接続先の文字列をホスト名とポートに分ける
 void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6);
 

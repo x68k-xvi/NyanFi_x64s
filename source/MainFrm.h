@@ -74,6 +74,8 @@
 #include "task_thread.h"
 #include "grep_thread.h"
 
+class RemotePrefetcher;
+
 //---------------------------------------------------------------------------
 #define EXTMENU_BASE	1000
 #define EXTTOOL_BASE	2000
@@ -2721,6 +2723,17 @@ private:	// ユーザー宣言
 	void __fastcall add_FTPLogMsg(UnicodeString msg = EmptyStr);
 	UnicodeString __fastcall DownloadFtpCore(file_rec *fp, UnicodeString dst_dir = EmptyStr);
 	bool __fastcall UploadFtpCore(file_rec *fp);
+
+	//FTP/SFTP の画像ビューアの先読み
+	std::shared_ptr<RemotePrefetcher> ViewPrefetch;
+	TTimer *ViewPrefetchTimer;
+	int  ViewPrefetchDir;				//移動方向 (1:下 / -1:上)
+	bool ViewPrefetchWaiting;			//先読みの完了待ち
+	bool __fastcall PrepareViewFtpFile(int idx);
+	void __fastcall SetViewFtpFile(int idx, const UnicodeString &local);
+	void __fastcall ScheduleViewPrefetch(int idx);
+	void __fastcall TakeViewPrefetched();
+	void __fastcall ViewPrefetchTimerTimer(TObject *Sender);
 
 	int  __fastcall ExeGrepCore(UnicodeString dnam, int &idx_tag);
 	int  __fastcall MakeMatchRepList();

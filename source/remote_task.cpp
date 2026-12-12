@@ -3,6 +3,9 @@
 //  FTP/SFTP の転送・削除タスク											//
 //----------------------------------------------------------------------//
 #include <wincrypt.h>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <vector>
 #include <System.StrUtils.hpp>
 #include <System.RegularExpressions.hpp>
@@ -455,6 +458,203 @@ void RemoteClient::SetModTime(const UnicodeString &fnam, TDateTime dt)
 		}
 		catch (...) { ; }
 	}
+}
+
+//---------------------------------------------------------------------------
+//RemotePrefetcher (イメージビューアの先読み)
+//---------------------------------------------------------------------------
+struct RemotePrefetcher::Shared
+{
+	std::mutex Lock;
+	std::deque<PrefetchItem> Queue;
+	std::deque<PrefetchItem> Done;
+	std::vector<UnicodeString> Failed;	//取得に失敗した項目は繰り返さない
+	UnicodeString Loading;
+	UnicodeString Error;
+	std::atomic<bool> Stop{false};
+};
+
+namespace {
+
+std::atomic<int> PrefetchThreadCount{0};
+std::atomic<int> PrefetchDirSerial{0};
+
+//---------------------------------------------------------------------------
+class TPrefetchThread : public TThread
+{
+private:
+	std::shared_ptr<RemotePrefetcher::Shared> Data;
+	UnicodeString HostItem, HostKey, TmpDir;
+	bool KeepTime;
+	std::unique_ptr<RemoteClient> Client;
+
+	bool Download(PrefetchItem &item);
+	void __fastcall Execute();
+
+public:
+	__fastcall TPrefetchThread(std::shared_ptr<RemotePrefetcher::Shared> data,
+		const UnicodeString &host_item, const UnicodeString &host_key,
+		const UnicodeString &tmp_dir, bool keep_time)
+		: TThread(true), Data(data), HostItem(host_item), HostKey(host_key),
+		  TmpDir(tmp_dir), KeepTime(keep_time)
+	{
+		FreeOnTerminate = true;
+		PrefetchThreadCount++;
+	}
+};
+//---------------------------------------------------------------------------
+//1 項目を取得する。接続できない場合は例外を送出する
+bool TPrefetchThread::Download(PrefetchItem &item)
+{
+	//ファイルごとに別のフォルダに保存して、名前の衝突を避ける
+	UnicodeString dnam;
+	do {
+		dnam = IncludeTrailingPathDelimiter(TmpDir) + L"pf" + IntToStr(++PrefetchDirSerial);
+	} while (dir_exists(dnam));
+	if (!create_ForceDirs(dnam)) return false;
+
+	const UnicodeString local = IncludeTrailingPathDelimiter(dnam) + item.FileName;
+	const UnicodeString part  = local + L".~ftp";
+
+	//待機中にサーバーが接続を閉じていた場合のため、1 回だけ接続し直す
+	for (int n=0; n<2 && !Data->Stop; n++) {
+		if (!Client || !Client->Connected()) {
+			std::unique_ptr<RemoteClient> client = std::make_unique<RemoteClient>();
+			std::shared_ptr<RemotePrefetcher::Shared> data = Data;
+			client->Canceled = [data]() -> bool { return data->Stop; };
+			client->Connect(HostItem, HostKey);
+			Client = std::move(client);
+		}
+
+		try {
+			if (!Client->Get(item.Remote, part, false)) break;
+			if (!::MoveFileW(cv_ex_filename(part).c_str(), cv_ex_filename(local).c_str())) break;
+			if (KeepTime) set_file_age(local, item.Time);
+			item.Local = local;
+			return true;
+		}
+		catch (...) {
+			::DeleteFileW(cv_ex_filename(part).c_str());
+			Client.reset();
+		}
+	}
+
+	::DeleteFileW(cv_ex_filename(part).c_str());
+	return false;
+}
+//---------------------------------------------------------------------------
+void __fastcall TPrefetchThread::Execute()
+{
+	try {
+		while (!Data->Stop) {
+			PrefetchItem item;
+			bool has_item = false;
+			{
+				std::lock_guard<std::mutex> lock(Data->Lock);
+				if (!Data->Queue.empty()) {
+					item = Data->Queue.front();
+					Data->Queue.pop_front();
+					Data->Loading = item.Name;
+					has_item = true;
+				}
+			}
+			if (!has_item) {
+				::Sleep(20);
+				continue;
+			}
+
+			item.Ok = Download(item);
+
+			std::lock_guard<std::mutex> lock(Data->Lock);
+			if (!item.Ok) Data->Failed.push_back(item.Name);
+			Data->Done.push_back(item);
+			Data->Loading = EmptyStr;
+		}
+	}
+	catch (Exception &e) {
+		//接続できない (接続数の制限など) 場合は先読みをやめる
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		Data->Error = e.Message;
+		Data->Queue.clear();
+		Data->Loading = EmptyStr;
+		Data->Stop = true;
+	}
+	catch (...) {
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		Data->Error = L"不明なエラー";
+		Data->Queue.clear();
+		Data->Loading = EmptyStr;
+		Data->Stop = true;
+	}
+
+	Client.reset();
+	PrefetchThreadCount--;
+}
+}
+
+//---------------------------------------------------------------------------
+RemotePrefetcher::RemotePrefetcher(const UnicodeString &host_item, const UnicodeString &host_key,
+	const UnicodeString &tmp_dir, bool keep_time)
+	: Data(std::make_shared<Shared>())
+{
+	TPrefetchThread *th = new TPrefetchThread(Data, host_item, host_key, tmp_dir, keep_time);
+	th->Start();
+}
+//---------------------------------------------------------------------------
+RemotePrefetcher::~RemotePrefetcher()
+{
+	Data->Stop = true;
+}
+//---------------------------------------------------------------------------
+void RemotePrefetcher::SetQueue(const std::vector<PrefetchItem> &items)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	Data->Queue.clear();
+	if (Data->Stop) return;
+	for (const auto &item : items) {
+		if (SameStr(item.Name, Data->Loading)) continue;
+		bool skip = false;
+		for (const auto &s : Data->Failed) if (SameStr(s, item.Name)) { skip = true; break; }
+		for (const auto &d : Data->Done)   if (SameStr(d.Name, item.Name)) { skip = true; break; }
+		if (!skip) Data->Queue.push_back(item);
+	}
+}
+//---------------------------------------------------------------------------
+bool RemotePrefetcher::IsLoading(const UnicodeString &name)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	return !Data->Stop && SameStr(Data->Loading, name);
+}
+//---------------------------------------------------------------------------
+void RemotePrefetcher::Remove(const UnicodeString &name)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	for (auto it=Data->Queue.begin(); it!=Data->Queue.end(); ) {
+		if (SameStr(it->Name, name)) it = Data->Queue.erase(it); else ++it;
+	}
+}
+//---------------------------------------------------------------------------
+bool RemotePrefetcher::TakeDone(PrefetchItem &item)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	if (Data->Done.empty()) return false;
+	item = Data->Done.front();
+	Data->Done.pop_front();
+	return true;
+}
+//---------------------------------------------------------------------------
+UnicodeString RemotePrefetcher::TakeError()
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	UnicodeString ret = Data->Error;
+	Data->Error = EmptyStr;
+	return ret;
+}
+//---------------------------------------------------------------------------
+void RemotePrefetcher::WaitAll(DWORD timeout)
+{
+	const DWORD start = ::GetTickCount();
+	while (PrefetchThreadCount>0 && ::GetTickCount() - start<timeout) ::Sleep(10);
 }
 
 //---------------------------------------------------------------------------

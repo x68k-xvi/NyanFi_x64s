@@ -9,6 +9,14 @@
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
 #include <Vcl.Graphics.hpp>
+#include <deque>
+#include <list>
+#include <memory>
+#include <vector>
+
+//展開済み画像のキャッシュの上限
+#define IMG_CACHE_MAX_COUNT	100
+#define IMG_CACHE_MAX_BYTES	(512LL * 1024 * 1024)
 
 //---------------------------------------------------------------------------
 /**
@@ -31,7 +39,11 @@
  * - ZOOM: ズーム倍率
  * - ROTATION:  回転/反転
  * - EXIFORI: Exifの方向情報
- * 
+ * - CACHE: 読み込んだ画像をキャッシュするか
+ * - PRELOAD: 画像を空き時間に展開してキャッシュする
+ * - PRELOADCLEAR: 展開の予定を取り消す
+ * - CACHECLEAR: キャッシュを解放する
+ *
  */
 class TImgViewThread : public TThread
 {
@@ -54,6 +66,28 @@ private:
 	bool __fastcall GetTaskBusy();
 	void __fastcall SetTaskBusy(bool Value);
 	__property bool TaskBusy = {read = GetTaskBusy,  write = SetTaskBusy};
+
+	//展開済み画像のキャッシュ (このスレッドだけが扱う)
+	struct ImgCacheItem {
+		UnicodeString Name;
+		__int64 Size;
+		TDateTime Time;
+		__int64 Bytes;
+		int Result;		//load_ImageFile の戻り値
+		std::unique_ptr<Graphics::TBitmap> Bmp;
+	};
+	std::list<ImgCacheItem> Cache;				//先頭が最後に使ったもの
+	__int64 CacheBytes;
+	bool UseCache;
+	std::deque<UnicodeString> PreloadQueue;
+	std::vector<UnicodeString> PreloadWanted;	//今回の先読み対象 (先読みでは追い出さない)
+
+	int  __fastcall LoadImageCached(UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp);
+	bool __fastcall MakeCacheRoom(__int64 bytes, bool keep_wanted);
+	void __fastcall AddCache(UnicodeString fnam, __int64 f_size, TDateTime f_time,
+		Graphics::TBitmap *bmp, int res, bool keep_wanted);
+	void __fastcall PreloadImage(UnicodeString fnam);
+	void __fastcall ClearCache();
 
 	void __fastcall ClearImage();
 	void __fastcall DrawImage();

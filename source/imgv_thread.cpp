@@ -180,7 +180,10 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 	UseViewBuff = false;
 	MsgIsErr	= false;
 
-	TaskRWLock  = task_lock.release();
+	CacheBytes	= 0;
+	UseCache	= false;
+
+	TaskRWLock = task_lock.release();
 	RequestList = request_list.release();
 	ImgBuff     = img_buff.release();
 	ViewBuff    = view_buff.release();
@@ -503,6 +506,114 @@ void __fastcall TImgViewThread::DrawMessage()
 }
 
 //---------------------------------------------------------------------------
+//展開済み画像のキャッシュ
+//---------------------------------------------------------------------------
+static __int64 get_bitmap_bytes(int wd, int hi, int bytes_per_pixel)
+{
+	return (__int64)bytes_per_pixel * wd * hi;
+}
+//---------------------------------------------------------------------------
+//キャッシュにあればそれを使い、なければ読み込む
+int __fastcall TImgViewThread::LoadImageCached(
+	UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp)
+{
+	if (UseCache) {
+		for (auto it=Cache.begin(); it!=Cache.end(); ++it) {
+			if (SameText(it->Name, fnam) && it->Size==f_size && it->Time==f_time) {
+				Cache.splice(Cache.begin(), Cache, it);
+				bmp->Assign(Cache.front().Bmp.get());
+				return Cache.front().Result;
+			}
+		}
+	}
+
+	int res = load_ImageFile(fnam, bmp, WICIMG_PREVIEW, col_bgImage);
+	if (res!=0 && UseCache) AddCache(fnam, f_size, f_time, bmp, res, false);
+	return res;
+}
+//---------------------------------------------------------------------------
+//指定サイズを追加できるように、古いものから捨てる
+bool __fastcall TImgViewThread::MakeCacheRoom(__int64 bytes, bool keep_wanted)
+{
+	if (bytes>IMG_CACHE_MAX_BYTES) return false;
+
+	auto it = Cache.end();
+	while (it!=Cache.begin()
+		&& (CacheBytes + bytes>IMG_CACHE_MAX_BYTES || (int)Cache.size()>=IMG_CACHE_MAX_COUNT))
+	{
+		--it;
+		bool wanted = false;
+		if (keep_wanted) {
+			for (const auto &s : PreloadWanted) if (SameText(s, it->Name)) { wanted = true; break; }
+		}
+		if (!wanted) {
+			CacheBytes -= it->Bytes;
+			it = Cache.erase(it);
+		}
+	}
+	return CacheBytes + bytes<=IMG_CACHE_MAX_BYTES && (int)Cache.size()<IMG_CACHE_MAX_COUNT;
+}
+//---------------------------------------------------------------------------
+void __fastcall TImgViewThread::AddCache(UnicodeString fnam, __int64 f_size, TDateTime f_time,
+	Graphics::TBitmap *bmp, int res, bool keep_wanted)
+{
+	const __int64 bytes = get_bitmap_bytes(bmp->Width, bmp->Height, (bmp->PixelFormat==pf24bit)? 3 : 4);
+	if (bytes<=0 || !MakeCacheRoom(bytes, keep_wanted)) return;
+
+	ImgCacheItem item;
+	item.Name	= fnam;
+	item.Size	= f_size;
+	item.Time	= f_time;
+	item.Bytes	= bytes;
+	item.Result = res;
+	item.Bmp	= std::make_unique<Graphics::TBitmap>();
+	item.Bmp->Assign(bmp);
+	Cache.push_front(std::move(item));
+	CacheBytes += bytes;
+}
+//---------------------------------------------------------------------------
+//空き時間に展開してキャッシュする
+void __fastcall TImgViewThread::PreloadImage(UnicodeString fnam)
+{
+	try {
+		UnicodeString fext = ExtractFileExt(fnam);
+		//表示の際に load_ImageFile で読み込む形式に限る
+		if (test_FileExt(fext, FEXT_VIDEO) || test_MetaExt(fext) || test_PspExt(fext) || test_Mp3Ext(fext)
+			|| test_FlacExt(fext) || test_FileExt(fext, FEXT_ZIPIMG) || !test_FileExt(fext, get_img_fext()))
+				return;
+		if (!file_exists(fnam)) return;
+
+		const __int64	f_size = get_file_size(fnam);
+		const TDateTime f_time = get_file_age(fnam);
+		for (auto it=Cache.begin(); it!=Cache.end(); ++it) {
+			if (SameText(it->Name, fnam) && it->Size==f_size && it->Time==f_time) {
+				Cache.splice(Cache.begin(), Cache, it);
+				return;
+			}
+		}
+
+		//大きさが分かる場合は、入らない画像を展開しない (少ない方の 3 バイト/画素で見積もる)
+		unsigned int wd = 0, hi = 0;
+		if (get_img_size(fnam, &wd, &hi) && !MakeCacheRoom(get_bitmap_bytes(wd, hi, 3), true)) return;
+
+		auto bmp = std::make_unique<Graphics::TBitmap>();
+		const int res = load_ImageFile(fnam, bmp.get(), WICIMG_PREVIEW, col_bgImage);
+		if (res!=0) AddCache(fnam, f_size, f_time, bmp.get(), res, true);
+	}
+	catch (...) {
+		;	//表示する時に改めて読み込む
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TImgViewThread::ClearCache()
+{
+	Cache.clear();
+	CacheBytes = 0;
+	PreloadQueue.clear();
+	PreloadWanted.clear();
+}
+
+//---------------------------------------------------------------------------
 void __fastcall TImgViewThread::Execute()
 {
 	ComInitializationGuard com;
@@ -531,6 +642,23 @@ void __fastcall TImgViewThread::Execute()
 					else if (SameStr(cmd, L"RELOAD")) ReqReload = true;
 					else if (SameStr(cmd, L"WAIT"))   ReqWait	= true;
 					else if (SameStr(cmd, L"EMPTY"))  FileName	= FileName2 = EmptyStr;
+					else if (SameStr(cmd, L"PRELOADCLEAR")) {
+						PreloadQueue.clear();
+						PreloadWanted.clear();
+					}
+					else if (SameStr(cmd, L"PRELOAD")) {
+						if (r_buf.Length>1) {
+							PreloadQueue.push_back(r_buf[1]);
+							PreloadWanted.push_back(r_buf[1]);
+						}
+					}
+					else if (SameStr(cmd, L"CACHECLEAR")) {
+						ClearCache();
+						UseCache = false;
+					}
+					else if (SameStr(cmd, L"CACHE")) {
+						if (r_buf.Length>1) UseCache = SameStr(r_buf[1], L"1");
+					}
 					else if (contains_wd_i(cmd, L"FILE|VIDEO|USEBUF")) {
 						ReqVideo	= SameStr(cmd, L"VIDEO");
 						UseViewBuff = SameStr(cmd, L"USEBUF");
@@ -812,7 +940,7 @@ void __fastcall TImgViewThread::Execute()
 					else if (test_FileExt(fext, FEXT_META + get_img_fext())
 						|| (EndsText(FAVICON_ADS, Img_f_name) && test_Png(Img_f_name)))
 					{
-						int res = load_ImageFile(Img_f_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
+						int res = LoadImageCached(Img_f_name, f_size, f_time, ImgBuff);
 						if (res==0) UserAbort(USTR_FaildLoad);
 						//見開きモード
 						if (DoublePage) {
@@ -928,9 +1056,17 @@ void __fastcall TImgViewThread::Execute()
 			ReqVideo = false;
 			TaskBusy = false;
 		}
+		//先読みした画像の展開 (他の要求がない時に 1 枚ずつ)
+		else if (!PreloadQueue.empty()) {
+			const UnicodeString fnam = PreloadQueue.front();
+			PreloadQueue.pop_front();
+			PreloadImage(fnam);
+		}
 		else {
 			Sleep(10);
 		}
 	}
+
+	ClearCache();
 }
 //---------------------------------------------------------------------------
