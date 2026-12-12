@@ -9,6 +9,20 @@
 //---------------------------------------------------------------------------
 #include <System.Classes.hpp>
 #include <memory>
+#include <vector>
+
+class RemoteClient;
+
+//---------------------------------------------------------------------------
+/** @brief サーバーの一覧の 1 項目 */
+struct RemoteEntry
+{
+	UnicodeString Name;
+	bool	  IsDir  = false;
+	bool	  IsLink = false;
+	__int64   Size = 0;
+	TDateTime Time;
+};
 
 //---------------------------------------------------------------------------
 #define MIN_INTERVAL	1
@@ -68,6 +82,15 @@ public:
 	bool DirComp_sw;
 	bool DirComp_ext_sw;
 
+	//FTP/SFTP の転送・削除 (RmtHostItem があればリモートのタスク)
+	UnicodeString RmtHostItem;	//!< ホスト設定項目
+	UnicodeString RmtHostKey;	//!< 登録済みの SFTP ホスト鍵
+	UnicodeString RmtDir;		//!< 操作しているサーバー側のディレクトリ
+	UnicodeString RmtAsciiExt;	//!< テキストモードで転送する拡張子
+	int  RmtConnId;				//!< 操作を指示した画面の接続 (同じ接続は 1 件ずつ実行)
+	bool RmtKeepTime;
+	bool RmtToLower;
+
 	TStringList *TaskList;		//!< TaskListOwner が所有するリストへの非所有ポインタ
 	TStringList *UpdDirList;		//!< UpdDirListOwner が所有するリストへの非所有ポインタ
 
@@ -116,6 +139,18 @@ private:
 	bool ErrCancel;
 
 	std::unique_ptr<TStringList> TaskObjList;
+
+	//FTP/SFTP (remote_task.cpp)
+	std::shared_ptr<RemoteClient> Remote;
+	bool RemoteFailed;
+	UnicodeString RemoteListDir;
+	std::vector<RemoteEntry> RemoteList;
+	void __fastcall Task_REMOTE(UnicodeString cmd, UnicodeString prm);
+	bool __fastcall AskRemoteSame(const UnicodeString &src, __int64 src_size, TDateTime src_time,
+		const UnicodeString &dst, __int64 dst_size, TDateTime dst_time, const UnicodeString &name);
+	void __fastcall RemoteGet(const UnicodeString &path, const RemoteEntry &e, const UnicodeString &dst_dir);
+	void __fastcall RemotePut(const UnicodeString &local, const UnicodeString &rmt_dir);
+	void __fastcall RemoteDel(const UnicodeString &path, bool is_dir, bool is_link);
 
 	static DWORD CALLBACK ProgressRoutine(
 		LARGE_INTEGER TotalFileSize, LARGE_INTEGER TotalBytesTransferred,
@@ -292,6 +327,9 @@ public:
 	TaskConfig *Config;			//!< ConfigOwner が所有する設定への非所有ポインタ
 
 	bool IsSamePath;
+	bool AskRemote;				//!< 同名確認の対象がサーバー上 (下の値を表示する)
+	__int64 AskSrcSize, AskDstSize;
+	TDateTime AskSrcTime, AskDstTime;
 	UnicodeString CopyName;
 	UnicodeString CloneName;
 	UnicodeString CheckedDstPath;	//!< 存在を確認済みのコピー先ディレクトリ

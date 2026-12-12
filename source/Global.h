@@ -41,7 +41,7 @@
 #define RELEASE_URL	L"https://api.github.com/repos/Nekomimi1958/NyanFi_x64s/releases/latest"
 
 //改造版の識別名 (バージョン情報とタイトルバーに表示。大きな変更で番号を増やす)
-#define PATCH_NAME	L"patch-4"
+#define PATCH_NAME	L"patch-5"
 
 //---------------------------------------------------------------------------
 #define WM_FORM_SHOWED		(WM_APP + 1)	//!< フォームが表示された
@@ -2999,6 +2999,9 @@ void ActivateTask(TTaskThread *tp, TaskConfig *cp);
 
 /** 予約保留項目の実行 */
 void StartReserve();
+bool has_RunningRemoteTask(int conn_id);
+bool has_RemoteTask(int conn_id);
+bool is_StartableReserve(int idx);
 bool StartReserve(int idx, bool ext_sw = false);
 
 /** @brief タスクに低速実行を要求 */

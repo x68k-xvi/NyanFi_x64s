@@ -400,7 +400,7 @@ void __fastcall TTaskManDlg::StartActionExecute(TObject *Sender)
 void __fastcall TTaskManDlg::StartActionUpdate(TObject *Sender)
 {
 	int idx = TaskGrid->Row - GetTaskGridTaskCount();
-	((TAction*)Sender)->Enabled = RsvSuspended && has_EmptyTask() && idx>=0 && idx<TaskReserveList->Count;
+	((TAction*)Sender)->Enabled = RsvSuspended && has_EmptyTask() && is_StartableReserve(idx);
 }
 //---------------------------------------------------------------------------
 //保留予約項目の割り込み実行

@@ -1,0 +1,919 @@
+﻿//----------------------------------------------------------------------//
+// NyanFi																//
+//  FTP/SFTP の転送・削除タスク											//
+//----------------------------------------------------------------------//
+#include <wincrypt.h>
+#include <vector>
+#include <System.StrUtils.hpp>
+#include <IdSSLOpenSSLHeaders.hpp>
+#include <IdAllFTPListParsers.hpp>
+#include "usr_file_ex.h"
+#include "UserFunc.h"
+#include "Global.h"
+#include "task_thread.h"
+#include "remote_task.h"
+
+//---------------------------------------------------------------------------
+#pragma package(smart_init)
+
+//---------------------------------------------------------------------------
+//FTPのアドレスを解析する。IPv6のポート指定は [アドレス]:ポート の形式とする。
+void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6)
+{
+	UnicodeString value = Trim(address);
+	UnicodeString port_text;
+	bool has_port = false;
+	host = EmptyStr;
+	port = 0;
+	ipv6 = false;
+	if (value.IsEmpty()) throw Exception(L"FTPホストのアドレスが空です");
+	if (value[1]==L'[') {
+		int close = value.Pos(L']');
+		if (close<=2) throw Exception(L"FTPホストのIPv6アドレスが不正です");
+		host = value.SubString(2, close - 2);
+		ipv6 = true;
+		if (close<value.Length()) {
+			if (value[close + 1]!=L':') throw Exception(L"IPv6のポートは [アドレス]:ポート の形式で指定してください");
+			has_port = true;
+			port_text = value.SubString(close + 2, value.Length());
+		}
+	}
+	else {
+		int colon = value.Pos(L':');
+		if (colon>0 && value.LastDelimiter(L":")!=colon) {
+			host = value;
+			ipv6 = true;
+		}
+		else if (colon>0) {
+			host = value.SubString(1, colon - 1);
+			port_text = value.SubString(colon + 1, value.Length());
+			has_port = true;
+		}
+		else host = value;
+	}
+	if (host.IsEmpty() || host.Pos(L'[')>0 || host.Pos(L']')>0 ||
+		host.Pos(L'/')>0 || host.Pos(L'\\')>0 || host.Pos(L'@')>0)
+		throw Exception(L"FTPホストのアドレスが不正です");
+	for (int i=1; i<=host.Length(); ++i) {
+		if (host[i]<=L' ') throw Exception(L"FTPホストのアドレスに空白や制御文字は指定できません");
+	}
+	if (ipv6 && MakeCanonicalIPv6Address(host).IsEmpty())
+		throw Exception(L"FTPホストのIPv6アドレスが不正です");
+	if (has_port) {
+		if (port_text.IsEmpty()) throw Exception(L"FTPポート番号が空です");
+		for (int i=1; i<=port_text.Length(); ++i) {
+			if (port_text[i]<L'0' || port_text[i]>L'9') throw Exception(L"FTPポート番号は1～65535の整数で指定してください");
+		}
+		if (!TryStrToInt(port_text, port) || port<1 || port>65535)
+			throw Exception(L"FTPポート番号は1～65535の整数で指定してください");
+	}
+}
+//---------------------------------------------------------------------------
+//TLSハンドシェイクで受信した証明書は、信頼済みルートではなく補助ストアに保持する。
+void clear_cert_store(void *&store)
+{
+	if (store) ::CertCloseStore(store, 0);
+	store = nullptr;
+}
+//---------------------------------------------------------------------------
+bool verify_server_cert(TIdX509 *Certificate, int ADepth, const UnicodeString &host,
+	void *&store, UnicodeString &error)
+{
+	//OpenSSL側のCA設定には依存せず、Windowsの信頼ストアで最終判定する。
+	//中間証明書のコールバックでは収集のみ行い、深さ0でチェーン全体を検証する。
+	PCCERT_CONTEXT cert = nullptr;
+	PCCERT_CHAIN_CONTEXT chain = nullptr;
+	bool accepted = false;
+	try {
+		try {
+			if (!Certificate || !Certificate->Certificate || ADepth<0 || ADepth>16) return false;
+			if (!store) {
+				store = ::CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0,
+					CERT_STORE_CREATE_NEW_FLAG, nullptr);
+				if (!store) return false;
+			}
+			//IndyのC++ヘッダーはi2d_X509を公開しないため、使用中のDLLから取得する。
+			typedef int (__cdecl *TEncodeCertificate)(Idsslopensslheaders::PX509, unsigned char **);
+			auto encode = reinterpret_cast<TEncodeCertificate>(::GetProcAddress(
+				reinterpret_cast<HMODULE>(Idsslopensslheaders::GetCryptLibHandle()), "i2d_X509"));
+			if (!encode) return false;
+			int size = encode(Certificate->Certificate, nullptr);
+			if (size<=0) return false;
+			std::vector<unsigned char> der(size);
+			unsigned char *dst = der.data();
+			if (encode(Certificate->Certificate, &dst)!=size) return false;
+			if (!::CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING,
+				der.data(), size, CERT_STORE_ADD_USE_EXISTING, &cert)) return false;
+			if (ADepth>0) {
+				accepted = true;
+				return true;
+			}
+
+			CERT_CHAIN_PARA chain_para = {};
+			chain_para.cbSize = sizeof(chain_para);
+			LPSTR usage = const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH);
+			chain_para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
+			chain_para.RequestedUsage.Usage.cUsageIdentifier = 1;
+			chain_para.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
+			if (!::CertGetCertificateChain(nullptr, cert, nullptr, store,
+				&chain_para, CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT |
+				CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT, nullptr, &chain)) return false;
+
+			if (host.IsEmpty()) return false;
+			SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl_para = {};
+			ssl_para.cbSize = sizeof(ssl_para);
+			ssl_para.dwAuthType = AUTHTYPE_SERVER;
+			ssl_para.pwszServerName = const_cast<wchar_t*>(host.c_str());
+			CERT_CHAIN_POLICY_PARA policy = {};
+			policy.cbSize = sizeof(policy);
+			policy.pvExtraPolicyPara = &ssl_para;
+			CERT_CHAIN_POLICY_STATUS status = {};
+			status.cbSize = sizeof(status);
+			if (!::CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &status)) return false;
+			accepted = (status.dwError==0);
+			if (!accepted) error = L"TLS証明書検証に失敗しました (0x" + IntToHex((int)status.dwError, 8) + L")";
+			return accepted;
+		}
+		catch (...) {
+			return false;
+		}
+	}
+	__finally {
+		if (chain) ::CertFreeCertificateChain(chain);
+		if (cert) ::CertFreeCertificateContext(cert);
+		if (ADepth==0 || !accepted) clear_cert_store(store);
+		if (!accepted && error.IsEmpty()) error = L"TLS証明書を検証できませんでした";
+	}
+}
+
+//---------------------------------------------------------------------------
+UnicodeString make_RemoteTaskItem(const UnicodeString &cmd, const UnicodeString &path,
+	bool is_dir, bool is_link, __int64 size, TDateTime time, const UnicodeString &dst)
+{
+	UnicodeString flg;
+	if (is_dir)  flg += L"D";
+	if (is_link) flg += L"L";
+	return cmd + L"\t" + path + L"\t" + flg + L"\t" + IntToStr(size) + L"\t"
+		+ FloatToStr((double)time) + L"\t" + dst;
+}
+
+//---------------------------------------------------------------------------
+//RemoteClient
+//---------------------------------------------------------------------------
+RemoteClient::RemoteClient()
+	: Ftp(nullptr), Ssl(nullptr), Sftp(nullptr), CertStore(nullptr), Transferring(false)
+{
+}
+//---------------------------------------------------------------------------
+RemoteClient::~RemoteClient()
+{
+	try {
+		if (Ftp && Ftp->Connected()) Ftp->Disconnect();
+	}
+	catch (...) {
+		try { Ftp->Disconnect(false); } catch (...) { ; }
+	}
+	delete Ftp;
+	delete Ssl;
+	delete Sftp;
+	clear_cert_store(CertStore);
+}
+//---------------------------------------------------------------------------
+bool __fastcall RemoteClient::VerifyPeer(TIdX509 *Certificate, bool AOk, int ADepth, int AError)
+{
+	return Ftp && verify_server_cert(Certificate, ADepth, Ftp->Host, CertStore, CertError);
+}
+//---------------------------------------------------------------------------
+void __fastcall RemoteClient::FtpWork(TObject *ASender, TWorkMode AWorkMode, __int64 AWorkCount)
+{
+	if (!Transferring) return;
+	if (Canceled && Canceled()) Abort();	//転送を打ち切る
+	if (OnProgress) OnProgress(AWorkCount);
+}
+//---------------------------------------------------------------------------
+void RemoteClient::Connect(const UnicodeString &host_item, const UnicodeString &host_key)
+{
+	TStringDynArray itm_buf = get_csv_array(host_item, 7 + 2, true);
+	UnicodeString opt_str = itm_buf[6];
+	UnicodeString host;
+	int port_no;
+	bool ipv6;
+	ParseFTPAddress(itm_buf[1], host, port_no, ipv6);
+
+	if (ContainsText(opt_str, L"SFTP")) {
+		UnicodeString keyfile = itm_buf[7].IsEmpty()? EmptyStr : to_absolute_name(itm_buf[7]);
+		Sftp = new SftpClient();
+		Sftp->Connect(host, (port_no>0)? port_no : 22, ipv6);
+		//ホスト鍵は画面の接続で確認して登録したものに限る
+		if (host_key.IsEmpty() || !SameStr(Sftp->Fingerprint(), host_key))
+			throw Exception(L"ホスト鍵が登録と一致しません");
+		Sftp->Login(itm_buf[2], uncipher(itm_buf[3]), keyfile);
+		return;
+	}
+
+	Ftp = new TIdFTP();
+	Ssl = new TIdSSLIOHandlerSocketOpenSSL();
+	Ssl->SSLOptions->SSLVersions = TIdSSLVersions() << sslvTLSv1_2;
+	Ssl->SSLOptions->VerifyMode  = TIdSSLVerifyModeSet() << sslvrfPeer;
+	Ssl->OnVerifyPeer = VerifyPeer;
+	Ftp->IOHandler = Ssl;
+	Ftp->OnWork    = FtpWork;
+	Ftp->ConnectTimeout = 30000;
+	Ftp->ReadTimeout    = 60000;
+
+	Ftp->IPVersion = ipv6? Id_IPv6 : Id_IPv4;
+	Ftp->Host	   = host;
+	Ftp->Username  = itm_buf[2];
+	Ftp->Password  = uncipher(itm_buf[3]);
+	Ftp->Passive   = !ContainsText(opt_str, L"PORT");
+	if (ContainsText(opt_str, L"IMPLICIT")) {
+		Ftp->UseTLS = utUseImplicitTLS;
+		Ftp->DataPortProtection = ftpdpsPrivate;
+		Ftp->Port	= (port_no>0)? port_no : 990;
+	}
+	else if (ContainsText(opt_str, L"EXPLICIT")) {
+		Ftp->UseTLS = utUseRequireTLS;
+		Ftp->DataPortProtection = ftpdpsPrivate;
+		Ftp->Port	= (port_no>0)? port_no : 21;
+	}
+	else {
+		Ftp->UseTLS = utNoTLSSupport;
+		Ftp->DataPortProtection = ftpdpsClear;
+		Ftp->Port	= (port_no>0)? port_no : 21;
+	}
+	try {
+		Ftp->Connect();
+	}
+	catch (Exception &e) {
+		throw Exception(CertError.IsEmpty()? e.Message : e.Message + L" " + CertError);
+	}
+}
+//---------------------------------------------------------------------------
+bool RemoteClient::Connected()
+{
+	try {
+		if (Sftp) return Sftp->Connected();
+		return Ftp && Ftp->Connected();
+	}
+	catch (...) {
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+void RemoteClient::List(const UnicodeString &dnam, std::vector<RemoteEntry> &lst)
+{
+	lst.clear();
+	auto add = [&](const RemoteEntry &e) {
+		if (e.Name.IsEmpty() || e.Name==L"." || e.Name==L"..") return;
+		//区切り文字やタブを含む名前は扱えない
+		if (e.Name.Pos(L"/")>0 || e.Name.Pos(L"\t")>0) return;
+		lst.push_back(e);
+	};
+
+	if (Sftp) {
+		Sftp->ChangeDir(dnam);
+		std::vector<SftpEntry> s_lst;
+		Sftp->List(s_lst);
+		for (const auto &s : s_lst) {
+			RemoteEntry e;
+			e.Name	 = s.Name;
+			e.IsDir  = s.IsDir;
+			e.IsLink = s.IsLink;
+			e.Size	 = s.Size;
+			e.Time	 = s.Time;
+			add(e);
+		}
+		return;
+	}
+
+	Ftp->ChangeDir(dnam);
+	//MLSD が使えないサーバーは、ドットで始まる名前も一覧に含める
+	bool listed = false;
+	if (!Ftp->CanUseMLS) {
+		try {
+			Ftp->List(L"-a", true);
+			listed = true;
+		}
+		catch (...) { ; }
+	}
+	if (!listed) Ftp->List();
+
+	TIdFTPListItems *items = Ftp->DirectoryListing;
+	for (int i=0; i<items->Count; i++) {
+		TIdFTPListItem *it = items->Items[i];
+		const TIdDirItemType typ = it->ItemType;
+		if (typ!=ditDirectory && typ!=ditFile && typ!=ditSymbolicLink && typ!=ditSymbolicLinkDir) continue;
+		RemoteEntry e;
+		e.Name	 = it->FileName;
+		//FTP はリンク先の種類が分からないので、リンクはディレクトリと同じ扱いにする
+		e.IsLink = (typ==ditSymbolicLink || typ==ditSymbolicLinkDir);
+		e.IsDir  = (typ==ditDirectory) || e.IsLink;
+		e.Size	 = it->Size;
+		e.Time	 = it->ModifiedDate;
+		add(e);
+	}
+}
+//---------------------------------------------------------------------------
+void RemoteClient::MakeDir(const UnicodeString &dnam)
+{
+	if (Sftp) Sftp->MakeDir(dnam); else Ftp->MakeDir(dnam);
+}
+//---------------------------------------------------------------------------
+void RemoteClient::RemoveDir(const UnicodeString &dnam)
+{
+	//削除するディレクトリから抜けておく
+	const int p = dnam.LastDelimiter(L"/");
+	const UnicodeString parent = (p>1)? dnam.SubString(1, p - 1) : UnicodeString(L"/");
+	if (Sftp) {
+		Sftp->ChangeDir(parent);
+		Sftp->RemoveDir(dnam);
+	}
+	else {
+		Ftp->ChangeDir(parent);
+		Ftp->RemoveDir(dnam);
+	}
+}
+//---------------------------------------------------------------------------
+void RemoteClient::Delete(const UnicodeString &fnam)
+{
+	if (Sftp) Sftp->Delete(fnam); else Ftp->Delete(fnam);
+}
+//---------------------------------------------------------------------------
+bool RemoteClient::Get(const UnicodeString &fnam, const UnicodeString &local_fnam, bool text)
+{
+	if (Canceled && Canceled()) return false;
+	if (Sftp) {
+		Sftp->OnProgress = [this](__int64 n) { if (OnProgress) OnProgress(n); };
+		Sftp->OnIdle	 = [this]() { if (Canceled && Canceled()) Sftp->Abort(); };
+		Sftp->Get(fnam, local_fnam);
+		Sftp->OnIdle = nullptr;
+		return !Sftp->Aborted();
+	}
+
+	try {
+		Transferring = true;
+		try {
+			Ftp->TransferType = text? ftASCII : ftBinary;
+			Ftp->Get(fnam, local_fnam, true);
+		}
+		__finally {
+			Transferring = false;
+		}
+	}
+	catch (...) {
+		if (Canceled && Canceled()) return false;
+		throw;
+	}
+	return !(Canceled && Canceled());
+}
+//---------------------------------------------------------------------------
+bool RemoteClient::Put(const UnicodeString &local_fnam, const UnicodeString &fnam, bool text)
+{
+	if (Canceled && Canceled()) return false;
+	if (Sftp) {
+		Sftp->OnProgress = [this](__int64 n) { if (OnProgress) OnProgress(n); };
+		Sftp->OnIdle	 = [this]() { if (Canceled && Canceled()) Sftp->Abort(); };
+		Sftp->Put(local_fnam, fnam);
+		Sftp->OnIdle = nullptr;
+		return !Sftp->Aborted();
+	}
+
+	try {
+		Transferring = true;
+		try {
+			Ftp->TransferType = text? ftASCII : ftBinary;
+			Ftp->Put(local_fnam, fnam);
+		}
+		__finally {
+			Transferring = false;
+		}
+	}
+	catch (...) {
+		if (Canceled && Canceled()) return false;
+		throw;
+	}
+	return !(Canceled && Canceled());
+}
+//---------------------------------------------------------------------------
+void RemoteClient::SetModTime(const UnicodeString &fnam, TDateTime dt)
+{
+	if (Sftp) {
+		Sftp->SetModTime(fnam, dt);
+		return;
+	}
+	try {
+		Ftp->SetModTime(fnam, dt);
+	}
+	catch (...) {
+		if (Ftp->IsExtSupported(L"MFMT")) return;
+		//FEAT に出さなくても MFMT が通るサーバーがある
+		try {
+			Ftp->Capabilities->Add(L"MFMT");
+			Ftp->SetModTime(fnam, dt);
+		}
+		catch (...) { ; }
+	}
+}
+
+//---------------------------------------------------------------------------
+//ここから TTaskThread の処理
+//---------------------------------------------------------------------------
+namespace {
+
+//サーバー上の名前が、ローカルのファイル名として使えるか
+bool is_valid_local_name(const UnicodeString &name)
+{
+	if (name.IsEmpty() || name==L"." || name==L"..") return false;
+	for (int i=1; i<=name.Length(); i++) {
+		const WideChar c = name[i];
+		if (c<L' ' || wcschr(L"\\/:*?\"<>|", c)) return false;
+	}
+	const WideChar last = name[name.Length()];
+	if (last==L'.' || last==L' ') return false;
+	const int p = name.Pos(L".");
+	const UnicodeString base = ((p>0)? name.SubString(1, p - 1) : name).UpperCase();
+	if (base==L"CON" || base==L"PRN" || base==L"AUX" || base==L"NUL") return false;
+	if (base.Length()==4 && (StartsStr(L"COM", base) || StartsStr(L"LPT", base))
+		&& base[4]>=L'1' && base[4]<=L'9') return false;
+	return true;
+}
+//---------------------------------------------------------------------------
+//シンボリックリンクかジャンクションのディレクトリか
+bool is_dir_link(const UnicodeString &dnam)
+{
+	WIN32_FIND_DATAW fd;
+	HANDLE h = ::FindFirstFileW(cv_ex_filename(ExcludeTrailingPathDelimiter(dnam)).c_str(), &fd);
+	if (h==INVALID_HANDLE_VALUE) return false;
+	::FindClose(h);
+	return (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+		&& (fd.dwReserved0==IO_REPARSE_TAG_SYMLINK || fd.dwReserved0==IO_REPARSE_TAG_MOUNT_POINT);
+}
+//---------------------------------------------------------------------------
+UnicodeString join_remote(const UnicodeString &dnam, const UnicodeString &name)
+{
+	return EndsStr(L"/", dnam)? dnam + name : dnam + L"/" + name;
+}
+//---------------------------------------------------------------------------
+//ログの名前表示は '\' 区切りで扱う
+UnicodeString log_path(const UnicodeString &path)
+{
+	return ReplaceStr(path, L"/", L"\\");
+}
+}
+
+//---------------------------------------------------------------------------
+//FTPGET / FTPPUT / FTPDEL の 1 項目を処理する
+//  項目: パス TAB フラグ(D:ディレクトリ L:リンク) TAB サイズ TAB 日時 TAB 先
+//---------------------------------------------------------------------------
+void __fastcall TTaskThread::Task_REMOTE(UnicodeString cmd, UnicodeString prm)
+{
+	if (RemoteFailed) return;
+
+	TStringDynArray p = SplitString(prm, L"\t");
+	if (p.Length<5) {
+		ErrCount++;
+		return;
+	}
+	const UnicodeString path = p[0];
+	const bool is_dir  = ContainsStr(p[1], L"D");
+	const bool is_link = ContainsStr(p[1], L"L");
+	const __int64 size = StrToInt64Def(p[2], 0);
+	const TDateTime time = TDateTime((double)StrToFloatDef(p[3], 0));
+	const UnicodeString dst = p[4];
+
+	CurFileName = path;
+	CurProgress = -1;
+	if (!Remote) {
+		std::shared_ptr<RemoteClient> client = std::make_shared<RemoteClient>();
+		client->Canceled = [this]() -> bool {
+			WaitIfPause();
+			return TaskCancel || Terminated;
+		};
+		client->OnProgress = [this](__int64 n) {
+			if (CurTotalSize<=0) return;
+			CurProgress = std::min(1.0, 1.0 * n / CurTotalSize);
+			const DWORD elapsed = GetTickCount() - LastCount;
+			if (elapsed>0) {
+				Speed	 = (int)(n / elapsed);
+				RemCount = (Speed>0 && CurTotalSize>n)? (int)((CurTotalSize - n) / Speed) : 0;
+			}
+		};
+		try {
+			client->Connect(Config->RmtHostItem, Config->RmtHostKey);
+		}
+		catch (Exception &e) {
+			RemoteFailed = true;
+			ErrCount++;
+			AddLog(L"E 接続に失敗しました: " + e.Message);
+			return;
+		}
+		Remote = client;
+	}
+
+	try {
+		if (SameStr(cmd, L"FTPGET")) {
+			RemoteEntry e;
+			const int pos = path.LastDelimiter(L"/");
+			e.Name	 = path.SubString(pos + 1, path.Length() - pos);
+			e.IsDir  = is_dir;
+			e.IsLink = is_link;
+			e.Size	 = size;
+			e.Time	 = time;
+			RemoteGet(path, e, IncludeTrailingPathDelimiter(dst));
+		}
+		else if (SameStr(cmd, L"FTPPUT")) {
+			RemotePut(ExcludeTrailingPathDelimiter(path), dst);
+		}
+		else {
+			RemoteDel(path, is_dir, is_link);
+		}
+	}
+	catch (Exception &e) {
+		ErrCount++;
+		AddLog(L"E " + e.Message + L"  " + path);
+	}
+
+	//接続が切れた場合は、残りを実行しない
+	if (!TaskCancel && Remote && !Remote->Connected()) {
+		RemoteFailed = true;
+		ErrCount++;
+		AddLog(L"E 接続が切れたため中止しました");
+	}
+	CurFileName  = EmptyStr;
+	CurProgress  = -1;
+	CurTotalSize = 0;
+}
+
+//---------------------------------------------------------------------------
+//同名ファイルの確認を画面に依頼する。中断された場合は false
+//---------------------------------------------------------------------------
+bool __fastcall TTaskThread::AskRemoteSame(
+	const UnicodeString &src, __int64 src_size, TDateTime src_time,
+	const UnicodeString &dst, __int64 dst_size, TDateTime dst_time,
+	const UnicodeString &name)
+{
+	CopyName = name;
+	if (!Config->CopyAll) {
+		AskRemote	= true;
+		CurSrcName	= src;
+		CurDstName	= dst;
+		AskSrcSize	= src_size;
+		AskSrcTime	= src_time;
+		AskDstSize	= dst_size;
+		AskDstTime	= dst_time;
+		IsSamePath	= false;
+		TaskAskSame = true;
+		while (TaskAskSame && !TaskCancel && !Terminated) Sleep(250);
+	}
+	return !TaskCancel && !Terminated;
+}
+
+//---------------------------------------------------------------------------
+//ダウンロード (ディレクトリは中身ごと)
+//---------------------------------------------------------------------------
+void __fastcall TTaskThread::RemoteGet(
+	const UnicodeString &path, const RemoteEntry &e, const UnicodeString &dst_dir)
+{
+	WaitIfPause();
+	if (TaskCancel || Terminated) return;
+
+	UnicodeString msg = make_LogHdr(L"FTPGET", log_path(path), e.IsDir);
+	if (!is_valid_local_name(e.Name)) {
+		ErrCount++;
+		set_LogErrMsg(msg, L"ローカルで使えない名前です");
+		AddLog(msg);
+		return;
+	}
+	UnicodeString dst = dst_dir + e.Name;
+	const int attr = file_GetAttr(dst);
+
+	//ディレクトリ
+	if (e.IsDir) {
+		//リンク先をたどると繰り返す恐れがあるので対象外
+		if (e.IsLink) {
+			SkipCount++;
+			AddLog(msg + L"  (シンボリックリンクのため対象外)", true);
+			return;
+		}
+		if ((attr!=faInvalid && !(attr & faDirectory)) || (attr==faInvalid && !create_ForceDirs(dst))) {
+			ErrCount++;
+			set_LogErrMsg(msg, L"ディレクトリを作成できません");
+			AddLog(msg);
+			return;
+		}
+		std::vector<RemoteEntry> lst;
+		try {
+			Remote->List(path, lst);
+		}
+		catch (Exception &ex) {
+			ErrCount++;
+			set_LogErrMsg(msg, ex.Message);
+			AddLog(msg);
+			return;
+		}
+		for (const auto &c : lst) {
+			if (TaskCancel || Terminated || !Remote->Connected()) break;
+			RemoteGet(join_remote(path, c.Name), c, IncludeTrailingPathDelimiter(dst));
+		}
+		return;
+	}
+
+	//ファイル
+	if (attr!=faInvalid && (attr & faDirectory)) {
+		ErrCount++;
+		set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
+		AddLog(msg);
+		return;
+	}
+	if (attr!=faInvalid) {
+		if (!AskRemoteSame(path, e.Size, e.Time, dst, get_file_size(dst), get_file_age(dst), e.Name)) return;
+		bool skip = false;
+		switch (Config->CopyMode) {
+		case CPYMD_OW:
+			msg[1] = L'O';
+			break;
+		case CPYMD_NEW:
+			if (is_NewerTime(e.Time, get_file_age(dst))) msg[1] = L'N'; else skip = true;
+			break;
+		case CPYMD_SKIP:
+			skip = true;
+			break;
+		case CPYMD_AUT_REN:
+			{
+				TDateTime ts = e.Time;
+				dst = format_CloneName(Config->CopyFmt, e.Name, dst_dir, false, &ts);
+				set_RenameLog(msg, dst);
+			}
+			break;
+		case CPYMD_MAN_REN:
+			dst = dst_dir + CopyName;
+			if (!is_valid_local_name(CopyName) || file_exists(dst)) {
+				ErrCount++;
+				set_LogErrMsg(msg, LoadUsrMsg(USTR_DuplicateName));
+				AddLog(msg);
+				return;
+			}
+			set_RenameLog(msg, CopyName);
+			break;
+		default:
+			skip = true;
+		}
+		if (skip) {
+			SkipCount++;
+			if (!LogHideSkip) {
+				msg[1] = L'S';
+				AddLog(msg);
+			}
+			return;
+		}
+	}
+
+	//一時ファイルに受信して、完了してから置き換える
+	UnicodeString tmp = dst + L".~ftp";
+	for (int i=1; file_exists(tmp); i++) tmp = dst + L".~ftp" + IntToStr(i);
+
+	CurFileName  = path;
+	CurTotalSize = e.Size;
+	CurProgress  = (e.Size>0)? 0 : -1;
+	LastCount	 = GetTickCount();
+	try {
+		const bool text = test_FileExt(get_extension(e.Name), Config->RmtAsciiExt);
+		if (!Remote->Get(path, tmp, text)) {
+			delete_File(tmp);
+			msg[1] = L'C';
+			AddLog(msg);
+			return;
+		}
+		if (file_exists(dst)) {
+			const int d_attr = file_GetAttr(dst);
+			if (d_attr & faReadOnly) file_SetAttr(dst, d_attr & ~faReadOnly);
+			if (!delete_File(dst)) throw Exception(L"上書き先を削除できません");
+		}
+		if (!move_File(tmp, dst)) throw Exception(L"保存できません");
+		if (Config->RmtKeepTime) set_file_age(dst, e.Time);
+		OkCount++;
+		AddLog(msg);
+	}
+	catch (Exception &ex) {
+		if (file_exists(tmp)) delete_File(tmp);
+		ErrCount++;
+		set_LogErrMsg(msg, ex.Message);
+		AddLog(msg);
+	}
+}
+
+//---------------------------------------------------------------------------
+//アップロード (ディレクトリは中身ごと)
+//---------------------------------------------------------------------------
+void __fastcall TTaskThread::RemotePut(const UnicodeString &local, const UnicodeString &rmt_dir)
+{
+	WaitIfPause();
+	if (TaskCancel || Terminated) return;
+
+	const int attr = file_GetAttr(local);
+	const bool is_dir = (attr!=faInvalid) && (attr & faDirectory);
+	UnicodeString name = ExtractFileName(local);
+	UnicodeString msg  = make_LogHdr(L"FTPPUT", local, is_dir);
+	if (attr==faInvalid) {
+		ErrCount++;
+		set_LogErrMsg(msg, L"ファイルがありません");
+		AddLog(msg);
+		return;
+	}
+	if (is_dir && is_dir_link(local)) {
+		SkipCount++;
+		AddLog(msg + L"  (シンボリックリンクのため対象外)", true);
+		return;
+	}
+	if (!is_dir && Config->RmtToLower) name = name.LowerCase();
+
+	//送り先の一覧は、同じディレクトリなら使い回す
+	if (!SameStr(RemoteListDir, rmt_dir)) {
+		RemoteListDir = EmptyStr;
+		Remote->List(rmt_dir, RemoteList);
+		RemoteListDir = rmt_dir;
+	}
+	bool found = false;
+	RemoteEntry old;
+	for (const auto &e : RemoteList) {
+		if (SameStr(e.Name, name)) { old = e; found = true; break; }
+		if (!is_dir && !e.IsDir && SameText(e.Name, name)) { old = e; found = true; }
+	}
+	const UnicodeString dst_path = join_remote(rmt_dir, name);
+
+	//ディレクトリ
+	if (is_dir) {
+		if (found && !old.IsDir) {
+			ErrCount++;
+			set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
+			AddLog(msg);
+			return;
+		}
+		if (!found) {
+			try {
+				Remote->MakeDir(dst_path);
+			}
+			catch (Exception &ex) {
+				ErrCount++;
+				set_LogErrMsg(msg, ex.Message);
+				AddLog(msg);
+				return;
+			}
+			RemoteEntry e;
+			e.Name  = name;
+			e.IsDir = true;
+			RemoteList.push_back(e);
+		}
+		TSearchRec sr;
+		if (FindFirst(cv_ex_filename(IncludeTrailingPathDelimiter(local) + L"*"), faAnyFile, sr)==0) {
+			try {
+				do {
+					if (TaskCancel || Terminated || !Remote->Connected()) break;
+					if (sr.Name==L"." || sr.Name==L"..") continue;
+					RemotePut(IncludeTrailingPathDelimiter(local) + sr.Name, dst_path);
+				} while (FindNext(sr)==0);
+			}
+			__finally {
+				FindClose(sr);
+			}
+		}
+		return;
+	}
+
+	//ファイル
+	if (found && old.IsDir) {
+		ErrCount++;
+		set_LogErrMsg(msg, LoadUsrMsg(USTR_NgSameName));
+		AddLog(msg);
+		return;
+	}
+	const __int64 size = get_file_size(local);
+	TDateTime time = get_file_age(local);
+	UnicodeString put_path = dst_path;
+	if (found) {
+		if (!AskRemoteSame(local, size, time,
+			join_remote(rmt_dir, old.Name), old.Size, old.Time, name)) return;
+		bool skip = false;
+		switch (Config->CopyMode) {
+		case CPYMD_OW:
+			msg[1] = L'O';
+			break;
+		case CPYMD_NEW:
+			if (is_NewerTime(time, old.Time)) msg[1] = L'N'; else skip = true;
+			break;
+		case CPYMD_SKIP:
+			skip = true;
+			break;
+		case CPYMD_AUT_REN:
+			{
+				auto o_lst = std::make_unique<TStringList>();
+				for (const auto &e : RemoteList) {
+					file_rec *fp = cre_new_file_rec();
+					fp->n_name = e.Name;
+					o_lst->AddObject(e.Name, (TObject*)fp);
+				}
+				name = format_CloneName(Config->CopyFmt, name, EmptyStr, false, &time, o_lst.get());
+				for (int i=0; i<o_lst->Count; i++) del_file_rec((file_rec*)o_lst->Objects[i]);
+				put_path = join_remote(rmt_dir, name);
+				set_RenameLog(msg, name);
+			}
+			break;
+		case CPYMD_MAN_REN:
+			{
+				name = CopyName;
+				bool dup = name.IsEmpty() || name.Pos(L"/")>0 || name.Pos(L"\\")>0;
+				for (const auto &e : RemoteList) if (SameText(e.Name, name)) dup = true;
+				if (dup) {
+					ErrCount++;
+					set_LogErrMsg(msg, LoadUsrMsg(USTR_DuplicateName));
+					AddLog(msg);
+					return;
+				}
+				put_path = join_remote(rmt_dir, name);
+				set_RenameLog(msg, name);
+			}
+			break;
+		default:
+			skip = true;
+		}
+		if (skip) {
+			SkipCount++;
+			if (!LogHideSkip) {
+				msg[1] = L'S';
+				AddLog(msg);
+			}
+			return;
+		}
+	}
+
+	CurFileName  = local;
+	CurTotalSize = size;
+	CurProgress  = (size>0)? 0 : -1;
+	LastCount	 = GetTickCount();
+	try {
+		const bool text = test_FileExt(get_extension(name), Config->RmtAsciiExt);
+		if (!Remote->Put(local, put_path, text)) {
+			msg[1] = L'C';
+			AddLog(msg + L"  (中断。サーバーに途中のファイルが残っている可能性があります)", true);
+			return;
+		}
+		if (Config->RmtKeepTime) {
+			try {
+				Remote->SetModTime(put_path, time);
+			}
+			catch (Exception &ex) { AddLog(L"     " + ex.Message); }
+		}
+		OkCount++;
+		AddLog(msg);
+		if (!found) {
+			RemoteEntry e;
+			e.Name = name;
+			e.Size = size;
+			e.Time = time;
+			RemoteList.push_back(e);
+		}
+	}
+	catch (Exception &ex) {
+		ErrCount++;
+		set_LogErrMsg(msg, ex.Message);
+		AddLog(msg);
+	}
+}
+
+//---------------------------------------------------------------------------
+//削除 (ディレクトリは中身ごと。リンクはリンクだけを消す)
+//---------------------------------------------------------------------------
+void __fastcall TTaskThread::RemoteDel(const UnicodeString &path, bool is_dir, bool is_link)
+{
+	WaitIfPause();
+	if (TaskCancel || Terminated) return;
+
+	const bool recurse = is_dir && !is_link;
+	UnicodeString msg = make_LogHdr(L"DELETE", log_path(path), recurse);
+	CurFileName = path;
+	try {
+		if (path.IsEmpty() || path==L"/") throw Exception(L"削除できない場所です");
+		if (recurse) {
+			std::vector<RemoteEntry> lst;
+			Remote->List(path, lst);
+			const int err_cnt = ErrCount;
+			for (const auto &c : lst) {
+				if (TaskCancel || Terminated || !Remote->Connected()) return;
+				RemoteDel(join_remote(path, c.Name), c.IsDir, c.IsLink);
+			}
+			if (TaskCancel || Terminated) return;
+			if (ErrCount>err_cnt) throw Exception(L"削除できない項目があります");
+			Remote->RemoveDir(path);
+		}
+		else {
+			Remote->Delete(path);
+		}
+		OkCount++;
+	}
+	catch (Exception &ex) {
+		ErrCount++;
+		set_LogErrMsg(msg, ex.Message);
+	}
+	AddLog(msg);
+}
+//---------------------------------------------------------------------------

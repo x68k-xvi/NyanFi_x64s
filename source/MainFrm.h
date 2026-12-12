@@ -106,6 +106,7 @@ struct RemoteSession {
 	bool try_mod_time = true;
 	int  tag = 0;						//表示していた側
 	int  no = 0;						//タブに表示する接続番号
+	int  conn_id = 0;					//接続の識別 (タスクの順番待ちに使う)
 	bool hidden = false;				//タブ内でローカルへ移ったまま (一覧から選んで戻る)
 	bool sync_lr = false;				//ローカルへ移る前の階層同期
 	DWORD last_work = 0;				//最後に通信した時刻
@@ -2691,6 +2692,8 @@ private:	// ユーザー宣言
 	bool __fastcall RemoteConnected();
 	tab_info *RemoteOwner;				//表示中の接続を持つタブ
 	int RemoteNo;						//表示中の接続の番号
+	int RemoteConnId;					//表示中の接続の識別
+	int RemoteConnSerial;
 	int __fastcall NewRemoteNo();
 	UnicodeString __fastcall RemoteTabLabel(int idx, int side, bool &hidden);
 	void __fastcall DetachRemoteSession(int tag, bool hidden);
@@ -2701,6 +2704,11 @@ private:	// ユーザー宣言
 	void __fastcall CloseRemoteClient(RemoteSession *rs);
 	void __fastcall CloseTabSession(tab_info *tp);
 	void __fastcall CheckParkedSessions();
+	bool __fastcall QueueRemoteTask(TStringList *items, const UnicodeString &cmd_str,
+		const UnicodeString &inf_str, const UnicodeString &local_dst);
+	void __fastcall AddRemoteTaskItem(TStringList *items, const UnicodeString &cmd,
+		file_rec *fp, const UnicodeString &dst);
+	void __fastcall ReloadRemoteList(TaskConfig *cp);
 	void __fastcall SaveRemoteLastDir(int &host_index, const UnicodeString &remote_dir, const UnicodeString &local_dir);
 	void __fastcall DisconnectSftp();
 	void __fastcall ConnectSftp(const UnicodeString &host, int port, bool ipv6,

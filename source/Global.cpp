@@ -1434,7 +1434,10 @@ void InitializeGlobal()
 		L"EXTCHM=抽出\n"
 		L"BACKUP=バックアップ\n"
 		L"DTIME=タイム設定\n"
-		L"DCOMP=圧縮設定\n";
+		L"DCOMP=圧縮設定\n"
+		L"FTPGET=ダウンロード\n"
+		L"FTPPUT=アップロード\n"
+		L"FTPDEL=削除\n";
 
 	//タグ
 	usr_TAG = new TagManager(ExePath + TAGDATA_FILE);
@@ -14143,28 +14146,76 @@ void ActivateTask(TTaskThread *tp, TaskConfig *cp)
 }
 
 //---------------------------------------------------------------------------
+//指定した接続の FTP/SFTP タスクを実行中か
+//  転送と削除は、接続ごとに 1 件ずつ実行する
+//---------------------------------------------------------------------------
+bool has_RunningRemoteTask(int conn_id)
+{
+	for (int i=0; i<MAX_TASK_THREAD; i++) {
+		TTaskThread *tp = TaskThread[i];
+		if (tp && !tp->TaskFinished && !tp->Config->RmtHostItem.IsEmpty() && tp->Config->RmtConnId==conn_id) return true;
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
+//実行中か予約中があれば、同じ接続のタスクは予約にする
+bool has_RemoteTask(int conn_id)
+{
+	if (has_RunningRemoteTask(conn_id)) return true;
+	for (int i=0; i<TaskReserveList->Count; i++) {
+		TaskConfig *cp = TaskReserveList->Items[i];
+		if (!cp->RmtHostItem.IsEmpty() && cp->RmtConnId==conn_id) return true;
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
+//予約項目を今すぐ実行できるか
+static bool can_start_reserve(TaskConfig *cp)
+{
+	return cp->RmtHostItem.IsEmpty() || !has_RunningRemoteTask(cp->RmtConnId);
+}
+
+//---------------------------------------------------------------------------
 //予約保留項目の実行
 //---------------------------------------------------------------------------
 void StartReserve()
 {
 	while (TaskReserveList->Count>0 && has_EmptyTask()) {
+		//実行できる先頭の項目を探す
+		int idx = -1;
+		for (int i=0; i<TaskReserveList->Count && idx==-1; i++) {
+			if (can_start_reserve(TaskReserveList->Items[i])) idx = i;
+		}
+		if (idx==-1) break;
+
 		TaskConfig  *cp = nullptr;
 		TTaskThread *tp = CreTaskThread(&cp, false);
 		if (!tp || !cp) break;
-		TaskConfig *rp = TaskReserveList->Items[0];
+		TaskConfig *rp = TaskReserveList->Items[idx];
 		cp->Assign(rp);
 		delete rp;
-		TaskReserveList->Delete(0);
+		TaskReserveList->Delete(idx);
 		ActivateTask(tp, cp);
 	}
 }
 //---------------------------------------------------------------------------
+//予約項目を「開始」できるか (同じ接続で実行中なら不可)
+bool is_StartableReserve(int idx)
+{
+	return idx>=0 && idx<TaskReserveList->Count && can_start_reserve(TaskReserveList->Items[idx]);
+}
+
+//---------------------------------------------------------------------------
+//指定した予約項目を開始する
+//  割り込み実行 (ext_sw) は、最大タスク数と接続ごとの件数の制限を超える
+//---------------------------------------------------------------------------
 bool StartReserve(
 	int idx,
-	bool ext_sw)	//最大タスク数を超えて開始	(default = false)
+	bool ext_sw)	//割り込み実行	(default = false)
 {
 	bool ok = false;
-	if (idx>=0 && idx<TaskReserveList->Count && has_EmptyTask(ext_sw)) {
+	if (idx>=0 && idx<TaskReserveList->Count && has_EmptyTask(ext_sw)
+		&& (ext_sw || is_StartableReserve(idx))) {
 		TaskConfig  *cp = nullptr;
 		TTaskThread *tp = CreTaskThread(&cp, false, true, ext_sw);
 		if (tp && cp) {

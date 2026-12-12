@@ -175,6 +175,10 @@ TaskConfig::TaskConfig()
 
 	DirComp_sw	   = false;
 	DirComp_ext_sw = true;
+
+	RmtConnId	= 0;
+	RmtKeepTime = false;
+	RmtToLower	= false;
 }
 //---------------------------------------------------------------------------
 void TaskConfig::Assign(const TaskConfig *cp)
@@ -223,6 +227,14 @@ void TaskConfig::Assign(const TaskConfig *cp)
 	Distribute_sw	   = cp->Distribute_sw;
 	DirComp_sw		   = cp->DirComp_sw;
 	DirComp_ext_sw	   = cp->DirComp_ext_sw;
+
+	RmtHostItem		   = cp->RmtHostItem;
+	RmtHostKey		   = cp->RmtHostKey;
+	RmtDir			   = cp->RmtDir;
+	RmtAsciiExt		   = cp->RmtAsciiExt;
+	RmtConnId		   = cp->RmtConnId;
+	RmtKeepTime		   = cp->RmtKeepTime;
+	RmtToLower		   = cp->RmtToLower;
 }
 
 //---------------------------------------------------------------------------
@@ -289,6 +301,9 @@ __fastcall TTaskThread::TTaskThread(bool CreateSuspended)
 	RemCount  = 0;
 
 	ErrCancel = false;
+
+	RemoteFailed = AskRemote = false;
+	AskSrcSize = AskDstSize = 0;
 }
 
 //---------------------------------------------------------------------------
@@ -2088,6 +2103,7 @@ bool __fastcall TTaskThread::TaskStart()
 //---------------------------------------------------------------------------
 void __fastcall TTaskThread::FinishTask()
 {
+	Remote.reset();		//専用の接続を閉じる
 	//ログ表示
 	float tcnt = (GetTickCount() - StartCount)/1000.0;
 	TFormatSettings fs = TFormatSettings::Create();
@@ -2133,7 +2149,7 @@ void __fastcall TTaskThread::Execute()
 					if (!CmdName.IsEmpty() && !prmstr.IsEmpty()) {
 						AddDebugLog(L"Start:", CmdName);
 
-						switch (idx_of_word_i(L"CPY|MOV|DEL|CPYDIR|CMPDEL|CVIMG|DLEXIF|EXTCHM|BACKUP|DTIME|DCOMP", CmdName)) {
+						switch (idx_of_word_i(L"CPY|MOV|DEL|CPYDIR|CMPDEL|CVIMG|DLEXIF|EXTCHM|BACKUP|DTIME|DCOMP|FTPGET|FTPPUT|FTPDEL", CmdName)) {
 						case  0: Task_CPY(prmstr);			break;
 						case  1: Task_CPY(prmstr, true);	break;
 						case  2: Task_DEL(prmstr);			break;
@@ -2145,6 +2161,8 @@ void __fastcall TTaskThread::Execute()
 						case  8: Task_BACKUP(prmstr);		break;
 						case  9: Task_DIRTIME(prmstr);		break;
 						case 10: Task_DIRCOMP(prmstr);		break;
+						case 11: case 12: case 13:
+							Task_REMOTE(CmdName, prmstr);	break;
 						}
 					}
 					Config->TaskList->Delete(0);

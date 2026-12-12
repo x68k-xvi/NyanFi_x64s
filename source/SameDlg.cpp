@@ -68,12 +68,23 @@ void __fastcall TSameNameDlg::FormShow(TObject *Sender)
 	ModeBtnClick(nullptr);
 
 	InfoListBox->Clear();
-	InfoListBox->Items->Add(ExtractFileName(CurSrcName));
+	//サーバー上のパス ('/' で始まる) は '/' で分ける
+	auto dir_of = [](const UnicodeString &s) -> UnicodeString {
+		if (s.Pos(L"/")!=1) return ExtractFileDir(s);
+		const int p = s.LastDelimiter(L"/");
+		return (p>1)? s.SubString(1, p - 1) : UnicodeString(L"/");
+	};
+	auto name_of = [](const UnicodeString &s) -> UnicodeString {
+		if (s.Pos(L"/")!=1) return ExtractFileName(s);
+		return s.SubString(s.LastDelimiter(L"/") + 1, s.Length());
+	};
 
-	InfoListBox->Items->Add(L"元: " + ExtractFileDir(CurSrcName));
+	InfoListBox->Items->Add(name_of(CurSrcName));
+
+	InfoListBox->Items->Add(L"元: " + dir_of(CurSrcName));
 	InfoListBox->Items->Add(EmptyStr);
 
-	InfoListBox->Items->Add(L"先: " + ExtractFileDir(CurDstName));
+	InfoListBox->Items->Add(L"先: " + dir_of(CurDstName));
 	InfoListBox->Items->Add(EmptyStr);
 
 	tmp = L"サイズ: ";

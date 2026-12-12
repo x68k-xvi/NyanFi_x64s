@@ -23,6 +23,7 @@
 #include "Global.h"
 #include "Splash.h"
 #include "MainFrm.h"
+#include "remote_task.h"
 #include "About.h"
 #include "AppDlg.h"
 #include "AskRep.h"
@@ -357,6 +358,7 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	Sftp = NULL;
 	RemoteOwner = NULL;
 	RemoteNo = 0;
+	RemoteConnId = RemoteConnSerial = 0;
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
@@ -2536,38 +2538,15 @@ void __fastcall TNyanFiForm::WmDropped(TMessage &msg)
 		//FTP (アップロード)
 		else if (cur_stt->is_FTP) {
 			if (DroppedMode!=DROPEFFECT_COPY) UserAbort(USTR_CantOperate);
-			StartLog(UnicodeString().sprintf(L"アップロード開始  DROP\t%s", yen_to_slash(CurFTPPath).c_str()));
-			BeginWorkProgress(LoadUsrMsg(USTR_Upload), EmptyStr, FileListBox[DroppedTag], true);
-			CurWorking	= true;
-			gCopyCancel = false;
-			int d_cnt = 0;
-			try {
-				for (int i=0, count=DroppedList->Count; i<count; i++) {
-					file_rec *fp = cre_new_file_rec(DroppedList->Strings[i]);
-					if (!fp) continue;
-					try {
-						if (fp->is_dir) d_cnt++; else UploadFtpCore(fp);
-					}
-					__finally {
-						del_file_rec(fp);
-					}
-					if (gCopyCancel || CancelWork) break;
-				}
+			const UnicodeString ftp_dir = yen_to_slash(CurFTPPath);
+			auto items = std::make_unique<TStringList>();
+			for (int i=0, count=DroppedList->Count; i<count; i++) {
+				file_rec *fp = cre_new_file_rec(DroppedList->Strings[i]);
+				if (!fp) continue;
+				AddRemoteTaskItem(items.get(), L"FTPPUT", fp, ftp_dir);
+				del_file_rec(fp);
 			}
-			__finally {
-				CurWorking = false;
-			}
-
-			if (gCopyCancel || CancelWork) {
-				EndWorkProgress(EmptyStr, LoadUsrMsg(USTR_Canceled));
-				AddLog(L"アップロード中断", true);
-			}
-			else {
-				EndWorkProgress();
-				EndLog(USTR_Upload);
-				if (!ChangeFtpFileList(DroppedTag)) GlobalAbort();
-			}
-			if (d_cnt>0) UserAbort(USTR_IncludeDir);
+			QueueRemoteTask(items.get(), L"アップロード", L"DROP\t" + ftp_dir, EmptyStr);
 		}
 		//代替データストリーム
 		else if (cur_stt->is_ADS) {
@@ -4569,11 +4548,11 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 			SameNameDlg->RenameEdit->Text = tp->CopyName;
 			SameNameDlg->IsSamePath = tp->IsSamePath;
 			SameNameDlg->CurSrcName = tp->CurSrcName;
-			SameNameDlg->CurSrcSize = get_file_size(tp->CurSrcName);
-			SameNameDlg->CurSrcTime = get_file_age(tp->CurSrcName);
+			SameNameDlg->CurSrcSize = tp->AskRemote? tp->AskSrcSize : get_file_size(tp->CurSrcName);
+			SameNameDlg->CurSrcTime = tp->AskRemote? tp->AskSrcTime : get_file_age(tp->CurSrcName);
 			SameNameDlg->CurDstName = tp->CurDstName;
-			SameNameDlg->CurDstSize = get_file_size(tp->CurDstName);
-			SameNameDlg->CurDstTime = get_file_age(tp->CurDstName);
+			SameNameDlg->CurDstSize = tp->AskRemote? tp->AskDstSize : get_file_size(tp->CurDstName);
+			SameNameDlg->CurDstTime = tp->AskRemote? tp->AskDstTime : get_file_age(tp->CurDstName);
 
 			if (SameNameDlg->ShowModal()==mrCancel) {
 				tp->TaskCancel = true;
@@ -4638,6 +4617,7 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 			}
 
 			tp->Config->UpdDirList->Clear();
+			if (!tp->Config->RmtHostItem.IsEmpty()) ReloadRemoteList(tp->Config);
 
 			//終了通知
 			if (tp->TaskTime>=NotifyTaskTime && !tp->TaskCancel) {
@@ -10696,7 +10676,21 @@ bool __fastcall TNyanFiForm::ChangeFtpFileList(int tag, UnicodeString dnam, Unic
 
 		//一覧の取得
 		try {
-			if (Sftp) AddSftpFileList(tag, lst); else IdFTP1->List();
+			if (Sftp) {
+				AddSftpFileList(tag, lst);
+			}
+			else {
+				//MLSD が使えないサーバーは、ドットで始まる名前も一覧に含める
+				bool listed = false;
+				if (!IdFTP1->CanUseMLS) {
+					try {
+						IdFTP1->List(L"-a", true);
+						listed = true;
+					}
+					catch (...) { ; }	//-a を受け付けないサーバーは通常の一覧にする
+				}
+				if (!listed) IdFTP1->List();
+			}
 			TIdFTPListItems *items = Sftp? nullptr : IdFTP1->DirectoryListing;
 			for (int i=0, count=items? items->Count : 0; i<count; ++i) {
 				TIdFTPListItem *ftpItem = items->Items[i];
@@ -31018,82 +31012,33 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 		//FTPからコピー(ダウンロード)
 		else if (CurStt->is_FTP) {
 			if (!RemoteConnected()) { RecoverFileList();  Abort(); }
-			if (TestCurIncDir()) UserAbort(USTR_IncludeDir);
 			tmp = (sel_cnt>0)? LoadUsrMsg(USTR_SelectedItem) : get_DispName(cfp);
 			if (!msgbox_Sure(LoadUsrMsg(USTR_DownloadQ, tmp), sure_copy)) SkipAbort();
 
-			StartLog(msg.sprintf(L"ダウンロード開始  %s\t%s", ftp_dir.c_str(), dst_dir.c_str()));
-			BeginWorkProgress(LoadUsrMsg(USTR_Download), EmptyStr, FileListBox[CurListTag], true);
-			CurWorking	= true;
-			CancelWork	= false;
-			gCopyAll	= gCopyCancel = false;
-			int dl_cnt = 0;
+			auto items = std::make_unique<TStringList>();
 			for (int i=0; i<lst->Count; i++) {
 				file_rec *fp = (file_rec*)lst->Objects[i];
-				if (fp->selected || (sel_cnt==0 && i==cur_idx)) {
-					if (sel_cnt>1) ProgressLabel->Caption = tmp.sprintf(L"ダウンロード %u/%u", dl_cnt + 1, sel_cnt);
-					DownloadFtpCore(fp, dst_dir);
-					if (gCopyCancel || CancelWork) break;
-					fp->selected = false;
-					dl_cnt++;
-					InvalidateFileList();
-					SetDriveInfo();
-					ReloadList(OppListTag);
-				}
+				if (!(fp->selected || (sel_cnt==0 && i==cur_idx)) || fp->is_up || fp->is_dummy) continue;
+				AddRemoteTaskItem(items.get(), L"FTPGET", fp, dst_dir);
+				fp->selected = false;
 			}
 			if (sel_cnt>0) RepaintList(CurListTag);
-			RepaintList(OppListTag);
-			CurWorking = false;
-
-			if (gCopyCancel || CancelWork) {
-				EndWorkProgress(EmptyStr, LoadUsrMsg(USTR_Canceled));
-				AddLog(L"ダウンロード中断", true);
-			}
-			else {
-				EndWorkProgress();
-				EndLog(USTR_Download);
-				play_sound(FTPSndTransfer);
-			}
+			if (!QueueRemoteTask(items.get(), L"ダウンロード", ftp_dir + L"\t" + dst_dir, dst_dir)) UserAbort(USTR_NoObject);
 		}
 		//FTPへコピー(アップロード)
 		else if (OppStt->is_FTP) {
-			if (TestCurIncDir()) UserAbort(USTR_IncludeDir);
 			tmp = (sel_cnt>0)? LoadUsrMsg(USTR_SelectedItem) : get_DispName(cfp);
 			if (!msgbox_Sure(LoadUsrMsg(USTR_UploadQ, tmp), sure_copy)) SkipAbort();
 
-			StartLog(msg.sprintf(L"アップロード開始  %s\t%s", src_dir.c_str(), ftp_dir.c_str()));
-			BeginWorkProgress(LoadUsrMsg(USTR_Upload), EmptyStr, FileListBox[OppListTag], true);
-			CurWorking = true;
-			CancelWork = false;
-			gCopyAll   = gCopyCancel = false;
-			int up_cnt = 0;
-			for (int i=0; i<lst->Count && !gCopyCancel; i++) {
+			auto items = std::make_unique<TStringList>();
+			for (int i=0; i<lst->Count; i++) {
 				file_rec *fp = (file_rec*)lst->Objects[i];
-				if (fp->selected || (sel_cnt==0 && i==cur_idx)) {
-					if (sel_cnt>1) ProgressLabel->Caption = tmp.sprintf(L"アップロード %u/%u", up_cnt + 1, sel_cnt);
-					UploadFtpCore(fp);
-					if (gCopyCancel || CancelWork) break;
-					fp->selected = false;
-					up_cnt++;
-					InvalidateFileList();
-					SetDriveInfo();
-				}
+				if (!(fp->selected || (sel_cnt==0 && i==cur_idx)) || fp->is_up || fp->is_dummy) continue;
+				AddRemoteTaskItem(items.get(), L"FTPPUT", fp, ftp_dir);
+				fp->selected = false;
 			}
 			if (sel_cnt>0) RepaintList(CurListTag);
-			CurWorking = false;
-
-			if (gCopyCancel || CancelWork) {
-				EndWorkProgress(EmptyStr, LoadUsrMsg(USTR_Canceled));
-				AddLog(L"アップロード中断", true);
-				if (CancelWork) FTPDisconnectAction->Execute();
-			}
-			else {
-				EndWorkProgress();
-				EndLog(USTR_Upload);
-				int rm_tag = OppStt->is_FTP? OppListTag : CurStt->is_FTP? CurListTag : -1;
-				if (rm_tag!=-1 && !ChangeFtpFileList(rm_tag)) GlobalAbort();
-				play_sound(FTPSndTransfer);
-			}
+			if (!QueueRemoteTask(items.get(), L"アップロード", src_dir + L"\t" + ftp_dir, EmptyStr)) UserAbort(USTR_NoObject);
 		}
 		//ワークリストへ
 		else if (!is_to && OppStt->is_Work) {
@@ -31623,44 +31568,27 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 			if (!RemoteConnected()) { RecoverFileList();  Abort(); }
 			UnicodeString ftp_dir = yen_to_slash(CurFTPPath);
 
-			int ok_cnt = 0, er_cnt = 0;
-			//選択項目
-			if (sel_cnt>0) {
-				if (!msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, USTR_SelectedItem), sure_del)) SkipAbort();
-			}
-			//カーソル位置
-			else {
-				if (cfp->f_name.IsEmpty() || cfp->is_dummy) Abort();
-				if (!msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, get_DispName(cfp) + L" "), sure_del)) SkipAbort();
-			}
-
-			StartLog(LoadUsrMsg(USTR_BeginDelete, ftp_dir));
-			CurWorking = true;
+			//ディレクトリがあれば、中身も消えることを示す
+			bool inc_dir = false;
 			for (int i=0; i<lst->Count; i++) {
 				file_rec *fp = (file_rec*)lst->Objects[i];
-				if (fp->selected || (sel_cnt==0 && i==cur_idx)) {
-					msg = make_LogHdr(L"DELETE", fp);
-					try {
-						TFTPBusyScope ftp_busy(FTPBusy);
-						if (Sftp) {
-							if (fp->is_dir) Sftp->RemoveDir(fp->n_name); else Sftp->Delete(fp->n_name);
-						}
-						else if (fp->is_dir)
-							IdFTP1->RemoveDir(fp->n_name);
-						else
-							IdFTP1->Delete(fp->n_name);
-					}
-					catch (...) {
-						msg[1] = L'E';
-					}
-					((msg[1]==L'E')? er_cnt : ok_cnt)++;
-					add_FTPLogMsg(msg);
-					InvalidateFileList();
-				}
+				if ((fp->selected || (sel_cnt==0 && i==cur_idx)) && fp->is_dir && !fp->is_sym && !fp->is_up) inc_dir = true;
 			}
-			if (!ChangeFtpFileList()) GlobalAbort();
-			CurWorking = false;
-			EndLog(L"削除", get_ResCntStr(ok_cnt, er_cnt));
+			if (sel_cnt==0 && (cfp->f_name.IsEmpty() || cfp->is_dummy || cfp->is_up)) Abort();
+			UnicodeString ask = LoadUsrMsg(USTR_DeleteQ,
+				(sel_cnt>0)? LoadUsrMsg(USTR_SelectedItem) : get_DispName(cfp) + L" ");
+			if (inc_dir) ask += L"\n(サーバー上のディレクトリは中身ごと削除します)";
+			if (!msgbox_Sure(ask, sure_del)) SkipAbort();
+
+			auto items = std::make_unique<TStringList>();
+			for (int i=0; i<lst->Count; i++) {
+				file_rec *fp = (file_rec*)lst->Objects[i];
+				if (!(fp->selected || (sel_cnt==0 && i==cur_idx)) || fp->is_up || fp->is_dummy) continue;
+				AddRemoteTaskItem(items.get(), L"FTPDEL", fp, EmptyStr);
+				fp->selected = false;
+			}
+			if (sel_cnt>0) RepaintList(CurListTag);
+			if (!QueueRemoteTask(items.get(), L"削除", ftp_dir, EmptyStr)) UserAbort(USTR_NoObject);
 		}
 		//-----------------------
 		//ワークリスト
@@ -41338,72 +41266,8 @@ void __fastcall TNyanFiForm::ClearFTPCertStore()
 //---------------------------------------------------------------------------
 bool __fastcall TNyanFiForm::FTPVerifyPeer(TIdX509 *Certificate, bool AOk, int ADepth, int AError)
 {
-	//OpenSSL側のCA設定には依存せず、Windowsの信頼ストアで最終判定する。
-	//中間証明書のコールバックでは収集のみ行い、深さ0でチェーン全体を検証する。
-	PCCERT_CONTEXT cert = nullptr;
-	PCCERT_CHAIN_CONTEXT chain = nullptr;
-	bool accepted = false;
-	try {
-		try {
-			if (!Certificate || !Certificate->Certificate || !IdFTP1 || ADepth<0 || ADepth>16) return false;
-			if (!FTPCertStore) {
-				FTPCertStore = ::CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0,
-					CERT_STORE_CREATE_NEW_FLAG, nullptr);
-				if (!FTPCertStore) return false;
-			}
-			//IndyのC++ヘッダーはi2d_X509を公開しないため、使用中のDLLから取得する。
-			typedef int (__cdecl *TEncodeCertificate)(Idsslopensslheaders::PX509, unsigned char **);
-			auto encode = reinterpret_cast<TEncodeCertificate>(::GetProcAddress(
-				reinterpret_cast<HMODULE>(Idsslopensslheaders::GetCryptLibHandle()), "i2d_X509"));
-			if (!encode) return false;
-			int size = encode(Certificate->Certificate, nullptr);
-			if (size<=0) return false;
-			std::vector<unsigned char> der(size);
-			unsigned char *dst = der.data();
-			if (encode(Certificate->Certificate, &dst)!=size) return false;
-			if (!::CertAddEncodedCertificateToStore(FTPCertStore, X509_ASN_ENCODING,
-				der.data(), size, CERT_STORE_ADD_USE_EXISTING, &cert)) return false;
-			if (ADepth>0) {
-				accepted = true;
-				return true;
-			}
-
-			CERT_CHAIN_PARA chain_para = {};
-			chain_para.cbSize = sizeof(chain_para);
-			LPSTR usage = const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH);
-			chain_para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
-			chain_para.RequestedUsage.Usage.cUsageIdentifier = 1;
-			chain_para.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
-			if (!::CertGetCertificateChain(nullptr, cert, nullptr, FTPCertStore,
-				&chain_para, CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT |
-				CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT, nullptr, &chain)) return false;
-
-			UnicodeString host = IdFTP1->Host;
-			if (host.IsEmpty()) return false;
-			SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl_para = {};
-			ssl_para.cbSize = sizeof(ssl_para);
-			ssl_para.dwAuthType = AUTHTYPE_SERVER;
-			ssl_para.pwszServerName = const_cast<wchar_t*>(host.c_str());
-			CERT_CHAIN_POLICY_PARA policy = {};
-			policy.cbSize = sizeof(policy);
-			policy.pvExtraPolicyPara = &ssl_para;
-			CERT_CHAIN_POLICY_STATUS status = {};
-			status.cbSize = sizeof(status);
-			if (!::CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &status)) return false;
-			accepted = (status.dwError==0);
-			if (!accepted) FTPCertError = L"TLS証明書検証に失敗しました (0x" + IntToHex((int)status.dwError, 8) + L")";
-			return accepted;
-		}
-		catch (...) {
-			return false;
-		}
-	}
-	__finally {
-		if (chain) ::CertFreeCertificateChain(chain);
-		if (cert) ::CertFreeCertificateContext(cert);
-		if (ADepth==0 || !accepted) ClearFTPCertStore();
-		if (!accepted && FTPCertError.IsEmpty()) FTPCertError = L"TLS証明書を検証できませんでした";
-	}
+	if (!IdFTP1) return false;
+	return verify_server_cert(Certificate, ADepth, IdFTP1->Host, FTPCertStore, FTPCertError);
 }
 
 //---------------------------------------------------------------------------
@@ -41596,6 +41460,7 @@ void __fastcall TNyanFiForm::DetachRemoteSession(int tag, bool hidden)
 	RemoteSession *rs = new RemoteSession();
 	rs->tag 	   = tag;
 	rs->no		   = RemoteNo;
+	rs->conn_id    = RemoteConnId;
 	rs->hidden	   = hidden;
 	rs->sync_lr    = SyncLR;
 	rs->ftp 	   = IdFTP1;
@@ -41710,6 +41575,7 @@ void __fastcall TNyanFiForm::RestoreRemoteSession(tab_info *tp)
 	if (IdFTP1) IdFTP1->OnDisconnected = IdFTP1Disconnected;
 	RemoteOwner = tp;
 	RemoteNo = rs->no;
+	RemoteConnId = rs->conn_id;
 
 	bool alive = false;
 	try {
@@ -41825,6 +41691,81 @@ void __fastcall TNyanFiForm::CheckParkedSessions()
 		if ((int)(GetTickCount() - rs->last_work) <= FTPDisconTimeout*1000) continue;
 		CloseRemoteClient(rs);
 		AddLog(UnicodeString().sprintf(L"FTP切断 (タブ%d: %s)", i + 1, get_csv_item(rs->host_item, 1).c_str()), true);
+	}
+}
+//---------------------------------------------------------------------------
+//FTP/SFTP の転送・削除の対象を、タスクに渡す形にする
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::AddRemoteTaskItem(TStringList *items, const UnicodeString &cmd,
+	file_rec *fp,				//対象 (アップロードはローカル、他はサーバー上)
+	const UnicodeString &dst)	//ダウンロードはローカル、アップロードはサーバー上のディレクトリ
+{
+	UnicodeString path = fp->f_name;
+	if (!SameStr(cmd, L"FTPPUT")) {
+		path = yen_to_slash(path);
+		while (path.Length()>1 && EndsStr(L"/", path)) path.SetLength(path.Length() - 1);
+	}
+	items->Add(make_RemoteTaskItem(cmd, path, fp->is_dir, fp->is_sym, fp->f_size, fp->f_time, dst));
+}
+//---------------------------------------------------------------------------
+//タスク (キュー) に登録する。専用の接続で実行する
+//---------------------------------------------------------------------------
+bool __fastcall TNyanFiForm::QueueRemoteTask(TStringList *items, const UnicodeString &cmd_str,
+	const UnicodeString &inf_str, const UnicodeString &local_dst)
+{
+	if (items->Count==0 || FTPHostItem.IsEmpty()) return false;
+
+	TaskConfig  *cp = nullptr;
+	TTaskThread *tp = nullptr;
+	if (has_RemoteTask(RemoteConnId)) cp = new TaskConfig(); else tp = CreTaskThread(&cp);
+
+	cp->CmdStr	 = cmd_str;
+	cp->InfStr	 = inf_str;
+	cp->CopyAll  = (xCopyMode>=0);		//スクリプトの SetCopyMode はすべてに適用
+	cp->CopyMode = (xCopyMode>=0)? xCopyMode : gCopyMode;
+	xCopyMode	 = -1;
+	cp->CopyFmt  = AutoRenFmt;
+	cp->TaskList->Assign(items);
+	if (!local_dst.IsEmpty()) cp->UpdDirList->Add(IncludeTrailingPathDelimiter(local_dst));
+
+	cp->RmtConnId	= RemoteConnId;
+	cp->RmtHostItem = FTPHostItem;
+	cp->RmtDir		= yen_to_slash(CurFTPPath);
+	cp->RmtAsciiExt = FTPTextModeFExt;
+	cp->RmtKeepTime = StartsStr(L"FTPPUT", items->Strings[0])? FTPUpKeepTime : FTPDlKeepTime;
+	cp->RmtToLower	= FTPUpToLower;
+	cp->RmtHostKey	= EmptyStr;
+	if (Sftp) {
+		UnicodeString host;
+		int port_no;
+		bool ipv6;
+		ParseFTPAddress(get_csv_item(FTPHostItem, 1), host, port_no, ipv6);
+		cp->RmtHostKey = IniFile->ReadString(L"SftpKnownHosts", host + L":" + IntToStr((port_no>0)? port_no : 22));
+	}
+	ActivateTask(tp, cp);
+	return true;
+}
+//---------------------------------------------------------------------------
+//タスクが操作したディレクトリを表示中なら、一覧を取り直す
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ReloadRemoteList(TaskConfig *cp)
+{
+	const int tag = ListStt[0].is_FTP? 0 : ListStt[1].is_FTP? 1 : -1;
+	if (tag==-1 || FTPBusy || FTPConnecting || !RemoteConnected()) return;
+	if (!SameStr(get_csv_item(FTPHostItem, 1), get_csv_item(cp->RmtHostItem, 1))
+		|| !SameStr(get_csv_item(FTPHostItem, 2), get_csv_item(cp->RmtHostItem, 2))
+		|| !SameStr(yen_to_slash(CurFTPPath), cp->RmtDir)) return;
+
+	const int idx = FileListBox[tag]->ItemIndex;
+	const bool org_inh_check = InhFTPCheck;
+	InhFTPCheck = true;
+	try {
+		FTPLastWorkCnt = GetTickCount();
+		if (ChangeFtpFileList(tag) && idx>=0)
+			ListBoxSetIndex(FileListBox[tag], std::min(idx, FileListBox[tag]->Count - 1));
+	}
+	__finally {
+		InhFTPCheck = org_inh_check;
 	}
 }
 //---------------------------------------------------------------------------
@@ -42226,58 +42167,6 @@ void __fastcall TNyanFiForm::IdFTP1Status(TObject *ASender, const TIdStatus ASta
 	}
 }
 //---------------------------------------------------------------------------
-//FTPのアドレスを解析する。IPv6のポート指定は [アドレス]:ポート の形式とする。
-static void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6)
-{
-	UnicodeString value = Trim(address);
-	UnicodeString port_text;
-	bool has_port = false;
-	host = EmptyStr;
-	port = 0;
-	ipv6 = false;
-	if (value.IsEmpty()) throw Exception(L"FTPホストのアドレスが空です");
-	if (value[1]==L'[') {
-		int close = value.Pos(L']');
-		if (close<=2) throw Exception(L"FTPホストのIPv6アドレスが不正です");
-		host = value.SubString(2, close - 2);
-		ipv6 = true;
-		if (close<value.Length()) {
-			if (value[close + 1]!=L':') throw Exception(L"IPv6のポートは [アドレス]:ポート の形式で指定してください");
-			has_port = true;
-			port_text = value.SubString(close + 2, value.Length());
-		}
-	}
-	else {
-		int colon = value.Pos(L':');
-		if (colon>0 && value.LastDelimiter(L":")!=colon) {
-			host = value;
-			ipv6 = true;
-		}
-		else if (colon>0) {
-			host = value.SubString(1, colon - 1);
-			port_text = value.SubString(colon + 1, value.Length());
-			has_port = true;
-		}
-		else host = value;
-	}
-	if (host.IsEmpty() || host.Pos(L'[')>0 || host.Pos(L']')>0 ||
-		host.Pos(L'/')>0 || host.Pos(L'\\')>0 || host.Pos(L'@')>0)
-		throw Exception(L"FTPホストのアドレスが不正です");
-	for (int i=1; i<=host.Length(); ++i) {
-		if (host[i]<=L' ') throw Exception(L"FTPホストのアドレスに空白や制御文字は指定できません");
-	}
-	if (ipv6 && MakeCanonicalIPv6Address(host).IsEmpty())
-		throw Exception(L"FTPホストのIPv6アドレスが不正です");
-	if (has_port) {
-		if (port_text.IsEmpty()) throw Exception(L"FTPポート番号が空です");
-		for (int i=1; i<=port_text.Length(); ++i) {
-			if (port_text[i]<L'0' || port_text[i]>L'9') throw Exception(L"FTPポート番号は1～65535の整数で指定してください");
-		}
-		if (!TryStrToInt(port_text, port) || port<1 || port>65535)
-			throw Exception(L"FTPポート番号は1～65535の整数で指定してください");
-	}
-}
-//---------------------------------------------------------------------------
 //ホスト設定項目の内容で接続する (一覧は取得しない)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::OpenRemote(const UnicodeString &host_item)
@@ -42475,6 +42364,7 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			RemoteOwner = nullptr;
 			if (own_tp && own_tp->remote) CloseTabSession(own_tp);
 			RemoteNo = NewRemoteNo();
+			RemoteConnId = ++RemoteConnSerial;
 			RemoteOwner = own_tp;
 			TabControl1->Invalidate();
 			//イベント : FTPホストに接続した
