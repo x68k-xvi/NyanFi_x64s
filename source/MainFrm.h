@@ -90,6 +90,24 @@
 #define IS_FullScr()			(BorderStyle==bsNone)		//!< 全画面表示か？
 
 //---------------------------------------------------------------------------
+//---------------------------------------------------------------------------
+//タブを切り替えて画面から外れた FTP/SFTP 接続
+struct RemoteSession {
+	TIdFTP *ftp = nullptr;				//接続を閉じた後は nullptr (再接続に使う情報は残る)
+	TIdSSLIOHandlerSocketOpenSSL *ssl = nullptr;
+	SftpClient *sftp = nullptr;
+	UnicodeString host_item;			//ホスト設定項目
+	int host_index = -1;
+	UnicodeString cur_path, top_path;	//表示していた場所、開始ディレクトリ
+	UnicodeString rst_mask, rst_cmd;	//切断時に戻すマスクとコマンド
+	UnicodeString mask, csr_name;		//リモート側のマスクとカーソル位置
+	bool has_chmod = false;
+	bool try_mod_time = true;
+	int  tag = 0;						//表示していた側
+	int  no = 0;						//タブに表示する接続番号
+	DWORD last_work = 0;				//最後に通信した時刻
+};
+
 class TNyanFiForm : public TForm
 {
 __published:	// IDE で管理されるコンポーネント
@@ -2668,6 +2686,18 @@ private:	// ユーザー宣言
 
 	void __fastcall RecycleFTP();
 	bool __fastcall RemoteConnected();
+	tab_info *RemoteOwner;				//表示中の接続を持つタブ
+	int RemoteNo;						//表示中の接続の番号
+	int __fastcall NewRemoteNo();
+	UnicodeString __fastcall RemoteTabLabel(int idx, int side);
+	void __fastcall OpenRemote(const UnicodeString &host_item);
+	bool __fastcall RemoteTabLocked();
+	void __fastcall ParkRemoteSession();
+	void __fastcall RestoreRemoteSession(tab_info *tp);
+	void __fastcall CloseRemoteClient(RemoteSession *rs);
+	void __fastcall CloseTabSession(tab_info *tp);
+	void __fastcall CheckParkedSessions();
+	void __fastcall SaveRemoteLastDir(int &host_index, const UnicodeString &remote_dir, const UnicodeString &local_dir);
 	void __fastcall DisconnectSftp();
 	void __fastcall ConnectSftp(const UnicodeString &host, int port, bool ipv6,
 		const UnicodeString &user, const UnicodeString &password, const UnicodeString &keyfile);

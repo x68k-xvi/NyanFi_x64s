@@ -41,7 +41,7 @@
 #define RELEASE_URL	L"https://api.github.com/repos/Nekomimi1958/NyanFi_x64s/releases/latest"
 
 //改造版の識別名 (バージョン情報とタイトルバーに表示。大きな変更で番号を増やす)
-#define PATCH_NAME	L"patch-3"
+#define PATCH_NAME	L"patch-4"
 
 //---------------------------------------------------------------------------
 #define WM_FORM_SHOWED		(WM_APP + 1)	//!< フォームが表示された
@@ -1637,6 +1637,7 @@ struct tab_info {
 	int			 dir_hist_p[MAX_FILELIST];	//!< 履歴位置
 	int			 sort_mode[MAX_FILELIST];	//!< ソートモード
 	bool		 sync_lr;					//!< 階層同期
+	struct RemoteSession *remote = nullptr;	//!< 裏に回っている間の FTP/SFTP 接続
 };
 
 //---------------------------------------------------------------------------
