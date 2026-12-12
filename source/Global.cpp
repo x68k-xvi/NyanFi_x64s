@@ -11274,6 +11274,7 @@ void add_TextEditHistory(
 {
 	fnam = exclude_quot(fnam);
 	if (StartsText(TempPathA, fnam)) return;
+	if (ContainsText(fnam, L"\\NyanFiEdit\\")) return;	//サーバー上のファイルの編集用コピー
 	if (match_path_list(fnam, NoEditHistPath)) return;
 
 	int i=0;
@@ -16011,7 +16012,7 @@ void AddToRecentFile(
 	if (!AddToRecent) return;
 
 	fnam = exclude_quot(fnam);
-	if (!ContainsText(fnam, TempPathA) && !is_ADS_name(fnam))
+	if (!ContainsText(fnam, TempPathA) && !ContainsText(fnam, L"\\NyanFiEdit\\") && !is_ADS_name(fnam))
 		::SHAddToRecentDocs(SHARD_PATHW, fnam.c_str());
 }
 //---------------------------------------------------------------------------
@@ -16021,7 +16022,7 @@ void AddToRecentFile(TStringList *lst)
 
 	for (int i=0; i<lst->Count; i++) {
 		UnicodeString fnam = exclude_quot(lst->Strings[i]);
-		if (!ContainsText(fnam, TempPathA) && !is_ADS_name(fnam))
+		if (!ContainsText(fnam, TempPathA) && !ContainsText(fnam, L"\\NyanFiEdit\\") && !is_ADS_name(fnam))
 			::SHAddToRecentDocs(SHARD_PATHW, fnam.c_str());
 	}
 }

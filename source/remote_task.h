@@ -102,6 +102,68 @@ private:
 };
 
 //---------------------------------------------------------------------------
+//編集用コピーのアップロード結果
+struct RemoteEditResult
+{
+	enum Type { OK, CONFLICT, MISSING, ERR };
+	Type Kind;
+	UnicodeString HostItem;
+	UnicodeString Remote;		//サーバー上の絶対パス
+	UnicodeString Local;		//編集用コピー
+	UnicodeString Message;
+	bool PutFailed;				//アップロードの途中で失敗した
+};
+
+/**
+ * @brief サーバー上のファイルの編集用コピーを管理し、保存されたら書き戻す
+ *
+ * 呼び出しは画面のスレッドから行う。アップロードは別の接続を持つスレッドで実行し、
+ * 結果は TakeResult で受け取る。
+ */
+class RemoteEditor
+{
+public:
+	struct Shared;
+
+	RemoteEditor();
+	~RemoteEditor();		//中止を要求する (終了は待たない)
+
+	//未反映の変更がある編集用コピーがあれば、そのパスを返す (取り直さない)
+	UnicodeString FindUnsynced(const UnicodeString &host_item, const UnicodeString &host_key,
+		const UnicodeString &remote);
+	//取得したファイルから編集用コピーを作る。失敗は例外
+	UnicodeString Add(const UnicodeString &host_item, const UnicodeString &host_key,
+		const UnicodeString &remote, const UnicodeString &downloaded);
+	void Poll();			//保存を検知してアップロードを予約する
+	bool TakeResult(RemoteEditResult &res);
+	void Retry(const UnicodeString &local, bool force);
+	bool IsBusy();			//アップロード中か
+	void GetUnsynced(TStringList *lst);		//未反映のファイル (サーバー上のパス)
+
+	static UnicodeString RootDir();
+	static void CleanupOld(int days);		//反映済みの古いコピーを削除
+
+private:
+	struct Item
+	{
+		UnicodeString HostItem, HostKey, Remote, Local;
+		__int64 DoneTime, DoneSize;		//処理済みの状態
+		__int64 SeenTime, SeenSize;		//前回確認した状態
+		bool Busy, Unsynced;
+	};
+
+	std::vector<Item> Items;
+	std::shared_ptr<Shared> Data;
+
+	Item *Find(const UnicodeString &local);
+	UnicodeString LocalName(const UnicodeString &host_item, const UnicodeString &remote);
+	void Upload(Item &item, bool force);
+
+	RemoteEditor(const RemoteEditor&) = delete;
+	RemoteEditor& operator=(const RemoteEditor&) = delete;
+};
+
+//---------------------------------------------------------------------------
 //接続先の文字列をホスト名とポートに分ける
 void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6);
 

@@ -28,6 +28,9 @@
 
 //---------------------------------------------------------------------------
 #include <array>
+#include <memory>
+#include <vector>
+#include "remote_task.h"
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
 #include <System.ImageList.hpp>
@@ -75,6 +78,7 @@
 #include "grep_thread.h"
 
 class RemotePrefetcher;
+class RemoteEditor;
 
 //---------------------------------------------------------------------------
 #define EXTMENU_BASE	1000
@@ -2710,7 +2714,7 @@ private:	// ユーザー宣言
 		const UnicodeString &inf_str, const UnicodeString &local_dst);
 	void __fastcall AddRemoteTaskItem(TStringList *items, const UnicodeString &cmd,
 		file_rec *fp, const UnicodeString &dst);
-	void __fastcall ReloadRemoteList(TaskConfig *cp);
+	void __fastcall ReloadRemoteList(const UnicodeString &host_item, const UnicodeString &rmt_dir);
 	void __fastcall SaveRemoteLastDir(int &host_index, const UnicodeString &remote_dir, const UnicodeString &local_dir);
 	void __fastcall DisconnectSftp();
 	void __fastcall ConnectSftp(const UnicodeString &host, int port, bool ipv6,
@@ -2734,6 +2738,18 @@ private:	// ユーザー宣言
 	void __fastcall ScheduleViewPrefetch(int idx);
 	void __fastcall TakeViewPrefetched();
 	void __fastcall ViewPrefetchTimerTimer(TObject *Sender);
+
+	//FTP/SFTP のファイルの編集
+	std::shared_ptr<RemoteEditor> RmtEdit;
+	TTimer *RmtEditTimer;
+	std::vector<RemoteEditResult> RmtEditFailed;	//確認待ちの失敗
+	bool RmtEditAsking;
+	UnicodeString __fastcall GetRemoteHostKey(const UnicodeString &host_item);
+	UnicodeString __fastcall PrepareRemoteEdit(file_rec *fp);
+	UnicodeString __fastcall GetEditSelStr(TStringList *lst, bool inc_dir, TStringList *s_lst = nullptr);
+	bool __fastcall SureOpenRemote(file_rec *fp);
+	void __fastcall RmtEditTimerTimer(TObject *Sender);
+	void __fastcall AskRemoteEditFailed();
 
 	int  __fastcall ExeGrepCore(UnicodeString dnam, int &idx_tag);
 	int  __fastcall MakeMatchRepList();

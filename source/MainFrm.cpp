@@ -287,6 +287,8 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	ViewPrefetchTimer	= nullptr;
 	ViewPrefetchDir		= 1;
 	ViewPrefetchWaiting = false;
+	RmtEditTimer		= nullptr;
+	RmtEditAsking		= false;
 	CurListWidth = CurListHeight = -1;
 	KeepModalScr = InhModalScr = false;
 	ApplyDotNyan = false;
@@ -685,6 +687,7 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 		ClearTempArc();
 		ClearTempArc(TempPathFTP);
 	}
+	RemoteEditor::CleanupOld(7);
 
 	//Grep用プログレスバー初期化
 	SttPrgBar = new SttProgressBar(GrepStatusBar, 1);
@@ -1073,6 +1076,19 @@ void __fastcall TNyanFiForm::FormCloseQuery(TObject *Sender, bool &CanClose)
 		if (SureExit && !msgbox_Sure(L"NyanFi を終了しますか?", true, true)) Abort();
 		if (get_BusyTaskCount()>0 && !msgbox_Sure(L"タスクを中止して終了しますか?", true, true)) Abort();
 
+		//サーバー上のファイルの編集
+		if (RmtEdit) {
+			//途中で切るとサーバー上のファイルが壊れる
+			if (RmtEdit->IsBusy()) {
+				msgbox_WARN(L"編集したファイルをアップロード中です。");
+				Abort();
+			}
+			auto u_lst = std::make_unique<TStringList>();
+			RmtEdit->GetUnsynced(u_lst.get());
+			if (u_lst->Count>0 && !msgbox_Sure(
+				L"サーバーに反映していない変更があります。\r\n" + u_lst->Text + L"\r\n終了しますか?", true, true)) Abort();
+		}
+
 		if (WorkListChanged && !WorkListFiltered) {
 			if (WorkListName.IsEmpty()) {
 				SaveAsWorkListAction->Execute();
@@ -1102,6 +1118,8 @@ void __fastcall TNyanFiForm::StopThreads()
 {
 	Closing = true;
 	TaskSttTimer->Enabled = false;
+	if (RmtEditTimer) RmtEditTimer->Enabled = false;
+	RmtEdit.reset();	//先読みと合わせて終了を待つ
 	DriveChangeTimer->Enabled = false;
 	DeferredDriveInfoTimer->Enabled = false;
 
@@ -4625,7 +4643,7 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 			}
 
 			tp->Config->UpdDirList->Clear();
-			if (!tp->Config->RmtHostItem.IsEmpty()) ReloadRemoteList(tp->Config);
+			if (!tp->Config->RmtHostItem.IsEmpty()) ReloadRemoteList(tp->Config->RmtHostItem, tp->Config->RmtDir);
 
 			//終了通知
 			if (tp->TaskTime>=NotifyTaskTime && !tp->TaskCancel) {
@@ -19683,10 +19701,24 @@ void __fastcall TNyanFiForm::FileEditActionExecute(TObject *Sender)
 				int sel_cnt = (OpenOnlyCurEdit || fromOpenStd)? 0 : GetSelCount(lst);
 				if (TestCurIncDir(OpenOnlyCurEdit)) UserAbort(USTR_IncludeDir);
 				fext = rfp->f_ext;
-				fnam = (sel_cnt>0)? GetSelFileStr(lst, true, false, s_lst.get()) : GetCurFileStr();
+				file_rec *tfp = GetCurFrecPtr();
+				if (sel_cnt>0) {
+					fnam = GetEditSelStr(lst, false, s_lst.get());
+				}
+				else if (tfp && tfp->is_ftp && !tfp->is_dir) {
+					fext = tfp->f_ext;
+					fnam = add_quot_if_spc(PrepareRemoteEdit(tfp));
+				}
+				else {
+					fnam = GetCurFileStr();
+				}
+				//サーバー上のファイルを編集する場合は、編集用コピーの場所で起動する
+				if ((tfp && tfp->is_ftp) || rfp->is_ftp) {
+					dnam = ExtractFileDir(exclude_quot((s_lst->Count>0)? s_lst->Strings[0] : fnam));
+				}
 				//反対側
 				if (is_os) {
-					UnicodeString snam = GetSelFileStr(GetOppList(), true, false, o_lst.get());
+					UnicodeString snam = GetEditSelStr(GetOppList(), false, o_lst.get());
 					if (!snam.IsEmpty()) fnam.cat_sprintf(L" %s", snam.c_str());
 				}
 			}
@@ -24991,7 +25023,7 @@ void __fastcall TNyanFiForm::OpenByAppActionExecute(TObject *Sender)
 				}
 				else {
 					if (!IsCurFList() || !cfp || cfp->is_dummy || cfp->is_dir) break;
-					fnam = cfp->f_name;
+					fnam = cfp->is_ftp? PrepareRemoteEdit(cfp) : cfp->f_name;
 				}
 
 				UnicodeString app = get_MenuItemStr(get_AssociatedApps(get_extension(fnam)));
@@ -25041,7 +25073,6 @@ void __fastcall TNyanFiForm::OpenByAppActionExecute(TObject *Sender)
 		}
 		//通常動作
 		else if (ScrMode!=SCMD_GREP) {
-			if (CurStt->is_FTP) UserAbort(USTR_CantOperate);
 			TStringList *lst = GetCurList(true);
 			if (!lst) Abort();
 			auto s_lst = std::make_unique<TStringList>();
@@ -25060,7 +25091,8 @@ void __fastcall TNyanFiForm::OpenByAppActionExecute(TObject *Sender)
 			}
 
 			if (!rfp || rfp->f_attr==faInvalid) Abort();
-			if (rfp->is_ftp) UserAbort(USTR_CantOperate);
+			const bool is_rmt = rfp->is_ftp;
+			if (is_rmt && (rfp->is_dir || rfp->is_up)) UserAbort(USTR_CantOperate);
 
 			UnicodeString app = get_MenuItemStr(
 				get_AssociatedApps(rfp->is_up? UnicodeString(L"..") : rfp->is_dir? UnicodeString(L"\\") : rfp->f_ext));
@@ -25070,21 +25102,26 @@ void __fastcall TNyanFiForm::OpenByAppActionExecute(TObject *Sender)
 			if (!app.IsEmpty()) {
 				//コマンドファイル/コマンド
 				if (starts_AT(app) || remove_top_text(app, L"ExeCommands_")) {
+					if (is_rmt) TextAbort(L"アプリケーション以外の関連付けには対応していません。");
 					ActionOptStr = L"ListItemPos";
 					if (!ExeCommandsCore(app)) GlobalAbort();
 				}
 				//エイリアス
 				else if (starts_Dollar(app)) {
+					if (is_rmt) TextAbort(L"アプリケーション以外の関連付けには対応していません。");
 					ExeAlias(app);
 					if (!ActionOk && !ActionErrMsg.IsEmpty()) ActionAbort();
 				}
 				//アプリケーション
 				else {
 					UnicodeString fnam =
-						opn_cfp ? (rfp->is_up? ExcludeTrailingPathDelimiter(CurPath[CurListTag]) : GetCurFileStr(true))
-								: GetSelFileStr(GetCurList(), true, false, s_lst.get());
+						opn_cfp ? (rfp->is_up? ExcludeTrailingPathDelimiter(CurPath[CurListTag]) :
+								   is_rmt? add_quot_if_spc(PrepareRemoteEdit(rfp)) : GetCurFileStr(true))
+								: GetEditSelStr(GetCurList(), false, s_lst.get());
+					const UnicodeString wdir = is_rmt?
+						ExtractFileDir(exclude_quot((s_lst->Count>0)? s_lst->Strings[0] : fnam)) : CurPath[CurListTag];
 
-					if (!Execute_ex(app, fnam, CurPath[CurListTag])) UserAbort(USTR_FaildExec);
+					if (!Execute_ex(app, fnam, wdir)) UserAbort(USTR_FaildExec);
 					if (s_lst->Count>0) AddToRecentFile(s_lst.get()); else AddToRecentFile(fnam);
 				}
 			}
@@ -25175,7 +25212,13 @@ void __fastcall TNyanFiForm::OpenByWinActionExecute(TObject *Sender)
 				}
 				else {
 					if (!IsCurFList() || !cfp || cfp->is_dummy || cfp->is_dir) break;
-					fnam = cfp->f_name;
+					if (cfp->is_ftp) {
+						if (!SureOpenRemote(cfp)) SkipAbort();
+						fnam = PrepareRemoteEdit(cfp);
+					}
+					else {
+						fnam = cfp->f_name;
+					}
 				}
 				UnicodeString fext = get_extension(fnam);
 
@@ -25213,7 +25256,7 @@ void __fastcall TNyanFiForm::OpenByWinActionExecute(TObject *Sender)
 		}
 		//通常動作
 		else if (ScrMode!=SCMD_GREP) {
-			if (CurStt->is_ADS || CurStt->is_FTP) UserAbort(USTR_CantOperate);
+			if (CurStt->is_ADS) UserAbort(USTR_CantOperate);
 
 			TStringList *lst = GetCurList(true);
 			if (!lst || !FileListBox[CurListTag]) Abort();
@@ -25221,8 +25264,31 @@ void __fastcall TNyanFiForm::OpenByWinActionExecute(TObject *Sender)
 			bool opn_cfp  = (sel_cnt==0 );
 			if (opn_cfp && (!cfp || cfp->is_dummy || cfp->f_attr==faInvalid)) Abort();
 
+			//サーバー上のファイル
+			if (CurStt->is_FTP) {
+				if (opn_cfp && cfp->is_dir) UserAbort(USTR_CantOperate);
+				//取得中に一覧が作り直されても影響がないように、先に写しておく
+				std::vector<std::shared_ptr<file_rec>> items;
+				if (opn_cfp) {
+					items.push_back(std::shared_ptr<file_rec>(cre_new_file_rec(cfp), del_file_rec));
+				}
+				else {
+					for (int i=0; i<lst->Count; i++) {
+						file_rec *fp = (file_rec*)lst->Objects[i];
+						if (fp && !fp->is_dir && fp->selected)
+							items.push_back(std::shared_ptr<file_rec>(cre_new_file_rec(fp), del_file_rec));
+					}
+				}
+				for (const auto &fp : items) {
+					if (!SureOpenRemote(fp.get())) continue;
+					const UnicodeString fnam = PrepareRemoteEdit(fp.get());
+					if (::ShellExecute(NULL, L"open", fnam.c_str(), NULL,
+							ExtractFilePath(fnam).c_str(), SW_SHOWNORMAL) <= (HINSTANCE)32)
+								UserAbort(USTR_FaildExec);
+				}
+			}
 			//ディレクトリ
-			if (opn_cfp && cfp->is_dir) {
+			else if (opn_cfp && cfp->is_dir) {
 				if (!Execute_ex(cfp->is_up? CurPath[CurListTag] : cfp->f_name))
 					UserAbort(USTR_FaildExec);
 			}
@@ -25512,8 +25578,19 @@ void __fastcall TNyanFiForm::OpenStandardActionExecute(TObject *Sender)
 					}
 				}
 			}
-			//ファイル
-			else Abort();
+			//ファイル: ローカルと同じく、画像やテキストを閲覧する
+			else {
+				if (is_Viewable(cfp) || test_IcoExt(cfp->f_ext)) {
+					if (!ExeCmdAction(ImageViewerAction)) ActionAbort();
+				}
+				else if (test_FileExt(cfp->f_ext, FEXT_EXECUTE) || is_AvailableArc(cfp->n_name)) {
+					Abort();
+				}
+				else if (!ExeCmdAction(TextViewerAction)) {
+					ActionAbort();
+				}
+				if (DownAfterOpenStd) CursorDownAction->Execute();	//実行後、下に移動
+			}
 		}
 		//----------------------------------
 		//ファイルリスト/ワークリスト
@@ -32523,9 +32600,30 @@ bool __fastcall TNyanFiForm::ExeExtToolItem(int idx)
 UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 {
 	TStringList   *lst = GetCurList();
-	UnicodeString fnam = (GetSelCount(lst)>0)? GetSelFileStr(lst, true, true) : GetCurFileStr(true);
-	UnicodeString cnam = GetCurFileStr(true);
-	UnicodeString onam = GetSelFileStr(GetOppList(), true, true);
+	const bool cur_rmt = ListStt[CurListTag].is_FTP;
+	const bool opp_rmt = ListStt[OppListTag].is_FTP;
+	//サーバー上のファイルは、使う書式がある場合だけ取得する
+	const UnicodeString used = cv_env_str(prm);
+	UnicodeString fnam, cnam, onam;
+	if (cur_rmt) {
+		file_rec *cfp = GetCurFrecPtr();
+		const bool need_F = ContainsStr(used, L"$F");
+		const bool need_C = ContainsStr(used, L"$C");
+		if ((need_F && GetSelCount(lst)==0) || need_C) {
+			if (!cfp) UserAbort(USTR_CantOperate);
+			cnam = add_quot_if_spc(PrepareRemoteEdit(cfp));
+		}
+		if (need_F) fnam = (GetSelCount(lst)>0)? GetEditSelStr(lst, true) : cnam;
+	}
+	else {
+		fnam = (GetSelCount(lst)>0)? GetSelFileStr(lst, true, true) : GetCurFileStr(true);
+		cnam = GetCurFileStr(true);
+	}
+	if (!opp_rmt)
+		onam = GetSelFileStr(GetOppList(), true, true);
+	else if (ContainsStr(used, L"$O") || ContainsStr(used, L"$R"))
+		onam = GetEditSelStr(GetOppList(), true);
+
 	UnicodeString bnam, nnam;
 	file_rec *bfp = GetCurRepFrecPtr();
 	if (bfp) {
@@ -32569,6 +32667,8 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 					}
 
 					if (!s.IsEmpty()) s.Insert(L" ", 1);
+					//サーバー上のディレクトリは渡せない
+					if ((c==L'P' && cur_rmt) || (c==L'Q' && opp_rmt)) UserAbort(USTR_CantOperate);
 					switch (c) {
 					case L'P': prm += add_quot_if_spc(pnam + pstr);	break;
 					case L'Q': prm += add_quot_if_spc(qnam + pstr);	break;
@@ -32595,6 +32695,19 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 						//ディレクトリの比較結果リストなら反対のカーソル位置ファイル
 						else if (IsDiffList()) {
 							rnam = GetOppFileStr();
+						}
+						//反対側がサーバーなら、同名ファイルを取得する
+						else if (opp_rmt) {
+							TStringList *o_lst = GetOppList();
+							file_rec *ofp = nullptr;
+							for (int i=0; i<o_lst->Count; i++) {
+								file_rec *fp = (file_rec*)o_lst->Objects[i];
+								if (fp->is_dir) continue;
+								if (SameStr(bnam, fp->n_name)) { ofp = fp; break; }
+								if (!ofp && SameText(bnam, fp->n_name)) ofp = fp;
+							}
+							if (!ofp) TextAbort(L"反対側に同名ファイルがありません。");
+							rnam = add_quot_if_spc(PrepareRemoteEdit(ofp));
 						}
 						//それ以外は $Q\$B
 						else {
@@ -35674,9 +35787,18 @@ bool __fastcall TNyanFiForm::ExeCommandV(UnicodeString cmd, UnicodeString prm)
 		}
 		//編集
 		else if (SameText(cmd, L"FileEdit")) {
+			//サーバー上のファイルは、書き戻せるように編集用コピーを開く
+			file_rec *rfp = TxtViewer->FileRec.get();
+			const bool is_rmt = !TxtViewer->isClip && rfp && rfp->is_ftp && (ActionParam.IsEmpty() || isXDoc2Txt);
 			if (isXDoc2Txt) ActionParam = TxtViewer->FileName;
 			//テキスト編集
-			if (ActionParam.IsEmpty()) {
+			if (is_rmt) {
+				const int lno = isXDoc2Txt? 1 : TxtViewer->get_CurLineNo();
+				const UnicodeString fnam = PrepareRemoteEdit(rfp);
+				if (!open_by_TextEditor(fnam, lno)) GlobalAbort();
+				req_close = true;
+			}
+			else if (ActionParam.IsEmpty()) {
 				UnicodeString fnam;
 				if (TxtViewer->isClip) {
 					//クリップボードを一時ファイルに保存
@@ -37582,16 +37704,8 @@ void __fastcall TNyanFiForm::ScheduleViewPrefetch(int idx)
 	TakeViewPrefetched();
 
 	if (!ViewPrefetch) {
-		//SFTP は画面の接続で確認したホスト鍵を使う
-		UnicodeString host_key;
-		if (Sftp) {
-			UnicodeString host;
-			int port_no;
-			bool ipv6;
-			ParseFTPAddress(get_csv_item(FTPHostItem, 1), host, port_no, ipv6);
-			host_key = IniFile->ReadString(L"SftpKnownHosts", host + L":" + IntToStr((port_no>0)? port_no : 22));
-		}
-		ViewPrefetch = std::make_shared<RemotePrefetcher>(FTPHostItem, host_key, TempPathFTP, FTPDlKeepTime);
+		ViewPrefetch = std::make_shared<RemotePrefetcher>(
+			FTPHostItem, GetRemoteHostKey(FTPHostItem), TempPathFTP, FTPDlKeepTime);
 	}
 	if (!ViewPrefetchTimer) {
 		ViewPrefetchTimer = new TTimer(this);
@@ -41914,6 +42028,189 @@ void __fastcall TNyanFiForm::AddRemoteTaskItem(TStringList *items, const Unicode
 	items->Add(make_RemoteTaskItem(cmd, path, fp->is_dir, fp->is_sym, fp->f_size, fp->f_time, dst));
 }
 //---------------------------------------------------------------------------
+//SFTP は画面の接続で確認して登録したホスト鍵を使う (FTP は空)
+UnicodeString __fastcall TNyanFiForm::GetRemoteHostKey(const UnicodeString &host_item)
+{
+	TStringDynArray itm_buf = get_csv_array(host_item, 7 + 2, true);
+	if (!ContainsText(itm_buf[6], L"SFTP")) return EmptyStr;
+
+	UnicodeString host;
+	int port_no;
+	bool ipv6;
+	ParseFTPAddress(itm_buf[1], host, port_no, ipv6);
+	return IniFile->ReadString(L"SftpKnownHosts", host + L":" + IntToStr((port_no>0)? port_no : 22));
+}
+//---------------------------------------------------------------------------
+//表示中のサーバーのファイルを、編集用コピーにしてそのパスを返す
+//！失敗したら EAbort 例外
+//---------------------------------------------------------------------------
+UnicodeString __fastcall TNyanFiForm::PrepareRemoteEdit(file_rec *fp)
+{
+	if (!fp || fp->is_dir || !fp->is_ftp || FTPHostItem.IsEmpty()) UserAbort(USTR_CantOperate);
+	if (!RmtEdit) RmtEdit = std::make_shared<RemoteEditor>();
+	if (!RmtEditTimer) {
+		RmtEditTimer = new TTimer(this);
+		RmtEditTimer->Interval = 1000;
+		RmtEditTimer->OnTimer  = RmtEditTimerTimer;
+	}
+
+	const UnicodeString remote	 = yen_to_slash(fp->f_name);
+	const UnicodeString host_key = GetRemoteHostKey(FTPHostItem);
+	UnicodeString local = RmtEdit->FindUnsynced(FTPHostItem, host_key, remote);
+	if (!local.IsEmpty()) {
+		AddLog(L"     未反映の変更がある編集用コピーを開きます: " + local);
+		return local;
+	}
+
+	//ダウンロードは表示中のディレクトリから行うので、別の場所のファイルは扱わない
+	if (!SameStr(fp->p_name, CurFTPPath)) TextAbort(L"接続先の一覧が変わっています。");
+
+	CancelWork = false;
+	const UnicodeString tmp = DownloadFtpCore(fp);
+	if (CancelWork) SkipAbort();
+	if (tmp.IsEmpty() || !file_exists(tmp)) TextAbort(L"ダウンロードできません。");
+
+	UnicodeString err;
+	try {
+		local = RmtEdit->Add(FTPHostItem, host_key, remote, tmp);
+	}
+	catch (Exception &e) {
+		err = e.Message;
+	}
+	delete_File(tmp);
+	if (!err.IsEmpty()) TextAbort(err.c_str());
+	return local;
+}
+//---------------------------------------------------------------------------
+//GetSelFileStr の、サーバー上のファイルを編集用コピーにする版
+//---------------------------------------------------------------------------
+UnicodeString __fastcall TNyanFiForm::GetEditSelStr(TStringList *lst, bool inc_dir, TStringList *s_lst)
+{
+	bool is_rmt = false;
+	for (int i=0; i<lst->Count && !is_rmt; i++) {
+		file_rec *fp = (file_rec*)lst->Objects[i];
+		is_rmt = fp->selected && fp->is_ftp;
+	}
+	if (!is_rmt) return GetSelFileStr(lst, true, inc_dir, s_lst);
+
+	//取得中に一覧が作り直されても影響がないように、先に写しておく
+	std::vector<std::shared_ptr<file_rec>> items;
+	for (int i=0; i<lst->Count; i++) {
+		file_rec *fp = (file_rec*)lst->Objects[i];
+		if (!fp->selected) continue;
+		if (fp->is_dir) {
+			if (inc_dir) UserAbort(USTR_CantOperate);
+			continue;
+		}
+		items.push_back(std::shared_ptr<file_rec>(cre_new_file_rec(fp), del_file_rec));
+	}
+
+	UnicodeString f_str;
+	if (s_lst) s_lst->Clear();
+	for (const auto &fp : items) {
+		const UnicodeString fnam = add_quot_if_spc(PrepareRemoteEdit(fp.get()));
+		cat_separator(f_str, L" ");
+		f_str += fnam;
+		if (s_lst) s_lst->Add(fnam);
+	}
+	return f_str;
+}
+//---------------------------------------------------------------------------
+//Windows の関連付けで開くと実行される可能性がある場合は確認する
+bool __fastcall TNyanFiForm::SureOpenRemote(file_rec *fp)
+{
+	if (!test_FileExt(fp->f_ext,
+		FEXT_EXECUTE L".ps1.vbs.vbe.js.jse.wsf.wsh.hta.reg.msp.pif.cpl.jar.url")) return true;
+
+	UnicodeString msg;
+	msg.sprintf(L"サーバーから取得する [%s] は、開くと実行される可能性があります。\r\n開きますか?", fp->n_name.c_str());
+	Screen->MessageFont->Assign(Application->DefaultFont);
+	auto dlg = std::unique_ptr<TForm>(CreateMessageDialog(msg, mtWarning, TMsgDlgButtons() << mbYes << mbNo, mbNo));
+	return dlg->ShowModal()==mrYes;
+}
+//---------------------------------------------------------------------------
+//編集したファイルの保存を検知して、結果を表示する
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::RmtEditTimerTimer(TObject *Sender)
+{
+	if (!RmtEdit || Closing || UnInitializing) return;
+
+	RmtEdit->Poll();
+
+	RemoteEditResult res;
+	while (RmtEdit->TakeResult(res)) {
+		UnicodeString msg = make_LogHdr(L"FTPPUT", ReplaceStr(res.Remote, L"/", L"\\"));
+		//同じファイルの古い失敗は捨てる
+		for (auto it=RmtEditFailed.begin(); it!=RmtEditFailed.end(); ) {
+			if (SameStr(it->Local, res.Local)) it = RmtEditFailed.erase(it); else ++it;
+		}
+
+		if (res.Kind==RemoteEditResult::OK) {
+			AddLog(msg);
+			const int p = res.Remote.LastDelimiter(L"/");
+			if (ScrMode==SCMD_FLIST && Application->ModalLevel==0 && !CurWorking)
+				ReloadRemoteList(res.HostItem, res.Remote.SubString(1, p));
+		}
+		else {
+			msg[1] = L'E';
+			set_LogErrMsg(msg,
+				(res.Kind==RemoteEditResult::CONFLICT)? UnicodeString(L"サーバー側が変更されています") :
+				(res.Kind==RemoteEditResult::MISSING)?	UnicodeString(L"サーバーにファイルがありません") : res.Message);
+			AddLog(msg);
+			RmtEditFailed.push_back(res);
+
+			//他のアプリで作業中でも気付けるようにする
+			::MessageBeep(MB_ICONWARNING);
+			FLASHWINFO fw = {sizeof(FLASHWINFO), MainHandle, FLASHW_ALL | FLASHW_TIMERNOFG, 3, 0};
+			::FlashWindowEx(&fw);
+		}
+	}
+
+	AskRemoteEditFailed();
+}
+//---------------------------------------------------------------------------
+//アップロードできなかったファイルの扱いを確認する
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::AskRemoteEditFailed()
+{
+	if (RmtEditFailed.empty() || RmtEditAsking || FTPBusy || CurWorking) return;
+	if (!Application->Active || Application->ModalLevel>0 || Screen->ActiveForm!=this) return;
+
+	const RemoteEditResult res = RmtEditFailed.front();
+	RmtEditFailed.erase(RmtEditFailed.begin());
+
+	UnicodeString msg = res.Remote + L"\r\n\r\n";
+	switch (res.Kind) {
+	case RemoteEditResult::CONFLICT:
+		msg += L"サーバー側のファイルが変更されています。\r\n編集した内容で上書きしますか?";
+		break;
+	case RemoteEditResult::MISSING:
+		msg += L"サーバーにファイルがありません (削除または改名されています)。\r\n新しく作成しますか?";
+		break;
+	default:
+		msg += L"アップロードできません。\r\n" + res.Message + L"\r\n";
+		if (res.PutFailed) msg += L"サーバー上のファイルが途中の状態になっている可能性があります。\r\n";
+		msg += L"\r\n再試行しますか?";
+	}
+
+	RmtEditAsking = true;
+	try {
+		Screen->MessageFont->Assign(Application->DefaultFont);
+		//上書きになる場合があるので、既定は「いいえ」
+		auto dlg = std::unique_ptr<TForm>(CreateMessageDialog(msg, mtWarning,
+			TMsgDlgButtons() << mbYes << mbNo, (res.Kind==RemoteEditResult::ERR && !res.PutFailed)? mbYes : mbNo));
+		if (dlg->ShowModal()==mrYes) {
+			if (RmtEdit) RmtEdit->Retry(res.Local, (res.Kind!=RemoteEditResult::ERR) || res.PutFailed);
+		}
+		else {
+			AddLog(L"     アップロードを保留しました。編集用コピー: " + res.Local);
+		}
+	}
+	__finally {
+		RmtEditAsking = false;
+	}
+}
+//---------------------------------------------------------------------------
 //タスク (キュー) に登録する。専用の接続で実行する
 //---------------------------------------------------------------------------
 bool __fastcall TNyanFiForm::QueueRemoteTask(TStringList *items, const UnicodeString &cmd_str,
@@ -41940,27 +42237,20 @@ bool __fastcall TNyanFiForm::QueueRemoteTask(TStringList *items, const UnicodeSt
 	cp->RmtAsciiExt = FTPTextModeFExt;
 	cp->RmtKeepTime = StartsStr(L"FTPPUT", items->Strings[0])? FTPUpKeepTime : FTPDlKeepTime;
 	cp->RmtToLower	= FTPUpToLower;
-	cp->RmtHostKey	= EmptyStr;
-	if (Sftp) {
-		UnicodeString host;
-		int port_no;
-		bool ipv6;
-		ParseFTPAddress(get_csv_item(FTPHostItem, 1), host, port_no, ipv6);
-		cp->RmtHostKey = IniFile->ReadString(L"SftpKnownHosts", host + L":" + IntToStr((port_no>0)? port_no : 22));
-	}
+	cp->RmtHostKey	= GetRemoteHostKey(FTPHostItem);
 	ActivateTask(tp, cp);
 	return true;
 }
 //---------------------------------------------------------------------------
 //タスクが操作したディレクトリを表示中なら、一覧を取り直す
 //---------------------------------------------------------------------------
-void __fastcall TNyanFiForm::ReloadRemoteList(TaskConfig *cp)
+void __fastcall TNyanFiForm::ReloadRemoteList(const UnicodeString &host_item, const UnicodeString &rmt_dir)
 {
 	const int tag = ListStt[0].is_FTP? 0 : ListStt[1].is_FTP? 1 : -1;
 	if (tag==-1 || FTPBusy || FTPConnecting || !RemoteConnected()) return;
-	if (!SameStr(get_csv_item(FTPHostItem, 1), get_csv_item(cp->RmtHostItem, 1))
-		|| !SameStr(get_csv_item(FTPHostItem, 2), get_csv_item(cp->RmtHostItem, 2))
-		|| !SameStr(yen_to_slash(CurFTPPath), cp->RmtDir)) return;
+	if (!SameStr(get_csv_item(FTPHostItem, 1), get_csv_item(host_item, 1))
+		|| !SameStr(get_csv_item(FTPHostItem, 2), get_csv_item(host_item, 2))
+		|| !SameStr(yen_to_slash(CurFTPPath), rmt_dir)) return;
 
 	const int idx = FileListBox[tag]->ItemIndex;
 	const bool org_inh_check = InhFTPCheck;

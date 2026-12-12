@@ -704,6 +704,423 @@ UnicodeString log_path(const UnicodeString &path)
 }
 
 //---------------------------------------------------------------------------
+//RemoteEditor (サーバー上のファイルの編集)
+//---------------------------------------------------------------------------
+struct RemoteEditor::Shared
+{
+	struct Job
+	{
+		UnicodeString HostItem, HostKey, Remote, Local, Base, Work, Check;
+		bool Force;
+	};
+
+	std::mutex Lock;
+	std::deque<Job> Queue;
+	std::deque<RemoteEditResult> Done;
+	std::atomic<bool> Stop{false};
+};
+
+namespace {
+
+//---------------------------------------------------------------------------
+//ファイルの更新日時とサイズ。無い場合は false
+bool get_file_state(const UnicodeString &fnam, __int64 &time, __int64 &size)
+{
+	WIN32_FILE_ATTRIBUTE_DATA d;
+	if (!::GetFileAttributesExW(cv_ex_filename(fnam).c_str(), GetFileExInfoStandard, &d)) return false;
+	if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return false;
+	time = ((__int64)d.ftLastWriteTime.dwHighDateTime<<32) | d.ftLastWriteTime.dwLowDateTime;
+	size = ((__int64)d.nFileSizeHigh<<32) | d.nFileSizeLow;
+	return true;
+}
+//---------------------------------------------------------------------------
+//内容が同じか。読めない場合は false
+bool is_same_content(const UnicodeString &fnam1, const UnicodeString &fnam2)
+{
+	try {
+		auto fs1 = std::make_unique<TFileStream>(cv_ex_filename(fnam1), fmOpenRead | fmShareDenyNone);
+		auto fs2 = std::make_unique<TFileStream>(cv_ex_filename(fnam2), fmOpenRead | fmShareDenyNone);
+		__int64 size = fs1->Size;
+		if (size!=fs2->Size) return false;
+		std::vector<char> buf1(0x10000), buf2(0x10000);
+		while (size>0) {
+			const int n = (int)std::min<__int64>(size, (__int64)buf1.size());
+			fs1->ReadBuffer(buf1.data(), n);
+			fs2->ReadBuffer(buf2.data(), n);
+			if (memcmp(buf1.data(), buf2.data(), n)!=0) return false;
+			size -= n;
+		}
+		return true;
+	}
+	catch (...) {
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+//上書きコピー (コピー先のディレクトリは作成する)
+bool copy_over(const UnicodeString &src, const UnicodeString &dst)
+{
+	const UnicodeString dnam = ExtractFilePath(dst);
+	if (!dir_exists(dnam) && !create_ForceDirs(dnam)) return false;
+	const UnicodeString d = cv_ex_filename(dst);
+	const DWORD attr = ::GetFileAttributesW(d.c_str());
+	if (attr!=INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_READONLY))
+		::SetFileAttributesW(d.c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
+	return ::CopyFileW(cv_ex_filename(src).c_str(), d.c_str(), FALSE);
+}
+//---------------------------------------------------------------------------
+//編集用コピーに対応する作業ファイル (sub: .base / .work / .check)
+UnicodeString edit_side_name(const UnicodeString &local, const UnicodeString &sub)
+{
+	const UnicodeString root = RemoteEditor::RootDir();
+	return root + sub + L"\\" + local.SubString(root.Length() + 1, local.Length() - root.Length());
+}
+//---------------------------------------------------------------------------
+//サーバー上の名前を、ローカルで使える名前にする
+UnicodeString safe_local_name(const UnicodeString &name)
+{
+	UnicodeString ret = name;
+	for (int i=1; i<=ret.Length(); i++) {
+		if (ret[i]<L' ' || wcschr(L"\\/:*?\"<>|", ret[i])) ret[i] = L'_';
+	}
+	if (!ret.IsEmpty() && (ret[ret.Length()]==L'.' || ret[ret.Length()]==L' ')) ret[ret.Length()] = L'_';
+	return is_valid_local_name(ret)? ret : L"_" + ret;
+}
+//---------------------------------------------------------------------------
+class TUploadThread : public TThread
+{
+private:
+	std::shared_ptr<RemoteEditor::Shared> Data;
+	std::unique_ptr<RemoteClient> Client;
+	UnicodeString ClientItem;
+
+	void Upload(const RemoteEditor::Shared::Job &job, RemoteEditResult &res);
+	void __fastcall Execute();
+
+public:
+	__fastcall TUploadThread(std::shared_ptr<RemoteEditor::Shared> data) : TThread(true), Data(data)
+	{
+		FreeOnTerminate = true;
+		PrefetchThreadCount++;
+	}
+};
+//---------------------------------------------------------------------------
+//サーバーの内容が原本と同じことを確かめてから、アップロードする
+void TUploadThread::Upload(const RemoteEditor::Shared::Job &job, RemoteEditResult &res)
+{
+	if (!Client || !Client->Connected() || !SameStr(ClientItem, job.HostItem)) {
+		Client.reset();
+		std::unique_ptr<RemoteClient> client = std::make_unique<RemoteClient>();
+		std::shared_ptr<RemoteEditor::Shared> data = Data;
+		client->Canceled = [data]() -> bool { return data->Stop; };
+		client->Connect(job.HostItem, job.HostKey);
+		Client = std::move(client);
+		ClientItem = job.HostItem;
+	}
+
+	if (!job.Force) {
+		const int p = job.Remote.LastDelimiter(L"/");
+		const UnicodeString dnam = (p>1)? job.Remote.SubString(1, p - 1) : UnicodeString(L"/");
+		const UnicodeString name = job.Remote.SubString(p + 1, job.Remote.Length() - p);
+		std::vector<RemoteEntry> lst;
+		Client->List(dnam, lst);
+		bool found = false;
+		for (const auto &e : lst) if (SameStr(e.Name, name)) { found = true; break; }
+		if (!found) {
+			res.Kind = RemoteEditResult::MISSING;
+			return;
+		}
+
+		const UnicodeString check_dir = ExtractFilePath(job.Check);
+		if (!dir_exists(check_dir) && !create_ForceDirs(check_dir)) throw Exception(L"作業フォルダを作成できません");
+		if (!Client->Get(job.Remote, job.Check, false)) throw Exception(L"中断しました");
+		//送る内容と同じなら、そのまま送ってよい
+		if (!is_same_content(job.Check, job.Base) && !is_same_content(job.Check, job.Work)) {
+			res.Kind = RemoteEditResult::CONFLICT;
+			return;
+		}
+	}
+
+	res.PutFailed = true;
+	if (!Client->Put(job.Work, job.Remote, false)) throw Exception(L"中断しました");
+	res.PutFailed = false;
+	if (!copy_over(job.Work, job.Base)) throw Exception(L"原本を更新できません");
+	res.Kind = RemoteEditResult::OK;
+}
+//---------------------------------------------------------------------------
+void __fastcall TUploadThread::Execute()
+{
+	while (!Data->Stop) {
+		RemoteEditor::Shared::Job job;
+		bool has_job = false;
+		{
+			std::lock_guard<std::mutex> lock(Data->Lock);
+			if (!Data->Queue.empty()) {
+				job = Data->Queue.front();
+				Data->Queue.pop_front();
+				has_job = true;
+			}
+		}
+		if (!has_job) {
+			Client.reset();		//接続は待機中に保持しない
+			::Sleep(50);
+			continue;
+		}
+
+		RemoteEditResult res;
+		res.Kind	  = RemoteEditResult::ERR;
+		res.HostItem  = job.HostItem;
+		res.Remote	  = job.Remote;
+		res.Local	  = job.Local;
+		res.PutFailed = false;
+		try {
+			Upload(job, res);
+		}
+		catch (Exception &e) {
+			res.Message = e.Message;
+			Client.reset();
+		}
+		catch (...) {
+			res.Message = L"不明なエラー";
+			Client.reset();
+		}
+		::DeleteFileW(cv_ex_filename(job.Check).c_str());
+		::DeleteFileW(cv_ex_filename(job.Work).c_str());
+
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		Data->Done.push_back(res);
+	}
+
+	Client.reset();
+	PrefetchThreadCount--;
+}
+}
+
+//---------------------------------------------------------------------------
+RemoteEditor::RemoteEditor()
+	: Data(std::make_shared<Shared>())
+{
+	TUploadThread *th = new TUploadThread(Data);
+	th->Start();
+}
+//---------------------------------------------------------------------------
+RemoteEditor::~RemoteEditor()
+{
+	Data->Stop = true;
+}
+//---------------------------------------------------------------------------
+//NyanFi の一時ディレクトリは接続や起動のたびに消すので、別の場所にする
+UnicodeString RemoteEditor::RootDir()
+{
+	wchar_t buf[MAX_PATH + 1] = {};
+	::GetTempPathW(MAX_PATH, buf);
+	wchar_t long_buf[1024] = {};
+	const DWORD n = ::GetLongPathNameW(buf, long_buf, 1024);
+	const UnicodeString tmp = (n>0 && n<1024)? UnicodeString(long_buf) : UnicodeString(buf);
+	return IncludeTrailingPathDelimiter(tmp) + L"NyanFiEdit\\";
+}
+//---------------------------------------------------------------------------
+RemoteEditor::Item *RemoteEditor::Find(const UnicodeString &local)
+{
+	for (auto &item : Items) if (SameText(item.Local, local)) return &item;
+	return nullptr;
+}
+//---------------------------------------------------------------------------
+//編集用コピーのパス:  ルート\ユーザー@ホスト\サーバー上のパス
+UnicodeString RemoteEditor::LocalName(const UnicodeString &host_item, const UnicodeString &remote)
+{
+	TStringDynArray itm_buf = get_csv_array(host_item, 7 + 2, true);
+	UnicodeString host;
+	int port_no;
+	bool ipv6;
+	ParseFTPAddress(itm_buf[1], host, port_no, ipv6);
+	UnicodeString server = itm_buf[2] + L"@" + host;
+	if (port_no>0) server.cat_sprintf(L"_%u", port_no);
+	const UnicodeString top = RootDir() + safe_local_name(server) + L"\\";
+
+	TStringDynArray parts = SplitString(remote, L"/");
+	UnicodeString rel, name;
+	for (int i=0; i<parts.Length; i++) {
+		if (parts[i].IsEmpty()) continue;
+		name = safe_local_name(parts[i]);
+		cat_separator(rel, L"\\");
+		rel += name;
+	}
+
+	//長すぎる場合は、パスから求めた値のフォルダにまとめる
+	if (top.Length() + rel.Length()>240) {
+		unsigned int hash = 2166136261u;
+		for (int i=1; i<=remote.Length(); i++) hash = (hash ^ remote[i]) * 16777619u;
+		rel = L"~long\\" + IntToHex((int)hash, 8) + L"\\" + name;
+	}
+
+	//大文字小文字だけ違うなど、別のファイルが同じ名前になる場合は分ける
+	UnicodeString local = top + rel;
+	for (int n=2; ; n++) {
+		Item *item = Find(local);
+		if (!item || SameStr(item->Remote, remote)) break;
+		local = top + L"~" + IntToStr(n) + L"\\" + rel;
+	}
+	return local;
+}
+//---------------------------------------------------------------------------
+UnicodeString RemoteEditor::FindUnsynced(const UnicodeString &host_item, const UnicodeString &host_key,
+	const UnicodeString &remote)
+{
+	const UnicodeString local = LocalName(host_item, remote);
+	const UnicodeString base  = edit_side_name(local, L".base");
+	__int64 time, size;
+	if (!get_file_state(local, time, size)) return EmptyStr;
+
+	Item *item = Find(local);
+	if (item) {
+		item->HostItem = host_item;
+		item->HostKey  = host_key;
+		return (item->Busy || item->Unsynced || !is_same_content(local, base))? local : EmptyStr;
+	}
+
+	//前回の起動で残った未反映のコピー
+	if (!file_exists(base) || is_same_content(local, base)) return EmptyStr;
+	Item it = {host_item, host_key, remote, local, time, size, time, size, false, true};
+	Items.push_back(it);
+	return local;
+}
+//---------------------------------------------------------------------------
+UnicodeString RemoteEditor::Add(const UnicodeString &host_item, const UnicodeString &host_key,
+	const UnicodeString &remote, const UnicodeString &downloaded)
+{
+	const UnicodeString local = LocalName(host_item, remote);
+	const UnicodeString base  = edit_side_name(local, L".base");
+	if (!copy_over(downloaded, base) || !copy_over(downloaded, local))
+		throw Exception(L"編集用のコピーを作成できません");
+	set_file_age(base, Now());		//古いコピーの削除の判定に使う
+
+	Item it = {host_item, host_key, remote, local, 0, 0, 0, 0, false, false};
+	get_file_state(local, it.DoneTime, it.DoneSize);
+	it.SeenTime = it.DoneTime;
+	it.SeenSize = it.DoneSize;
+	Item *item = Find(local);
+	if (item) *item = it; else Items.push_back(it);
+	return local;
+}
+//---------------------------------------------------------------------------
+//現在の内容を写して、アップロードを予約する
+void RemoteEditor::Upload(Item &item, bool force)
+{
+	Shared::Job job;
+	job.HostItem = item.HostItem;
+	job.HostKey  = item.HostKey;
+	job.Remote	 = item.Remote;
+	job.Local	 = item.Local;
+	job.Base	 = edit_side_name(item.Local, L".base");
+	job.Work	 = edit_side_name(item.Local, L".work");
+	job.Check	 = edit_side_name(item.Local, L".check");
+	job.Force	 = force;
+
+	__int64 time, size;
+	if (!get_file_state(item.Local, time, size) || !copy_over(item.Local, job.Work)) return;
+	item.DoneTime = item.SeenTime = time;
+	item.DoneSize = item.SeenSize = size;
+	item.Busy = true;
+
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	Data->Queue.push_back(job);
+}
+//---------------------------------------------------------------------------
+void RemoteEditor::Poll()
+{
+	for (auto &item : Items) {
+		if (item.Busy) continue;
+		__int64 time, size;
+		if (!get_file_state(item.Local, time, size)) continue;
+		if (time==item.DoneTime && size==item.DoneSize) continue;
+		//書き込みが落ち着くまで待つ
+		if (time!=item.SeenTime || size!=item.SeenSize) {
+			item.SeenTime = time;
+			item.SeenSize = size;
+			continue;
+		}
+		//書き込み中は読み取りを共有できない
+		HANDLE h = ::CreateFileW(cv_ex_filename(item.Local).c_str(), GENERIC_READ,
+			FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+		if (h==INVALID_HANDLE_VALUE) continue;
+		::CloseHandle(h);
+
+		if (is_same_content(item.Local, edit_side_name(item.Local, L".base"))) {
+			item.DoneTime = time;
+			item.DoneSize = size;
+			item.Unsynced = false;
+			continue;
+		}
+		Upload(item, false);
+	}
+}
+//---------------------------------------------------------------------------
+bool RemoteEditor::TakeResult(RemoteEditResult &res)
+{
+	{
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		if (Data->Done.empty()) return false;
+		res = Data->Done.front();
+		Data->Done.pop_front();
+	}
+	Item *item = Find(res.Local);
+	if (item) {
+		item->Busy	   = false;
+		item->Unsynced = (res.Kind!=RemoteEditResult::OK);
+	}
+	return true;
+}
+//---------------------------------------------------------------------------
+void RemoteEditor::Retry(const UnicodeString &local, bool force)
+{
+	Item *item = Find(local);
+	if (item && !item->Busy) Upload(*item, force);
+}
+//---------------------------------------------------------------------------
+bool RemoteEditor::IsBusy()
+{
+	for (const auto &item : Items) if (item.Busy) return true;
+	return false;
+}
+//---------------------------------------------------------------------------
+void RemoteEditor::GetUnsynced(TStringList *lst)
+{
+	for (const auto &item : Items) {
+		__int64 time, size;
+		if (!get_file_state(item.Local, time, size)) continue;
+		if (item.Busy || item.Unsynced || !is_same_content(item.Local, edit_side_name(item.Local, L".base")))
+			lst->Add(item.Remote);
+	}
+}
+//---------------------------------------------------------------------------
+void RemoteEditor::CleanupOld(int days)
+{
+	const UnicodeString root = RootDir();
+	if (!dir_exists(root)) return;
+
+	auto f_lst = std::make_unique<TStringList>();
+	get_files(ExcludeTrailingPathDelimiter(root), L"*.*", f_lst.get(), true);
+	for (int i=0; i<f_lst->Count; i++) {
+		const UnicodeString local = f_lst->Strings[i];
+		const UnicodeString rel = local.SubString(root.Length() + 1, local.Length() - root.Length());
+		if (StartsStr(L".", rel)) continue;
+		const UnicodeString base = edit_side_name(local, L".base");
+		if (!file_exists(base) || (double)(Now() - get_file_age(base))<days) continue;
+		if (!is_same_content(local, base)) continue;	//未反映のものは残す
+		delete_File(local);
+		delete_File(base);
+		//空になったフォルダを消す
+		for (UnicodeString f : {local, base}) {
+			for (;;) {
+				f = ExtractFileDir(f);
+				if (f.Length()<root.Length() || !::RemoveDirectoryW(cv_ex_filename(f).c_str())) break;
+			}
+		}
+	}
+}
+
+//---------------------------------------------------------------------------
 //FTPGET / FTPPUT / FTPDEL の 1 項目を処理する
 //  項目: パス TAB フラグ(D:ディレクトリ L:リンク) TAB サイズ TAB 日時 TAB 先
 //---------------------------------------------------------------------------
