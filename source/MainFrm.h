@@ -2751,6 +2751,22 @@ private:	// ユーザー宣言
 	void __fastcall RmtEditTimerTimer(TObject *Sender);
 	void __fastcall AskRemoteEditFailed();
 
+	//FTP/SFTP の書庫を仮想ディレクトリとして開く
+	struct RemoteArcInfo
+	{
+		UnicodeString File;		//取得した書庫
+		UnicodeString Caption;	//パス表示に使う接続先
+		UnicodeString Name;		//サーバー上の名前
+		int ConnId;				//戻り先の接続
+	};
+	std::vector<RemoteArcInfo> RmtArcs;
+	int  RmtArcSerial;
+	const RemoteArcInfo* __fastcall FindRemoteArc(int tag);
+	void __fastcall OpenRemoteArc(file_rec *fp);
+	void __fastcall LeaveRemoteArc(const RemoteArcInfo &info);
+	static UnicodeString RemoteArcRoot();
+	static void CleanupRemoteArc();
+
 	int  __fastcall ExeGrepCore(UnicodeString dnam, int &idx_tag);
 	int  __fastcall MakeMatchRepList();
 

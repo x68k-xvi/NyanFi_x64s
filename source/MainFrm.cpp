@@ -289,6 +289,7 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	ViewPrefetchWaiting = false;
 	RmtEditTimer		= nullptr;
 	RmtEditAsking		= false;
+	RmtArcSerial		= 0;
 	CurListWidth = CurListHeight = -1;
 	KeepModalScr = InhModalScr = false;
 	ApplyDotNyan = false;
@@ -688,6 +689,7 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 		ClearTempArc(TempPathFTP);
 	}
 	RemoteEditor::CleanupOld(7);
+	CleanupRemoteArc();
 
 	//Grep用プログレスバー初期化
 	SttPrgBar = new SttProgressBar(GrepStatusBar, 1);
@@ -8368,7 +8370,8 @@ void __fastcall TNyanFiForm::SetDirCaption(int tag)
 	UnicodeString pnam;
 	//アーカイブ
 	if (lst_stt->is_Arc) {
-		pnam = CurPath[tag] + lst_stt->arc_DspPath;
+		const RemoteArcInfo *ra = FindRemoteArc(tag);
+		pnam = (ra? ra->Caption : CurPath[tag]) + lst_stt->arc_DspPath;
 	}
 	//代替データストリーム
 	else if (lst_stt->is_ADS) {
@@ -25583,13 +25586,17 @@ void __fastcall TNyanFiForm::OpenStandardActionExecute(TObject *Sender)
 				if (is_Viewable(cfp) || test_IcoExt(cfp->f_ext)) {
 					if (!ExeCmdAction(ImageViewerAction)) ActionAbort();
 				}
-				else if (test_FileExt(cfp->f_ext, FEXT_EXECUTE) || is_AvailableArc(cfp->n_name)) {
+				else if (is_AvailableArc(cfp->n_name)) {
+					OpenRemoteArc(cfp);
+				}
+				else if (test_FileExt(cfp->f_ext, FEXT_EXECUTE)) {
 					Abort();
 				}
 				else if (!ExeCmdAction(TextViewerAction)) {
 					ActionAbort();
 				}
-				if (DownAfterOpenStd) CursorDownAction->Execute();	//実行後、下に移動
+				//書庫を開いた場合は移動しない
+				if (DownAfterOpenStd && CurStt->is_FTP) CursorDownAction->Execute();
 			}
 		}
 		//----------------------------------
@@ -29986,7 +29993,11 @@ void __fastcall TNyanFiForm::ToParentActionExecute(TObject *Sender)
 				ChangeArcFileListEx(CurStt->arc_Name, CurStt->arc_SubPath, CurListTag, last_dir);
 			}
 			else {
-				RecoverFileList();	//仮想ディレクトリから抜ける
+				const RemoteArcInfo *ra = FindRemoteArc(CurListTag);
+				if (ra)
+					LeaveRemoteArc(RemoteArcInfo(*ra));	//サーバーの一覧に戻る
+				else
+					RecoverFileList();	//仮想ディレクトリから抜ける
 			}
 		}
 		//FTP
@@ -42208,6 +42219,122 @@ void __fastcall TNyanFiForm::AskRemoteEditFailed()
 	}
 	__finally {
 		RmtEditAsking = false;
+	}
+}
+//---------------------------------------------------------------------------
+//サーバーから取得した書庫の置き場所。他の一時ディレクトリは接続や書庫の出入りで消される
+UnicodeString TNyanFiForm::RemoteArcRoot()
+{
+	const UnicodeString tmp = ExtractFileDir(ExcludeTrailingPathDelimiter(RemoteEditor::RootDir()));
+	return IncludeTrailingPathDelimiter(tmp) + L"NyanFiRemoteArc\\";
+}
+//---------------------------------------------------------------------------
+//以前の起動で残ったものを削除 (他の NyanFi で使用中のものを避けるため、1 日以上前のもの)
+void TNyanFiForm::CleanupRemoteArc()
+{
+	const UnicodeString root = RemoteArcRoot();
+	TSearchRec sr;
+	if (FindFirst(root + L"*", faAnyFile, sr)!=0) return;
+	do {
+		if (!(sr.Attr & faDirectory) || sr.Name==L"." || sr.Name==L"..") continue;
+		if ((double)(Now() - sr.TimeStamp)<1) continue;
+		auto f_lst = std::make_unique<TStringList>();
+		get_files(root + sr.Name, L"*.*", f_lst.get(), true);
+		for (int i=0; i<f_lst->Count; i++) {
+			if (set_FileWritable(f_lst->Strings[i])) delete_File(f_lst->Strings[i]);
+		}
+		delete_Dirs(root + sr.Name);
+	} while (FindNext(sr)==0);
+	FindClose(sr);
+}
+//---------------------------------------------------------------------------
+//表示中の仮想ディレクトリがサーバーから取得した書庫なら、その情報を返す
+const TNyanFiForm::RemoteArcInfo* __fastcall TNyanFiForm::FindRemoteArc(int tag)
+{
+	flist_stt *lst_stt = &ListStt[tag];
+	if (!lst_stt->is_Arc || RmtArcs.empty()) return nullptr;
+	//多重アーカイブの場合は、一番外側の書庫で調べる
+	const int n = lst_stt->arc_RetList->Count;
+	const UnicodeString root = (n>0)? get_pre_tab(lst_stt->arc_RetList->Strings[n - 1]) : lst_stt->arc_Name;
+	for (const auto &ra : RmtArcs) if (SameText(ra.File, root)) return &ra;
+	return nullptr;
+}
+//---------------------------------------------------------------------------
+//サーバー上の書庫を取得して、ローカルの書庫と同じように開く
+//！失敗したら EAbort 例外
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::OpenRemoteArc(file_rec *fp)
+{
+	//接続を残せない場合は開かない (一覧を離れると切断されるため)
+	if (!RemoteOwner) UserAbort(USTR_CantOperate);
+
+	RemoteArcInfo ra;
+	ra.Name    = fp->n_name;
+	ra.ConnId  = RemoteConnId;
+	ra.Caption.sprintf(L"[接続-%d] %s%s", RemoteNo, get_csv_item(FTPHostItem, 0).c_str(),
+		yen_to_slash(CurFTPPath).c_str());
+
+	CancelWork = false;
+	const UnicodeString tmp = DownloadFtpCore(fp);
+	if (CancelWork) SkipAbort();
+	if (tmp.IsEmpty() || !file_exists(tmp)) TextAbort(L"ダウンロードできません。");
+
+	const UnicodeString dnam = RemoteArcRoot()
+		+ IntToStr((int)::GetCurrentProcessId()) + L"_" + IntToStr(++RmtArcSerial);
+	ra.File = IncludeTrailingPathDelimiter(dnam) + ra.Name;
+	if (!create_ForceDirs(dnam) || !move_File(tmp, ra.File)) UserAbort(USTR_CantMakeTmpDir);
+	if (ra.File.Length()>=MAX_PATH) SysErrAbort(ERROR_BUFFER_OVERFLOW);
+
+	const int tag = CurListTag;
+	RecoverFileList(tag);	//接続はタブに残る
+	if (ListStt[tag].is_FTP) Abort();
+
+	RmtArcs.push_back(ra);
+	CurStt->arc_Name	= ra.File;
+	CurStt->arc_SubPath = EmptyStr;
+	CurStt->arc_DspPath = IncludeTrailingPathDelimiter(ra.Name);
+	bool ok = false;
+	if (!UpdateTempArcList(tag).IsEmpty()) {
+		CurStt->last_fl_idx = FileListBox[tag]->ItemIndex;
+		SelMaskList[tag]->Clear();
+		ok = ChangeArcFileListEx(CurStt->arc_Name, CurStt->arc_SubPath, tag);
+	}
+	if (!ok) {
+		CurStt->last_fl_idx = -1;
+		InhReload++;
+		CurStt->is_Arc = true;	//戻る処理のため
+		LeaveRemoteArc(ra);
+		UserAbort(USTR_ArcNotOpen);
+	}
+	//イベント: 仮想ディレクトリを開いた直後
+	ExeEventCommand(OnArcOpend);
+}
+//---------------------------------------------------------------------------
+//サーバーから取得した書庫を閉じて、サーバーの一覧に戻る
+void __fastcall TNyanFiForm::LeaveRemoteArc(const RemoteArcInfo &info)
+{
+	RecoverFileList();
+
+	for (auto it=RmtArcs.begin(); it!=RmtArcs.end(); ) {
+		if (SameText(it->File, info.File)) it = RmtArcs.erase(it); else ++it;
+	}
+	delete_File(info.File);
+	::RemoveDirectoryW(ExtractFileDir(info.File).c_str());
+
+	tab_info *tp = get_TabInfo(TabControl1->TabIndex);
+	if (!tp || !tp->remote || tp->remote->conn_id!=info.ConnId) return;
+	ShowHiddenRemote();
+	if (!ListStt[CurListTag].is_FTP) return;
+
+	//カーソルを元の書庫に置く
+	TStringList *lst = GetCurList();
+	for (int i=0; lst && i<lst->Count; i++) {
+		file_rec *fp = (file_rec*)lst->Objects[i];
+		if (!fp->is_dir && SameStr(fp->n_name, info.Name)) {
+			ListBoxSetIndex(FileListBox[CurListTag], i);
+			SetFileInf();
+			break;
+		}
 	}
 }
 //---------------------------------------------------------------------------
