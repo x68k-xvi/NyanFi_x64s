@@ -45,7 +45,9 @@ public:
 __fastcall TSelDriveDlg::TSelDriveDlg(TComponent* Owner)
 	: TForm(Owner),
 	  MaxUsedTextWidth(0),
-	  MaxFreeTextWidth(0)
+	  MaxFreeTextWidth(0),
+	  RemoteRow(-1),
+	  ToRemote(false)
 {
 }
 //---------------------------------------------------------------------------
@@ -58,6 +60,7 @@ void __fastcall TSelDriveDlg::FormCreate(TObject *Sender)
 void __fastcall TSelDriveDlg::FormShow(TObject *Sender)
 {
 	ApplyDialogFont(this);
+	ToRemote = false;
 	IniFile->LoadPosInfo(this, DialogCenter);
 	OptPanel->Visible	= IniFile->ReadBoolGen(L"DriveDlgShowOpt",	true);
 	BlankPanel->Visible = !OptPanel->Visible;
@@ -149,6 +152,7 @@ void __fastcall TSelDriveDlg::SetOptBtn()
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TSelDriveDlg::getCurDrvStr(const _TCHAR *suf)
 {
+	if (DriveGrid->Row==RemoteRow) return EmptyStr;	//ドライブではない
 	UnicodeString dstr = DriveGrid->Cells[0][DriveGrid->Row];
 	if (!dstr.IsEmpty() && suf) dstr.cat_sprintf(L"%s", suf);
 	return dstr;
@@ -222,6 +226,17 @@ void __fastcall TSelDriveDlg::UpdateDriveList()
 		clear_GridRow(gp, 0);
 	}
 
+	//ドライブの下に、このタブに残している接続を表示
+	RemoteRow = -1;
+	const UnicodeString rmt_cap = NyanFiForm->HiddenRemoteCaption();
+	if (!rmt_cap.IsEmpty()) {
+		RemoteRow = VisibleDriveList.empty()? 0 : gp->RowCount;
+		gp->RowCount = RemoteRow + 1;
+		clear_GridRow(gp, RemoteRow);
+		gp->Cells[0][RemoteRow] = L"1";
+		gp->Cells[1][RemoteRow] = rmt_cap;
+	}
+
 	GridScrPanel->UpdateKnob();
 
 	gp->SetFocus();
@@ -261,11 +276,16 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 		drive_info *dp = (ARow>=0 && ARow<(int)VisibleDriveList.size())? VisibleDriveList[ARow] : nullptr;
 
 		cv->Font->Style = (ACol==0)? (cv->Font->Style << fsBold) : (cv->Font->Style >> fsBold);
-		TColor fcol = gp->Cells[3][ARow].IsEmpty()? AdjustColor(get_ListFgCol(), ADJCOL_FGLIST) :
+		TColor fcol = (gp->Cells[3][ARow].IsEmpty() && ARow!=RemoteRow)? AdjustColor(get_ListFgCol(), ADJCOL_FGLIST) :
 								is_SelFgCol(State)? col_fgSelItem : col_None;
 
+		//残している接続
+		if (ACol==1 && ARow==RemoteRow) {
+			cv->Font->Color = (fcol==col_None)? get_ListFgCol() : fcol;
+			cv->TextRect(rc, xp, yp, gp->Cells[1][ARow]);
+		}
 		//ボリューム/パス
-		if (ACol==1) {
+		else if (ACol==1) {
 			if (dp) {
 				//アイコン
 				if (ShowIconCheckBox->Checked) {
@@ -383,6 +403,14 @@ void __fastcall TSelDriveDlg::DriveGridDrawCell(TObject *Sender, System::LongInt
 void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
+
+	//残している接続
+	if (RemoteRow>=0 && ((equal_ENTER(KeyStr) && DriveGrid->Row==RemoteRow) || SameStr(KeyStr, L"1"))) {
+		ToRemote = true;
+		Key = 0;
+		Close();
+		return;
+	}
 
 	UnicodeString dstr;
 	if (equal_ENTER(KeyStr)) {

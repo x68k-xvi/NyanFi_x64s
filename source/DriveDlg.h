@@ -92,6 +92,7 @@ private:	// ユーザー宣言
 	std::vector<drive_info *> VisibleDriveList;
 	int MaxUsedTextWidth;
 	int MaxFreeTextWidth;
+	int RemoteRow;		//残している接続の行 (なければ -1)
 
 	void __fastcall WmMenuChar(TMessage &msg)
 	{
@@ -105,6 +106,7 @@ private:	// ユーザー宣言
 
 public:		// ユーザー宣言
 	std::unique_ptr<UsrScrollPanel> GridScrPanel;	//!< シンプルスクロールバー
+	bool ToRemote;		//!< 接続の項目が選ばれた
 
 	__fastcall TSelDriveDlg(TComponent* Owner);
 	void __fastcall UpdateDriveList();

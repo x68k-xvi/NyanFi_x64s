@@ -1186,6 +1186,7 @@ void __fastcall TNyanFiForm::FormClose(TObject *Sender, TCloseAction &Action)
 				if (tp && tp->remote) CloseTabSession(tp);
 			}
 		}
+		RemoteOwner = nullptr;	//以降の一覧の復帰では、接続を残さない
 		if (IdFTP1 && IdFTP1->Connected()) IdFTP1->Disconnect();
 		DisconnectSftp();
 	}
@@ -7752,8 +7753,19 @@ bool __fastcall TNyanFiForm::PopupDriveMenu(
 		}
 		if (cnt==0) return false;
 
+		//このタブに残している接続
+		TMenuItem *mp;
+		const UnicodeString rmt_cap = HiddenRemoteCaption();
+		if (!rmt_cap.IsEmpty()) {
+			mp = new TMenuItem(pPop);
+			mp->Caption    = L"&1:" + rmt_cap;
+			mp->OnDrawItem = PopSelectItemDrawItem;
+			mp->OnClick    = PopSelectItemClick;
+			mp->Tag 	   = REMOTE_BASE;
+			pPop->Items->Add(mp);
+		}
 		//セパレータ
-		TMenuItem *mp = new TMenuItem(pPop);
+		mp = new TMenuItem(pPop);
 		mp->Caption    = L"-";
 		mp->OnDrawItem = PopSelectItemDrawItem;
 		pPop->Items->Add(mp);
@@ -7960,6 +7972,10 @@ void __fastcall TNyanFiForm::PopSelectItemDrawItem(TObject *Sender, TCanvas *ACa
 				::DrawIconEx(ACanvas->Handle, xp, yp + 1, ip->Handle, SCALED_THIS(16), SCALED_THIS(16), 0, NULL, DI_NORMAL);
 			xp += SCALED_THIS(24);
 		}
+		//接続項目はドライブと桁を揃える
+		else if (mp->Tag==REMOTE_BASE) {
+			xp += SCALED_THIS(24);
+		}
 		//タブアイコン
 		else if (TabList && mp->Tag>=FL_TAB_BASE && mp->Tag<TAGNAM_BASE) {
 			int idx = mp->Tag - FL_TAB_BASE;
@@ -8021,8 +8037,12 @@ void __fastcall TNyanFiForm::PopSelectItemClick(TObject *Sender)
 	ActionOk = true;
 	ActionErrMsg = EmptyStr;
 
+	//残している接続
+	if (item_tag==REMOTE_BASE) {
+		ShowHiddenRemote();
+	}
 	//タブ
-	if (item_tag>=FL_TAB_BASE && item_tag<TAGNAM_BASE) {
+	else if (item_tag>=FL_TAB_BASE && item_tag<TAGNAM_BASE) {
 		const int idx = item_tag - FL_TAB_BASE;
 		if (TabControl1 && TabControl1->Tabs && idx>=0 && idx<TabControl1->Tabs->Count &&
 			idx!=TabControl1->TabIndex && !RemoteTabLocked()) {
@@ -11163,6 +11183,10 @@ void __fastcall TNyanFiForm::RecoverFileList(
 		//結果リストから抜ける
 		else if (lst_stt->is_Find) {
 			ClearTempArcList(tag);
+		}
+		//FTP: ローカルへ移るだけなら、接続はタブに残す
+		else if (lst_stt->is_FTP && RemoteOwner && !FTPConnecting && !FTPDisconnectPending && !FTPRecoveryPending) {
+			DetachRemoteSession(tag, true);
 		}
 		//FTP切断
 		else if (lst_stt->is_FTP) {
@@ -18944,6 +18968,7 @@ void __fastcall TNyanFiForm::DriveListActionExecute(TObject *Sender)
 	else {
 		if (!SelDriveDlg) SelDriveDlg = new TSelDriveDlg(this);	//初回に動的作成
 		SelDriveDlg->ShowModal();
+		if (SelDriveDlg->ToRemote) ShowHiddenRemote();
 	}
 }
 
@@ -40196,7 +40221,7 @@ void __fastcall TNyanFiForm::TabControl1Change(TObject *Sender)
 		}
 		InhDirHist = org_inh_dir_hist;
 		SetCurTab(true);
-		RestoreRemoteSession(tp);
+		if (tp->remote && !tp->remote->hidden) RestoreRemoteSession(tp);
 
 		//ファイルリストの選択状態を復元
 		if (tp) {
@@ -40387,11 +40412,15 @@ void __fastcall TNyanFiForm::TabCtrlWindowProc(TMessage &msg)
 				UnicodeString tit = get_tkn(tp->Tabs->Strings[idx], L'|');
 				if (tp->TabWidth>0) {
 					//接続している側は、ローカルのフォルダ名の代わりに接続名を表示する
-					const UnicodeString l_rmt = RemoteTabLabel(idx, 0);
-					const UnicodeString r_rmt = RemoteTabLabel(idx, 1);
+					//ローカルへ移って接続だけ残っている側は「フォルダ名 (接続-N)」
+					bool l_hide, r_hide;
+					const UnicodeString l_rmt = RemoteTabLabel(idx, 0, l_hide);
+					const UnicodeString r_rmt = RemoteTabLabel(idx, 1, r_hide);
 					const UnicodeString rmt = l_rmt.IsEmpty()? r_rmt : l_rmt;
-					const UnicodeString l_nam = l_rmt.IsEmpty()? get_DirNwlName(itm_buf[0]) : l_rmt;
-					const UnicodeString r_nam = r_rmt.IsEmpty()? get_DirNwlName(itm_buf[1]) : r_rmt;
+					UnicodeString l_nam = get_DirNwlName(itm_buf[0]);
+					UnicodeString r_nam = get_DirNwlName(itm_buf[1]);
+					if (!l_rmt.IsEmpty()) l_nam = l_hide? l_nam + L" (" + l_rmt + L")" : l_rmt;
+					if (!r_rmt.IsEmpty()) r_nam = r_hide? r_nam + L" (" + r_rmt + L")" : r_rmt;
 					if (!itm_buf[2].IsEmpty()) {
 						tit = itm_buf[2];
 						if (!rmt.IsEmpty()) tit.cat_sprintf(L" (%s)", rmt.c_str());
@@ -40399,7 +40428,7 @@ void __fastcall TNyanFiForm::TabCtrlWindowProc(TMessage &msg)
 					else if (cv->TextWidth(l_nam) < (tp->TabWidth*2/3))
 						tit.sprintf(L"%s | %s", l_nam.c_str(), r_nam.c_str());
 					else if (!rmt.IsEmpty())
-						tit = rmt;
+						tit = (l_hide || r_hide)? L"(" + rmt + L") " + get_DirNwlName(itm_buf[0]) : rmt;
 					tit = minimize_str(tit, cv, wW, true);
 				}
 
@@ -41241,6 +41270,7 @@ void __fastcall TNyanFiForm::RecycleFTP()
 //監視エラー後の復旧。通信処理が終わるまで、再生成と画面の復帰を保留する。
 void __fastcall TNyanFiForm::RecoverFTPAfterError()
 {
+	RemoteOwner = nullptr;
 	FTPRecoveryPending = true;
 	if (FTPBusy || FTPConnecting || CurWorking) return;
 	const bool org_inh_check = InhFTPCheck;
@@ -41534,13 +41564,18 @@ int __fastcall TNyanFiForm::NewRemoteNo()
 //---------------------------------------------------------------------------
 //タブに表示する接続名 (接続していない側は空文字列)
 //---------------------------------------------------------------------------
-UnicodeString __fastcall TNyanFiForm::RemoteTabLabel(int idx, int side)
+UnicodeString __fastcall TNyanFiForm::RemoteTabLabel(int idx, int side,
+	bool &hidden)	//[o] ローカルを表示していて、接続だけ残っている
 {
+	hidden = false;
 	tab_info *tp = get_TabInfo(idx);
 	if (!tp) return EmptyStr;
 	int no = 0;
 	if (tp->remote) {
-		if (tp->remote->tag==side) no = tp->remote->no;
+		if (tp->remote->tag==side) {
+			no = tp->remote->no;
+			hidden = tp->remote->hidden;
+		}
 	}
 	else if (tp==RemoteOwner && ListStt[side].is_FTP) no = RemoteNo;
 	return (no>0)? L"接続-" + IntToStr(no) : UnicodeString();
@@ -41553,22 +41588,16 @@ bool __fastcall TNyanFiForm::RemoteTabLocked()
 	return FTPBusy || FTPConnecting || FTPDisconnectPending || FTPRecoveryPending;
 }
 //---------------------------------------------------------------------------
-//表示中の接続を、切らずに持ち主のタブへ預けてローカル表示に戻す
+//表示中の接続を、切らずに持ち主のタブへ預ける (画面の一覧は呼び出し側で戻す)
 //---------------------------------------------------------------------------
-void __fastcall TNyanFiForm::ParkRemoteSession()
+void __fastcall TNyanFiForm::DetachRemoteSession(int tag, bool hidden)
 {
 	if (!RemoteOwner) return;
-	const int tag = ListStt[0].is_FTP? 0 : ListStt[1].is_FTP? 1 : -1;
-	if (tag==-1) {
-		RemoteOwner = nullptr;
-		return;
-	}
-	//タブ固定の側は切り替えに追従しないので、そのまま表示する
-	if (ListStt[tag].is_TabFixed) return;
-
 	RemoteSession *rs = new RemoteSession();
 	rs->tag 	   = tag;
 	rs->no		   = RemoteNo;
+	rs->hidden	   = hidden;
+	rs->sync_lr    = SyncLR;
 	rs->ftp 	   = IdFTP1;
 	rs->ssl 	   = IdSSLIOHandlerSocketOpenSSL1;
 	rs->sftp	   = Sftp;
@@ -41594,14 +41623,64 @@ void __fastcall TNyanFiForm::ParkRemoteSession()
 	RemoteOwner = nullptr;
 	CloseTabSession(owner);		//念のため、古いものが残っていれば閉じる
 	owner->remote = rs;
+	RecycleFTP();				//空いたメンバーに未接続のクライアントを用意する
 
 	PathMask[tag] = FTPRstMask;
-	RecoverFileList(tag);			//接続は預けたので、ローカルの一覧に戻るだけ
-	RecycleFTP();					//空いたメンバーに未接続のクライアントを用意する
-
+	//ローカルへ移る場合は、接続時に変えた階層同期を戻す
+	if (hidden && !FTPRstCmd.IsEmpty()) {
+		SyncLR = EndsText(L"ON", FTPRstCmd);
+		SetDirRelation();
+	}
 	FTPHostIndex = -1;
 	FTPHostItem = CurFTPPath = TopFTPPath = FTPRstMask = FTPRstCmd = EmptyStr;
 	FTPhasCHMOD = false;
+}
+//---------------------------------------------------------------------------
+//タブの切り替えで、表示中の接続を預けてローカル表示に戻す
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ParkRemoteSession()
+{
+	if (!RemoteOwner) return;
+	const int tag = ListStt[0].is_FTP? 0 : ListStt[1].is_FTP? 1 : -1;
+	if (tag==-1) {
+		RemoteOwner = nullptr;
+		return;
+	}
+	//タブ固定の側は切り替えに追従しないので、そのまま表示する
+	if (ListStt[tag].is_TabFixed) return;
+
+	DetachRemoteSession(tag, false);
+	RecoverFileList(tag);		//接続は預けたので、ローカルの一覧に戻るだけ
+}
+//---------------------------------------------------------------------------
+//このタブに残している接続の表示名
+//---------------------------------------------------------------------------
+UnicodeString __fastcall TNyanFiForm::HiddenRemoteCaption()
+{
+	tab_info *tp = TabControl1? get_TabInfo(TabControl1->TabIndex) : nullptr;
+	if (!tp || !tp->remote || !tp->remote->hidden) return EmptyStr;
+	if (ListStt[0].is_FTP || ListStt[1].is_FTP) return EmptyStr;
+	return UnicodeString().sprintf(L"接続-%d  %s", tp->remote->no, get_csv_item(tp->remote->host_item, 0).c_str());
+}
+//---------------------------------------------------------------------------
+//残している接続を、カレント側に表示する
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ShowHiddenRemote()
+{
+	if (RemoteTabLocked() || HiddenRemoteCaption().IsEmpty()) return;
+	tab_info *tp = get_TabInfo(TabControl1->TabIndex);
+	RemoteSession *rs = tp->remote;
+	rs->hidden = false;
+	if (rs->tag!=CurListTag) {
+		rs->tag 	 = CurListTag;
+		rs->rst_mask = PathMask[CurListTag];
+	}
+	const bool sync = rs->sync_lr;
+	RestoreRemoteSession(tp);
+	if (ListStt[CurListTag].is_FTP) {
+		SyncLR = sync;
+		SetDirRelation();
+	}
 }
 //---------------------------------------------------------------------------
 //タブに預けた接続を画面に戻す。切れていれば再接続する
@@ -42326,6 +42405,20 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			bool ipv6;
 			ParseFTPAddress(itm_buf[1], host, port_no, ipv6);
 
+			//このタブに残している接続は、確認してから切る
+			if (!HiddenRemoteCaption().IsEmpty()) {
+				if (!msgbox_Y_N(L"このタブには次の接続が残っています。切断して接続し直しますか?\n\n" + HiddenRemoteCaption()))
+					SkipAbort();
+				CloseTabSession(get_TabInfo(TabControl1->TabIndex));
+				//切断時のディレクトリが保存された場合に備えて読み直す
+				auto lst = std::make_unique<TStringList>();
+				IniFile->LoadListItems(L"FtpHostList", lst.get(), 20, false);
+				if (host_index>=0 && host_index<lst->Count) {
+					host_item = lst->Strings[host_index];
+					itm_buf = get_csv_array(host_item, 7 + 2, true);
+				}
+			}
+
 			//接続先への到達可否は、実際のFTP接続結果で判断する。
 			InhFTPCheck = true;
 			cursor_HourGlass();
@@ -42463,6 +42556,12 @@ void __fastcall TNyanFiForm::FTPDisconnectActionExecute(TObject *Sender)
 	if (FTPBusy) { FTPDisconnectPending = true; return; }
 	if (FTPConnecting) return;
 	FTPDisconnectPending = false;
+	if (!HiddenRemoteCaption().IsEmpty()) {
+		CloseTabSession(get_TabInfo(TabControl1->TabIndex));
+		AddLog(L"FTP切断", true);
+		TabControl1->Invalidate();
+		return;
+	}
 	const bool org_inh_check = InhFTPCheck;
 	InhFTPCheck = true;
 	try {
@@ -42478,7 +42577,8 @@ void __fastcall TNyanFiForm::FTPDisconnectActionUpdate(TObject *Sender)
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = (ScrMode==SCMD_FLIST);
 	try {
-		ap->Enabled = ap->Visible && !FTPConnecting && !FTPBusy && RemoteConnected();
+		ap->Enabled = ap->Visible && !FTPConnecting && !FTPBusy
+			&& (RemoteConnected() || !HiddenRemoteCaption().IsEmpty());
 	}
 	catch (...) {
 		ap->Enabled = false;

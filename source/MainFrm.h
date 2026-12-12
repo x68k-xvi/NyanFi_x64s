@@ -85,6 +85,7 @@
 #define TAGNAM_BASE		3000
 #define TRYNYN_BASE		3500
 #define OTHERS_BASE		5000
+#define REMOTE_BASE		5100	//ドライブメニューの接続項目
 
 //---------------------------------------------------------------------------
 #define IS_FullScr()			(BorderStyle==bsNone)		//!< 全画面表示か？
@@ -105,6 +106,8 @@ struct RemoteSession {
 	bool try_mod_time = true;
 	int  tag = 0;						//表示していた側
 	int  no = 0;						//タブに表示する接続番号
+	bool hidden = false;				//タブ内でローカルへ移ったまま (一覧から選んで戻る)
+	bool sync_lr = false;				//ローカルへ移る前の階層同期
 	DWORD last_work = 0;				//最後に通信した時刻
 };
 
@@ -2689,7 +2692,8 @@ private:	// ユーザー宣言
 	tab_info *RemoteOwner;				//表示中の接続を持つタブ
 	int RemoteNo;						//表示中の接続の番号
 	int __fastcall NewRemoteNo();
-	UnicodeString __fastcall RemoteTabLabel(int idx, int side);
+	UnicodeString __fastcall RemoteTabLabel(int idx, int side, bool &hidden);
+	void __fastcall DetachRemoteSession(int tag, bool hidden);
 	void __fastcall OpenRemote(const UnicodeString &host_item);
 	bool __fastcall RemoteTabLocked();
 	void __fastcall ParkRemoteSession();
@@ -2765,6 +2769,10 @@ public:		// ユーザー宣言
 	int useFontSize;							//!< ファイルリストの通常フォントサイズ
 
 	__fastcall TNyanFiForm(TComponent* Owner);
+
+	//このタブに残している接続 (なければ空文字列) と、その表示への切り替え
+	UnicodeString __fastcall HiddenRemoteCaption();
+	void __fastcall ShowHiddenRemote();
 
 	bool __fastcall CheckUncPath(UnicodeString pnam, unsigned int *err_code = nullptr);
 	bool __fastcall CheckPath(UnicodeString dnam);
