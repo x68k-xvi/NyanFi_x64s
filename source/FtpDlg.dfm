@@ -50,7 +50,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Width = 57
           Height = 15
           Alignment = taRightJustify
-          Caption = 'SSL'#26263#21495#21270
+          Caption = #25509#32154#26041#24335
         end
         object AddMenuBtn: TButton
           Left = 9
@@ -59,7 +59,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 24
           Action = AddHostAction
           Anchors = [akLeft, akBottom]
-          TabOrder = 13
+          TabOrder = 15
         end
         object AnonyCheckBox: TCheckBox
           Left = 505
@@ -79,7 +79,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Cancel = True
           Caption = #12461#12515#12531#12475#12523
           ModalResult = 2
-          TabOrder = 19
+          TabOrder = 21
         end
         object ChgMenuBtn: TButton
           Left = 73
@@ -88,7 +88,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 24
           Action = ChgHostAction
           Anchors = [akLeft, akBottom]
-          TabOrder = 14
+          TabOrder = 16
         end
         object ConnectBtn: TButton
           Left = 418
@@ -99,7 +99,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Anchors = [akLeft, akBottom]
           Default = True
           ModalResult = 1
-          TabOrder = 18
+          TabOrder = 20
         end
         object DelMenuBtn: TButton
           Left = 137
@@ -108,7 +108,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 24
           Action = UserModule.DelListItemAction
           Anchors = [akLeft, akBottom]
-          TabOrder = 15
+          TabOrder = 17
         end
         object DowButton: TButton
           Left = 235
@@ -117,7 +117,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 24
           Action = UserModule.DownListItemAction
           Anchors = [akLeft, akBottom]
-          TabOrder = 17
+          TabOrder = 19
         end
         object HostAddrEdit: TLabeledEdit
           Left = 264
@@ -227,7 +227,7 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 24
           Action = UserModule.UpListItemAction
           Anchors = [akLeft, akBottom]
-          TabOrder = 16
+          TabOrder = 18
         end
         object SSLComboBox: TComboBox
           Left = 456
@@ -236,6 +236,32 @@ object FtpConnectDlg: TFtpConnectDlg
           Height = 23
           Style = csDropDownList
           TabOrder = 7
+          OnChange = SSLComboBoxChange
+        end
+        object KeyFileEdit: TLabeledEdit
+          Left = 264
+          Top = 302
+          Width = 296
+          Height = 23
+          Hint = 'SFTP'#12391#37749#35469#35388#12434#20351#12358#22580#21512#12395#25351#23450
+          Anchors = [akLeft, akTop, akRight]
+          EditLabel.Width = 36
+          EditLabel.Height = 23
+          EditLabel.Caption = #31192#23494#37749
+          LabelPosition = lpLeft
+          TabOrder = 13
+          Text = ''
+        end
+        object RefKeyBtn: TButton
+          Left = 562
+          Top = 303
+          Width = 36
+          Height = 22
+          Hint = #21442#29031
+          Anchors = [akTop, akRight]
+          Caption = '...'
+          TabOrder = 14
+          OnClick = RefKeyBtnClick
         end
         object HostNameEdit: TLabeledEdit
           Left = 264

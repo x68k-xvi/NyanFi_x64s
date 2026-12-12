@@ -69,6 +69,7 @@
 #include "usr_scrpanel.h"
 #include "usr_spbar.h"
 #include "usr_hintwin.h"
+#include "usr_sftp.h"
 #include "Global.h"
 #include "task_thread.h"
 #include "grep_thread.h"
@@ -2013,6 +2014,7 @@ private:	// ユーザー宣言
 	TIdFTP *IdFTP1;
 	TIdAntiFreeze *IdAntiFreeze1;
 	TIdSSLIOHandlerSocketOpenSSL *IdSSLIOHandlerSocketOpenSSL1;
+	SftpClient *Sftp;					//SFTP で接続している場合のみ生成
 	__int64 FTPMaxCount;
 	bool FTPBusy;						//FTP通信処理中（再入・監視を抑止）
 	bool FTPDisconnectPending;			//通信終了後に切断する
@@ -2665,6 +2667,12 @@ private:	// ユーザー宣言
 	}
 
 	void __fastcall RecycleFTP();
+	bool __fastcall RemoteConnected();
+	void __fastcall DisconnectSftp();
+	void __fastcall ConnectSftp(const UnicodeString &host, int port, bool ipv6,
+		const UnicodeString &user, const UnicodeString &password, const UnicodeString &keyfile);
+	void __fastcall VerifySftpHostKey(const UnicodeString &host, int port);
+	void __fastcall AddSftpFileList(int tag, TStringList *lst);
 	void __fastcall RecoverFTPAfterError();
 	void __fastcall DisconnectFTP();
 	void __fastcall set_CurFTPPath();

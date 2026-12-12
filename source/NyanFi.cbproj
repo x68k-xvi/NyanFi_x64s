@@ -761,6 +761,9 @@
         <CppCompile Include="usr_scrpanel.cpp">
             <BuildOrder>93</BuildOrder>
         </CppCompile>
+        <CppCompile Include="usr_sftp.cpp">
+            <BuildOrder>133</BuildOrder>
+        </CppCompile>
         <CppCompile Include="usr_shell.cpp">
             <BuildOrder>114</BuildOrder>
         </CppCompile>

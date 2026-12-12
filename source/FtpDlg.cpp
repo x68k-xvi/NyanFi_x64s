@@ -26,7 +26,8 @@ void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 	set_ComboBoxText(SSLComboBox,
 		L"暗号化しない\n"
 		L"Explicit TLS\n"
-		L"Implicit TLS\n");
+		L"Implicit TLS\n"
+		L"SFTP (SSH)\n");
 
 	UnicodeString hntstr  = LoadUsrMsg(USTR_HintSndID);
 	SndConnectEdit->Hint  = hntstr;
@@ -58,6 +59,7 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	PassWdEdit->Text	   = EmptyStr;
 	HostDirEdit->Text	   = EmptyStr;
 	LocalDirEdit->Text	   = EmptyStr;
+	KeyFileEdit->Text	   = EmptyStr;
 
 	PasvCheckBox->Checked  = true;
 	AnonyCheckBox->Checked = false;
@@ -85,6 +87,7 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	PageControl1->ActivePage = HostSheet;
 	HostListBox->SetFocus();
 	HostListBoxClick(HostListBox);
+	SSLComboBoxChange(SSLComboBox);
 }
 
 //---------------------------------------------------------------------------
@@ -147,7 +150,7 @@ void __fastcall TFtpConnectDlg::HostListBoxClick(TObject *Sender)
 	if (lp->ItemIndex==-1) lp->ItemIndex = 0;
 	int idx = lp->ItemIndex;
 	UnicodeString lbuf = lp->Items->Strings[idx];
-	TStringDynArray itm_buf = get_csv_array(lbuf, 7, true);
+	TStringDynArray itm_buf = get_csv_array(lbuf, 8, true);
 	HostNameEdit->Text = itm_buf[0];
 	HostAddrEdit->Text = itm_buf[1];
 	UserIdEdit->Text   = itm_buf[2];
@@ -155,11 +158,34 @@ void __fastcall TFtpConnectDlg::HostListBoxClick(TObject *Sender)
 	HostDirEdit->Text  = itm_buf[4];
 	LocalDirEdit->Text = itm_buf[5];
 
-	SSLComboBox->ItemIndex   = ContainsText(itm_buf[6], L"EXPLICIT")? 1 : ContainsText(itm_buf[6], L"IMPLICIT")? 2 : 0;
+	KeyFileEdit->Text  = itm_buf[7];
+
+	SSLComboBox->ItemIndex   = ContainsText(itm_buf[6], L"SFTP")? 3 :
+								ContainsText(itm_buf[6], L"EXPLICIT")? 1 : ContainsText(itm_buf[6], L"IMPLICIT")? 2 : 0;
 	LastDirCheckBox->Checked = ContainsText(itm_buf[6], L"LastDir");
 	SyncLRCheckBox->Checked  = ContainsText(itm_buf[6], L"SyncLR");
 	PasvCheckBox->Checked	 = !ContainsText(itm_buf[6], L"PORT");
 	AnonyCheckBox->Checked	 = SameText(UserIdEdit->Text, L"anonymous");
+	SSLComboBoxChange(SSLComboBox);
+}
+//---------------------------------------------------------------------------
+//SFTP で使わない項目と、SFTP だけで使う項目を切り替える
+void __fastcall TFtpConnectDlg::SSLComboBoxChange(TObject *Sender)
+{
+	const bool is_sftp = (SSLComboBox->ItemIndex==3);
+	PasvCheckBox->Enabled = !is_sftp;
+	KeyFileEdit->Enabled  = is_sftp;
+	RefKeyBtn->Enabled	  = is_sftp;
+}
+//---------------------------------------------------------------------------
+//秘密鍵ファイルの選択
+void __fastcall TFtpConnectDlg::RefKeyBtnClick(TObject *Sender)
+{
+	UnicodeString inidir = KeyFileEdit->Text.IsEmpty()?
+		IncludeTrailingPathDelimiter(GetEnvironmentVariable(L"USERPROFILE")) + L".ssh" : ExtractFileDir(KeyFileEdit->Text);
+	UserModule->PrepareOpenDlg(L"秘密鍵ファイルの指定", L"すべてのファイル (*.*)|*.*", NULL, inidir);
+	UnicodeString fnam;
+	if (UserModule->OpenDlgToStr(fnam, true)) KeyFileEdit->Text = fnam;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
@@ -180,13 +206,14 @@ UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
 
 	if		(SSLComboBox->ItemIndex==1) optstr += L"EXPLICIT;";
 	else if (SSLComboBox->ItemIndex==2) optstr += L"IMPLICIT;";
+	else if (SSLComboBox->ItemIndex==3) optstr += L"SFTP;";
 
 	if (LastDirCheckBox->Checked) optstr += L"LastDir;";
 	if (SyncLRCheckBox->Checked)  optstr += L"SyncLR;";
 
 	return make_csv_rec_str({
 			HostNameEdit->Text, HostAddrEdit->Text, UserIdEdit->Text,
-			cipher(PassWdEdit->Text), HostDirEdit->Text, LocalDirEdit->Text, optstr});
+			cipher(PassWdEdit->Text), HostDirEdit->Text, LocalDirEdit->Text, optstr, KeyFileEdit->Text});
 }
 
 //---------------------------------------------------------------------------
@@ -210,7 +237,8 @@ void __fastcall TFtpConnectDlg::HostItemActionUpdate(TObject *Sender)
 {
 	((TAction*)Sender)->Enabled
 		= !HostNameEdit->Text.IsEmpty() && !HostAddrEdit->Text.IsEmpty() &&
-		  !UserIdEdit->Text.IsEmpty() && (AnonyCheckBox->Checked || !PassWdEdit->Text.IsEmpty());
+		  !UserIdEdit->Text.IsEmpty() && (AnonyCheckBox->Checked || !PassWdEdit->Text.IsEmpty() ||
+		   (SSLComboBox->ItemIndex==3 && !KeyFileEdit->Text.IsEmpty()));
 }
 
 //---------------------------------------------------------------------------

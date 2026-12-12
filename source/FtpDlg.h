@@ -35,6 +35,7 @@ __published:	// IDE で管理されるコンポーネント
 	TButton *ConnectBtn;
 	TButton *DowButton;
 	TButton *RefDirBtn;
+	TButton *RefKeyBtn;
 	TButton *RefSndConnectBtn;
 	TButton *RefSndDisconBtn;
 	TButton *RefSndTransferBtn;
@@ -59,6 +60,7 @@ __published:	// IDE で管理されるコンポーネント
 	TLabeledEdit *HostAddrEdit;
 	TLabeledEdit *HostDirEdit;
 	TLabeledEdit *HostNameEdit;
+	TLabeledEdit *KeyFileEdit;
 	TLabeledEdit *LocalDirEdit;
 	TLabeledEdit *PassWdEdit;
 	TLabeledEdit *SndConnectEdit;
@@ -95,6 +97,8 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall HostListBoxDblClick(TObject *Sender);
 	void __fastcall RefSoundBtnClick(TObject *Sender);
 	void __fastcall TestSoundBtnClick(TObject *Sender);
+	void __fastcall SSLComboBoxChange(TObject *Sender);
+	void __fastcall RefKeyBtnClick(TObject *Sender);
 
 private:	// ユーザー宣言
 	std::unique_ptr<TStringList> HostList;

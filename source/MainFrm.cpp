@@ -354,6 +354,7 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	IdFTP1 = NULL;
 	IdAntiFreeze1 = NULL;
 	IdSSLIOHandlerSocketOpenSSL1 = NULL;
+	Sftp = NULL;
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
@@ -1178,6 +1179,7 @@ void __fastcall TNyanFiForm::FormClose(TObject *Sender, TCloseAction &Action)
 
 	try {
 		if (IdFTP1 && IdFTP1->Connected()) IdFTP1->Disconnect();
+		DisconnectSftp();
 	}
 	catch (...) {
 		SetActionAbort(L"FTP切断に失敗しました。");
@@ -1430,6 +1432,8 @@ void __fastcall TNyanFiForm::FormDestroy(TObject *Sender)
 	delete IdFTP1;
 	delete IdAntiFreeze1;
 	delete IdSSLIOHandlerSocketOpenSSL1;
+	delete Sftp;
+	Sftp = NULL;
 	IdFTP1 = NULL;
 	IdAntiFreeze1 = NULL;
 	IdSSLIOHandlerSocketOpenSSL1 = NULL;
@@ -4921,7 +4925,7 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 				//アクションのEnabled更新前でも、保留された切断は取りこぼさない。
 				FTPDisconnectActionExecute(FTPDisconnectAction);
 			}
-			else if (IdFTP1 && IdFTP1->Connected()) {
+			else if (RemoteConnected()) {
 				DWORD ftp_tick = GetTickCount();
 				//自動切断
 				if ((int)(ftp_tick - FTPLastWorkCnt) > FTPDisconTimeout*1000) {
@@ -4933,8 +4937,17 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 					bool noop_ok;
 					{
 						TFTPBusyScope ftp_busy(FTPBusy);
-						IdFTP1->Noop();
-						noop_ok = (IdFTP1->LastCmdResult->NumericCode==200);
+						if (Sftp) {
+							try {
+								Sftp->NoOp();
+								noop_ok = true;
+							}
+							catch (...) { noop_ok = false; }
+						}
+						else {
+							IdFTP1->Noop();
+							noop_ok = (IdFTP1->LastCmdResult->NumericCode==200);
+						}
 					}
 					//NOOP コマンドが失敗したら切断
 					if (!noop_ok) FTPDisconnectAction->Execute();
@@ -6819,7 +6832,7 @@ void __fastcall TNyanFiForm::SetCurStt(int tag, bool redraw)
 	if (UserModule && UserModule->CurPathName!=CurPathName) UserModule->CurPathName = CurPathName;
 
 	try {
-		FTPPathName = (CurStt->is_FTP && IdFTP1 && IdFTP1->Connected())?
+		FTPPathName = (CurStt->is_FTP && RemoteConnected())?
 						yen_to_slash(IdFTP1->Host + CurFTPPath) : EmptyStr;
 	}
 	catch (...) {
@@ -7353,7 +7366,10 @@ void __fastcall TNyanFiForm::CanDlBtnClick(TObject *Sender)
 	CancelWork = true;
 
 	try {
-		if (IdFTP1 && IdFTP1->Connected()) {
+		if (Sftp) {
+			Sftp->Abort();
+		}
+		else if (IdFTP1 && IdFTP1->Connected()) {
 			IdFTP1->Abort();
 			if (Application)
 				Application->ProcessMessages();
@@ -8355,7 +8371,7 @@ void __fastcall TNyanFiForm::SetDirCaption(int tag)
 	else if (lst_stt->is_FTP) {
 		try {
 			pnam = CurFTPPath;
-			if (IdFTP1 && IdFTP1->Connected()) pnam.Insert(IdFTP1->Host, 1);
+			if (RemoteConnected()) pnam.Insert(IdFTP1->Host, 1);
 		}
 		catch (...) {
 			pnam = CurPath[tag];
@@ -10616,7 +10632,7 @@ bool __fastcall TNyanFiForm::ChangeFtpFileList(int tag, UnicodeString dnam, Unic
 
 	try {
 		TFTPBusyScope ftp_busy(FTPBusy);
-		if (!IdFTP1->Connected()) Abort();
+		if (!RemoteConnected()) Abort();
 
 		cursor_HourGlass();
 		lst_stt->is_FTP = true;
@@ -10625,7 +10641,9 @@ bool __fastcall TNyanFiForm::ChangeFtpFileList(int tag, UnicodeString dnam, Unic
 		//ディレクトリの変更
 		dnam = yen_to_slash(dnam);
 		if (!dnam.IsEmpty()) {
-			if (SameStr(dnam, L"..")) IdFTP1->ChangeDirUp(); else IdFTP1->ChangeDir(dnam);
+			if		(Sftp)				 Sftp->ChangeDir(dnam);
+			else if (SameStr(dnam, L"..")) IdFTP1->ChangeDirUp();
+			else						 IdFTP1->ChangeDir(dnam);
 			add_FTPLogMsg();
 		}
 		set_CurFTPPath();
@@ -10649,8 +10667,8 @@ bool __fastcall TNyanFiForm::ChangeFtpFileList(int tag, UnicodeString dnam, Unic
 
 		//一覧の取得
 		try {
-			IdFTP1->List();
-			TIdFTPListItems *items = IdFTP1->DirectoryListing;
+			if (Sftp) AddSftpFileList(tag, lst); else IdFTP1->List();
+			TIdFTPListItems *items = Sftp? nullptr : IdFTP1->DirectoryListing;
 			for (int i=0, count=items? items->Count : 0; i<count; ++i) {
 				TIdFTPListItem *ftpItem = items->Items[i];
 				if (!ftpItem) continue;
@@ -11142,6 +11160,7 @@ void __fastcall TNyanFiForm::RecoverFileList(
 			try {
 				TFTPBusyScope ftp_busy(FTPBusy);
 				if (IdFTP1 && IdFTP1->Connected()) IdFTP1->Disconnect();
+				DisconnectSftp();
 			}
 			catch (...) {
 				SetActionAbort(L"FTP切断に失敗しました。");
@@ -17583,15 +17602,17 @@ void __fastcall TNyanFiForm::CreateDirActionExecute(TObject *Sender)
 			//FTP
 			if (CurStt->is_FTP) {
 				UnicodeString dnam = inpstr;
-				if (!IdFTP1->Connected()) { RecoverFileList();  Abort(); }
+				if (!RemoteConnected()) { RecoverFileList();  Abort(); }
 				StartLog(L"作成開始");
 				msg = make_CreateLog(dnam);
 				try {
 					TFTPBusyScope ftp_busy(FTPBusy);
-					IdFTP1->MakeDir(dnam);
+					if (Sftp) Sftp->MakeDir(dnam); else IdFTP1->MakeDir(dnam);
 					add_FTPLogMsg(msg);
 					//ディレクトリ変更
-					if (do_cd) IdFTP1->ChangeDir(dnam);
+					if (do_cd) {
+						if (Sftp) Sftp->ChangeDir(dnam); else IdFTP1->ChangeDir(dnam);
+					}
 				}
 				catch (...) {
 					msg[1] = L'E';
@@ -25431,7 +25452,7 @@ void __fastcall TNyanFiForm::OpenStandardActionExecute(TObject *Sender)
 		//FTP
 		//----------------------------------
 		else if (CurStt->is_FTP) {
-			if (!IdFTP1->Connected()) {
+			if (!RemoteConnected()) {
 				RecoverFileList();  Abort();
 			}
 			//ディレクトリ
@@ -26829,7 +26850,7 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 
 		//FTPでの改名
 		if (CurStt->is_FTP) {
-			if (!IdFTP1->Connected()) {
+			if (!RemoteConnected()) {
 				RecoverFileList();  Abort();
 			}
 
@@ -26843,7 +26864,7 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			try {
 				try {
 					TFTPBusyScope ftp_busy(FTPBusy);
-					IdFTP1->Rename(old_name, new_name);
+					if (Sftp) Sftp->Rename(old_name, new_name); else IdFTP1->Rename(old_name, new_name);
 				}
 				catch (...) {
 					msg[1] = L'E';
@@ -29860,7 +29881,7 @@ void __fastcall TNyanFiForm::ToParentActionExecute(TObject *Sender)
 		}
 		//FTP
 		else if (CurStt->is_FTP) {
-			if (!IdFTP1->Connected()) {
+			if (!RemoteConnected()) {
 				RecoverFileList();  Abort();
 			}
 			UnicodeString l_pnam = CurFTPPath;
@@ -30959,7 +30980,7 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 		}
 		//FTPからコピー(ダウンロード)
 		else if (CurStt->is_FTP) {
-			if (!IdFTP1->Connected()) { RecoverFileList();  Abort(); }
+			if (!RemoteConnected()) { RecoverFileList();  Abort(); }
 			if (TestCurIncDir()) UserAbort(USTR_IncludeDir);
 			tmp = (sel_cnt>0)? LoadUsrMsg(USTR_SelectedItem) : get_DispName(cfp);
 			if (!msgbox_Sure(LoadUsrMsg(USTR_DownloadQ, tmp), sure_copy)) SkipAbort();
@@ -31562,7 +31583,7 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 		//FTP
 		//-----------------------
 		else if (CurStt->is_FTP) {
-			if (!IdFTP1->Connected()) { RecoverFileList();  Abort(); }
+			if (!RemoteConnected()) { RecoverFileList();  Abort(); }
 			UnicodeString ftp_dir = yen_to_slash(CurFTPPath);
 
 			int ok_cnt = 0, er_cnt = 0;
@@ -31584,7 +31605,10 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 					msg = make_LogHdr(L"DELETE", fp);
 					try {
 						TFTPBusyScope ftp_busy(FTPBusy);
-						if (fp->is_dir)
+						if (Sftp) {
+							if (fp->is_dir) Sftp->RemoveDir(fp->n_name); else Sftp->Delete(fp->n_name);
+						}
+						else if (fp->is_dir)
 							IdFTP1->RemoveDir(fp->n_name);
 						else
 							IdFTP1->Delete(fp->n_name);
@@ -41029,6 +41053,110 @@ void __fastcall TNyanFiForm::PreviewImageMouseUp(TObject *Sender, TMouseButton B
 	if (HotPosImage && HotPosImage->Visible) HotPosImage->Visible = false;
 }
 //---------------------------------------------------------------------------
+//FTP または SFTP で接続中か?
+//---------------------------------------------------------------------------
+bool __fastcall TNyanFiForm::RemoteConnected()
+{
+	if (Sftp) return Sftp->Connected();
+	return IdFTP1 && IdFTP1->Connected();
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::DisconnectSftp()
+{
+	if (!Sftp) return;
+	const bool was_connected = Sftp->Connected();
+	Sftp->Disconnect();
+	//FTP の OnDisconnected に相当する処理
+	//通信中は閉じられず中断の要求だけになるので、切れた場合に限る
+	if (was_connected && !Sftp->Connected()) IdFTP1Disconnected(this);
+}
+//---------------------------------------------------------------------------
+//ホスト鍵の確認。初回は利用者に確認して記録し、以後は一致を確かめる
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::VerifySftpHostKey(const UnicodeString &host, int port)
+{
+	UnicodeString key	= host + L":" + IntToStr(port);
+	UnicodeString fp	= Sftp->Fingerprint();
+	UnicodeString known = IniFile->ReadString(L"SftpKnownHosts", key);
+	if (SameStr(fp, known)) return;
+
+	if (!known.IsEmpty()) {
+		throw Exception(L"ホスト鍵が前回と異なるため、接続を中止しました (" + key + L")\n"
+			L"前回: " + known + L"\n今回: " + fp + L"\n"
+			L"サーバーを入れ替えた場合は、NyanFi.INI の [SftpKnownHosts] から削除してください");
+	}
+
+	Screen->Cursor = crDefault;
+	if (!msgbox_Y_N(L"初めて接続するサーバーです。\n\n" + key + L"\n" + fp + L"\n\nこのホスト鍵を登録して接続しますか?",
+		L"ホスト鍵の確認")) SkipAbort();
+	cursor_HourGlass();
+	IniFile->WriteString(L"SftpKnownHosts", key, fp);
+	IniFile->UpdateFile();
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ConnectSftp(const UnicodeString &host, int port, bool ipv6,
+	const UnicodeString &user, const UnicodeString &password, const UnicodeString &keyfile)
+{
+	TFTPBusyScope ftp_busy(FTPBusy);
+	Sftp = new SftpClient();
+	Sftp->OnIdle = []() { Application->ProcessMessages(); };
+	Sftp->OnProgress = [this](__int64 cnt) {
+		FTPLastWorkCnt = GetTickCount();
+		PosWorkProgress(cnt, std::max<__int64>(FTPMaxCount, 0));
+	};
+
+	Sftp->Connect(host, port, ipv6);
+	AddLog(L"         " + Sftp->Banner());
+	VerifySftpHostKey(host, port);
+	Sftp->Login(user, password, keyfile);
+}
+//---------------------------------------------------------------------------
+//SFTP の一覧を追加
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::AddSftpFileList(int tag, TStringList *lst)
+{
+	std::vector<SftpEntry> entries;
+	Sftp->List(entries);
+	FTPLastWorkCnt = GetTickCount();	//自動切断までの時間を延ばす
+
+	for (const SftpEntry &e : entries) {
+		file_rec *fp = cre_new_file_rec();
+		try {
+			fp->tag 	 = tag;
+			fp->is_ftp	 = true;
+			fp->p_name	 = CurFTPPath;
+			fp->f_name	 = CurFTPPath + e.Name;
+			fp->n_name	 = e.Name;
+			fp->r_name.sprintf(L"%s/%s", IdFTP1->Host.c_str(), yen_to_slash(fp->f_name).c_str());
+			fp->is_dir	 = e.IsDir;
+			fp->is_sym	 = e.IsLink;
+			fp->f_time	 = e.Time;
+
+			UnicodeString abuf = L"----------";
+			abuf[1] = e.IsLink? L'l' : e.IsDir? L'd' : L'-';
+			for (int i=0; i<9; i++) {
+				if (e.Mode & (0400 >> i)) abuf[i + 2] = L"rwxrwxrwx"[i];
+			}
+			fp->attr_str = abuf;
+
+			if (fp->is_dir) {
+				fp->b_name = get_dir_name(fp->f_name);
+			}
+			else {
+				fp->b_name = get_base_name(fp->f_name);
+				fp->f_ext  = get_extension(fp->f_name);
+				fp->f_size = e.Size;
+			}
+			lst->AddObject(fp->f_name, (TObject*)fp);
+		}
+		catch (...) {
+			del_file_rec(fp);
+			throw;
+		}
+	}
+}
+
+//---------------------------------------------------------------------------
 //FTPの(再)生成
 //  FTPが機能回復できない場合に、一旦破棄して再生成。
 //  ※「Socket エラー #10054」やアップロード中断後の不具合対策
@@ -41044,6 +41172,8 @@ void __fastcall TNyanFiForm::RecycleFTP()
 	delete IdFTP1;
 	delete IdAntiFreeze1;
 	delete IdSSLIOHandlerSocketOpenSSL1;
+	delete Sftp;
+	Sftp = nullptr;
 	IdFTP1 = nullptr;
 	IdAntiFreeze1 = nullptr;
 	IdSSLIOHandlerSocketOpenSSL1 = nullptr;
@@ -41211,8 +41341,8 @@ bool __fastcall TNyanFiForm::FTPVerifyPeer(TIdX509 *Certificate, bool AOk, int A
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::set_CurFTPPath()
 {
-	if (!IdFTP1 || !IdFTP1->Connected()) return;
-	UnicodeString dnam = slash_to_yen(IdFTP1->RetrieveCurrentDir());
+	if (!RemoteConnected()) return;
+	UnicodeString dnam = slash_to_yen(Sftp? Sftp->CurDir() : IdFTP1->RetrieveCurrentDir());
 	if (!dnam.IsEmpty()) dnam = IncludeTrailingPathDelimiter(dnam);
 	if (!SameText(CurFTPPath, dnam)) {
 		add_FTPLogMsg();
@@ -41227,7 +41357,7 @@ void __fastcall TNyanFiForm::add_FTPLogMsg(UnicodeString msg)
 {
 	if (!msg.IsEmpty()) AddLog(msg);
 
-	if (FTPLogResponse && IdFTP1 && IdFTP1->LastCmdResult && IdFTP1->LastCmdResult->Text) {
+	if (FTPLogResponse && !Sftp && IdFTP1 && IdFTP1->LastCmdResult && IdFTP1->LastCmdResult->Text) {
 		if (msg.IsEmpty()) {
 			TListBox *lp = LogListBox;
 			if (lp->Count>0 && ContainsStr(lp->Items->Strings[lp->Count - 1], L"終了")) lp->Items->Add(EmptyStr);
@@ -41265,7 +41395,7 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 				IniFile->LoadListItems(L"FtpHostList", hlst.get(), 20, false);
 				if (FTPHostIndex>=hlst->Count) FTPHostIndex = -1;
 				if (FTPHostIndex>=0) {
-					TStringDynArray itm_buf = get_csv_array(hlst->Strings[FTPHostIndex], 7, true);
+					TStringDynArray itm_buf = get_csv_array(hlst->Strings[FTPHostIndex], 8, true);
 					if (ContainsText(itm_buf[6], L"LastDir")) {
 						UnicodeString h_path = yen_to_slash(CurFTPPath);
 						remove_top_s(h_path, L"/");
@@ -41285,6 +41415,7 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 		try {
 			TFTPBusyScope ftp_busy(FTPBusy);
 			if (IdFTP1) IdFTP1->Disconnect();
+			DisconnectSftp();
 		}
 		catch (...) {
 			//QUITなどの正常な切断手順に失敗したら、通知せずに閉じる。
@@ -41349,7 +41480,7 @@ UnicodeString __fastcall TNyanFiForm::DownloadFtpCore(
 	bool progress_started = false;
 	try {
 		TFTPBusyScope ftp_busy(FTPBusy);
-		if (!IdFTP1 || !IdFTP1->Connected()) Abort();
+		if (!RemoteConnected())		Abort();
 		if (!fp || fp->is_dir)		Abort();
 
 		bool tmp_ren = false;
@@ -41476,8 +41607,19 @@ UnicodeString __fastcall TNyanFiForm::DownloadFtpCore(
 					backup_created = true;
 				}
 				FTPMaxCount = fp->f_size;
-				IdFTP1->TransferType = (!tmp_ren && test_FileExt(fp->f_ext, FTPTextModeFExt))? ftASCII : ftBinary;
-				IdFTP1->Get(fnam, dst_fnam);
+				if (Sftp) {
+					try {
+						Sftp->Get(fnam, dst_fnam);
+					}
+					catch (Exception &e) {
+						AddLog(L"     " + e.Message);
+						throw;
+					}
+				}
+				else {
+					IdFTP1->TransferType = (!tmp_ren && test_FileExt(fp->f_ext, FTPTextModeFExt))? ftASCII : ftBinary;
+					IdFTP1->Get(fnam, dst_fnam);
+				}
 				//中断
 				if (CancelWork) {
 					//中断ファイルを削除して元ファイルを復帰
@@ -41531,7 +41673,7 @@ bool __fastcall TNyanFiForm::UploadFtpCore(file_rec *fp)
 
 	try {
 		TFTPBusyScope ftp_busy(FTPBusy);
-		if (!IdFTP1 || !IdFTP1->Connected()) Abort();
+		if (!RemoteConnected()) Abort();
 		if (!fp || fp->is_dir) Abort();
 
 		UnicodeString dst_fnam = fp->n_name;
@@ -41621,12 +41763,33 @@ bool __fastcall TNyanFiForm::UploadFtpCore(file_rec *fp)
 			try {
 				if (FTPUpToLower) dst_fnam = dst_fnam.LowerCase();
 				FTPMaxCount = fp->f_size;
-				IdFTP1->TransferType = test_FileExt(fp->f_ext, FTPTextModeFExt)? ftASCII : ftBinary;
-				IdFTP1->Put(fp->f_name, dst_fnam);
+				if (Sftp) {
+					try {
+						Sftp->Put(fp->f_name, dst_fnam);
+					}
+					catch (Exception &e) {
+						AddLog(L"     " + e.Message);
+						throw;
+					}
+					//中断した場合は、途中のファイルに元の日時を付けない
+					if (Sftp->Aborted()) msg[1] = L'C';
+				}
+				else {
+					IdFTP1->TransferType = test_FileExt(fp->f_ext, FTPTextModeFExt)? ftASCII : ftBinary;
+					IdFTP1->Put(fp->f_name, dst_fnam);
+				}
 				add_FTPLogMsg(msg);
 
 				//タイムスタンプを維持
-				if (FTPUpKeepTime && FTPTryModTime) {
+				if (Sftp) {
+					if (FTPUpKeepTime && !Sftp->Aborted()) {
+						try {
+							Sftp->SetModTime(dst_fnam, fp->f_time);
+						}
+						catch (Exception &e) { AddLog(L"     " + e.Message); }
+					}
+				}
+				else if (FTPUpKeepTime && FTPTryModTime) {
 					try {
 						IdFTP1->SetModTime(dst_fnam, fp->f_time);
 					}
@@ -41839,6 +42002,8 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			IdFTP1->Password = uncipher(itm_buf[3]);
 			IdFTP1->Passive  = !ContainsText(opt_str, L"PORT");
 
+			const bool use_sftp = ContainsText(opt_str, L"SFTP");
+
 			//SSL暗号化
 			if (ContainsText(opt_str, L"IMPLICIT")) {
 				IdFTP1->UseTLS = utUseImplicitTLS;
@@ -41861,6 +42026,13 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			FTPTryModTime  = true;
 
 			//接続開始
+			if (use_sftp) {
+				StartLog(L"SFTP接続  " + itm_buf[1]);
+				UnicodeString keyfile = itm_buf[7].IsEmpty()? EmptyStr : to_absolute_name(itm_buf[7]);
+				ConnectSftp(host, (port_no>0)? port_no : 22, ipv6, itm_buf[2], uncipher(itm_buf[3]), keyfile);
+				FTPhasCHMOD = true;
+			}
+			else {
 			StartLog(L"FTP接続  " + itm_buf[1]);
 			{
 				TFTPBusyScope ftp_busy(FTPBusy);
@@ -41881,6 +42053,7 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 				for (int i=0; i<IdFTP1->LastCmdResult->Text->Count && !FTPhasCHMOD; i++)
 					FTPhasCHMOD = TRegEx::IsMatch(IdFTP1->LastCmdResult->Text->Strings[i], L"\\bCHMOD\\b", opt);
 			}
+			}
 
 			//ローカル開始ディレクトリ
 			if (dir_exists(itm_buf[5])) {
@@ -41891,7 +42064,8 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			CurStt->last_fl_idx  = FileListBox[CurListTag]->ItemIndex;
 
 			//ホスト開始ディレクトリ
-			TopFTPPath = nrm_ftp_path(itm_buf[4]);
+			//SFTP は、指定がなければログイン直後のディレクトリ (ホーム) を開く
+		TopFTPPath = (use_sftp && itm_buf[4].IsEmpty())? Sftp->CurDir() : nrm_ftp_path(itm_buf[4]);
 			if (!ChangeFtpFileList(CurListTag, TopFTPPath, L"..")) {
 				if (!ChangeFtpFileList()) GlobalAbort();
 				//代替の現在位置で接続を継続した場合は、その位置を戻り先にする。
@@ -41944,6 +42118,7 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 				try {
 					TFTPBusyScope ftp_busy(FTPBusy);
 					if (IdFTP1) IdFTP1->Disconnect(false);
+					if (Sftp) Sftp->Disconnect();
 				}
 				catch (...) { AddLog(L"FTP接続失敗後の切断に失敗しました"); }
 				PathMask[remote_tag] = original_mask;
@@ -42001,7 +42176,7 @@ void __fastcall TNyanFiForm::FTPDisconnectActionUpdate(TObject *Sender)
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = (ScrMode==SCMD_FLIST);
 	try {
-		ap->Enabled = ap->Visible && !FTPConnecting && !FTPBusy && IdFTP1 && IdFTP1->Connected();
+		ap->Enabled = ap->Visible && !FTPConnecting && !FTPBusy && RemoteConnected();
 	}
 	catch (...) {
 		ap->Enabled = false;
@@ -42013,7 +42188,7 @@ void __fastcall TNyanFiForm::FTPDisconnectActionUpdate(TObject *Sender)
 void __fastcall TNyanFiForm::FTPChmodActionExecute(TObject *Sender)
 {
 	try {
-		if (!IdFTP1 || !IdFTP1->Connected()) { RecoverFileList();  Abort(); }
+		if (!RemoteConnected()) { RecoverFileList();  Abort(); }
 		if (!FTPhasCHMOD) TextAbort(L"サーバが対応していません。");
 
 		file_rec *cfp = GetCurRepFrecPtr();
@@ -42051,7 +42226,10 @@ void __fastcall TNyanFiForm::FTPChmodActionExecute(TObject *Sender)
 				msg = make_LogHdr(L"CHMOD", fp);
 				try {
 					TFTPBusyScope ftp_busy(FTPBusy);
-					IdFTP1->Site(cmd.sprintf(L"CHMOD %s %s", prm.c_str(), fp->n_name.c_str()));
+					if (Sftp)
+						Sftp->Chmod(fp->n_name, (unsigned)wcstoul(prm.c_str(), nullptr, 8));
+					else
+						IdFTP1->Site(cmd.sprintf(L"CHMOD %s %s", prm.c_str(), fp->n_name.c_str()));
 				}
 				catch (...) {
 					msg[1] = L'E';
@@ -42080,7 +42258,7 @@ void __fastcall TNyanFiForm::FTPChmodActionUpdate(TObject *Sender)
 {
 	TAction *ap = (TAction*)Sender;
 	ap->Visible = (ScrMode==SCMD_FLIST && CurStt->is_FTP);
-	ap->Enabled = ap->Visible && IdFTP1 && IdFTP1->Connected() && FTPhasCHMOD && !CurWorking;
+	ap->Enabled = ap->Visible && RemoteConnected() && FTPhasCHMOD && !CurWorking;
 }
 
 //---------------------------------------------------------------------------
