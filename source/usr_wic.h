@@ -42,7 +42,8 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt);
  * @return true 成功
  * @return false 失敗
  */
-bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp, int img_type = WICIMG_PREVIEW, TColor trans_bg = Graphics::clNone);
+bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp, int img_type = WICIMG_PREVIEW, TColor trans_bg = Graphics::clNone,
+	Graphics::TBitmap *mask = NULL);
 
 /**
  * @brief ビットマップを指定形式でファイルに保存

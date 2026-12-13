@@ -50,7 +50,8 @@ void copy_WicSourceToBitmap(TWicSource &source, Graphics::TBitmap *o_bmp)
 //WICソース(32bppBGRA)を背景色と合成して24bitビットマップへ安全にコピー
 //---------------------------------------------------------------------------
 template <class TWicSource>
-void copy_WicSourceToBitmapBg(TWicSource &source, Graphics::TBitmap *o_bmp, TColor trans_bg)
+void copy_WicSourceToBitmapBg(TWicSource &source, Graphics::TBitmap *o_bmp, TColor trans_bg,
+	Graphics::TBitmap *mask)	//透過度の出力 (不要なら NULL、不透明な画像では空のまま)
 {
 	if (!source.operator->() || !o_bmp) Abort();
 
@@ -74,19 +75,43 @@ void copy_WicSourceToBitmapBg(TWicSource &source, Graphics::TBitmap *o_bmp, TCol
 	auto bitmap = std::make_unique<Graphics::TBitmap>();
 	bitmap->PixelFormat = pf24bit;
 	bitmap->SetSize(static_cast<int>(width), static_cast<int>(height));
+	//透過度のマスク (0=不透明～255=透明)。透過のある画像だけ作る
+	std::unique_ptr<Graphics::TBitmap> m_bmp;
+	if (mask) {
+		for (UINT i=3; i<buffer_size; i+=4) {
+			if (buffer[i]!=255) {
+				m_bmp = std::make_unique<Graphics::TBitmap>();
+				m_bmp->PixelFormat = pf24bit;
+				m_bmp->SetSize(static_cast<int>(width), static_cast<int>(height));
+				break;
+			}
+		}
+	}
+
 	BYTE *src = buffer.get();
 	for (UINT y=0; y<height; ++y, src+=stride) {
 		BYTE *sp = src;
 		BYTE *dp = (BYTE*)bitmap->ScanLine[static_cast<int>(y)];
+		BYTE *mp = m_bmp? (BYTE*)m_bmp->ScanLine[static_cast<int>(y)] : nullptr;
 		for(UINT x=0; x<width; ++x, sp+=4, dp+=3) {
-			unsigned int a  = sp[3];
-			unsigned int na = 255 - a;
-			dp[0] = (BYTE)((sp[0]*a + bg_b*na + 127)/255);
-			dp[1] = (BYTE)((sp[1]*a + bg_g*na + 127)/255);
-			dp[2] = (BYTE)((sp[2]*a + bg_r*na + 127)/255);
+			unsigned int a = sp[3];
+			if (a==255) {
+				dp[0] = sp[0];  dp[1] = sp[1];  dp[2] = sp[2];
+			}
+			else {
+				unsigned int na = 255 - a;
+				dp[0] = (BYTE)((sp[0]*a + bg_b*na + 127)/255);
+				dp[1] = (BYTE)((sp[1]*a + bg_g*na + 127)/255);
+				dp[2] = (BYTE)((sp[2]*a + bg_r*na + 127)/255);
+			}
+			if (mp) {
+				mp[0] = mp[1] = mp[2] = (BYTE)(255 - a);
+				mp += 3;
+			}
 		}
 	}
 	o_bmp->Assign(bitmap.get());
+	if (m_bmp) mask->Assign(m_bmp.get());
 }
 
 //---------------------------------------------------------------------------
@@ -290,7 +315,8 @@ bool WIC_get_from_memory(TMemoryStream *ms, Graphics::TBitmap *o_bmp, GUID fmt)
 //---------------------------------------------------------------------------
 bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 	int img_type,		//default = WICIMG_PREVIEW
-	TColor trans_bg)	//透過部分の背景色 (default = clNone : 透過を無視)
+	TColor trans_bg,	//透過部分の背景色 (default = clNone : 透過を無視)
+	Graphics::TBitmap *mask)	//透過度の出力 (default = NULL、trans_bg 指定時だけ有効)
 {
 	if (fnam.IsEmpty() || !o_bmp || img_type<WICIMG_FRAME || img_type>WICIMG_THUMBNAIL)
 		return false;
@@ -359,7 +385,7 @@ bool WIC_load_image(UnicodeString fnam, Graphics::TBitmap *o_bmp,
 		}
 
 		if(alpha_bg)
-			copy_WicSourceToBitmapBg(converter, o_bmp, trans_bg);
+			copy_WicSourceToBitmapBg(converter, o_bmp, trans_bg, mask);
 		else
 			copy_WicSourceToBitmap(converter, o_bmp);
 		return true;

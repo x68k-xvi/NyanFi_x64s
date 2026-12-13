@@ -386,6 +386,7 @@ extern bool ShowDirType;			//!< DIR種別を表示
 extern bool ShowSpace;				//!< 空白を表示
 extern bool UseIndIcon;				//!< ファイル固有のアイコンを使用
 extern bool NoDesktopIni;			//!< フォルダアイコンに desktop.ini を使わない
+extern bool ImgCheckerBg;			//!< 画像の透過部分を市松模様で表示
 extern bool ShowHideAtr;			//!< 隠しファイルを表示
 extern bool ShowSystemAtr;			//!< システムファイルを表示
 extern bool DispRegName;			//!< パスの表示に登録名を用いる
@@ -2641,7 +2642,8 @@ bool get_img_size(UnicodeString fnam, unsigned int *wd, unsigned int *hi);
  * @param trans_bg 透過背景色
  * @return int
  */
-int  load_ImageFile(UnicodeString fnam, Graphics::TBitmap *o_bmp, int img_type = WICIMG_PREVIEW, TColor trans_bg = col_None);
+int  load_ImageFile(UnicodeString fnam, Graphics::TBitmap *o_bmp, int img_type = WICIMG_PREVIEW, TColor trans_bg = col_None,
+	Graphics::TBitmap *mask = NULL, bool *mask_done = NULL);
 
 /**
  * @brief サムネイルキャッシュを取得

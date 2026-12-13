@@ -37832,6 +37832,7 @@ bool __fastcall TNyanFiForm::ViewClipImage(bool fitted, int zoom)
 	//表示スレッドが ImgBuff を使用していないことを確認してから更新
 	WaitForImgReady();
 	ImgViewThread->ImgBuff->Assign(Clipboard());
+	ImgViewThread->MaskBuff->Handle = NULL;
 	if (ImgViewThread->ImgBuff->Empty) return false;
 
 	ImgViewThread->ImgIsWmf  = false;

@@ -401,9 +401,10 @@ bool SpiUnit::GetImgSize(UnicodeString fnam, unsigned int *w, unsigned int *h)
 //---------------------------------------------------------------------------
 //画像をビットマップに読み込む
 //	trans_bg : 透過部分に敷く背景色 (clNone ならアルファを無視)
+//	mask     : 透過度の出力 (不要なら NULL、不透明な画像では変更しない)
 //---------------------------------------------------------------------------
 bool SpiUnit::LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp,
-						spi_info *sp, TColor trans_bg)
+						spi_info *sp, TColor trans_bg, Graphics::TBitmap *mask)
 {
 	if (PlgList->Count==0) return false;
 
@@ -498,6 +499,23 @@ bool SpiUnit::LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp,
 							}
 						}
 					}
+				}
+				//透過度のマスク (0=不透明～255=透明)
+				if (use_bg && mask) {
+					auto m_bmp = std::make_unique<Graphics::TBitmap>();
+					m_bmp->PixelFormat = pf24bit;
+					m_bmp->SetSize(wd, hi);
+					bool transparent = false;
+					for (int y=0; y<hi; y++) {
+						int sy = top_down? y : (hi - 1 - y);
+						BYTE *s = p_dat + (size_t)sy * stride + 3;
+						BYTE *d = (BYTE*)m_bmp->ScanLine[y];
+						for (int x=0; x<wd; x++, s+=4, d+=3) {
+							d[0] = d[1] = d[2] = (BYTE)(255 - *s);
+							if (*s!=255) transparent = true;
+						}
+					}
+					if (transparent) mask->Assign(m_bmp.get());
 				}
 				goto done;
 			}

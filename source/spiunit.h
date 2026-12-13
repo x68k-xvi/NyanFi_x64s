@@ -181,7 +181,7 @@ public:
 	bool GetImgSize(UnicodeString fnam, unsigned int *w, unsigned int *h);
 	spi_info* FindPlugin(UnicodeString fnam, bool is_arc = false);
 	bool LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp, spi_info *sp = NULL,
-				   TColor trans_bg = Graphics::clNone);
+				   TColor trans_bg = Graphics::clNone, Graphics::TBitmap *mask = NULL);
 
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms);
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir);

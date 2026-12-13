@@ -155,6 +155,7 @@ bool ShowDirType;
 bool ShowSpace;
 bool UseIndIcon;
 bool NoDesktopIni;
+bool ImgCheckerBg;
 bool ShowHideAtr;
 bool ShowSystemAtr;
 bool DispRegName;
@@ -1682,6 +1683,7 @@ void InitializeGlobal()
 		{L"ShowSpace=false",		 	(TObject*)&ShowSpace},
 		{L"UseIndIcon=true",		 	(TObject*)&UseIndIcon},
 		{L"NoDesktopIni=false",			(TObject*)&NoDesktopIni},
+		{L"ImgCheckerBg=false",			(TObject*)&ImgCheckerBg},
 		{L"ShowHideAtr=false",	 		(TObject*)&ShowHideAtr},
 		{L"ShowSystemAtr=false",		(TObject*)&ShowSystemAtr},
 		{L"DispRegName=false",			(TObject*)&DispRegName},
@@ -10351,6 +10353,33 @@ bool get_img_size(UnicodeString fnam, unsigned int *wd, unsigned int *hi)
 }
 
 //---------------------------------------------------------------------------
+//標準 (1/2.2) と異なるガンマ指定のある PNG か?
+//	TPngImage はガンマ補正するが WIC はしないので、見え方を変えないために区別する
+//---------------------------------------------------------------------------
+static bool png_has_gamma(UnicodeString fnam)
+{
+	try {
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		fs->Position = 8;
+		BYTE c[8];
+		while (fs->Read(c, 8)==8) {
+			if (memcmp(c + 4, "IDAT", 4)==0) break;
+			if (memcmp(c + 4, "gAMA", 4)==0) {
+				BYTE v[4];
+				if (fs->Read(v, 4)!=4) break;
+				const __int64 gm = ((__int64)v[0]<<24) | (v[1]<<16) | (v[2]<<8) | v[3];
+				return (gm<45000 || gm>46000);
+			}
+			const __int64 len = ((__int64)c[0]<<24) | (c[1]<<16) | (c[2]<<8) | c[3];
+			fs->Position = fs->Position + len + 4;
+		}
+	}
+	catch (...) {
+		;
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
 //画像ファイルを読み込む
 //戻り値 失敗 = 0/  成功 = LOADED_BY_STD、LOADED_BY_WIC
 //---------------------------------------------------------------------------
@@ -10358,9 +10387,13 @@ int load_ImageFile(
 	UnicodeString fnam,
 	Graphics::TBitmap *o_bmp,
 	int wic_type,		//				(default = WICIMG_PREVIEW)
-	TColor trans_bg)	//透過背景色	(default = clNone)
+	TColor trans_bg,	//透過背景色	(default = clNone)
+	Graphics::TBitmap *mask,	//透過度の出力 (default = NULL、不透明な画像では空)
+	bool *mask_done)			//mask を設定できた場合 true (default = NULL)
 {
 	int res = 0;
+	bool got_mask = false;
+	if (mask) mask->Handle = NULL;
 	try {
 		o_bmp->Canvas->Lock();
 		try {
@@ -10368,7 +10401,15 @@ int load_ImageFile(
 			UnicodeString fext = get_extension(fnam);
 			//PNG/GIFは独自に処理
 			//※TWICImage だとメモリリークするみたい?
-			if (test_PngExt(fext)){
+			//PNG は WIC で展開する (速い上に、透過度も同時に取り出せる)
+			if (test_PngExt(fext) && !png_has_gamma(fnam)
+				&& WIC_load_image(fnam, o_bmp, WICIMG_FRAME, (trans_bg!=col_None)? trans_bg : clWhite, mask))
+			{
+				got_mask = true;
+				res = LOADED_BY_STD;
+			}
+			//ガンマ指定のある PNG、WIC で読めない PNG
+			else if (test_PngExt(fext)){
 				auto png_img = std::make_unique<TPngImage>();
 				png_img->LoadFromFile(fnam);
 				png_img->Transparent = true;
@@ -10395,13 +10436,16 @@ int load_ImageFile(
 				o_bmp->Canvas->Draw(0, 0, gif_img.get());
 				res = LOADED_BY_STD;
 			}
-			else if (UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg)) {
+			else if (UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
+				got_mask = (trans_bg!=col_None);
 				res = LOADED_BY_SPI;
 			}
-			else if (WIC_load_image(fnam, o_bmp, wic_type, trans_bg)) {
+			else if (WIC_load_image(fnam, o_bmp, wic_type, trans_bg, mask)) {
+				got_mask = (trans_bg!=col_None);
 				res = test_FileExt(fext, FEXT_WICSTD)? LOADED_BY_STD : LOADED_BY_WIC;
 			}
-			else if (!UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg)) {
+			else if (!UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
+				got_mask = (trans_bg!=col_None);
 				res = LOADED_BY_SPI;
 			}
 		}
@@ -10412,6 +10456,7 @@ int load_ImageFile(
 	__finally {
 		o_bmp->Canvas->Unlock();
 	}
+	if (mask_done) *mask_done = (res!=0 && mask && got_mask);
 	return res;
 }
 

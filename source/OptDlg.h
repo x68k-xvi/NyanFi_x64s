@@ -406,6 +406,7 @@ __published:	// IDE で管理されるコンポーネント
 	TCheckBox *UnRegCmdCheckBox;
 	TCheckBox *UseIndIconCheckBox;
 	TCheckBox *NoDesktopIniCheckBox;
+	TCheckBox *ImgCheckerCheckBox;
 	TCheckBox *UseXd2txCheckBox;
 	TCheckBox *ViewArcInfCheckBox;
 	TCheckBox *WarnDisconCheckBox;

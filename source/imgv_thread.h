@@ -53,6 +53,7 @@ private:
 	TDateTime	  Img_f_time;
 	UnicodeString Img_rot_str;		//!< メタファイルの回転・反転処理履歴
 	bool ChgPrvCur;					//!< プレビュー上のマウスポインタを変更
+	bool Img_checker;				//!< 透過マスクを作成する条件で読み込んだ
 
 	UnicodeString MsgStr;
 	bool MsgIsErr;
@@ -75,6 +76,8 @@ private:
 		__int64 Bytes;
 		int Result;		//load_ImageFile の戻り値
 		std::unique_ptr<Graphics::TBitmap> Bmp;
+		bool MaskDone;	//透過度を取得済み
+		std::unique_ptr<Graphics::TBitmap> Mask;	//透過度 (不透明なら持たない)
 	};
 	std::list<ImgCacheItem> Cache;				//先頭が最後に使ったもの
 	__int64 CacheBytes;
@@ -82,10 +85,12 @@ private:
 	std::deque<UnicodeString> PreloadQueue;
 	std::vector<UnicodeString> PreloadWanted;	//今回の先読み対象 (先読みでは追い出さない)
 
-	int  __fastcall LoadImageCached(UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp);
+	int  __fastcall LoadImageCached(UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp,
+		Graphics::TBitmap *mask, bool *mask_done);
 	bool __fastcall MakeCacheRoom(__int64 bytes, bool keep_wanted);
 	void __fastcall AddCache(UnicodeString fnam, __int64 f_size, TDateTime f_time,
-		Graphics::TBitmap *bmp, int res, bool keep_wanted);
+		Graphics::TBitmap *bmp, int res, bool keep_wanted,
+		Graphics::TBitmap *mask = NULL, bool mask_done = false);
 	void __fastcall PreloadImage(UnicodeString fnam);
 	void __fastcall ClearCache();
 
@@ -119,6 +124,7 @@ public:
 	Graphics::TBitmap *ImgBuff;		//!< 画像バッファ(元サイズ)
 	Graphics::TBitmap *ViewBuff;	//!< 表示バッファ
 	Graphics::TBitmap *ChgBuff;
+	Graphics::TBitmap *MaskBuff;	//!< 画像バッファの透過度 (0:不透明～255:透明、空なら不透明)
 	TMetafile *MetaBuff;			//!< メタファイル用バッファ
 
 	/**

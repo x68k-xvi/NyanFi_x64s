@@ -12,6 +12,9 @@
 #include "HistFrm.h"
 #include "MainFrm.h"
 #include "PrnImgDlg.h"
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 
 #pragma package(smart_init)
@@ -140,6 +143,122 @@ public:
 	ComInitializationGuard(const ComInitializationGuard&) = delete;
 	ComInitializationGuard& operator=(const ComInitializationGuard&) = delete;
 };
+
+//---------------------------------------------------------------------------
+//透過を持つ可能性があるか (ファイルの先頭で判定し、分からない形式は true)
+//---------------------------------------------------------------------------
+bool may_have_alpha(UnicodeString fnam)
+{
+	UnicodeString fext = ExtractFileExt(fnam);
+	if (test_JpgExt(fext) || test_FileExt(fext, FEXT_RAW)) return false;
+
+	try {
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyNone);
+		BYTE h[32] = {};
+		if (fs->Read(h, (int)sizeof(h))<(int)sizeof(h)) return true;
+
+		//JPEG (拡張子が違う場合)
+		if (h[0]==0xff && h[1]==0xd8) return false;
+
+		//PNG: アルファ付きの色形式か、tRNS チャンクがある場合
+		if (std::memcmp(h, "\x89PNG\r\n\x1a\n", 8)==0) {
+			if (h[25]==4 || h[25]==6) return true;
+			fs->Position = 8;
+			BYTE c[8];
+			while (fs->Read(c, 8)==8) {
+				if (std::memcmp(c + 4, "tRNS", 4)==0) return true;
+				if (std::memcmp(c + 4, "IDAT", 4)==0) return false;
+				const __int64 len = ((__int64)c[0]<<24) | (c[1]<<16) | (c[2]<<8) | c[3];
+				fs->Position = fs->Position + len + 4;
+			}
+			return true;
+		}
+
+		//BMP: 24bit 以下は不透明
+		if (h[0]=='B' && h[1]=='M') {
+			if (h[14]==12) return false;	//BITMAPCOREHEADER
+			const int bits = h[28] | (h[29]<<8);
+			return bits==0 || bits==16 || bits==32;
+		}
+
+		//WebP
+		if (std::memcmp(h, "RIFF", 4)==0 && std::memcmp(h + 8, "WEBP", 4)==0) {
+			if (std::memcmp(h + 12, "VP8 ", 4)==0) return false;
+			if (std::memcmp(h + 12, "VP8L", 4)==0) return (h[24] & 0x10)!=0;
+			if (std::memcmp(h + 12, "VP8X", 4)==0) return (h[20] & 0x10)!=0;
+		}
+		return true;
+	}
+	catch (...) {
+		return true;
+	}
+}
+//---------------------------------------------------------------------------
+//透過度のマスクを作成 (不透明な画像では空にする)
+//読み込み処理はアルファを返さないので、背景色と合成済みの画像と、
+//別の色を背景にして読み込んだ結果の差を使う
+//---------------------------------------------------------------------------
+void make_alpha_mask(UnicodeString fnam,
+	Graphics::TBitmap *base,	//col_bgImage と合成して読み込んだ画像
+	Graphics::TBitmap *mask)
+{
+	mask->Handle = NULL;
+	if (!may_have_alpha(fnam)) return;
+
+	//どの成分も差が 128 以上になる色
+	const COLORREF bg = ::ColorToRGB(col_bgImage);
+	const BYTE r2 = (GetRValue(bg)<128)? 255 : 0;
+	const BYTE g2 = (GetGValue(bg)<128)? 255 : 0;
+	const BYTE b2 = (GetBValue(bg)<128)? 255 : 0;
+	const int den[3] = {std::abs(b2 - GetBValue(bg)), std::abs(g2 - GetGValue(bg)), std::abs(r2 - GetRValue(bg))};
+
+	auto d_bmp = std::make_unique<Graphics::TBitmap>();
+	if (load_ImageFile(fnam, d_bmp.get(), WICIMG_PREVIEW, (TColor)RGB(r2, g2, b2))==0) return;
+	if (base->Width!=d_bmp->Width || base->Height!=d_bmp->Height) return;
+
+	auto c_bmp = std::make_unique<Graphics::TBitmap>();
+	c_bmp->Assign(base);
+	c_bmp->PixelFormat = pf24bit;
+	d_bmp->PixelFormat = pf24bit;
+	bool transparent = false;
+	for (int y=0; y<d_bmp->Height; y++) {
+		BYTE *cp = (BYTE*)c_bmp->ScanLine[y];
+		BYTE *dp = (BYTE*)d_bmp->ScanLine[y];
+		for (int x=0; x<d_bmp->Width; x++) {
+			for (int i=0; i<3; i++, cp++, dp++) {
+				*dp = (BYTE)std::min((std::abs(*dp - *cp) * 255 + den[i]/2) / den[i], 255);
+				if (*dp) transparent = true;
+			}
+		}
+	}
+	if (transparent) mask->Assign(d_bmp.get());
+}
+//---------------------------------------------------------------------------
+//背景色と合成済みの画像の透過部分を市松模様に置き換える
+//---------------------------------------------------------------------------
+void draw_checker_bg(Graphics::TBitmap *bmp, Graphics::TBitmap *mask, int cell)
+{
+	if (bmp->Width!=mask->Width || bmp->Height!=mask->Height || cell<1) return;
+
+	bmp->PixelFormat  = pf24bit;
+	mask->PixelFormat = pf24bit;
+
+	//純白は白飛び警告の対象になるので避ける
+	const int chk_col[2] = {0xfe, 0xcc};
+	const COLORREF bg = ::ColorToRGB(col_bgImage);
+	const int bg_col[3] = {GetBValue(bg), GetGValue(bg), GetRValue(bg)};
+
+	for (int y=0; y<bmp->Height; y++) {
+		BYTE *dp = (BYTE*)bmp->ScanLine[y];
+		BYTE *mp = (BYTE*)mask->ScanLine[y];
+		for (int x=0; x<bmp->Width; x++) {
+			const int c = chk_col[(x/cell + y/cell) % 2];
+			for (int i=0; i<3; i++, dp++, mp++) {
+				if (*mp) *dp = (BYTE)std::clamp(*dp + *mp * (c - bg_col[i]) / 255, 0, 255);
+			}
+		}
+	}
+}
 }
 
 //---------------------------------------------------------------------------
@@ -156,6 +275,7 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 	auto view_buff    = std::make_unique<Graphics::TBitmap>();
 	auto chg_buff     = std::make_unique<Graphics::TBitmap>();
 	auto meta_buff    = std::make_unique<TMetafile>();
+	auto mask_buff    = std::make_unique<Graphics::TBitmap>();
 
 	Rotation   = 0;
 	ExifOri	   = 0;
@@ -169,6 +289,7 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 	Img_f_time	= 0;
 	ImgIsWmf	= false;
 	ChgPrvCur	= false;
+	Img_checker	= false;
 
 	FTaskBusy	= false;
 	ReqRedraw	= false;
@@ -189,6 +310,7 @@ __fastcall TImgViewThread::TImgViewThread(bool CreateSuspended) : TThread(Create
 	ViewBuff    = view_buff.release();
 	ChgBuff     = chg_buff.release();
 	MetaBuff    = meta_buff.release();
+	MaskBuff    = mask_buff.release();
 }
 
 //---------------------------------------------------------------------------
@@ -311,6 +433,7 @@ void __fastcall TImgViewThread::DrawImage()
 	//回転
 	if (!ImgBuff->Empty && Rotation>0) {
 		WIC_rotate_image(ImgBuff, Rotation);
+		if (!MaskBuff->Empty) WIC_rotate_image(MaskBuff, Rotation);
 		Rotation = 0;
 	}
 
@@ -379,6 +502,24 @@ void __fastcall TImgViewThread::DrawImage()
 				//等倍
 				ViewBuff->Assign(ImgBuff);
 			}
+		}
+
+		//透過部分の市松模様 (拡大・縮小の後に描くので、マス目の大きさは変わらない)
+		if (is_viewer && ImgCheckerBg && !ImgIsWmf && !MaskBuff->Empty) {
+			auto m_bmp = std::make_unique<Graphics::TBitmap>();
+			if (r==1.0) {
+				m_bmp->Assign(MaskBuff);
+			}
+			else if (WicScaleOpt>=0 && WicScaleOpt<=4) {
+				WIC_resize_image(MaskBuff, m_bmp.get(), r, 0, 0, WicScaleOpt);
+			}
+			else {
+				CanvasLockGuard lock(m_bmp->Canvas);
+				m_bmp->PixelFormat = pf24bit;
+				m_bmp->SetSize(ViewBuff->Width, ViewBuff->Height);
+				m_bmp->Canvas->StretchDraw(Rect(0, 0, ViewBuff->Width, ViewBuff->Height), MaskBuff);
+			}
+			draw_checker_bg(ViewBuff, m_bmp.get(), SCALED_MAIN(8));
 		}
 
 		//グレースケール化
@@ -515,20 +656,30 @@ static __int64 get_bitmap_bytes(int wd, int hi, int bytes_per_pixel)
 //---------------------------------------------------------------------------
 //キャッシュにあればそれを使い、なければ読み込む
 int __fastcall TImgViewThread::LoadImageCached(
-	UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp)
+	UnicodeString fnam, __int64 f_size, TDateTime f_time, Graphics::TBitmap *bmp,
+	Graphics::TBitmap *mask,	//透過度の出力 (不要なら NULL)
+	bool *mask_done)			//mask を設定できた場合 true
 {
+	*mask_done = false;
 	if (UseCache) {
 		for (auto it=Cache.begin(); it!=Cache.end(); ++it) {
 			if (SameText(it->Name, fnam) && it->Size==f_size && it->Time==f_time) {
 				Cache.splice(Cache.begin(), Cache, it);
 				bmp->Assign(Cache.front().Bmp.get());
+				if (mask && Cache.front().MaskDone) {
+					if (Cache.front().Mask)
+						mask->Assign(Cache.front().Mask.get());
+					else
+						mask->Handle = NULL;
+					*mask_done = true;
+				}
 				return Cache.front().Result;
 			}
 		}
 	}
 
-	int res = load_ImageFile(fnam, bmp, WICIMG_PREVIEW, col_bgImage);
-	if (res!=0 && UseCache) AddCache(fnam, f_size, f_time, bmp, res, false);
+	int res = load_ImageFile(fnam, bmp, WICIMG_PREVIEW, col_bgImage, mask, mask_done);
+	if (res!=0 && UseCache) AddCache(fnam, f_size, f_time, bmp, res, false, mask, *mask_done);
 	return res;
 }
 //---------------------------------------------------------------------------
@@ -555,9 +706,11 @@ bool __fastcall TImgViewThread::MakeCacheRoom(__int64 bytes, bool keep_wanted)
 }
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::AddCache(UnicodeString fnam, __int64 f_size, TDateTime f_time,
-	Graphics::TBitmap *bmp, int res, bool keep_wanted)
+	Graphics::TBitmap *bmp, int res, bool keep_wanted, Graphics::TBitmap *mask, bool mask_done)
 {
-	const __int64 bytes = get_bitmap_bytes(bmp->Width, bmp->Height, (bmp->PixelFormat==pf24bit)? 3 : 4);
+	const bool has_mask = (mask_done && mask && !mask->Empty);
+	const __int64 bytes = get_bitmap_bytes(bmp->Width, bmp->Height, (bmp->PixelFormat==pf24bit)? 3 : 4)
+		+ (has_mask? get_bitmap_bytes(mask->Width, mask->Height, 3) : 0);
 	if (bytes<=0 || !MakeCacheRoom(bytes, keep_wanted)) return;
 
 	ImgCacheItem item;
@@ -568,6 +721,11 @@ void __fastcall TImgViewThread::AddCache(UnicodeString fnam, __int64 f_size, TDa
 	item.Result = res;
 	item.Bmp	= std::make_unique<Graphics::TBitmap>();
 	item.Bmp->Assign(bmp);
+	item.MaskDone = mask_done;
+	if (has_mask) {
+		item.Mask = std::make_unique<Graphics::TBitmap>();
+		item.Mask->Assign(mask);
+	}
 	Cache.push_front(std::move(item));
 	CacheBytes += bytes;
 }
@@ -597,8 +755,11 @@ void __fastcall TImgViewThread::PreloadImage(UnicodeString fnam)
 		if (get_img_size(fnam, &wd, &hi) && !MakeCacheRoom(get_bitmap_bytes(wd, hi, 3), true)) return;
 
 		auto bmp = std::make_unique<Graphics::TBitmap>();
-		const int res = load_ImageFile(fnam, bmp.get(), WICIMG_PREVIEW, col_bgImage);
-		if (res!=0) AddCache(fnam, f_size, f_time, bmp.get(), res, true);
+		auto mask = std::make_unique<Graphics::TBitmap>();
+		bool mask_done = false;
+		const int res = load_ImageFile(fnam, bmp.get(), WICIMG_PREVIEW, col_bgImage,
+			ImgCheckerBg? mask.get() : NULL, &mask_done);
+		if (res!=0) AddCache(fnam, f_size, f_time, bmp.get(), res, true, mask.get(), mask_done);
 	}
 	catch (...) {
 		;	//表示する時に改めて読み込む
@@ -623,6 +784,7 @@ void __fastcall TImgViewThread::Execute()
 	auto view_buff    = std::unique_ptr<Graphics::TBitmap>(ViewBuff);
 	auto chg_buff     = std::unique_ptr<Graphics::TBitmap>(ChgBuff);
 	auto meta_buff    = std::unique_ptr<TMetafile>(MetaBuff);
+	auto mask_buff    = std::unique_ptr<Graphics::TBitmap>(MaskBuff);
 	auto request_buf  = std::make_unique<TStringList>();
 
 	while (!Terminated) {
@@ -689,6 +851,7 @@ void __fastcall TImgViewThread::Execute()
 		else if (ReqClear) {
 			Synchronize(&ClearImage);
 			ImgBuff->Handle  = NULL;
+			MaskBuff->Handle = NULL;
 			ViewBuff->Handle = NULL;
 			TaskWriteLockGuard lock(TaskRWLock);
 			ReqClear = false;
@@ -720,6 +883,7 @@ void __fastcall TImgViewThread::Execute()
 					Img_f_name	= fnam; Img_f_size = f_size; Img_f_time = f_time;
 					ImgIsWmf	= false;
 					ImgBuff->Handle = NULL;
+					MaskBuff->Handle = NULL;
 					ChgPrvCur = false;
 
 					auto bg_bmp = std::make_unique<Graphics::TBitmap>();
@@ -857,11 +1021,15 @@ void __fastcall TImgViewThread::Execute()
 					}
 				}
 				//その他のファイル
-				else if (Img_f_name!=fnam || Img_f_size!=f_size || Img_f_time!=f_time) {
+				else if (Img_f_name!=fnam || Img_f_size!=f_size || Img_f_time!=f_time
+					|| Img_checker!=(ImgCheckerBg && ScrMode==SCMD_IVIEW))
+				{
 					Img_f_name = fnam; Img_f_size = f_size; Img_f_time = f_time;
 					ImgIsWmf = test_MetaExt(fext);
 					ImgBuff->Handle  = NULL;
 					ViewBuff->Handle = NULL;
+					MaskBuff->Handle = NULL;
+					Img_checker = (ImgCheckerBg && ScrMode==SCMD_IVIEW);
 
 					MsgStr	 = L"読込中...";
 					MsgIsErr = false;
@@ -927,7 +1095,10 @@ void __fastcall TImgViewThread::Execute()
 						UnicodeString tmp_name = ExtractInZipImg(Img_f_name, get_img_fext());
 						if (!tmp_name.IsEmpty()) {
 							try {
-								res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
+								bool mask_done = false;
+								res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage,
+									Img_checker? MaskBuff : NULL, &mask_done);
+								if (res!=0 && Img_checker && !mask_done) make_alpha_mask(tmp_name, ImgBuff, MaskBuff);
 							}
 							__finally {
 								DeleteFile(tmp_name);
@@ -940,13 +1111,20 @@ void __fastcall TImgViewThread::Execute()
 					else if (test_FileExt(fext, FEXT_META + get_img_fext())
 						|| (EndsText(FAVICON_ADS, Img_f_name) && test_Png(Img_f_name)))
 					{
-						int res = LoadImageCached(Img_f_name, f_size, f_time, ImgBuff);
+						bool mask_done = false;
+						int res = LoadImageCached(Img_f_name, f_size, f_time, ImgBuff,
+							Img_checker? MaskBuff : NULL, &mask_done);
 						if (res==0) UserAbort(USTR_FaildLoad);
+						//読み込みと同時に透過度を取れない形式は、もう 1 回読み込んで作る
+						if (Img_checker && !mask_done) make_alpha_mask(Img_f_name, ImgBuff, MaskBuff);
 						//見開きモード
 						if (DoublePage) {
 							if (!FileName2.IsEmpty()) {
 								auto i2buf = std::make_unique<Graphics::TBitmap>();
-								if (load_ImageFile(FileName2, i2buf.get(), WICIMG_PREVIEW, col_bgImage)==0)
+								auto m2buf = std::make_unique<Graphics::TBitmap>();
+								bool mask2_done = false;
+								if (load_ImageFile(FileName2, i2buf.get(), WICIMG_PREVIEW, col_bgImage,
+										Img_checker? m2buf.get() : NULL, &mask2_done)==0)
 									UserAbort(USTR_FaildLoad);
 
 								int i_h1 = ImgBuff->Height;
@@ -977,22 +1155,29 @@ void __fastcall TImgViewThread::Execute()
 								{
 									w_cv->Brush->Color = col_bgDblPg;
 									w_cv->FillRect(Rect(0, 0, wbuf->Width, wbuf->Height));
-									int xp = 0, yp;
-									//右綴じ
-									if (RightBind) {
-										yp = (i_h2<i_h1)? (i_h1 - i_h2)/2 : 0;
-										w_cv->Draw(xp, yp, i2buf.get());
-										xp += w_dp + i2buf->Width;
-										yp = (i_h1<i_h2)? (i_h2 - i_h1)/2 : 0;
-										w_cv->Draw(xp, yp, ImgBuff);
-									}
-									//左綴じ
-									else {
-										yp = (i_h1<i_h2)? (i_h2 - i_h1)/2 : 0;
-										w_cv->Draw(xp, yp, ImgBuff);
-										xp += w_dp + ImgBuff->Width;
-										yp = (i_h2<i_h1)? (i_h1 - i_h2)/2 : 0;
-										w_cv->Draw(xp, yp, i2buf.get());
+									//右綴じは 2 枚目を左に置く
+									const int x1 = RightBind? w_dp + i2buf->Width : 0;
+									const int x2 = RightBind? 0 : w_dp + ImgBuff->Width;
+									const int y1 = (i_h1<i_h2)? (i_h2 - i_h1)/2 : 0;
+									const int y2 = (i_h2<i_h1)? (i_h1 - i_h2)/2 : 0;
+									w_cv->Draw(x1, y1, ImgBuff);
+									w_cv->Draw(x2, y2, i2buf.get());
+
+									//透過マスクも同じ配置で結合する
+									if (Img_checker) {
+										if (!mask2_done) make_alpha_mask(FileName2, i2buf.get(), m2buf.get());
+										if (!MaskBuff->Empty || !m2buf->Empty) {
+											auto mbuf = std::make_unique<Graphics::TBitmap>();
+											mbuf->PixelFormat = pf24bit;
+											mbuf->SetSize(wbuf->Width, wbuf->Height);
+											TCanvas *m_cv = mbuf->Canvas;
+											CanvasLockGuard m_lock(m_cv);
+											m_cv->Brush->Color = clBlack;
+											m_cv->FillRect(Rect(0, 0, mbuf->Width, mbuf->Height));
+											if (!MaskBuff->Empty) m_cv->Draw(x1, y1, MaskBuff);
+											if (!m2buf->Empty) m_cv->Draw(x2, y2, m2buf.get());
+											MaskBuff->Assign(mbuf.get());
+										}
 									}
 									ImgBuff->Assign(wbuf.get());
 								}
@@ -1019,6 +1204,7 @@ void __fastcall TImgViewThread::Execute()
 					if (SameText(FileName, Img_f_name)) FileName = FileName2 = EmptyStr;
 					ImgBuff->Handle = NULL;
 					ViewBuff->Handle = NULL;
+					MaskBuff->Handle = NULL;
 					Synchronize(&ClearImage);
 					ExifOri = 0;
 					MsgStr = L"埋め込み画像がありません";

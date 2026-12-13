@@ -3978,6 +3978,14 @@ object OptionDlg: TOptionDlg
         TabOrder = 1
         Text = ''
       end
+      object ImgCheckerCheckBox: TCheckBox
+        Left = 223
+        Top = 277
+        Width = 228
+        Height = 17
+        Caption = #36879#36942#37096#20998#12434#24066#26494#27169#27096#12391#34920#31034#12377#12427
+        TabOrder = 24
+      end
       object HideCsrFullCheckBox: TCheckBox
         Left = 223
         Top = 252
