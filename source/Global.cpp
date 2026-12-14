@@ -6208,19 +6208,15 @@ drive_info *get_DriveInfoList()
 
 	DriveInfoList->Sort();
 
-	//仮想ドライブのチェック
-	auto o_lst = std::make_unique<TStringList>();
-	if (Execute_cmdln(L"cmd /c subst", ExePath, L"HO", NULL, o_lst.get())) {
-		for (int i=0; i<o_lst->Count; i++) {
-			UnicodeString lbuf = o_lst->Strings[i];
-			UnicodeString dstr = split_tkn(lbuf, L": => ");
-			if (!dstr.IsEmpty()) {
-				int idx = DriveInfoList->IndexOf(dstr);
-				if (idx!=-1) {
-					drive_info *dp = (drive_info *)DriveInfoList->Objects[idx];
-					dp->is_virtual = true;
-					dp->mnt_dir    = ExcludeTrailingPathDelimiter(lbuf);
-				}
+	//仮想ドライブのチェック (subst / DefineDosDevice による割り当ては、実体が \??\ で始まる)
+	for (int i=0; i<DriveInfoList->Count; i++) {
+		drive_info *dp = (drive_info *)DriveInfoList->Objects[i];
+		WCHAR target[1024];
+		if (::QueryDosDevice(dp->drive_str.SubString(1, 2).c_str(), target, 1024)) {
+			UnicodeString dnam = target;
+			if (remove_top_s(dnam, L"\\??\\")) {
+				dp->is_virtual = true;
+				dp->mnt_dir    = ExcludeTrailingPathDelimiter(dnam);
 			}
 		}
 	}
