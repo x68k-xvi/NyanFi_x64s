@@ -2,7 +2,9 @@
 // NyanFi																//
 //  FTP接続ダイアログ													//
 //----------------------------------------------------------------------//
+#include <shellapi.h>
 #include "Global.h"
+#include "InpExDlg.h"
 #include "UserFunc.h"
 #include "UserMdl.h"
 #include "FtpDlg.h"
@@ -15,13 +17,17 @@ TFtpConnectDlg *FtpConnectDlg = nullptr;
 //---------------------------------------------------------------------------
 __fastcall TFtpConnectDlg::TFtpConnectDlg(TComponent* Owner)
 	: TForm(Owner),
-	  HostList(std::make_unique<TStringList>())
+	  TreeImages(nullptr), Building(false), HostIndex(-1)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 {
 	UserModule->SetUsrPopupMenu(this);
+
+	//今の大きさより小さくはしない
+	Constraints->MinWidth  = Width;
+	Constraints->MinHeight = Height;
 
 	set_ComboBoxText(SSLComboBox,
 		L"暗号化しない\n"
@@ -40,18 +46,19 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	ApplyDialogFont(this);
 	IniFile->LoadPosInfo(this);
 
-	TListBox *lp = HostListBox;
-	set_ListBoxItemHi(lp);
-
-	HostList->Clear();
-	IniFile->LoadListItems(L"FtpHostList", HostList.get(), 20, false);
-	lp->Items->Assign(HostList.get());
-	if (lp->Count>0) {
-		int idx = IniFile->ReadIntGen(L"FtpDlgHostIdx", 0);
-		lp->ItemIndex = (idx>=0 && idx<lp->Count)? idx : 0;
+	if(IniFile->ReadIntGen(L"FtpConnectDlgWidth", 0)==0) {
+		Width  = Constraints->MinWidth;
+		Height = Constraints->MinHeight;
 	}
+	const int tree_w = IniFile->ReadIntGen(L"FtpDlgTreeWidth", 0);
+	if(tree_w>0) LeftPanel->Width = ScaledInt(tree_w, this);
+	FormResize(this);
 
-	UserModule->InitializeListBox(lp);
+	Data.Load();
+	MakeTreeImages();
+	Building = true;
+	FilterEdit->Text = EmptyStr;
+	Building = false;
 
 	HostNameEdit->Text	   = EmptyStr;
 	HostAddrEdit->Text	   = EmptyStr;
@@ -85,15 +92,22 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	SndTransferEdit->Text		= FTPSndTransfer;
 
 	PageControl1->ActivePage = HostSheet;
-	HostListBox->SetFocus();
-	HostListBoxClick(HostListBox);
+	HostTree->SetFocus();
 	SSLComboBoxChange(SSLComboBox);
+
+	//前回選択していた接続先
+	UnicodeString sel_path = IniFile->ReadStrGen(L"FtpDlgHostSel");
+	int idx = (sel_path.IsEmpty())? IniFile->ReadIntGen(L"FtpDlgHostIdx", 0) : Data.FindByParam(sel_path);
+	if(idx<0 || idx>=Data.Hosts->Count) idx = (Data.Hosts->Count>0)? 0 : -1;
+	if(idx!=-1) ExpandPath(FtpHostData::FolderOf(Data.Hosts->Strings[idx]));
+	RebuildTree(idx);
+	if(idx!=-1) ShowHostItem(idx);
 }
 
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
-	UserModule->UninitializeListBox();
+	DragScrollTimer->Enabled = false;
 
 	FTPRemoteSide	 = RSide1Btn->Checked? 1 : RSide2Btn->Checked? 2 : 0;
 	FTPTextModeFExt  = TextFExtEdit->Text;
@@ -108,9 +122,9 @@ void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 
 	IniFile->SavePosInfo(this);
 
-	HostList->Assign(HostListBox->Items);
-	IniFile->SaveListItems(L"FtpHostList", HostList.get(), 20);
-	IniFile->WriteIntGen(L"FtpDlgHostIdx", HostListBox->ItemIndex);
+	Data.Save();
+	if(SelHost()!=-1) IniFile->WriteStrGen(L"FtpDlgHostSel", Data.HostPath(SelHost()));
+	IniFile->WriteIntGen(L"FtpDlgTreeWidth", UnscaledInt(LeftPanel->Width, this));
 }
 
 //---------------------------------------------------------------------------
@@ -126,47 +140,334 @@ void __fastcall TFtpConnectDlg::PageControl1DrawTab(TCustomTabControl *Control,
 }
 
 //---------------------------------------------------------------------------
-//一覧の描画
+//ツリーのアイコン (0:フォルダ 1:開いたフォルダ 2:接続先)
 //---------------------------------------------------------------------------
-void __fastcall TFtpConnectDlg::HostListBoxDrawItem(TWinControl *Control, int Index,
-	TRect &Rect, TOwnerDrawState State)
+void __fastcall TFtpConnectDlg::MakeTreeImages()
 {
-	TListBox *lp = (TListBox*)Control;
-	TCanvas *cv  = lp->Canvas;
-	cv->Font->Assign(lp->Font);
-	SetHighlight(cv, State.Contains(odSelected));
-	cv->FillRect(Rect);
+	if(TreeImages) return;
 
-	int xp = Rect.Left + SCALED_THIS(2);
-	int yp = Rect.Top  + get_TopMargin(cv);
-	cv->TextOut(xp, yp, get_csv_item(lp->Items->Strings[Index], 0));
+	TreeImages = new TImageList(this);
+	TreeImages->ColorDepth = cd32Bit;
+	TreeImages->Width  = SCALED_THIS(16);
+	TreeImages->Height = SCALED_THIS(16);
+
+	const SHSTOCKICONID id_lst[] = {SIID_FOLDER, SIID_FOLDEROPEN, SIID_DESKTOPPC};
+	for(SHSTOCKICONID id : id_lst) {
+		SHSTOCKICONINFO sii = {sizeof(SHSTOCKICONINFO)};
+		if(::SHGetStockIconInfo(id, SHGSI_ICON|SHGSI_SMALLICON, &sii)==S_OK) {
+			::ImageList_AddIcon((HIMAGELIST)TreeImages->Handle, sii.hIcon);
+			::DestroyIcon(sii.hIcon);
+		}
+	}
+	HostTree->Images = TreeImages;
+}
+
+//---------------------------------------------------------------------------
+//ツリーの作成
+//---------------------------------------------------------------------------
+bool __fastcall TFtpConnectDlg::MatchFilter(int idx, const UnicodeString &filter)
+{
+	if(filter.IsEmpty()) return true;
+	UnicodeString item = Data.Hosts->Strings[idx];
+	return ContainsText(get_csv_item(item, FTPITM_NAME), filter)
+			|| ContainsText(get_csv_item(item, FTPITM_ADDR), filter);
 }
 //---------------------------------------------------------------------------
-void __fastcall TFtpConnectDlg::HostListBoxClick(TObject *Sender)
+//folder の中身を追加する (フォルダが先)
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::AddTreeNodes(TTreeNode *parent, const UnicodeString &folder,
+	const UnicodeString &filter)
 {
-	TListBox *lp = (TListBox*)Sender;
-	if (lp->Count==0) return;
+	for(int i=0; i<Data.Folders->Count; i++) {
+		UnicodeString path = Data.Folders->Strings[i];
+		if(!SameText(FtpHostData::ParentOf(path), folder)) continue;
 
-	if (lp->ItemIndex==-1) lp->ItemIndex = 0;
-	int idx = lp->ItemIndex;
-	UnicodeString lbuf = lp->Items->Strings[idx];
-	TStringDynArray itm_buf = get_csv_array(lbuf, 8, true);
-	HostNameEdit->Text = itm_buf[0];
-	HostAddrEdit->Text = itm_buf[1];
-	UserIdEdit->Text   = itm_buf[2];
-	PassWdEdit->Text   = uncipher(itm_buf[3]);
-	HostDirEdit->Text  = itm_buf[4];
-	LocalDirEdit->Text = itm_buf[5];
+		Nodes.push_back({-1, path});
+		TTreeNode *node = HostTree->Items->AddChild(parent, FtpHostData::LeafOf(path));
+		node->Data = (void*)(NativeInt)(Nodes.size() - 1);
+		node->ImageIndex	= 0;
+		node->SelectedIndex = 0;
+		AddTreeNodes(node, path, filter);
 
-	KeyFileEdit->Text  = itm_buf[7];
+		if(!filter.IsEmpty()) {
+			if(node->Count==0) node->Delete();		//一致する接続先がない
+			else node->Expanded = true;
+		}
+		else if(Data.Folders->Objects[i]) {
+			node->Expanded		= true;
+			node->ImageIndex	= 1;
+			node->SelectedIndex = 1;
+		}
+	}
 
-	SSLComboBox->ItemIndex   = ContainsText(itm_buf[6], L"SFTP")? 3 :
-								ContainsText(itm_buf[6], L"EXPLICIT")? 1 : ContainsText(itm_buf[6], L"IMPLICIT")? 2 : 0;
-	LastDirCheckBox->Checked = ContainsText(itm_buf[6], L"LastDir");
-	SyncLRCheckBox->Checked  = ContainsText(itm_buf[6], L"SyncLR");
-	PasvCheckBox->Checked	 = !ContainsText(itm_buf[6], L"PORT");
+	for(int i=0; i<Data.Hosts->Count; i++) {
+		if(!SameText(FtpHostData::FolderOf(Data.Hosts->Strings[i]), folder) || !MatchFilter(i, filter)) continue;
+
+		Nodes.push_back({i, folder});
+		TTreeNode *node = HostTree->Items->AddChild(parent, FtpHostData::NameOf(Data.Hosts->Strings[i]));
+		node->Data = (void*)(NativeInt)(Nodes.size() - 1);
+		node->ImageIndex	= 2;
+		node->SelectedIndex = 2;
+	}
+}
+//---------------------------------------------------------------------------
+//ツリーを作り直して、接続先かフォルダを選択する
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::RebuildTree(int sel_host, const UnicodeString &sel_folder)
+{
+	const UnicodeString filter = Trim(FilterEdit->Text);
+	const int top_idx = (HostTree->TopItem)? HostTree->TopItem->AbsoluteIndex : 0;
+
+	Building = true;
+	HostTree->Items->BeginUpdate();
+	TTreeNode *sel_node = nullptr;
+	try {
+		HostTree->Items->Clear();
+		Nodes.clear();
+		AddTreeNodes(nullptr, EmptyStr, filter);
+
+		TTreeNode *first_host = nullptr;
+		for(int i=0; i<HostTree->Items->Count; i++) {
+			TTreeNode *node = HostTree->Items->Item[i];
+			const NodeInfo &inf = Nodes[(NativeInt)node->Data];
+			if(inf.host!=-1 && !first_host) first_host = node;
+			if(sel_host!=-1) {
+				if(inf.host==sel_host) sel_node = node;
+			}
+			else if(inf.host==-1 && !sel_folder.IsEmpty() && SameText(inf.folder, sel_folder)) {
+				sel_node = node;
+			}
+		}
+		if(!sel_node && !filter.IsEmpty()) sel_node = first_host;
+	}
+	__finally {
+		HostTree->Items->EndUpdate();
+	}
+
+	if(top_idx<HostTree->Items->Count) HostTree->TopItem = HostTree->Items->Item[top_idx];
+	if(sel_node) {
+		sel_node->Selected = true;
+		sel_node->MakeVisible();
+	}
+	Building = false;
+}
+//---------------------------------------------------------------------------
+//フォルダとその親を開いた状態にする
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ExpandPath(const UnicodeString &folder)
+{
+	for(UnicodeString path = folder; !path.IsEmpty(); path = FtpHostData::ParentOf(path)) {
+		const int idx = Data.IndexOfFolder(path);
+		if(idx!=-1) Data.Folders->Objects[idx] = (TObject*)(NativeInt)1;
+	}
+}
+//---------------------------------------------------------------------------
+bool __fastcall TFtpConnectDlg::IsFiltering()
+{
+	return !Trim(FilterEdit->Text).IsEmpty();
+}
+//---------------------------------------------------------------------------
+//選択している接続先の番号 (なければ -1)
+int __fastcall TFtpConnectDlg::SelHost()
+{
+	TTreeNode *node = HostTree->Selected;
+	return (node)? Nodes[(NativeInt)node->Data].host : -1;
+}
+//---------------------------------------------------------------------------
+//選択しているフォルダ (なければ空)
+UnicodeString __fastcall TFtpConnectDlg::SelFolder()
+{
+	TTreeNode *node = HostTree->Selected;
+	if(!node) return EmptyStr;
+	const NodeInfo &inf = Nodes[(NativeInt)node->Data];
+	return (inf.host==-1)? inf.folder : EmptyStr;
+}
+//---------------------------------------------------------------------------
+//追加先のフォルダ
+UnicodeString __fastcall TFtpConnectDlg::TargetFolder()
+{
+	TTreeNode *node = HostTree->Selected;
+	return (node)? Nodes[(NativeInt)node->Data].folder : EmptyStr;
+}
+
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ShowHostItem(int idx)
+{
+	UnicodeString lbuf = Data.Hosts->Strings[idx];
+	TStringDynArray itm_buf = get_csv_array(lbuf, FTPITM_COUNT, true);
+	HostNameEdit->Text = itm_buf[FTPITM_NAME];
+	HostAddrEdit->Text = itm_buf[FTPITM_ADDR];
+	UserIdEdit->Text   = itm_buf[FTPITM_USER];
+	PassWdEdit->Text   = uncipher(itm_buf[FTPITM_PASS]);
+	HostDirEdit->Text  = itm_buf[FTPITM_HOSTDIR];
+	LocalDirEdit->Text = itm_buf[FTPITM_LOCDIR];
+	KeyFileEdit->Text  = itm_buf[FTPITM_KEY];
+
+	const UnicodeString opt = itm_buf[FTPITM_OPT];
+	SSLComboBox->ItemIndex   = (ContainsText(opt, L"SFTP"))? 3 :
+								(ContainsText(opt, L"EXPLICIT"))? 1 : (ContainsText(opt, L"IMPLICIT"))? 2 : 0;
+	LastDirCheckBox->Checked = ContainsText(opt, L"LastDir");
+	SyncLRCheckBox->Checked  = ContainsText(opt, L"SyncLR");
+	PasvCheckBox->Checked	 = !ContainsText(opt, L"PORT");
 	AnonyCheckBox->Checked	 = SameText(UserIdEdit->Text, L"anonymous");
 	SSLComboBoxChange(SSLComboBox);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeChange(TObject *Sender, TTreeNode *Node)
+{
+	if(Building || !Node) return;
+	const int idx = Nodes[(NativeInt)Node->Data].host;
+	if(idx!=-1) ShowHostItem(idx);
+}
+//---------------------------------------------------------------------------
+//フォルダの開閉状態を覚える
+void __fastcall TFtpConnectDlg::HostTreeExpandChange(TObject *Sender, TTreeNode *Node)
+{
+	if(Building || !Node) return;
+	const int img_idx = (Node->Expanded)? 1 : 0;
+	Node->ImageIndex	= img_idx;
+	Node->SelectedIndex = img_idx;
+	if(IsFiltering()) return;
+	const int idx = Data.IndexOfFolder(Nodes[(NativeInt)Node->Data].folder);
+	if(idx!=-1) Data.Folders->Objects[idx] = (TObject*)(NativeInt)((Node->Expanded)? 1 : 0);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeDblClick(TObject *Sender)
+{
+	TPoint pt = HostTree->ScreenToClient(Mouse->CursorPos);
+	TTreeNode *node = HostTree->GetNodeAt(pt.x, pt.y);
+	if(!node || node!=HostTree->Selected || SelHost()==-1) return;
+
+	ConnectAction->Execute();
+	ModalResult = mrOk;
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
+{
+	const bool mod_move = Shift.Contains(ssShift) && Shift.Contains(ssCtrl);
+	const bool no_mod	= !Shift.Contains(ssShift) && !Shift.Contains(ssCtrl) && !Shift.Contains(ssAlt);
+
+	if(mod_move && Key==VK_UP)	UpItemAction->Execute();
+	else if(mod_move && Key==VK_DOWN)	DownItemAction->Execute();
+	else if(no_mod && Key==VK_DELETE)	DelItemAction->Execute();
+	else if(no_mod && Key==VK_F2)		RenameItemAction->Execute();
+	else if(no_mod && Key==VK_RETURN && HostTree->Selected && SelHost()==-1)
+		HostTree->Selected->Expanded = !HostTree->Selected->Expanded;
+	else return;
+	Key = 0;
+}
+
+//---------------------------------------------------------------------------
+//絞り込み
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::FilterEditChange(TObject *Sender)
+{
+	if(Building) return;
+	RebuildTree(SelHost());
+	if(SelHost()!=-1) ShowHostItem(SelHost());
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::FilterEditKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
+{
+	if(Key==VK_DOWN || Key==VK_UP) {
+		HostTree->SetFocus();
+		Key = 0;
+	}
+}
+
+//---------------------------------------------------------------------------
+//ドラッグ&ドロップ
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeMouseDown(TObject *Sender, TMouseButton Button,
+	TShiftState Shift, int X, int Y)
+{
+	if(Button!=mbLeft || Shift.Contains(ssDouble) || IsFiltering()) return;
+
+	TTreeNode *node = HostTree->GetNodeAt(X, Y);
+	THitTests hits  = HostTree->GetHitTestInfoAt(X, Y);
+	if(node && (hits.Contains(htOnItem) || hits.Contains(htOnIcon) || hits.Contains(htOnLabel))) {
+		node->Selected = true;
+		HostTree->BeginDrag(false);
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeDragOver(TObject *Sender, TObject *Source, int X, int Y,
+	TDragState State, bool &Accept)
+{
+	Accept = (Source==HostTree) && HostTree->Selected && !IsFiltering();
+	DragScrollTimer->Enabled = Accept;
+}
+//---------------------------------------------------------------------------
+//フォルダに落とすと中へ、接続先に落とすとその前へ、余白に落とすと一番上の階層へ
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostTreeDragDrop(TObject *Sender, TObject *Source, int X, int Y)
+{
+	DragScrollTimer->Enabled = false;
+
+	TTreeNode *node = HostTree->GetNodeAt(X, Y);
+	if(node==HostTree->Selected) return;
+
+	int dst_host = -1;
+	UnicodeString dst_folder;
+	if(node) {
+		const NodeInfo &inf = Nodes[(NativeInt)node->Data];
+		dst_host   = inf.host;
+		dst_folder = inf.folder;
+	}
+
+	const int src_host = SelHost();
+	if(src_host!=-1) {
+		const int idx = Data.MoveHost(src_host, dst_folder, dst_host);
+		if(idx==-1) {
+			msgbox_WARN(L"移動先に同じ名前の接続先があります。");
+			return;
+		}
+		ExpandPath(dst_folder);
+		RebuildTree(idx);
+	}
+	else {
+		const UnicodeString src = SelFolder();
+		if(src.IsEmpty()) return;
+		const UnicodeString dst = FtpHostData::Join(dst_folder, FtpHostData::LeafOf(src));
+		if(SameText(src, dst)) return;
+		if(!Data.RenameFolder(src, dst)) {
+			msgbox_WARN(L"そのフォルダには移動できません。");
+			return;
+		}
+		ExpandPath(dst_folder);
+		RebuildTree(-1, dst);
+	}
+}
+//---------------------------------------------------------------------------
+//ドラッグ中に上下の端へ寄せるとスクロール
+void __fastcall TFtpConnectDlg::DragScrollTimerTimer(TObject *Sender)
+{
+	if(!HostTree->Dragging()) {
+		DragScrollTimer->Enabled = false;
+		return;
+	}
+
+	TPoint pt = HostTree->ScreenToClient(Mouse->CursorPos);
+	if(pt.x<0 || pt.x>HostTree->Width) return;
+	const int edge = SCALED_THIS(20);
+	if(pt.y<edge)								HostTree->Perform(WM_VSCROLL, SB_LINEUP, (NativeInt)0);
+	else if(pt.y>HostTree->ClientHeight - edge)	HostTree->Perform(WM_VSCROLL, SB_LINEDOWN, (NativeInt)0);
+}
+
+//---------------------------------------------------------------------------
+//左右の境界
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::HostSplitterCanResize(TObject *Sender, int &NewSize, bool &Accept)
+{
+	const int max_w = HostPanel->Width - HostSplitter->Width - SCALED_THIS(397);
+	if(NewSize>max_w) NewSize = max_w;
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::FormResize(TObject *Sender)
+{
+	//右側の入力欄が隠れないようにする
+	const int max_w = HostPanel->Width - HostSplitter->Width - SCALED_THIS(397);
+	if(LeftPanel->Width>max_w && max_w>SCALED_THIS(150)) LeftPanel->Width = max_w;
 }
 //---------------------------------------------------------------------------
 //SFTP で使わない項目と、SFTP だけで使う項目を切り替える
@@ -188,18 +489,13 @@ void __fastcall TFtpConnectDlg::RefKeyBtnClick(TObject *Sender)
 	if (UserModule->OpenDlgToStr(fnam, true)) KeyFileEdit->Text = fnam;
 }
 //---------------------------------------------------------------------------
-void __fastcall TFtpConnectDlg::HostListBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
-{
-	if (UserModule->ListBoxOpeItem(get_KeyStr(Key, Shift))) Key = 0;
-}
-//---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::AnonyCheckBoxClick(TObject *Sender)
 {
 	if (AnonyCheckBox->Checked) UserIdEdit->Text = L"anonymous";
 }
 
 //---------------------------------------------------------------------------
-UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
+UnicodeString __fastcall TFtpConnectDlg::MakeHostItem(const UnicodeString &folder)
 {
 	UnicodeString optstr;
 	if (!PasvCheckBox->Checked)	  optstr += L"PORT;";
@@ -213,7 +509,7 @@ UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
 
 	return make_csv_rec_str({
 			HostNameEdit->Text, HostAddrEdit->Text, UserIdEdit->Text,
-			cipher(PassWdEdit->Text), HostDirEdit->Text, LocalDirEdit->Text, optstr, KeyFileEdit->Text});
+			cipher(PassWdEdit->Text), HostDirEdit->Text, LocalDirEdit->Text, optstr, KeyFileEdit->Text, folder});
 }
 
 //---------------------------------------------------------------------------
@@ -221,16 +517,233 @@ UnicodeString __fastcall TFtpConnectDlg::MakeHostItem()
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::AddHostActionExecute(TObject *Sender)
 {
-	int idx = HostListBox->Items->Add(MakeHostItem());
-	HostListBox->ItemIndex = idx;
+	const UnicodeString folder = TargetFolder();
+	if(Data.FindHost(folder, HostNameEdit->Text)!=-1) {
+		msgbox_WARN(L"このフォルダには同じ名前の接続先があります。");
+		return;
+	}
+	if(Data.Hosts->Count>=MAX_FTP_HOST) {
+		msgbox_WARN(UnicodeString().sprintf(L"接続設定は %d 件までです。", MAX_FTP_HOST));
+		return;
+	}
+
+	const int idx = Data.Hosts->Add(MakeHostItem(folder));
+	ExpandPath(folder);
+	Building = true;
+	FilterEdit->Text = EmptyStr;
+	Building = false;
+	RebuildTree(idx);
 }
 //---------------------------------------------------------------------------
 //変更
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ChgHostActionExecute(TObject *Sender)
 {
-	int idx = HostListBox->ItemIndex;  if (idx==-1) return;
-	HostListBox->Items->Strings[idx] = MakeHostItem();
+	const int idx = SelHost();  if(idx==-1) return;
+
+	const UnicodeString folder = FtpHostData::FolderOf(Data.Hosts->Strings[idx]);
+	if(!SameText(HostNameEdit->Text, FtpHostData::NameOf(Data.Hosts->Strings[idx]))
+		&& Data.FindHost(folder, HostNameEdit->Text, idx)!=-1)
+	{
+		msgbox_WARN(L"このフォルダには同じ名前の接続先があります。");
+		return;
+	}
+
+	Data.Hosts->Strings[idx] = MakeHostItem(folder);
+	RebuildTree(idx);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ChgHostActionUpdate(TObject *Sender)
+{
+	HostItemActionUpdate(Sender);
+	if(SelHost()==-1) ((TAction*)Sender)->Enabled = false;
+}
+
+//---------------------------------------------------------------------------
+//削除
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::DelItemActionExecute(TObject *Sender)
+{
+	const int idx = SelHost();
+	if(idx!=-1) {
+		int next = Data.SiblingHost(idx, 1);
+		if(next==-1) next = Data.SiblingHost(idx, -1);
+		const UnicodeString folder = FtpHostData::FolderOf(Data.Hosts->Strings[idx]);
+		Data.Hosts->Delete(idx);
+		if(next>idx) next--;
+		RebuildTree(next, folder);
+		if(next!=-1) ShowHostItem(next);
+	}
+	else {
+		const UnicodeString path = SelFolder();
+		if(path.IsEmpty()) return;
+		int hosts, folders;
+		Data.CountUnder(path, hosts, folders);
+		if((hosts + folders)>0) {
+			UnicodeString msg;
+			msg.sprintf(L"フォルダ [%s] を削除しますか?\n\n中の接続先 %d 件、フォルダ %d 件も削除します。",
+				path.c_str(), hosts, folders);
+			if(!msgbox_Y_N(msg)) return;
+		}
+		Data.DeleteFolder(path);
+		RebuildTree(-1, FtpHostData::ParentOf(path));
+	}
+	HostTree->SetFocus();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::DelItemActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = (SelHost()!=-1) || (!SelFolder().IsEmpty() && !IsFiltering());
+}
+
+//---------------------------------------------------------------------------
+//同じフォルダ内で順番を変える
+//---------------------------------------------------------------------------
+bool __fastcall TFtpConnectDlg::CanMove(int dir)
+{
+	if(IsFiltering()) return false;
+	const int idx = SelHost();
+	if(idx!=-1) return Data.SiblingHost(idx, dir)!=-1;
+	return Data.SiblingFolder(Data.IndexOfFolder(SelFolder()), dir)!=-1;
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::MoveItem(int dir)
+{
+	if(!CanMove(dir)) return;
+
+	const int idx = SelHost();
+	if(idx!=-1) {
+		const int dst = Data.SiblingHost(idx, dir);
+		Data.Hosts->Exchange(idx, dst);
+		RebuildTree(dst);
+	}
+	else {
+		const UnicodeString path = SelFolder();
+		const int f_idx = Data.IndexOfFolder(path);
+		Data.Folders->Exchange(f_idx, Data.SiblingFolder(f_idx, dir));
+		RebuildTree(-1, path);
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::UpItemActionExecute(TObject *Sender)
+{
+	MoveItem(-1);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::UpItemActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = CanMove(-1);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::DownItemActionExecute(TObject *Sender)
+{
+	MoveItem(1);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::DownItemActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = CanMove(1);
+}
+
+//---------------------------------------------------------------------------
+//フォルダの作成、名前の変更
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::NewFolderActionExecute(TObject *Sender)
+{
+	const UnicodeString parent = TargetFolder();
+	UnicodeString name;
+	if(!input_query_ex(L"新規フォルダ", L"フォルダ名", &name)) return;
+	name = Trim(name);
+	if(name.IsEmpty()) return;
+	if(name.Pos(L'/')>0) {
+		msgbox_WARN(L"フォルダ名に / は使えません。");
+		return;
+	}
+
+	const UnicodeString path = FtpHostData::Join(parent, name);
+	if(Data.IndexOfFolder(path)!=-1) {
+		msgbox_WARN(L"同じ名前のフォルダがあります。");
+		return;
+	}
+	if(!Data.AddFolder(path)) {
+		msgbox_WARN(UnicodeString().sprintf(L"フォルダは %d 件までです。", MAX_FTP_FOLDER));
+		return;
+	}
+	ExpandPath(parent);
+	RebuildTree(-1, path);
+	HostTree->SetFocus();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::NewFolderActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = !IsFiltering();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::RenameItemActionExecute(TObject *Sender)
+{
+	const int idx = SelHost();
+	const UnicodeString path = SelFolder();
+	if(idx==-1 && path.IsEmpty()) return;
+
+	const UnicodeString old_name = (idx!=-1)? FtpHostData::NameOf(Data.Hosts->Strings[idx]) : FtpHostData::LeafOf(path);
+	UnicodeString name = old_name;
+	if(!input_query_ex(L"名前の変更", L"名前", &name)) return;
+	name = Trim(name);
+	if(name.IsEmpty() || SameStr(name, old_name)) return;
+
+	if(idx!=-1) {
+		if(!SameText(name, old_name)
+			&& Data.FindHost(FtpHostData::FolderOf(Data.Hosts->Strings[idx]), name, idx)!=-1)
+		{
+			msgbox_WARN(L"このフォルダには同じ名前の接続先があります。");
+			return;
+		}
+		TStringDynArray itm_buf = get_csv_array(Data.Hosts->Strings[idx], FTPITM_COUNT, true);
+		itm_buf[FTPITM_NAME] = name;
+		Data.Hosts->Strings[idx] = make_csv_rec_str(itm_buf);
+		RebuildTree(idx);
+		ShowHostItem(idx);
+	}
+	else {
+		const UnicodeString new_path = FtpHostData::Join(FtpHostData::ParentOf(path), name);
+		if(name.Pos(L'/')>0 || !Data.RenameFolder(path, new_path)) {
+			msgbox_WARN(L"その名前は使えません。");
+			return;
+		}
+		RebuildTree(-1, new_path);
+	}
+}
+
+//---------------------------------------------------------------------------
+//WinSCP の設定の取り込み
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ImportBtnClick(TObject *Sender)
+{
+	UserModule->PrepareOpenDlg(L"WinSCP の設定ファイルの指定",
+		L"設定ファイル (*.ini)|*.ini|すべてのファイル (*.*)|*.*", NULL, ExePath);
+	UnicodeString fnam;
+	if(!UserModule->OpenDlgToStr(fnam, true)) return;
+
+	UnicodeString report;
+	try {
+		report = import_WinScpIni(fnam, Data, [](const UnicodeString &list) {
+			const TModalResult res = msgbox_Y_N_C(
+				list + L"\n\n上書きしますか?\nYes: 上書きする  No: 飛ばす  Cancel: 取り込みを中止",
+				L"WinSCP の取り込み");
+			return (res==mrYes)? ftpDupOverwrite : (res==mrNo)? ftpDupSkip : ftpDupCancel;
+		});
+	}
+	catch (Exception &e) {
+		msgbox_ERR(L"取り込みに失敗しました: " + e.Message);
+		return;
+	}
+	if(report.IsEmpty()) return;	//中止
+
+	Building = true;
+	FilterEdit->Text = EmptyStr;
+	Building = false;
+	RebuildTree(SelHost(), SelFolder());
+	msgbox_OK(report, L"WinSCP の取り込み");
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostItemActionUpdate(TObject *Sender)
@@ -255,22 +768,16 @@ void __fastcall TFtpConnectDlg::RefDirBtnClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ConnectActionExecute(TObject *Sender)
 {
-	TListBox *lp = HostListBox;
-	if (lp->ItemIndex!=-1) HostItem = lp->Items->Strings[lp->ItemIndex];
+	HostIndex = SelHost();
+	HostItem  = (HostIndex!=-1)? Data.Hosts->Strings[HostIndex] : EmptyStr;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ConnectActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled = (HostListBox->ItemIndex!=-1);
+	((TAction*)Sender)->Enabled = (SelHost()!=-1);
 
 	UserIdEdit->Enabled 	 = !AnonyCheckBox->Checked;
 	PassWdEdit->PasswordChar = !AnonyCheckBox->Checked? '*' : '\0';
-}
-//---------------------------------------------------------------------------
-void __fastcall TFtpConnectDlg::HostListBoxDblClick(TObject *Sender)
-{
-	ConnectAction->Execute();
-	ModalResult = mrOk;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::RefSoundBtnClick(TObject *Sender)

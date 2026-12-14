@@ -77,6 +77,7 @@
 #include "CreDirsDlg.h"
 #include "TabDlg.h"
 #include "FtpDlg.h"
+#include "usr_ftphost.h"
 #include "ChmodDlg.h"
 #include "JsonView.h"
 #include "XmlView.h"
@@ -41656,7 +41657,7 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 		UnicodeString save_error;
 		//設定の読み書きに失敗しても、この後の切断・画面復帰を実行する。
 		try {
-			if (rmt_tag!=-1) SaveRemoteLastDir(FTPHostIndex, CurFTPPath, CurPath[(rmt_tag==0)? 1 : 0]);
+			if(rmt_tag!=-1) SaveRemoteLastDir(FTPHostIndex, FTPHostItem, CurFTPPath, CurPath[(rmt_tag==0)? 1 : 0]);
 		}
 		catch (Exception &e) { save_error = L"FTPの終了ディレクトリを保存できませんでした: " + e.Message; }
 		catch (...) { save_error = L"FTPの終了ディレクトリを保存できませんでした"; }
@@ -41722,24 +41723,24 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 //---------------------------------------------------------------------------
 //ホスト設定が「切断時のディレクトリで次回開始」なら保存する
 //---------------------------------------------------------------------------
-void __fastcall TNyanFiForm::SaveRemoteLastDir(int &host_index,
+void __fastcall TNyanFiForm::SaveRemoteLastDir(int &host_index, const UnicodeString &host_item,
 	const UnicodeString &remote_dir, const UnicodeString &local_dir)
 {
 	if (host_index<0) return;
-	auto hlst = std::make_unique<TStringList>();
-	IniFile->LoadListItems(L"FtpHostList", hlst.get(), 20, false);
-	if (host_index>=hlst->Count) {
-		host_index = -1;
-		return;
-	}
-	TStringDynArray itm_buf = get_csv_array(hlst->Strings[host_index], 8, true);
-	if (ContainsText(itm_buf[6], L"LastDir")) {
+	//接続中に並べ替えられていてもよいように、番号ではなく内容で探す
+	FtpHostData data;
+	data.Load();
+	host_index = data.FindSame(host_item);
+	if(host_index<0) return;
+
+	TStringDynArray itm_buf = get_csv_array(data.Hosts->Strings[host_index], FTPITM_COUNT, true);
+	if(ContainsText(itm_buf[FTPITM_OPT], L"LastDir")) {
 		UnicodeString h_path = yen_to_slash(remote_dir);
 		remove_top_s(h_path, L"/");
-		itm_buf[4] = h_path;
-		itm_buf[5] = local_dir;
-		hlst->Strings[host_index] = make_csv_rec_str(itm_buf);
-		IniFile->SaveListItems(L"FtpHostList", hlst.get(), 20);
+		itm_buf[FTPITM_HOSTDIR] = h_path;
+		itm_buf[FTPITM_LOCDIR]	= local_dir;
+		data.Hosts->Strings[host_index] = make_csv_rec_str(itm_buf);
+		data.Save();
 	}
 }
 //---------------------------------------------------------------------------
@@ -42002,7 +42003,7 @@ void __fastcall TNyanFiForm::CloseTabSession(tab_info *tp)
 		for (int i=0; i<TabList->Count; i++) {
 			if (get_TabInfo(i)!=tp) continue;
 			const UnicodeString local_dir = get_csv_item(TabList->Strings[i], (rs->tag==0)? 1 : 0);
-			SaveRemoteLastDir(rs->host_index, rs->cur_path, ExcludeTrailingPathDelimiter(local_dir));
+			SaveRemoteLastDir(rs->host_index, rs->host_item, rs->cur_path, ExcludeTrailingPathDelimiter(local_dir));
 			break;
 		}
 	}
@@ -42892,15 +42893,11 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			host_index = -1;
 			host_item  = EmptyStr;
 			if (!ActionParam.IsEmpty()) {
-				auto lst = std::make_unique<TStringList>();
-				IniFile->LoadListItems(L"FtpHostList", lst.get(), 20, false);
-				for (int i=0; i<lst->Count; i++) {
-					if (SameText(ActionParam, get_csv_item(lst->Strings[i], 0))) {
-						host_item  = lst->Strings[i];
-						host_index = i;
-						break;
-					}
-				}
+				//"フォルダ/名前" か名前で指定
+				FtpHostData data;
+				data.Load();
+				host_index = data.FindByParam(ActionParam);
+				if(host_index!=-1) host_item = data.Hosts->Strings[host_index];
 				if (host_item.IsEmpty()) throw EAbort(LoadUsrMsg(USTR_NotFound, L"ホスト設定"));
 			}
 			//ダイアログで指定
@@ -42908,7 +42905,7 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 				if (!FtpConnectDlg) FtpConnectDlg = new TFtpConnectDlg(this);	//初回に動的作成
 				if (FtpConnectDlg->ShowModal()!=mrOk) SkipAbort();
 				host_item  = FtpConnectDlg->HostItem;
-				host_index = FtpConnectDlg->HostListBox->ItemIndex;
+				host_index = FtpConnectDlg->HostIndex;
 			}
 
 			//既存接続を切断する前に、入力値を検証する。
@@ -42925,10 +42922,12 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 					SkipAbort();
 				CloseTabSession(get_TabInfo(TabControl1->TabIndex));
 				//切断時のディレクトリが保存された場合に備えて読み直す
-				auto lst = std::make_unique<TStringList>();
-				IniFile->LoadListItems(L"FtpHostList", lst.get(), 20, false);
-				if (host_index>=0 && host_index<lst->Count) {
-					host_item = lst->Strings[host_index];
+				FtpHostData data;
+				data.Load();
+				const int idx = data.FindSame(host_item);
+				if(idx!=-1) {
+					host_index = idx;
+					host_item  = data.Hosts->Strings[idx];
 					itm_buf = get_csv_array(host_item, 7 + 2, true);
 				}
 			}

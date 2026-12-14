@@ -2715,7 +2715,8 @@ private:	// ユーザー宣言
 	void __fastcall AddRemoteTaskItem(TStringList *items, const UnicodeString &cmd,
 		file_rec *fp, const UnicodeString &dst);
 	void __fastcall ReloadRemoteList(const UnicodeString &host_item, const UnicodeString &rmt_dir);
-	void __fastcall SaveRemoteLastDir(int &host_index, const UnicodeString &remote_dir, const UnicodeString &local_dir);
+	void __fastcall SaveRemoteLastDir(int &host_index, const UnicodeString &host_item,
+		const UnicodeString &remote_dir, const UnicodeString &local_dir);
 	void __fastcall DisconnectSftp();
 	void __fastcall ConnectSftp(const UnicodeString &host, int port, bool ipv6,
 		const UnicodeString &user, const UnicodeString &password, const UnicodeString &keyfile);

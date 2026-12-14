@@ -767,6 +767,9 @@
         <CppCompile Include="usr_sftp.cpp">
             <BuildOrder>133</BuildOrder>
         </CppCompile>
+        <CppCompile Include="usr_ftphost.cpp">
+            <BuildOrder>135</BuildOrder>
+        </CppCompile>
         <CppCompile Include="usr_shell.cpp">
             <BuildOrder>114</BuildOrder>
         </CppCompile>
