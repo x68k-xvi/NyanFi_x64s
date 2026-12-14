@@ -405,7 +405,8 @@ void __fastcall TSelDriveDlg::DriveGridKeyDown(TObject *Sender, WORD &Key, TShif
 	UnicodeString KeyStr = get_KeyStr(Key, Shift);	if (KeyStr.IsEmpty()) return;
 
 	//残している接続
-	if (RemoteRow>=0 && ((equal_ENTER(KeyStr) && DriveGrid->Row==RemoteRow) || SameStr(KeyStr, L"1"))) {
+	if (RemoteRow>=0 && ((equal_ENTER(KeyStr) && DriveGrid->Row==RemoteRow)
+			|| SameStr(KeyStr, L"1") || SameStr(KeyStr, L"10Key_1"))) {
 		ToRemote = true;
 		Key = 0;
 		Close();
