@@ -102,6 +102,46 @@ private:
 };
 
 //---------------------------------------------------------------------------
+//容量を計算するサーバー上のディレクトリと、その結果
+struct RemoteDirSize
+{
+	UnicodeString Name;		//ファイルリストの f_name (対応付け用)
+	UnicodeString Path;		//サーバー上の絶対パス
+	__int64 Size = 0;
+	int FileCount = 0;
+	int DirCount  = 0;
+};
+
+/**
+ * @brief サーバー上のディレクトリ容量の計算
+ *
+ * 画面の接続とは別の接続を持つスレッドで、ディレクトリを順にたどる。
+ * スレッドは VCL の画面に触らないので、呼び出し側が終了を確認して結果を受け取る。
+ * リンクは循環を避けるため、中をたどらない。
+ */
+class RemoteSizeCalc
+{
+public:
+	struct Shared;
+
+	RemoteSizeCalc(const UnicodeString &host_item, const UnicodeString &host_key,
+		const std::vector<RemoteDirSize> &targets);
+	~RemoteSizeCalc();			//中止を要求する (終了は待たない)
+
+	bool IsFinished();
+	UnicodeString CurrentName();							//計算中の項目の Name
+	void GetResults(std::vector<RemoteDirSize> &lst);		//計算できた項目
+	void GetWarnings(TStringList *lst);						//取得できなかったディレクトリ
+	UnicodeString Error();									//中断した原因
+
+private:
+	std::shared_ptr<Shared> Data;
+
+	RemoteSizeCalc(const RemoteSizeCalc&) = delete;
+	RemoteSizeCalc& operator=(const RemoteSizeCalc&) = delete;
+};
+
+//---------------------------------------------------------------------------
 //編集用コピーのアップロード結果
 struct RemoteEditResult
 {

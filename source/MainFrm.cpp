@@ -15786,20 +15786,29 @@ void __fastcall TNyanFiForm::CalcDirSizeCore(
 	__int64 *total_sz,		//[o] 合計サイズ(逐次加算)						(default = NULL)
 	__int64 *total_c_sz,	//[o] 合計圧縮サイズ(逐次加算)					(default = NULL)
 	int *total_f_cnt,		//[o] 総ファイル数(逐次加算)					(default = NULL)
-	int *total_d_cnt)		//[o] 総ディレクトリ数(逐次加算)				(default = NULL)
+	int *total_d_cnt,		//[o] 総ディレクトリ数(逐次加算)				(default = NULL)
+	const RemoteDirSize *rmt)	//[i] サーバー上の計算結果					(default = NULL)
 {
 	if (!fp || fp->f_attr==faInvalid || fp->is_up) return;
 
 	if (fp->is_dir) {
 		UnicodeString msg;
-		SttWorkMsg(msg.sprintf(L"ディレクトリ容量を計算中... [%s]", fp->b_name.c_str()), CalcTag);
+		if (!rmt) SttWorkMsg(msg.sprintf(L"ディレクトリ容量を計算中... [%s]", fp->b_name.c_str()), CalcTag);
 
 		int f_cnt = 0, d_cnt = 0;
 		__int64 o_sz = 0;
 		__int64 c_sz = 0;
 
-		fp->f_size  = fp->is_virtual? get_ArcDirSize(fp->arc_name, fp->f_name, &f_cnt, &d_cnt)
-								    : get_DirSize(fp->f_name, &f_cnt, &d_cnt, &o_sz, &c_sz);
+		if (rmt) {	//サーバー上は計算済み (占有サイズは分からない)
+			fp->f_size = c_sz = rmt->Size;
+			o_sz  = -1;
+			f_cnt = rmt->FileCount;
+			d_cnt = rmt->DirCount;
+		}
+		else {
+			fp->f_size = fp->is_virtual? get_ArcDirSize(fp->arc_name, fp->f_name, &f_cnt, &d_cnt)
+									   : get_DirSize(fp->f_name, &f_cnt, &d_cnt, &o_sz, &c_sz);
+		}
 		fp->o_size	= o_sz;
 		fp->c_size	= fp->is_virtual? fp->f_size : c_sz;
 		fp->f_count = f_cnt;
@@ -15823,6 +15832,50 @@ void __fastcall TNyanFiForm::CalcDirSizeCore(
 			r_lst->AddObject(lbuf, (TObject*)v);
 		}
 	}
+}
+//---------------------------------------------------------------------------
+//表示中のサーバー上のディレクトリ容量を計算する (ESC で中断)
+//！接続できないか、計算中に一覧が変わった場合は EAbort 例外
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::CalcRemoteDirSize(
+	const std::vector<RemoteDirSize> &targets,
+	std::map<UnicodeString, RemoteDirSize> &results)		//[o] f_name をキーにした結果
+{
+	const int tag = CurListTag;
+	const UnicodeString dnam = CurFTPPath;
+	const UnicodeString host_item = FTPHostItem;
+
+	RemoteSizeCalc calc(host_item, GetRemoteHostKey(host_item), targets);
+	UnicodeString last_nam;
+	while (!calc.IsFinished() && !CalcAborted && !UnInitializing) {
+		FTPLastWorkCnt = GetTickCount();	//計算中は自動切断しない
+		const UnicodeString cur_nam = calc.CurrentName();
+		if (!SameStr(cur_nam, last_nam)) {
+			last_nam = cur_nam;
+			UnicodeString msg;
+			SttWorkMsg(msg.sprintf(L"ディレクトリ容量を計算中... [%s]", get_dir_name(cur_nam).c_str()), CalcTag);
+		}
+		Application->ProcessMessages();
+		::Sleep(10);
+	}
+	if (UnInitializing) Abort();
+
+	std::vector<RemoteDirSize> lst;
+	calc.GetResults(lst);
+	for (const auto &r : lst) results[r.Name] = r;
+
+	std::unique_ptr<TStringList> warn = std::make_unique<TStringList>();
+	calc.GetWarnings(warn.get());
+	for (int i=0; i<warn->Count && i<20; i++) AddLog(L"E 一覧を取得できません: " + warn->Strings[i]);
+	if (warn->Count>20) AddLog(L"E 他 " + IntToStr(warn->Count - 20) + L" 件");
+	if (warn->Count>0) SttBarWarn(L"取得できないディレクトリがあります (ログを確認してください)");
+
+	if (!calc.Error().IsEmpty()) {
+		AddLog(L"E " + calc.Error());
+		TextAbort((L"容量を計算できません: " + calc.Error()).c_str());
+	}
+	if (!CurStt->is_FTP || CurListTag!=tag || !SameStr(CurFTPPath, dnam) || !SameStr(FTPHostItem, host_item))
+		TextAbort(L"接続先の一覧が変わっています。");
 }
 //---------------------------------------------------------------------------
 //CalcDirSize～用の結果ソート用比較関数
@@ -15851,6 +15904,7 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 {
 	try {
 		if (!CurStt || CurListTag<0 || CurListTag>=MAX_FILELIST || !FileListBox[CurListTag]) Abort();
+		if (CalcBusy) UserAbort(USTR_ProcBusy);
 		bool calc_all = false;
 		if (SameText(ActionOptStr, L"All")) {
 			calc_all = true;
@@ -15859,7 +15913,9 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 
 		if (!calc_all && !TestCurIncDir()) Abort();
 		if (CurStt->is_Find && CurStt->find_HLINK) UserAbort(USTR_CantOperate);
-		if (TestCurIncFindVirtual() || CurStt->is_FTP) UserAbort(USTR_OpeNotSuported);
+		if (TestCurIncFindVirtual()) UserAbort(USTR_OpeNotSuported);
+		const bool is_ftp = CurStt->is_FTP;
+		if (is_ftp && (!RemoteConnected() || FTPHostItem.IsEmpty())) UserAbort(USTR_CantOperate);
 
 		TStringList *lst = GetCurList(true);
 		bool lst_sel = ListSelected(lst);
@@ -15870,7 +15926,7 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 		bool out_list		 = TestDelActionParam(L"LS");
 		CurStt->show_f_d_cnt = TestDelActionParam(L"FC");						//ファイル、ディレクトリ数表示
 		CurStt->dir_graph	 = TestDelActionParam(L"SG");						//グラフ表示(対カレント)
-		CurStt->dsk_graph	 = TestDelActionParam(L"DG") && !CurStt->is_Arc;	//グラフ表示(対ドライブ)
+		CurStt->dsk_graph	 = TestDelActionParam(L"DG") && !CurStt->is_Arc && !is_ftp;	//グラフ表示(対ドライブ)
 		oder_CalcDirSize	 = TestDelActionParam(L"SA")? 1 : TestDelActionParam(L"SD")? -1 : 0;	//サイズソート
 		UnicodeString outfnam = ActionParam;
 		const bool need_result_list = out_log || out_clip || out_list || !outfnam.IsEmpty() || oder_CalcDirSize!=0;
@@ -15890,20 +15946,50 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 			int total_d_cnt 	= 0;	//総ディレクトリ数
 			int cur_idx = FileListBox[CurListTag]->ItemIndex;
 
-			for (int i=0; i<lst->Count && !CalcAborted; i++) {
+			//サーバー上のディレクトリは、先にまとめて計算する
+			//(計算中にカーソルや選択が変わっても対象が変わらないように、名前で覚えておく)
+			std::map<UnicodeString, RemoteDirSize> rmt_res;
+			std::set<UnicodeString> rmt_sel;
+			bool incomplete = false;
+			if (is_ftp) {
+				std::vector<RemoteDirSize> targets;
+				for (int i=0; i<lst->Count; i++) {
+					file_rec *fp = (file_rec*)lst->Objects[i];
+					if (!fp || fp->is_up || fp->is_dummy) continue;
+					if (!calc_all && !fp->selected && (lst_sel || i!=cur_idx)) continue;
+					rmt_sel.insert(fp->f_name);
+					if (!fp->is_dir) continue;
+					RemoteDirSize item;
+					item.Name = fp->f_name;
+					item.Path = yen_to_slash(fp->f_name);
+					while (item.Path.Length()>1 && EndsStr(L"/", item.Path)) item.Path.SetLength(item.Path.Length() - 1);
+					targets.push_back(item);
+				}
+				if (!targets.empty()) CalcRemoteDirSize(targets, rmt_res);
+				lst = GetCurList(true);
+			}
+
+			for (int i=0; i<lst->Count && (is_ftp || !CalcAborted); i++) {
 				file_rec *fp = (file_rec*)lst->Objects[i];
 				if (!fp) continue;
-				if (calc_all || fp->selected || (!lst_sel && i==cur_idx)) {
+				if (is_ftp? (rmt_sel.count(fp->f_name)>0) : (calc_all || fp->selected || (!lst_sel && i==cur_idx))) {
 				//容量計算 (Objects に結果を __int64 で設定)
-					if (fp->is_dir)
+					const RemoteDirSize *rmt = nullptr;
+					if (fp->is_dir) {
+						if (is_ftp) {
+							auto it = rmt_res.find(fp->f_name);
+							if (it==rmt_res.end()) { incomplete = true; continue; }	//計算できなかった項目
+							rmt = &it->second;
+						}
 						CalcDirSizeCore(fp, need_result_list? r_lst.get() : nullptr,
-							&total_sz, &total_d_csz, &total_f_cnt, &total_d_cnt);
+							&total_sz, &total_d_csz, &total_f_cnt, &total_d_cnt, rmt);
+					}
 					else
-						total_f_csz += ((fp->f_attr & faCompressed)? get_comp_size(fp->f_name) : fp->f_size);
+						total_f_csz += ((!is_ftp && (fp->f_attr & faCompressed))? get_comp_size(fp->f_name) : fp->f_size);
 					fp->selected = false;
 				}
 			}
-			CurStt->cmp_total = calc_all? (total_d_csz + total_f_csz) : -1;
+			CurStt->cmp_total = (calc_all && !incomplete)? (total_d_csz + total_f_csz) : -1;
 
 			//サイズによるソート
 			if (oder_CalcDirSize!=0) r_lst->CustomSort(comp_CalcDirSize);
@@ -15937,7 +16023,7 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 			r_lst->Insert(0, hr_str);
 			r_lst->Insert(0, tmp.sprintf(L"%-*s %-*s %-9s Subdirs",
 							f_wd - 2, L"Directory Name", s_wd, L"Size", L"Files"));
-			r_lst->Insert(0, CurPath[CurListTag]);
+			r_lst->Insert(0, is_ftp? IdFTP1->Host + yen_to_slash(CurFTPPath) : CurPath[CurListTag]);
 			//ログ出力
 			if (out_log) {
 				AddLogStrings(r_lst.get());

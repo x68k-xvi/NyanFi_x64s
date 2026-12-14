@@ -593,6 +593,199 @@ void __fastcall TPrefetchThread::Execute()
 }
 
 //---------------------------------------------------------------------------
+//RemoteSizeCalc (サーバー上のディレクトリ容量の計算)
+//---------------------------------------------------------------------------
+struct RemoteSizeCalc::Shared
+{
+	std::mutex Lock;
+	std::vector<RemoteDirSize> Results;
+	std::vector<UnicodeString> Warnings;
+	UnicodeString Current;
+	UnicodeString Error;
+	std::atomic<bool> Stop{false};
+	std::atomic<bool> Finished{false};
+};
+
+namespace {
+
+const int MAX_CALC_DEPTH = 100;		//サーバーが同じ階層を返し続ける場合の打ち切り
+
+//---------------------------------------------------------------------------
+class TSizeCalcThread : public TThread
+{
+private:
+	std::shared_ptr<RemoteSizeCalc::Shared> Data;
+	UnicodeString HostItem, HostKey;
+	std::vector<RemoteDirSize> Targets;
+	std::unique_ptr<RemoteClient> Client;
+	int FailCount;						//連続して取得に失敗した回数
+
+	void Connect();
+	bool List(const UnicodeString &dnam, std::vector<RemoteEntry> &lst);
+	void Warn(const UnicodeString &msg);
+	void Calc(RemoteDirSize &item);
+	void __fastcall Execute();
+
+public:
+	__fastcall TSizeCalcThread(std::shared_ptr<RemoteSizeCalc::Shared> data,
+		const UnicodeString &host_item, const UnicodeString &host_key,
+		const std::vector<RemoteDirSize> &targets)
+		: TThread(true), Data(data), HostItem(host_item), HostKey(host_key),
+		  Targets(targets), FailCount(0)
+	{
+		FreeOnTerminate = true;
+		PrefetchThreadCount++;		//終了処理で待つ対象に含める
+	}
+};
+//---------------------------------------------------------------------------
+void TSizeCalcThread::Connect()
+{
+	Client.reset();
+	std::unique_ptr<RemoteClient> client = std::make_unique<RemoteClient>();
+	std::shared_ptr<RemoteSizeCalc::Shared> data = Data;
+	client->Canceled = [data]() -> bool { return data->Stop; };
+	client->Connect(HostItem, HostKey);
+	Client = std::move(client);
+}
+//---------------------------------------------------------------------------
+void TSizeCalcThread::Warn(const UnicodeString &msg)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	Data->Warnings.push_back(msg);
+}
+//---------------------------------------------------------------------------
+//一覧を取得する。そのディレクトリだけ読めない場合は false、接続できない場合は例外
+bool TSizeCalcThread::List(const UnicodeString &dnam, std::vector<RemoteEntry> &lst)
+{
+	for (int n=0; n<2; n++) {
+		if (!Client || !Client->Connected()) Connect();
+		try {
+			Client->List(dnam, lst);
+			FailCount = 0;
+			return true;
+		}
+		catch (Exception &e) {
+			//切断された場合や失敗が続く場合は、接続し直して 1 回だけやり直す
+			if (n==0 && (!Client->Connected() || ++FailCount>=3)) {
+				FailCount = 0;
+				Client.reset();
+				continue;
+			}
+			Warn(dnam + L" : " + e.Message);
+			break;
+		}
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
+void TSizeCalcThread::Calc(RemoteDirSize &item)
+{
+	std::vector<std::pair<UnicodeString, int>> stack;
+	stack.push_back(std::make_pair(item.Path, 0));
+
+	bool top = true;
+	while (!stack.empty() && !Data->Stop) {
+		const UnicodeString dnam = stack.back().first;
+		const int depth = stack.back().second;
+		stack.pop_back();
+
+		std::vector<RemoteEntry> lst;
+		if (!List(dnam, lst)) {
+			if (top) return;		//対象そのものが読めない場合は、結果にしない
+			continue;
+		}
+		top = false;
+
+		for (const auto &e : lst) {
+			if (!e.IsDir) {
+				item.Size += e.Size;
+				item.FileCount++;
+				continue;
+			}
+			item.DirCount++;
+			if (e.IsLink) continue;
+			const UnicodeString sub = (EndsStr(L"/", dnam)? dnam : dnam + L"/") + e.Name;
+			if (depth<MAX_CALC_DEPTH) stack.push_back(std::make_pair(sub, depth + 1));
+			else Warn(sub + L" : 階層が深すぎます");
+		}
+	}
+	if (Data->Stop) return;
+
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	Data->Results.push_back(item);
+}
+//---------------------------------------------------------------------------
+void __fastcall TSizeCalcThread::Execute()
+{
+	try {
+		for (auto &item : Targets) {
+			if (Data->Stop) break;
+			{
+				std::lock_guard<std::mutex> lock(Data->Lock);
+				Data->Current = item.Name;
+			}
+			Calc(item);
+		}
+	}
+	catch (Exception &e) {
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		Data->Error = e.Message;
+	}
+	catch (...) {
+		std::lock_guard<std::mutex> lock(Data->Lock);
+		Data->Error = L"不明なエラー";
+	}
+
+	Client.reset();
+	Data->Finished = true;
+	PrefetchThreadCount--;
+}
+}
+
+//---------------------------------------------------------------------------
+RemoteSizeCalc::RemoteSizeCalc(const UnicodeString &host_item, const UnicodeString &host_key,
+	const std::vector<RemoteDirSize> &targets)
+	: Data(std::make_shared<Shared>())
+{
+	TSizeCalcThread *th = new TSizeCalcThread(Data, host_item, host_key, targets);
+	th->Start();
+}
+//---------------------------------------------------------------------------
+RemoteSizeCalc::~RemoteSizeCalc()
+{
+	Data->Stop = true;
+}
+//---------------------------------------------------------------------------
+bool RemoteSizeCalc::IsFinished()
+{
+	return Data->Finished;
+}
+//---------------------------------------------------------------------------
+UnicodeString RemoteSizeCalc::CurrentName()
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	return Data->Current;
+}
+//---------------------------------------------------------------------------
+void RemoteSizeCalc::GetResults(std::vector<RemoteDirSize> &lst)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	lst = Data->Results;
+}
+//---------------------------------------------------------------------------
+void RemoteSizeCalc::GetWarnings(TStringList *lst)
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	for (const auto &s : Data->Warnings) lst->Add(s);
+}
+//---------------------------------------------------------------------------
+UnicodeString RemoteSizeCalc::Error()
+{
+	std::lock_guard<std::mutex> lock(Data->Lock);
+	return Data->Error;
+}
+
+//---------------------------------------------------------------------------
 RemotePrefetcher::RemotePrefetcher(const UnicodeString &host_item, const UnicodeString &host_key,
 	const UnicodeString &tmp_dir, bool keep_time)
 	: Data(std::make_shared<Shared>())

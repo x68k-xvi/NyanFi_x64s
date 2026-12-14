@@ -28,7 +28,9 @@
 
 //---------------------------------------------------------------------------
 #include <array>
+#include <map>
 #include <memory>
+#include <set>
 #include <vector>
 #include "remote_task.h"
 #include <System.Classes.hpp>
@@ -2625,7 +2627,10 @@ private:	// ユーザー宣言
 	UnicodeString __fastcall MakeGrepOutLine(int idx, bool rep_log = false);
 	void __fastcall MakeGrepOutList(TStringList *lst, bool rep_log = false);
 	void __fastcall CalcDirSizeCore(file_rec *fp, TStringList *r_lst = nullptr,
-		__int64 *total_sz = nullptr, __int64 *total_c_sz = nullptr, int *total_f_cnt = nullptr, int *total_d_cnt = nullptr);
+		__int64 *total_sz = nullptr, __int64 *total_c_sz = nullptr, int *total_f_cnt = nullptr, int *total_d_cnt = nullptr,
+		const RemoteDirSize *rmt = nullptr);
+	void __fastcall CalcRemoteDirSize(const std::vector<RemoteDirSize> &targets,
+		std::map<UnicodeString, RemoteDirSize> &results);
 	void __fastcall GrepExtractCore(bool except);
 	void __fastcall LogFileInfoCore(file_rec *fp);
 	bool __fastcall NameToUpLowCore(bool upper);
