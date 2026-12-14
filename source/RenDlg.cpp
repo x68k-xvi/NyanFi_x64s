@@ -3,6 +3,7 @@
 //  名前の変更															//
 //----------------------------------------------------------------------//
 #include <algorithm>
+#include <Vcl.Themes.hpp>
 #include "usr_exif.h"
 #include "usr_id3.h"
 #include "UserFunc.h"
@@ -66,6 +67,7 @@ void __fastcall TRenameDlg::FormCreate(TObject *Sender)
 	SttPrgBar->MsgIndex = 0;
 	PreviewGrid->OnSelectCell = PreviewGridSelectCell;
 	PreviewGrid->OnMouseMove = PreviewGridMouseMove;
+	PreviewGrid->OnMouseUp   = PreviewGridMouseUp;
 
 	EditedList   = false;
 	IsMulti      = false;
@@ -728,6 +730,14 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 		UnicodeString old_name = b_name + f_ext;
 		UnicodeString new_name = old_name;
 
+		//チェックを外した項目は変更しない (連番も進めない)
+		if (IsExcluded(i)) {
+			NewNameList->Strings[i] = p_name + old_name;
+			gp->Cells[0][i] = old_name;
+			gp->Cells[2][i] = old_name;
+			continue;
+		}
+
 		//名前
 		if (IsNameSheet()) {
 			new_name = RenameEdit->Text;
@@ -932,12 +942,13 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	int err_cnt = 0;
 
 	if (ChangeCount==0) {
-		for (int i=0; i<NewNameList->Count; i++) gp->Cells[1][i] = "＝";
+		for (int i=0; i<NewNameList->Count; i++) gp->Cells[1][i] = IsExcluded(i)? L"－" : L"＝";
 	}
 	else {
+		//除外した項目は名前が残るので、変更先にできる名前には含めない
 		auto item_names = std::make_unique<TStringList>(System::Classes::dupAccept, true, false);
 		for (int i=0; i<ItemList->Count; i++)
-			item_names->Add(ExcludeTrailingPathDelimiter(ItemList->Strings[i]));
+			if (!IsExcluded(i)) item_names->Add(ExcludeTrailingPathDelimiter(ItemList->Strings[i]));
 
 		SttPrgBar->Begin(L"エラーチェック...");
 		for (int i=0; i<NewNameList->Count; i++) {
@@ -947,6 +958,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 					Application->ProcessMessages();
 					if (ModalResult!=mrNone) return;
 				}
+			}
+			if (IsExcluded(i)) {
+				gp->Cells[1][i] = L"－";
+				continue;
 			}
 			UnicodeString old_name = gp->Cells[0][i];
 			UnicodeString new_name = gp->Cells[2][i];
@@ -988,6 +1003,7 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 						if (ModalResult!=mrNone) return;
 					}
 				}
+				if (IsExcluded(i)) continue;
 
 				int idx = seen_names->IndexOf(NewNameList->Strings[i]);
 				if (idx>=0) {
@@ -1007,6 +1023,10 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 
 	//A malformed replacement/list expression must also be reported when no name changed.
 	for (int i=0; i<PreviewErrors->Count; i++) {
+		if (IsExcluded(i)) {
+			gp->Cells[1][i] = L"－";
+			continue;
+		}
 		if (illegal && PreviewErrors->Strings[i].IsEmpty()) {
 			PreviewErrors->Strings[i] = IsRenListSheet()? ListErrLabel->Caption :
 				UnicodeString(L"置換の正規表現または置換文字列を確認してください。");
@@ -1042,6 +1062,9 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	//状態表示
 	msg.sprintf(L"改名:%u /%u", ChangeCount, ItemList->Count);
 	if (IsReplaceSheet()) msg = UnicodeString().sprintf(L"マッチ:%u %s", mat_cnt, msg.c_str());
+	int ex_cnt = 0;
+	for (int i=0; i<ItemList->Count; i++) if (IsExcluded(i)) ex_cnt++;
+	if (ex_cnt>0) msg.cat_sprintf(L" 除外:%u", ex_cnt);
 	if (err_cnt>0) msg.cat_sprintf(L" エラー:%u", err_cnt);
 	SttInfLabel->Caption = msg;
 
@@ -1300,8 +1323,9 @@ void __fastcall TRenameDlg::TimeX0BtnClick(TObject *Sender)
 void __fastcall TRenameDlg::LatestTimeActionExecute(TObject *Sender)
 {
 	TDateTime dt = 0.0;
-	for (int i=0; i<ItemList->Count; i++)
-		dt = std::max(dt, get_file_age(ItemList->Strings[i]));
+	for (int i=0; i<ItemList->Count; i++) {
+		if (!IsExcluded(i)) dt = std::max(dt, get_file_age(ItemList->Strings[i]));
+	}
 
 	ChangeTime(dt);
 }
@@ -1555,16 +1579,32 @@ void __fastcall TRenameDlg::PreviewGridDrawCell(TObject *Sender, System::LongInt
 
 	UnicodeString cell_str = gp->Cells[ACol][ARow];
 	UnicodeString rel_str  = gp->Cells[1][ARow];
-	if (ACol==1 || ACol==2) {
+	if (SameStr(rel_str, "－")) {
+		cv->Font->Color = clGray;
+	}
+	else if (ACol==1 || ACol==2) {
 		if (SameStr(rel_str, "＝"))
 			cv->Font->Color = clGray;
 		else if (rel_str.IsEmpty() || SameStr(rel_str, "×"))
 			cv->Font->Color = col_Error;
 	}
-	cell_str = minimize_str(cell_str, cv, Rect.Width() - SCALED_THIS(4), OmitEndOfName);
+
+	//対象が複数の場合は、元の名前の左にチェックボックスを表示
+	const bool has_check = (IsMulti && ACol==0 && !cell_str.IsEmpty());
+	const int chk_wd = has_check? SCALED_THIS(18) : 0;
+	cell_str = minimize_str(cell_str, cv, Rect.Width() - SCALED_THIS(4) - chk_wd, OmitEndOfName);
 
 	cv->FillRect(Rect);
-	cv->TextRect(Rect, Rect.Left + SCALED_THIS(2), Rect.Top + SCALED_THIS(2), cell_str);
+	cv->TextRect(Rect, Rect.Left + SCALED_THIS(2) + chk_wd, Rect.Top + SCALED_THIS(2), cell_str);
+
+	if (has_check) {
+		const int sz  = std::min<int>(SCALED_THIS(14), Rect.Height());
+		const int top = Rect.Top + (Rect.Height() - sz)/2;
+		const TRect box(Rect.Left + SCALED_THIS(2), top, Rect.Left + SCALED_THIS(2) + sz, top + sz);
+		auto *style = StyleServices();
+		style->DrawElement(cv->Handle,
+			style->GetElementDetails(IsExcluded(ARow)? tbCheckBoxUncheckedNormal : tbCheckBoxCheckedNormal), box);
+	}
 
 	if(State.Contains(gdFocused)) cv->DrawFocusRect(Rect);
 }
@@ -1589,9 +1629,38 @@ void __fastcall TRenameDlg::PreviewGridMouseMove(TObject *Sender, TShiftState Sh
 	}
 }
 //---------------------------------------------------------------------------
+//変更対象のチェックを切り替え
+//---------------------------------------------------------------------------
+void __fastcall TRenameDlg::ToggleExclude(int row)
+{
+	if (!IsMulti || Previewing) return;
+	TStringGrid *gp = PreviewGrid;
+	if (row<0 || row>=ItemList->Count || row>=gp->RowCount || gp->Cells[0][row].IsEmpty()) return;
+
+	ItemList->Objects[row] = IsExcluded(row)? nullptr : reinterpret_cast<TObject*>(static_cast<NativeInt>(1));
+	gp->Row = row;
+	UpdateNewNameList();
+}
+//---------------------------------------------------------------------------
+void __fastcall TRenameDlg::PreviewGridMouseUp(TObject *Sender, TMouseButton Button, TShiftState Shift,
+	int X, int Y)
+{
+	if (Button!=mbLeft) return;
+
+	int col, row;
+	PreviewGrid->MouseToCell(X, Y, col, row);
+	if (col==0 && row>=0 && X<PreviewGrid->CellRect(col, row).Left + SCALED_THIS(20)) ToggleExclude(row);
+}
+//---------------------------------------------------------------------------
 void __fastcall TRenameDlg::PreviewGridKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
 	TStringGrid *gp = (TStringGrid*)Sender;
+
+	if (IsMulti && SameText(get_KeyStr(Key, Shift), L"SPACE")) {
+		ToggleExclude(gp->Row);
+		Key = 0;
+		return;
+	}
 
 	switch (idx_of_word_i("Shift+Ctrl+DOWN|Shift+Ctrl+UP", get_KeyStr(Key, Shift))) {
 	case 0:	//項目を下に移動
@@ -2022,6 +2091,8 @@ void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 				for (int i=0; i<ItemList->Count; i++) {
 					SttPrgBar->SetPosI(i, ItemList->Count);
 					Application->ProcessMessages();
+					//名前が変わらない項目 (除外した項目を含む) は触らない
+					if (SameStr(ItemList->Strings[i], NewNameList->Strings[i])) continue;
 					UnicodeString tmp_name = ExtractFilePath(ItemList->Strings[i]);
 					tmp_name.cat_sprintf(L"$~NF%04u.~TMP", i);
 					if (move_FileT(ItemList->Strings[i], tmp_name))
@@ -2129,6 +2200,7 @@ void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 			for (int i=0; i<ItemList->Count; i++) {
 				SttPrgBar->SetPosI(i, ItemList->Count);
 				Application->ProcessMessages();
+				if (IsExcluded(i)) continue;
 
 				for (;;) {
 					UnicodeString f_name = ItemList->Strings[i];
@@ -2159,6 +2231,7 @@ void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 			for (int i=0; i<ItemList->Count; i++) {
 				SttPrgBar->SetPosI(i, ItemList->Count);
 				Application->ProcessMessages();
+				if (IsExcluded(i)) continue;
 
 				for (;;) {
 					UnicodeString f_name = ItemList->Strings[i];

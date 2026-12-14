@@ -284,6 +284,13 @@ private:	// ユーザー宣言
 	void __fastcall PreviewGridMouseMove(TObject *Sender, TShiftState Shift, int X, int Y);
 	void __fastcall PreviewGridSelectCell(TObject *Sender, System::LongInt ACol,
 		System::LongInt ARow, bool &CanSelect);
+	void __fastcall PreviewGridMouseUp(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y);
+	void __fastcall ToggleExclude(int row);
+	//チェックを外した項目は ItemList->Objects に印を付ける (並べ替えても一緒に移動する)
+	bool __fastcall IsExcluded(int idx)
+	{
+		return (idx>=0 && idx<ItemList->Count && ItemList->Objects[idx]!=nullptr);
+	}
 	UnicodeString __fastcall ConvCharType(UnicodeString s, int idx);
 	void __fastcall ChangeTime(TDateTime dt);
 
