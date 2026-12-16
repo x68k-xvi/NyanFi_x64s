@@ -725,6 +725,15 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *Frmt_Q_Item;
 	TMenuItem *Frmt_R_Item;
 	TMenuItem *Frmt_X_Item;
+	TMenuItem *Frmt_Sep_Item;
+	TMenuItem *Frmt_LF_Item;
+	TMenuItem *Frmt_LC_Item;
+	TMenuItem *Frmt_LB_Item;
+	TMenuItem *Frmt_LN_Item;
+	TMenuItem *Frmt_RF_Item;
+	TMenuItem *Frmt_RC_Item;
+	TMenuItem *Frmt_RB_Item;
+	TMenuItem *Frmt_RN_Item;
 	TPageControl *PageControl1;
 	TPanel *AsoPanel;
 	TPanel *BottomPanel;

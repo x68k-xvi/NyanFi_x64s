@@ -32715,7 +32715,8 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 	const bool cur_rmt = ListStt[CurListTag].is_FTP;
 	const bool opp_rmt = ListStt[OppListTag].is_FTP;
 	//サーバー上のファイルは、使う書式がある場合だけ取得する
-	const UnicodeString used = cv_env_str(prm);
+	//($$ は文字の $ なので、書式として数えないように除く)
+	const UnicodeString used = ReplaceStr(cv_env_str(prm), L"$$", EmptyStr);
 	UnicodeString fnam, cnam, onam;
 	if (cur_rmt) {
 		file_rec *cfp = GetCurFrecPtr();
@@ -32748,6 +32749,45 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 	UnicodeString xnam = ExcludeTrailingPathDelimiter(ExePath);
 	UnicodeString xdrv = ExtractFileDrive(ExePath);
 
+	//左右指定の書式 $<? $>? を展開 (side: <=左側/ >=右側、code: F,C,B,N)
+	//解凍やダウンロードを伴うので、使われた書式だけをその都度求める
+	auto side_str = [&](WideChar side, WideChar code) -> UnicodeString {
+		const int  tag	  = (side==L'<')? 0 : 1;
+		const bool is_cur = (tag==CurListTag);
+		const bool is_rmt = ListStt[tag].is_FTP;
+		TStringList *s_lst = is_cur? GetCurList() : GetOppList();
+
+		//ファイル名部分、主部 (選択の先頭、無ければカーソル位置)
+		if (code==L'B' || code==L'N') {
+			file_rec *rfp = nullptr;
+			if (is_cur) {
+				rfp = bfp;
+			}
+			else {
+				for (int i=0; i<s_lst->Count && !rfp; i++) {
+					file_rec *fp = (file_rec*)s_lst->Objects[i];
+					if (fp->selected) rfp = fp;
+				}
+				if (!rfp) rfp = GetOppFrecPtr();
+			}
+			if (!rfp) return EmptyStr;
+			return (code==L'B')? rfp->n_name : ChangeFileExt(rfp->n_name, EmptyStr);
+		}
+
+		//選択ファイル
+		if (code==L'F' && GetSelCount(s_lst)>0)
+			return is_rmt? GetEditSelStr(s_lst, true) : GetSelFileStr(s_lst, true, true);
+
+		//カーソル位置ファイル ($<F で選択が無い場合を含む)
+		if (code!=L'F' && code!=L'C') return EmptyStr;
+		if (is_rmt) {
+			file_rec *fp = is_cur? GetCurFrecPtr() : GetOppFrecPtr();
+			if (!fp) UserAbort(USTR_CantOperate);
+			return add_quot_if_spc(PrepareRemoteEdit(fp));
+		}
+		return is_cur? GetCurFileStr(true) : GetOppFileStr(true);
+	};
+
 	//パラメータ
 	if (!prm.IsEmpty()) {
 		UnicodeString s = cv_env_str(prm);	//環境変数を展開;
@@ -32769,6 +32809,8 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 								c = split_top_wch(pstr);
 								if		(c==L'B') pbuf += bnam;
 								else if (c==L'N') pbuf += nnam;
+								else if ((c==L'<' || c==L'>') && !pstr.IsEmpty() && (pstr[1]==L'B' || pstr[1]==L'N'))
+									pbuf += side_str(c, split_top_wch(pstr));
 								else pbuf.cat_sprintf(L"$%c", c);
 							}
 							else {
@@ -32796,6 +32838,10 @@ UnicodeString __fastcall TNyanFiForm::FormatExtTool(UnicodeString prm)
 				case L'B': prm += bnam;	break;
 				case L'N': prm += nnam;	break;
 				case L'$': prm += L"$";	break;
+
+				case L'<': case L'>':
+					prm += side_str(c, split_top_wch(s));
+					break;
 
 				case L'R':
 					{

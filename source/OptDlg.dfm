@@ -7470,6 +7470,7 @@ object OptionDlg: TOptionDlg
     end
   end
   object ToolPopupMenu: TPopupMenu
+    AutoHotkeys = maManual
     Left = 107
     Top = 621
     object Frmt_F_Item: TMenuItem
@@ -7506,6 +7507,41 @@ object OptionDlg: TOptionDlg
     end
     object Frmt_D_Item: TMenuItem
       Caption = '$D NyanFi'#12398#36215#21205#12489#12521#12452#12502
+      OnClick = FrmtItemClick
+    end
+    object Frmt_Sep_Item: TMenuItem
+      Caption = '-'
+    end
+    object Frmt_LF_Item: TMenuItem
+      Caption = '$<F '#24038#20596#12391#36984#25246#20013'('#28961#12369#12428#12400#12459#12540#12477#12523#20301#32622')'#12398#12497#12473#20184#12365#12501#12449#12452#12523#21517
+      OnClick = FrmtItemClick
+    end
+    object Frmt_LC_Item: TMenuItem
+      Caption = '$<C '#24038#20596#12398#12459#12540#12477#12523#20301#32622#12398#12497#12473#20184#12365#12501#12449#12452#12523#21517
+      OnClick = FrmtItemClick
+    end
+    object Frmt_LB_Item: TMenuItem
+      Caption = '$<B $<F '#12363#12425#12497#12473#21517#12434#38500#12356#12383#12501#12449#12452#12523#21517#37096#20998
+      OnClick = FrmtItemClick
+    end
+    object Frmt_LN_Item: TMenuItem
+      Caption = '$<N $<B '#12363#12425#25313#24373#23376#12434#38500#12356#12383#12501#12449#12452#12523#21517#20027#37096
+      OnClick = FrmtItemClick
+    end
+    object Frmt_RF_Item: TMenuItem
+      Caption = '$>F '#21491#20596#12391#36984#25246#20013'('#28961#12369#12428#12400#12459#12540#12477#12523#20301#32622')'#12398#12497#12473#20184#12365#12501#12449#12452#12523#21517
+      OnClick = FrmtItemClick
+    end
+    object Frmt_RC_Item: TMenuItem
+      Caption = '$>C '#21491#20596#12398#12459#12540#12477#12523#20301#32622#12398#12497#12473#20184#12365#12501#12449#12452#12523#21517
+      OnClick = FrmtItemClick
+    end
+    object Frmt_RB_Item: TMenuItem
+      Caption = '$>B $>F '#12363#12425#12497#12473#21517#12434#38500#12356#12383#12501#12449#12452#12523#21517#37096#20998
+      OnClick = FrmtItemClick
+    end
+    object Frmt_RN_Item: TMenuItem
+      Caption = '$>N $>B '#12363#12425#25313#24373#23376#12434#38500#12356#12383#12501#12449#12452#12523#21517#20027#37096
       OnClick = FrmtItemClick
     end
   end
