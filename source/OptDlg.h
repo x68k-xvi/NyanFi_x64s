@@ -223,6 +223,7 @@ __published:	// IDE で管理されるコンポーネント
 	TCheckBox *DecDfmStrCheckBox;
 	TCheckBox *DelDplDirHistCheckBox;
 	TCheckBox *DelUseTrsCheckBox;
+	TCheckBox *ElevateOnDeniedCheckBox;
 	TCheckBox *DirHistCsrPosCheckBox;
 	TCheckBox *DirHistSrotMdCheckBox;
 	TCheckBox *DirJumboCheckBox;

@@ -17,6 +17,7 @@
 #include "usr_xd2tx.h"
 #include "usr_highlight.h"
 #include "usr_swatch.h"
+#include "usr_elevate.h"
 #include "usr_excmd.h"
 #include "check_thread.h"
 #include "UserFunc.h"
@@ -176,6 +177,7 @@ bool CopyTags;
 bool CopyNoBuffering;
 bool ShowArcCopyProg;
 bool DelUseTrash;
+bool ElevateOnDenied;
 bool EditNewText;
 bool ViewArcInf;
 bool CheckTS;
@@ -1704,6 +1706,7 @@ void InitializeGlobal()
 		{L"CopyNoBuffering=false",		(TObject*)&CopyNoBuffering},
 		{L"ShowArcCopyProg=false",		(TObject*)&ShowArcCopyProg},
 		{L"DelUseTrash=false",			(TObject*)&DelUseTrash},
+		{L"ElevateOnDenied=true",		(TObject*)&ElevateOnDenied},
 		{L"EditNewText=false",			(TObject*)&EditNewText},
 		{L"ViewArcInf=true",			(TObject*)&ViewArcInf},
 		{L"CheckTS=false",				(TObject*)&CheckTS},
@@ -10853,6 +10856,9 @@ bool move_FileT(UnicodeString old_nam, UnicodeString new_nam)
 {
 	bool res = ::MoveFileEx(cv_ex_filename(old_nam).c_str(), cv_ex_filename(new_nam).c_str(),
 				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
+
+	//アクセス拒否なら、確認して管理者権限で実行
+	if (!res && elev_IsDeniedError(GetLastError())) res = elev_UiMove(old_nam, new_nam);
 
 	if (res) {
 		if (usr_TAG) usr_TAG->Rename(old_nam, new_nam);

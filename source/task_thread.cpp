@@ -279,6 +279,9 @@ __fastcall TTaskThread::TTaskThread(bool CreateSuspended)
 	TaskCancel	 = false;
 	TaskPause	 = false;
 	TaskAskSame  = false;
+	TaskAskElev  = false;
+	ElevAll = ElevDeclined = ElevApplyAll = false;
+	ElevAnswer = mrNone;
 
 	TaskIsFast	 = ReqTaskSlow = false;
 	DirDeleted	 = LnkDeleted = false;
@@ -451,7 +454,93 @@ bool __fastcall TTaskThread::EX_delete_File(UnicodeString fnam, bool use_trash)
 {
 	AddDebugLog(L"Call DeleteFile", use_trash? L"(Trasn Can)" : L"");
 	bool res = delete_File(fnam, use_trash);
+	DWORD err = GetLastError();
 	AddDebugLog(L"Return");
+	SetLastError(err);
+	return res;
+}
+//---------------------------------------------------------------------------
+//---------------------------------------------------------------------------
+//管理者権限での実行
+//---------------------------------------------------------------------------
+namespace {
+bool is_ReadOnlyPath(const UnicodeString &path)
+{
+	int atr = file_GetAttr(path);
+	return (atr!=faInvalid && (atr & faReadOnly));
+}
+}
+//---------------------------------------------------------------------------
+void __fastcall TTaskThread::ResetElevate()
+{
+	Elev.reset();
+	ElevAll = ElevDeclined = false;
+}
+//---------------------------------------------------------------------------
+//実行してよいか確認する (メインスレッドで確認の画面を出す)
+//---------------------------------------------------------------------------
+bool __fastcall TTaskThread::AskElevate(const UnicodeString &op, const UnicodeString &path)
+{
+	if(!ElevateOnDenied || ElevDeclined || elev_IsElevated()) return false;
+	if(TaskCancel || Terminated) return false;
+
+	if(!ElevAll) {
+		ElevAskMsg	 = elev_AskMsg(op, path);
+		ElevAnswer	 = mrNone;
+		ElevApplyAll = false;
+		TaskAskElev  = true;
+		while(TaskAskElev && !TaskCancel && !Terminated) Sleep(250);
+		if(TaskCancel || Terminated) return false;
+
+		if(ElevAnswer==mrCancel) {
+			TaskCancel = true;
+			return false;
+		}
+		if(ElevAnswer!=mrYes) {
+			if(ElevApplyAll) ElevDeclined = true;
+			return false;
+		}
+		if(ElevApplyAll) ElevAll = true;
+	}
+	return true;
+}
+//---------------------------------------------------------------------------
+bool __fastcall TTaskThread::ElevCopyMove(const UnicodeString &src, const UnicodeString &dst, bool mov_sw, int &err)
+{
+	if(!AskElevate((mov_sw) ? L"移動" : L"コピー", src + L"\n  → " + dst)) return false;
+
+	if(!Elev) Elev.reset(new ElevatedOp(MainHandle));
+	AddDebugLog(L"Call ElevatedOp", (mov_sw) ? L"Move" : L"Copy");
+	bool res = (mov_sw) ? Elev->Move(src, dst) : Elev->Copy(src, dst);
+	AddDebugLog(L"Return");
+	if(!res) {
+		err = (int)Elev->GetError();
+		if(Elev->IsCanceled()) ElevDeclined = true;
+	}
+	return res;
+}
+//---------------------------------------------------------------------------
+bool __fastcall TTaskThread::ElevDelete(const UnicodeString &path, bool use_trash)
+{
+	if(!AskElevate((use_trash) ? L"ごみ箱への削除" : L"削除", path)) return false;
+
+	if(!Elev) Elev.reset(new ElevatedOp(MainHandle));
+	AddDebugLog(L"Call ElevatedOp", L"Delete");
+	bool res = Elev->Delete(path, use_trash);
+	AddDebugLog(L"Return");
+	if(!res && Elev->IsCanceled()) ElevDeclined = true;
+	return res;
+}
+//---------------------------------------------------------------------------
+bool __fastcall TTaskThread::ElevMakeDir(const UnicodeString &dnam)
+{
+	if(!AskElevate(L"フォルダの作成", dnam)) return false;
+
+	if(!Elev) Elev.reset(new ElevatedOp(MainHandle));
+	AddDebugLog(L"Call ElevatedOp", L"MakeDir");
+	bool res = Elev->MakeDir(dnam);
+	AddDebugLog(L"Return");
+	if(!res && Elev->IsCanceled()) ElevDeclined = true;
 	return res;
 }
 //---------------------------------------------------------------------------
@@ -470,7 +559,9 @@ bool __fastcall TTaskThread::EX_delete_Dir(UnicodeString dnam)
 		}
 	}
 
+	DWORD err = GetLastError();
 	AddDebugLog(L"Return");
+	SetLastError(err);
 	if (res) usr_TAG->DelItem(dnam);
 	return res;
 }
@@ -706,6 +797,13 @@ void __fastcall TTaskThread::CPY_core(
 			msg = make_LogHdr(L"CREATE", dst_path, true);
 			SetLastError(NO_ERROR);
 			dst_ok = create_ForceDirs(dst_path);
+			if(!dst_ok && elev_IsDeniedError(GetLastError())) {
+				if(ElevMakeDir(dst_path)) {
+					dst_ok = true;
+					msg += L"  [管理者権限]";
+				}
+				else SetLastError(ERROR_ACCESS_DENIED);
+			}
 			if(dst_ok) {
 				UnicodeString src_dnam = ExtractFileDir(fnam);
 				dir_CopyAttr(src_dnam, dst_path, remove_ro);
@@ -839,6 +937,7 @@ void __fastcall TTaskThread::CPY_core(
 	//上書き(改名)実行
 	if (w_flag) {
 		bool failed = false;
+		bool elevated = false;
 		int  err_id = NO_ERROR;
 
 		try {
@@ -860,9 +959,16 @@ void __fastcall TTaskThread::CPY_core(
 				bool res = ::MoveFileWithProgress(cv_ex_filename(fnam).c_str(), cv_ex_filename(dst_fnam).c_str(),
 								ProgressRoutine, (LPVOID)this,
 								MOVEFILE_REPLACE_EXISTING|MOVEFILE_COPY_ALLOWED|MOVEFILE_WRITE_THROUGH);
-				if (!res) err_id = GetLastError();
-				AddDebugLog(L"Return");
-				if (!res) {
+								if (!res) err_id = GetLastError();
+								AddDebugLog(L"Return");
+								if (!res && !TaskCancel && elev_IsDeniedError(err_id)) {
+								if (ElevCopyMove(fnam, dst_fnam, true, err_id)) {
+								res = true;
+								err_id = NO_ERROR;
+								elevated = true;
+								}
+								}
+								if (!res) {
 					if (TaskCancel) Abort(); else throw Exception(EmptyStr);
 				}
 
@@ -880,9 +986,16 @@ void __fastcall TTaskThread::CPY_core(
 				AddDebugLog(L"Call CopyFileEx");
 				bool res = ::CopyFileEx(cv_ex_filename(fnam).c_str(), cv_ex_filename(dst_fnam).c_str(),
 								ProgressRoutine, (LPVOID)this, (LPBOOL)&cancel, cpyflag);
-				if (!res) err_id = GetLastError();
-				AddDebugLog(L"Return");
-				if (!res) {
+								if (!res) err_id = GetLastError();
+								AddDebugLog(L"Return");
+								if (!res && !TaskCancel && elev_IsDeniedError(err_id)) {
+								if (ElevCopyMove(fnam, dst_fnam, false, err_id)) {
+								res = true;
+								err_id = NO_ERROR;
+								elevated = true;
+								}
+								}
+								if (!res) {
 					if (TaskCancel) Abort(); else throw Exception(EmptyStr);
 				}
 
@@ -890,7 +1003,7 @@ void __fastcall TTaskThread::CPY_core(
 				if (CopyTags) usr_TAG->Copy(fnam, dst_fnam);
 
 				//CD-ROMからの場合、読込専用属性を解除
-				if (remove_ro) {
+				if (remove_ro && !elevated) {
 					int attr = file_GetAttr(dst_fnam);	if (attr==faInvalid) throw Exception(EmptyStr);
 					AddDebugLog(L"Set Attribute");
 					if (!file_SetAttr(dst_fnam, attr & ~faReadOnly)) throw Exception(EmptyStr);
@@ -915,6 +1028,8 @@ void __fastcall TTaskThread::CPY_core(
 			}
 			failed = true;
 		}
+
+		if (elevated && !failed) msg += L"  [管理者権限]";
 
 		//失敗した場合は、次のファイルでコピー先を確認し直す
 		if(failed) CheckedDstPath = EmptyStr;
@@ -1163,7 +1278,14 @@ void __fastcall TTaskThread::DEL_dirs(
 		else {
 			SetLastError(NO_ERROR);
 			if (!EX_set_writable(pnam))	Abort();
-			if (!EX_delete_Dir(pnam))	Abort();
+			if (!EX_delete_Dir(pnam)) {
+				DWORD derr = GetLastError();
+				if (elev_IsDeniedError(derr) && !is_ReadOnlyPath(pnam) && ElevDelete(pnam, false)) {
+					usr_TAG->DelItem(pnam);
+					msg += L"  [管理者権限]";
+				}
+				else Abort();
+			}
 			set_FolderIcon(pnam);
 			DirDeleted = true;
 		}
@@ -1195,7 +1317,14 @@ void __fastcall TTaskThread::DEL_core(
 		if (!EX_set_writable(fnam))		throw Exception(EmptyStr);
 
 		bool del_lnk = (!LnkDeleted && !use_trash && get_HardLinkCount(fnam)>1);
-		if (!EX_delete_File(fnam, use_trash)) throw Exception(EmptyStr);
+		if (!EX_delete_File(fnam, use_trash)) {
+			DWORD derr = GetLastError();
+			bool denied = (use_trash) ? elev_ProbeDeleteDenied(fnam) : elev_IsDeniedError(derr);
+			if (denied && !is_ReadOnlyPath(fnam) && ElevDelete(fnam, use_trash)) {
+				msg += L"  [管理者権限]";
+			}
+			else throw Exception(EmptyStr);
+		}
 		if (del_lnk) LnkDeleted = true;
 
 		del_CachedIcon(fnam);
@@ -1235,7 +1364,13 @@ void __fastcall TTaskThread::DEL_dir_trash(UnicodeString dnam)
 	try {
 		SetLastError(NO_ERROR);
 		if (!EX_set_writable(dnam)) Abort();
-		if (!EX_delete_File(ExcludeTrailingPathDelimiter(dnam), true)) Abort();
+		UnicodeString dnam0 = ExcludeTrailingPathDelimiter(dnam);
+		if (!EX_delete_File(dnam0, true)) {
+			if (elev_ProbeDeleteDenied(dnam0) && !is_ReadOnlyPath(dnam0) && ElevDelete(dnam0, true)) {
+				msg += L"  [管理者権限]";
+			}
+			else Abort();
+		}
 		OkCount++;
 	}
 	catch (EAbort &e) {
@@ -2104,6 +2239,7 @@ bool __fastcall TTaskThread::TaskStart()
 void __fastcall TTaskThread::FinishTask()
 {
 	Remote.reset();		//専用の接続を閉じる
+	ResetElevate();
 	//ログ表示
 	float tcnt = (GetTickCount() - StartCount)/1000.0;
 	TFormatSettings fs = TFormatSettings::Create();

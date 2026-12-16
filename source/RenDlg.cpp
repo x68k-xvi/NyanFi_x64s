@@ -6,6 +6,7 @@
 #include <Vcl.Themes.hpp>
 #include "usr_exif.h"
 #include "usr_id3.h"
+#include "usr_elevate.h"
 #include "UserFunc.h"
 #include "InpExDlg.h"
 #include "UserMdl.h"
@@ -2070,6 +2071,7 @@ void __fastcall TRenameDlg::RenOkActionExecute(TObject *Sender)
 
 			//改名開始
 			int ok_cnt = 0, er_cnt = 0, sk_cnt = 0;
+			ElevUiScope elev_scope;
 			UnicodeString ModeStr = get_word_i_idx(L"|連番|置換|MP3", NamePageControl->ActivePageIndex) + L"改名";
 			StartLog(msg.sprintf(L"%s開始  %s", ModeStr.c_str(), CurPathName.c_str()));
 			Application->ProcessMessages();

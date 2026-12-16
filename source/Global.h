@@ -407,6 +407,7 @@ extern bool CopyTags;				//!< タグをコピー
 extern bool CopyNoBuffering;		//!< バッファーなしI/Oを使用してコピー
 extern bool ShowArcCopyProg;
 extern bool DelUseTrash;			//!< ファイルの削除にゴミ箱を使う
+extern bool ElevateOnDenied;		//!< アクセス拒否時に管理者権限での実行を確認する
 extern bool EditNewText;			//!< 新規テキスト作成後にエディタで開く
 extern bool ViewArcInf;				//!< アーカイブ内のファイル情報を表示
 extern bool CheckTS;				//!< 拡張子 .ts (MPEG2-TS/TypeScript)の判別を行う

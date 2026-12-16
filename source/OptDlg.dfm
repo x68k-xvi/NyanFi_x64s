@@ -232,6 +232,14 @@ object OptionDlg: TOptionDlg
           TabOrder = 1
         end
       end
+      object ElevateOnDeniedCheckBox: TCheckBox
+        Left = 470
+        Top = 578
+        Width = 420
+        Height = 17
+        Caption = #12450#12463#12475#12473#25298#21542#26178#12395#31649#29702#32773#27177#38480#12391#12398#23455#34892#12434#30906#35469#12377#12427
+        TabOrder = 20
+      end
       object DirHistGroupBox: TGroupBox
         Left = 460
         Top = 369

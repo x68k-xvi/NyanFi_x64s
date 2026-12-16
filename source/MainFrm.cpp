@@ -117,7 +117,7 @@ namespace {
 bool HasPendingSameNameQuestion()
 {
 	for (int i=0; i<MAX_TASK_THREAD; ++i) {
-		if (TaskThread[i] && TaskThread[i]->TaskAskSame) return true;
+		if (TaskThread[i] && (TaskThread[i]->TaskAskSame || TaskThread[i]->TaskAskElev)) return true;
 	}
 	return false;
 }
@@ -1142,6 +1142,7 @@ void __fastcall TNyanFiForm::StopThreads()
 			tp->TaskCancel = true;
 			tp->TaskPause = false;
 			tp->TaskAskSame = false;
+			tp->TaskAskElev = false;
 			tp->Terminate();
 		}
 	}
@@ -4567,6 +4568,14 @@ void __fastcall TNyanFiForm::TaskSttTimerTimer(TObject *Sender)
 
 	for (int i=0; i<MAX_TASK_THREAD; i++) {
 		TTaskThread *tp = TaskThread[i];	if (!tp) continue;
+
+		//管理者権限での実行の確認
+		if (tp->TaskAskElev) {
+			bool apply_all = false;
+			tp->ElevAnswer	  = msgbox_SureAll(tp->ElevAskMsg, apply_all);
+			tp->ElevApplyAll = apply_all;
+			tp->TaskAskElev  = false;
+		}
 
 		//同名ファイルの処理
 		if (tp->TaskAskSame) {
@@ -17766,7 +17775,7 @@ void __fastcall TNyanFiForm::CreateDirActionExecute(TObject *Sender)
 				}
 				SetLastError(NO_ERROR);
 				if		(dir_exists(dnam)) msg[1] = L'S';
-				else if (!create_ForceDirs(dnam)) set_LogErrMsg(msg);
+				else if (!create_ForceDirs(dnam) && !(elev_IsDeniedError(GetLastError()) && elev_UiMakeDir(dnam))) set_LogErrMsg(msg);
 				AddLog(msg);
 				if (msg[1]==L'E') throw EAbort(LoadUsrMsg(USTR_CantCreDir, inpstr));
 				ReloadList(CurListTag, dnam);
@@ -17799,8 +17808,9 @@ void __fastcall TNyanFiForm::CreateDirsDlgActionExecute(TObject *Sender)
 			StartLog(L"作成開始");
 			TStrings *lst = CreateDirsDlg->ListMemo->Lines;
 			int ok_cnt = 0, er_cnt = 0;
+			ElevUiScope elev_scope;
 			for (int i=0; i<lst->Count; i++) {
-				UnicodeString dnam = Trim(lst->Strings[i]);
+			UnicodeString dnam = Trim(lst->Strings[i]);
 				if (ExtractFileName(dnam).IsEmpty()) continue;
 				bool has_drv = !ExtractFileDrive(dnam).IsEmpty();
 				dnam = to_absolute_name(dnam, CurPath[CurListTag]);
@@ -17808,9 +17818,9 @@ void __fastcall TNyanFiForm::CreateDirsDlgActionExecute(TObject *Sender)
 				if (has_drv || IsCurFList()) {
 					SetLastError(NO_ERROR);
 					if		(dir_exists(dnam)) msg[1] = L'S';
-					else if (!create_ForceDirs(dnam)) set_LogErrMsg(msg);
-				}
-				else {
+					else if (!create_ForceDirs(dnam) && !(elev_IsDeniedError(GetLastError()) && elev_UiMakeDir(dnam))) set_LogErrMsg(msg);
+					}
+					else {
 					set_LogErrMsg(msg, LoadUsrMsg(USTR_CantOperate));
 				}
 				AddLog(msg);
@@ -24800,6 +24810,7 @@ void __fastcall TNyanFiForm::NameFromClipActionExecute(TObject *Sender)
 		bool ok;
 		try {
 			ok = rename_File(cfp->f_name, new_name);
+			if (!ok && elev_IsDeniedError(GetLastError())) ok = elev_UiRename(cfp->f_name, new_name);
 		}
 		__finally {
 			SetDirWatch(true);
@@ -24849,6 +24860,7 @@ bool __fastcall TNyanFiForm::NameToUpLowCore(bool upper)
 	int sel_cnt = GetSelCount(lst);
 	int cur_idx = FileListBox[CurListTag]->ItemIndex;
 	int ok_cnt = 0, er_cnt = 0;
+	ElevUiScope elev_scope;
 	SetDirWatch(false);
 	try {
 		for (int i=0; i<lst->Count; i++) {
@@ -24856,7 +24868,9 @@ bool __fastcall TNyanFiForm::NameToUpLowCore(bool upper)
 			if (fp && (fp->selected || (sel_cnt==0 && i==cur_idx))) {
 				UnicodeString new_name = upper? fp->f_name.UpperCase() : fp->f_name.LowerCase();
 				msg = make_RenameLog(fp->f_name, new_name);
-				if (rename_File(fp->f_name, new_name)) {
+				bool ren_ok = rename_File(fp->f_name, new_name);
+				if (!ren_ok && elev_IsDeniedError(GetLastError())) ren_ok = elev_UiRename(fp->f_name, new_name);
+				if (ren_ok) {
 					fp->f_name	 = new_name;
 					fp->selected = false;
 					InvalidateFileList();
@@ -30847,7 +30861,7 @@ UnicodeString __fastcall TNyanFiForm::GetDistDir(bool is_move, bool *to_flag)
 			StartLog(L"作成開始");
 			msg = make_CreateLog(dnam);
 			SetLastError(NO_ERROR);
-			if (!create_ForceDirs(dnam)) set_LogErrMsg(msg);
+			if (!create_ForceDirs(dnam) && !(elev_IsDeniedError(GetLastError()) && elev_UiMakeDir(dnam))) set_LogErrMsg(msg);
 			AddLog(msg);
 			EndLog(L"作成");
 			if (msg[1]==L'E') throw EAbort(LoadUsrMsg(USTR_CantCreDir, dnam));

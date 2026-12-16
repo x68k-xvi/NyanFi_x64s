@@ -629,6 +629,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 	CopyNoBuffCheckBox->Tag 	= (NativeInt)&CopyNoBuffering;
 	ShowArcCopyPrgCheckBox->Tag = (NativeInt)&ShowArcCopyProg;
 	DelUseTrsCheckBox->Tag		= (NativeInt)&DelUseTrash;
+	ElevateOnDeniedCheckBox->Tag = (NativeInt)&ElevateOnDenied;
 	SyncItemCheckBox->Tag		= (NativeInt)&SyncItem;
 	NotShowNoTaskCheckBox->Tag	= (NativeInt)&NotShowNoTask;
 	ShowMsgHintCheckBox->Tag	= (NativeInt)&ShowMsgHint;

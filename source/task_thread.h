@@ -10,6 +10,7 @@
 #include <System.Classes.hpp>
 #include <memory>
 #include <vector>
+#include "usr_elevate.h"
 
 class RemoteClient;
 
@@ -137,6 +138,16 @@ private:
 	DWORD LastCount;
 
 	bool ErrCancel;
+
+	//管理者権限での実行 (usr_elevate.cpp)
+	std::unique_ptr<ElevatedOp> Elev;
+	bool ElevAll;			//以後は確認なしで昇格する
+	bool ElevDeclined;		//以後は昇格しない (スキップの一括指定、UAC の拒否)
+	bool __fastcall AskElevate(const UnicodeString &op, const UnicodeString &path);
+	bool __fastcall ElevCopyMove(const UnicodeString &src, const UnicodeString &dst, bool mov_sw, int &err);
+	bool __fastcall ElevDelete(const UnicodeString &path, bool use_trash);
+	bool __fastcall ElevMakeDir(const UnicodeString &dnam);
+	void __fastcall ResetElevate();
 
 	std::unique_ptr<TStringList> TaskObjList;
 
@@ -290,12 +301,32 @@ private:
 		TaskRWLock->EndWrite();
 	}
 
+	bool FTaskAskElev;
+	bool __fastcall GetTaskAskElev()
+	{
+		TaskRWLock->BeginRead();
+		bool v = FTaskAskElev;
+		TaskRWLock->EndRead();
+		return v;
+	}
+	void __fastcall SetTaskAskElev(bool Value)
+	{
+		TaskRWLock->BeginWrite();
+		FTaskAskElev = Value;
+		TaskRWLock->EndWrite();
+	}
+
 public:
 	__property bool TaskReady	 = {read = GetTaskReady,	write = SetTaskReady};
 	__property bool TaskFinished = {read = GetTaskFinished,	write = SetTaskFinished};	//!< タスクが終了
 	__property bool TaskCancel	 = {read = GetTaskCancel,	write = SetTaskCancel};		//!< 中断
 	__property bool TaskPause	 = {read = GetTaskPause,	write = SetTaskPause};		//!< 一旦停止
 	__property bool TaskAskSame  = {read = GetTaskAskSame,	write = SetTaskAskSame};	//!< 同名ファイル処理を要求
+	__property bool TaskAskElev  = {read = GetTaskAskElev,	write = SetTaskAskElev};	//!< 管理者権限での実行の確認を要求
+
+	UnicodeString ElevAskMsg;	//!< 確認の文面
+	int  ElevAnswer;			//!< 確認の結果 (mrYes / mrNo / mrCancel)
+	bool ElevApplyAll;			//!< 「すべてに適用」
 
 	int Tag;
 	int ID;
