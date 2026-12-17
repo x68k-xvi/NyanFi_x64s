@@ -22,6 +22,37 @@
   </p>
 
   <dl>
+  <div class="sph" id="sph-sftp">
+    <p>
+      「<b>接続方式</b>」で「<b>SFTP (SSH)</b>」を選ぶと SFTP で接続できます。使い方は FTP と同じです。<br>
+      ・<a href="hid00002.htm#sph-libssh2">libssh2.dll</a> が必要です。<br>
+      ・パスワード認証と鍵認証に対応しています。鍵は RSA、ECDSA、ed25519 で、PEM 形式と OpenSSH 形式を使えます。<br>
+      ・鍵認証では「<b>秘密鍵</b>」の欄にファイルを指定します。パスフレーズがある場合は、パスワードの欄に入力します。<br>
+      ・初めて接続するサーバーでは、ホスト鍵の指紋を確認する画面が出ます。<br>
+      ・古いサーバー向けに、ホスト鍵の方式 <b>ssh-rsa</b> にも対応しています。SHA-1 の MAC と鍵交換には対応していません。<br>
+    </p>
+</div>
+  <div class="sph" id="sph-tree">
+    <p>
+      接続先の一覧は、フォルダで整理できます。登録できるのは 1000 件までです。<br>
+      ・<span class="btn_frame">新規フォルダ</span>でフォルダを作ります。<span class="btn_frame">F2</span>で名前の変更、<span class="btn_frame">DEL</span>で削除できます。<br>
+      ・上下ボタン (<span class="btn_frame">Shift</span>+<span class="btn_frame">Ctrl</span>+<span class="btn_frame">↑</span>/<span class="btn_frame">↓</span>) で順番を変え、ドラッグ＆ドロップでフォルダ間を移動します。<br>
+      ・一覧の上の欄に入力すると、名前かアドレスが一致する接続先だけを表示します。<br>
+      ・ウィンドウの大きさと、左右の境界の位置を変えられます。<br>
+      ・<b>FTPConnect</b> コマンドは <b>FTPConnect_フォルダ/名前</b> の形式で指定できます。名前だけでも指定できます。<br>
+      <span class="note_text">以前の版の NyanFi に戻すと、フォルダの情報と 21 件目以降は失われます。NyanFi.INI をバックアップしてください。</span>
+    </p>
+</div>
+  <div class="sph" id="sph-winscp">
+    <p>
+      <span class="btn_frame">取り込み</span>ボタンで、WinSCP の「設定のエクスポート」で作った <b>WinSCP.ini</b> を読み込みます。<br>
+      ・対象は FTP、FTPS、SFTP です。SCP、WebDAV、S3 の設定は取り込みません。<br>
+      ・同じフォルダに同じ名前がある場合は、上書きするか、飛ばすかを選べます。<br>
+      ・マスターパスワードを使っている場合と、ASCII 以外の文字を含むパスワードは、パスワードを取り込めません。<br>
+      ・<b>.ppk</b> の秘密鍵は使えません。PuTTYgen で OpenSSH 形式に変換してください。<br>
+      ・<b>WinSCP.ini</b> はパスワードを含むので、取り込んだ後は削除してください。<br>
+    </p>
+</div>
     <dt>ホストの登録</dt>
     <dd>
       必要な項目を設定して<span class="btn_frame">追加</span>ボタンを押すと、一覧にホストが登録されます。<br>
@@ -96,23 +127,71 @@
       <div class="spc_box">
         接続したとき、リモート側のパスマスクはローカル側と同じになります。切断時してリモート側が通常リストに戻るとパスマスクも復帰します。<br>
       </div>
+      <div class="sph" id="sph-option">
       <div class="spc_box note_text">
-        接続している状態で<b>オプション設定</b>(<a href="hid00005.htm#OptionDlg">OptionDlg</a>)を開くと切断されますので注意してください。
+        接続している状態で<b>オプション設定</b>(<a href="hid00005.htm#OptionDlg">OptionDlg</a>)を開くと、通常のファイルリストに戻ります。接続は<a href="#sph-tabs">残る</a>ので、ドライブ一覧から戻れます。
       </div>
+</div>
       <br>
     </dd>
 
     <dt>切断</dt>
     <dd>
       <a href="hid00005.htm#FTPDisconnect">FTPDisonnect</a> コマンドで切断できます。<br>
-      また、リモート側を何らかのコマンドでローカルのディレクトリに切り替えたときや、<b>NyanFi</b> 終了時にも切断します。<br>
-      なお、リモート側へのコピー(アップロード)をキャンセルした場合も切断されます。
+      <div class="sph" id="sph-disconnect">
+      また、<b>NyanFi</b> 終了時にも切断します。リモート側をローカルのディレクトリに切り替えても、接続は<a href="#sph-tabs">残ります</a>。
+      ファイルの<a href="#sph-transfer">転送</a>は別の接続で行うため、転送を中断しても画面の接続は切れません。
+</div>
       <br>
     </dd>
   </dl>
   <br>
 
   <dl>
+    <dt class="sph" id="sph-tabs">複数の接続</dt>
+    <dd class="sph">
+      ・タブごとに別のサーバーへ接続できます。接続中のタブには「接続-1」のように番号が付きます。<br>
+      ・裏に回ったタブの接続は、自動切断の時間がたつと閉じます。タブに戻ると再接続して、同じディレクトリを開きます。<br>
+      ・接続中にドライブを変えても接続は残ります。<a href="hid00064.htm#sph-drive">ドライブ一覧</a>から戻れます。<br>
+    </dd>
+    <dt class="sph" id="sph-transfer">転送と削除</dt>
+    <dd class="sph">
+      ・ディレクトリを中身ごとアップロード、ダウンロード、削除できます。<br>
+      ・ローカルのコピーと同じタスクで実行するので、転送中もほかの操作ができます。中断と一時停止はタスクの操作で行います。<br>
+      ・実行は接続ごとに 1 件ずつで、残りは予約になります。別の接続は並列で動きます。<a href="hid00069.htm">タスクマネージャ</a>の「割込実行」は、同じ接続でも並列で開始します。<br>
+      ・同じ名前のファイルがある場合は、ローカルのコピーと同じ確認画面が出ます。<br>
+      ・ディレクトリのシンボリックリンクは転送の対象外です。削除ではリンクだけを消します。<br>
+      ・削除の確認は、削除確認の設定に従います。サーバー上のディレクトリは中身ごと削除されます。<br>
+    </dd>
+    <dt class="sph" id="sph-image">画像の表示</dt>
+    <dd class="sph">
+      ・ローカルと同じく、カーソルの上下で前後の画像を表示できます。<br>
+      ・進行方向の画像を別の接続で先読みし、展開した画像をメモリに保持します (最大 100 枚、512MB)。<br>
+      ・サムネイル、ページ移動、削除、類似順の並べ替えは使えません。<br>
+    </dd>
+    <dt class="sph" id="sph-edit">ファイルの編集と関連付け起動</dt>
+    <dd class="sph">
+      ・<span class="btn_frame">E</span> (エディタ)、<span class="btn_frame">Shift</span>+<span class="btn_frame">Enter</span> (関連付け起動)、<span class="btn_frame">Ctrl</span>+<span class="btn_frame">Enter</span> (アプリ指定)、<b>$F</b> <b>$R</b> などを使う外部ツールが使えます。<br>
+      ・<b>%TEMP%\NyanFiEdit</b> の一時コピーを開き、保存を検知して別の接続でサーバーに書き戻します。<br>
+      ・サーバー側が変更または削除されていた場合と、アップロードに失敗した場合は確認します。<br>
+      ・<span class="btn_frame">Enter</span>では、画像とテキストを閲覧します。<br>
+      ・<b>NyanFi</b> を終了した後の保存は、書き戻されません。<br>
+      ・サーバー側のフォルダ比較と、サーバー側を指す <b>$P</b> <b>$Q</b> は使えません。<br>
+    </dd>
+    <dt class="sph" id="sph-arc">サーバー上の書庫</dt>
+    <dd class="sph">
+      接続中の書庫で<span class="btn_frame">Enter</span>を押すと、ローカルと同じように仮想ディレクトリとして開きます。一番上から戻ると、サーバーの一覧に戻ります。中のファイルの変更は、書庫にもサーバーにも反映されません。<br>
+    </dd>
+    <dt class="sph" id="sph-size">ディレクトリ容量の計算</dt>
+    <dd class="sph">
+      接続中も <a href="hid00005.htm#CalcDirSize">CalcDirSize</a> / <a href="hid00005.htm#CalcDirSizeAll">CalcDirSizeAll</a> で、ディレクトリの容量、ファイル数、サブディレクトリ数を計算できます。<span class="btn_frame">ESC</span>で中断すると、計算し終えた分が残ります。<br>
+      ・サブディレクトリごとに一覧を取得するので、大きな階層では時間がかかります。<br>
+      ・計算には別の接続を使います。同時接続数が少ないサーバーでは、接続に失敗することがあります。<br>
+      ・一覧を取得できないディレクトリはログに出力します。合計はその分少なくなります。<br>
+      ・リンクの中はたどりません。SFTP では、ディレクトリのリンクは 1 件に数え、ファイルのリンクはリンク先のサイズを加えます。FTP は種類を判別できないので、リンクはディレクトリとして 1 件に数えます。<br>
+      ・占有サイズ、圧縮サイズ、対ドライブのグラフ (<b>DG</b>) は使えません。<br>
+      ・<b>ShowFileInfo</b> でディレクトリの情報を表示するときの容量計算は、接続中は行いません。<br>
+    </dd>
     <dt>オプション</dt>
     <dd>
       <span class="tab_frame">オプション</span>タブでFTP接続全般に関するオプション設定を行えます。<br>
@@ -167,18 +246,14 @@
       FTP接続時、リモート側に対する操作には以下のような制限があります。
       <ul>
         <li>基本的なファイル操作と一部のコマンドについてのみ対応しています。実行できないコマンドでは警告が出ます。</li>
-        <li>ディレクトリのコピー(アップロード/ダウンロード)には対応していません。</li>
         <li>ドラッグ＆ドロップでファイルをコピーする場合、リモート側へのコピー(アップロード)は可能ですが、リモート側からのコピー(ダウンロード)はできません。</li>
-        <li>コピーの際の同名ファイル処理で自動的に名前を変更する場合、書式は「ファイル名_連番.拡張子」の固定になります。</li>
-        <li>空でないディレクトリは削除できません。先にディレクトリ内のファイルを削除してください。</li>
         <li>ファイル名の変更は、個別の単純な改名のみ可能です。</li>
         <li>文字コードの異なるホストとの接続では、日本語(マルチバイト文字)を含むファイル/ディレクトリ名に対応していません。</li>
-        <li><a href="hid00005.htm#OpenStandard">OpenStandard</a> コマンドではディレクトリの変更のみ可能です。また、アーカイブの仮想ディレクトリ表示はできません。</li>
+        <li class="sph" id="sph-limit"><a href="hid00005.htm#OpenStandard">OpenStandard</a> コマンドではディレクトリの変更のみ可能です。書庫は<a href="#sph-arc">Enter で開けます</a>。</li>
         <li>テキストファイルなどの内容を確認したい場合は、<a href="hid00005.htm#TextViewer">TextViewer</a>、<a
             href="hid00005.htm#ListText">ListText</a> コマンドなどを利用してください(バイナリモードで一時ダウンロード)。<a
             href="hid00006.htm#NextFile">NextFile</a> / <a href="hid00006.htm#PrevFile">PrevFile</a> コマンドは無効です。</li>
-        <li>画像ファイルを確認したい場合は、<a href="hid00005.htm#ImageViewer">ImageViewer</a> コマンドを利用してください。イメージビューアではサムネイルが表示されず、<a
-            href="hid00007.htm#NextFile">NextFile</a> / <a href="hid00007.htm#PrevFile">PrevFile</a> コマンドなどは無効です。</li>
+        <li class="sph" id="sph-limit-img">画像ファイルを確認したい場合は、<a href="hid00005.htm#ImageViewer">ImageViewer</a> コマンドを利用してください。<a href="#sph-image">前後の画像への移動</a>はできますが、サムネイルは表示されません。</li>
         <li>通常はファイル情報やプレビューが表示されませんが、<a href="hid00005.htm#ShowFileInfo">ShowFileInfo</a>
           コマンドを実行すると、一時ディレクトリにダウンロードして強制的に表示し、カレントのファイルリストが更新されるまで保持されます。また、テキストビューアやイメージビューアなどで開いたファイルについても同様です。</li>
         <li>ディレクトリ履歴は使えません。ただし、左右ディレクトリの同期変更が有効な場合、ローカル側で履歴をたどればリモート側も連動します。</li>

@@ -121,6 +121,26 @@
       <br><br>
     </dd>
 
+    <dt class="no_bg_indent1 sph" id="sph-checker"><img src="chkbox.png" alt=""> 透過部分を市松模様で表示する</dt>
+    <dd class="sph">画像の透過部分を市松模様で表示します(初期値は無効)。<br>
+      ・余白は背景色のままです。<br>
+      ・対象はイメージビューアだけです。サムネイルとプレビューは背景色と合成します。<br>
+      ・アニメーション GIF の再生中は対象外です。<br>
+      ・Susie プラグインが透過の情報を返さない場合は、正しく表示できません。「<b>Susie プラグインを WIC よりも優先的に使用する</b>」を無効にすると表示できることがあります。<br>
+    </dd>
+
+    <dt class="sph" id="sph-susie"><img src="grpbox.png" alt=""> Susie プラグイン</dt>
+    <dd class="sph">64bit の Susie プラグイン(<b>.sph</b>)を使います。画像プラグインで対応する形式の画像を表示し、書庫プラグインで書庫の中の一覧表示と展開ができます。<br>
+      ・プラグインのディレクトリを指定します。読み込んだプラグインの一覧から、各プラグインの設定画面を開けます。<br>
+      ・<img src="chkbox.png" alt=""> <b>Susie プラグインを WIC よりも優先的に使用する</b><br>
+      ・読み込んだプラグインと、読み込み時の診断ログは、<a href="hid00005.htm#ListNyanFi">NyanFi の情報</a>に表示されます。<br>
+      <div class="spc_box">
+        PDF を表示するプラグイン <b>axpdf.sph</b> で表示がぼやける場合は、プラグインと同じディレクトリの <b>axpdf.ini</b> に解像度を指定して、<b>NyanFi</b> を起動し直してください。指定しない場合は 300 で、625 にすると 150 dpi 相当になります。32bit 版のプラグインとは、設定の項目と数値が異なります。
+        <pre class="example_box">[UserSetting]
+dpi=625</pre>
+      </div>
+    </dd>
+
     <dt id="InitialStt"><img src="grpbox.png" alt=""> 開いた時の初期状態</dt>
     <dd>イメージビューアを開いた時の、画像表示の初期状態を設定します。<br>
       <br><br>

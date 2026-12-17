@@ -205,6 +205,9 @@
       <a href="#CalcDirSizeAll">→ CalcDirSizeAll</a>　<a href="#ReloadList">→ ReloadList</a>
     </dd>
 
+    <dt class="no_bg sph" id="sph-cmd-size"></dt>
+    <dd class="sph">CalcDirSize と CalcDirSizeAll は<a href="hid00080.htm">FTP/SFTP 接続</a>中のリモート側でも使えます。<a href="hid00080.htm#sph-size">制限があります</a>。</dd>
+
     <dt id="CalcDirSizeAll">CalcDirSizeAll<span class="pram_text">[_{FC|SG|DG}][;LO][;CC][;LS][;SA|SD][;ファイル名]</span>
     </dt>
     <dd>カレントにある全ディレクトリの容量を計算します。中断したい場合は<span class="btn_frame">ESC</span>キーを押してください。<br>
@@ -558,7 +561,9 @@ NyanFi.exe -XCalculator_CB
     <dd>選択中(無ければカーソル位置)の項目を反対パスにコピーします。<br>
       <div class="spc_box">
         反対パスが<a href="hid00060.htm">ワークリスト</a>の場合、項目がリストに登録されます。<br>
-        <a href="hid00080.htm">FTP接続</a>している場合、反対パスがリモート側ならファイルのアップロードに、カレントがリモート側ならファイルのダウンロードになります。FTPの場合、ディレクトリのコピーには対応していません。<br>
+        <div class="sph" id="sph-cmd-copy">
+        <a href="hid00080.htm">FTP接続</a>している場合、反対パスがリモート側ならファイルのアップロードに、カレントがリモート側ならファイルのダウンロードになります。ディレクトリも中身ごと<a href="hid00080.htm#sph-transfer">転送</a>できます。<br>
+</div>
         反対側がタグ検索(<a href="#FindTag">FindTag</a>)の結果リストの場合、項目に検索タグを追加して再検索を行います。<br>
       </div>
       <div class="spc_box">
@@ -975,7 +980,9 @@ nyanfi_imgview.jpg 129,806 800 × 600  (4 : 3)
       <a href="hid00060.htm">ワークリスト</a>では、項目をリストから外します。この場合、元のファイルは削除されません。<br>
       パラメータに <b>SO</b> を指定すると、選択されている項目のみを削除します。<br>
       削除処理(アーカイブやFTPは除く)はバックグラウンド・タスクで行われます。<br>
-      なお、<a href="hid00080.htm">FTP接続</a>時のリモート側では、空でないディレクトリは削除できません。先にディレクトリ内のファイルを削除してください。<br>
+      <div class="sph" id="sph-cmd-delete">
+      なお、<a href="hid00080.htm">FTP接続</a>時のリモート側では、ディレクトリは<a href="hid00080.htm#sph-transfer">中身ごと削除</a>されます。<br>
+</div>
 
       <div class="spc_box">
         パラメータに<b>マスク</b>を指定すると、マッチする項目を選択して削除します。マッチしない場合は警告が出ます。<br>
@@ -991,6 +998,9 @@ nyanfi_imgview.jpg 129,806 800 × 600  (4 : 3)
       <a href="#CompleteDelete">→ CompleteDelete</a>　<a href="#MaskSelect">→ MaskSelect</a>　<a href="#RegSyncDlg">→
         RegSyncDlg</a>
     </dd>
+
+    <dt class="no_bg sph" id="sph-cmd-elevate"></dt>
+    <dd class="sph">コピー、移動、削除、名前の変更、ディレクトリの作成がアクセス拒否で失敗したときは、<a href="hid00009.htm#sph-elevate">確認のうえ管理者権限で実行</a>できます。</dd>
 
     <dt id="DeleteADS">DeleteADS<span class="pram_text">[_{ZI|TC}]</span></dt>
     <dd>選択中(なければカーソル位置)のファイルから代替データストリームを削除します。<br>
@@ -1636,11 +1646,17 @@ nyanfi_imgview.jpg 129,806 800 × 600  (4 : 3)
     <dt id="FTPConnect">FTPConnect<span class="pram_text">[_ホスト名]</span></dt>
     <dd>「<a href="hid00080.htm">FTP接続</a>」ダイアログを開きます。<br>
       あらかじめ登録されている<b>ホスト名</b>をパラメータに指定すると、ダイアログを表示しないで直ちに接続できます。<br>
+      <div class="sph" id="sph-cmd-connect">
+      SFTP の接続先も開けます。フォルダに入れた接続先は <b>FTPConnect_フォルダ/名前</b> で指定できます(名前だけでも可)。<br>
+</div>
       <a href="#FTPDisconnect">→ FTPDisconnect</a>
     </dd>
 
     <dt id="FTPDisconnect">FTPDisconnect</dt>
     <dd>FTPホストから切断します。<br>
+      <div class="sph" id="sph-cmd-disconnect">
+      ローカルを表示している間も、<a href="hid00080.htm#sph-tabs">残している接続</a>を切断できます。<br>
+</div>
       <a href="#FTPConnect">→ FTPConnect</a>
     </dd>
 
@@ -2666,7 +2682,9 @@ NyanFi.exe -Ld:\hoge -CL -XGrep_"にゃぁ":GrepSetMask_*.txt:GrepStart
       デザイン、<b>FC</b>: フォント・配色、<b>TV</b>: テキストビューア、<b>IV</b>: イメージビューア、<b>ED</b>: エディタ、<b>KY</b>: キー設定、<b>AC</b>:
       関連付け、<b>XM</b>: 追加メニュー、<b>XT</b>: 外部ツール、<b>ST</b>: 起動時、<b>NT</b>: 通知・確認、<b>CM</b>: コマンド、<b>EV</b>: イベント。<br>
       <div class="spc_box note_text">
-        ダイアログを開く直前に、画面が通常のファイルリスト表示に戻りますので注意してください。FTPも切断されます。<br>
+        <div class="sph" id="sph-cmd-option">
+        ダイアログを開く直前に、画面が通常のファイルリスト表示に戻りますので注意してください。FTP/SFTP の<a href="hid00080.htm#sph-tabs">接続は残ります</a>。<br>
+</div>
       </div>
       <div class="spc_box">
         パラメータに <b>KYO</b> を指定すると、「キー設定」のみのダイアログが開きます。<br>

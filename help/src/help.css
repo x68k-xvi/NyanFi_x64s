@@ -303,3 +303,9 @@ PRE {
 hr.light {
 	border-top: 1px solid #ccc;
 }
+
+/* fork changes */
+.sph {
+    border-left: 3px solid #e70;
+    padding-left: 6px;
+}
