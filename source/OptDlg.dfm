@@ -4,7 +4,7 @@ object OptionDlg: TOptionDlg
   HelpContext = 8
   BorderStyle = bsDialog
   Caption = #12458#12503#12471#12519#12531#35373#23450
-  ClientHeight = 671
+  ClientHeight = 693
   ClientWidth = 914
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -24,7 +24,7 @@ object OptionDlg: TOptionDlg
   TextHeight = 15
   object BottomPanel: TPanel
     Left = 0
-    Top = 630
+    Top = 652
     Width = 914
     Height = 41
     Align = alBottom
@@ -72,7 +72,7 @@ object OptionDlg: TOptionDlg
     Left = 0
     Top = 0
     Width = 914
-    Height = 630
+    Height = 652
     ActivePage = GeneralSheet
     Align = alClient
     MultiLine = True
