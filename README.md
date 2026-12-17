@@ -4,7 +4,7 @@ Nekomimi さん作の 2 画面ファイラー [NyanFi](https://nekomimi.la.cooca
 このページでは、本家版からの変更点をまとめています。
 
 - ベース: 本家版 16.39
-- バージョン情報: 16.3.9.1 patch-9
+- バージョン情報: 16.3.9.1 patch-10
 - 本家版は試験公開・動作未保証版です。この改造版も同じく動作を保証しません。
 
 NyanFi 本体の使い方や必要な DLL は、本家版の [README.TXT](README.TXT) を参照してください。
@@ -159,6 +159,13 @@ NyanFi に登録したフォルダアイコンは、有効にしても表示さ�
 | `$<B` | `$>B` | ファイル名部分 (複数選択では先頭の 1 件) |
 | `$<N` | `$>N` | ファイル名部分から拡張子を除いた主部 |
 
+### 改造版のヘルプ
+
+本家版の `NyanFi.chm` に、改造版の追加・変更点を反映しました。配布する zip に同梱しています。
+
+- 目次の「その他」→「改造版の変更点」に一覧があり、各項目から本文の該当箇所へ移動できます。
+- 本文の追加・変更した箇所は、左側に線を表示します。
+
 ## 高速化
 
 主にネットワークドライブでの待ち時間を減らしています。
@@ -212,6 +219,8 @@ cmd /c 'call "C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat" && 
 `/t:Rebuild` はリンクエラーになるので使わないでください。
 
 SFTP で使う `libssh2.dll` は `tools\build_libssh2.cmd` で作ります (git、CMake、vcpkg を含む Visual Studio が必要です)。出力は `build\libssh2\libssh2.dll` です。
+
+ヘルプのソースは `help\src` です。`help\src` で HTML Help Workshop の `hhc.exe NyanFi.hhp` を実行すると、リポジトリ直下に `NyanFi.chm` ができます。
 
 ## ブランチ構成
 
