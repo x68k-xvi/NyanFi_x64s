@@ -32,10 +32,20 @@ class TInspectForm : public TForm
 __published:	// IDE で管理されるコンポーネント
 	TAction *BigEndianAction;
 	TAction *UnsignedAction;
+	TAction *ShowHexAction;
+	TAction *ControlsAction;
+	TAction *FreezeAction;
 	TActionList *ActionList1;
 	THeaderControl *CodePageHeader;
 	THeaderControl *InspectHeader;
 	TMenuItem *CopyItem;
+	TMenuItem *CopyRowItem;
+	TMenuItem *CopyAllItem;
+	TMenuItem *CopyBytesItem;
+	TMenuItem *CopySeparator;
+	TMenuItem *HexMenuItem;
+	TMenuItem *ControlsMenuItem;
+	TMenuItem *FreezeMenuItem;
 	TPanel *ClientPanel;
 	TPanel *CodePanel;
 	TPanel *GridPanel;
@@ -51,6 +61,9 @@ __published:	// IDE で管理されるコンポーネント
 	TToolBar *OptToolBar;
 	TToolButton *BeButton;
 	TToolButton *UsButton;
+	TToolButton *HexButton;
+	TToolButton *ControlsButton;
+	TToolButton *FreezeButton;
 
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
@@ -71,9 +84,19 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall CopyItemClick(TObject *Sender);
 	void __fastcall UnsignedActionExecute(TObject *Sender);
 	void __fastcall BigEndianActionExecute(TObject *Sender);
+	void __fastcall DisplayOptionExecute(TObject *Sender);
+	void __fastcall FreezeActionExecute(TObject *Sender);
+	void __fastcall PopupMenu1Popup(TObject *Sender);
+	void __fastcall GridEnter(TObject *Sender);
+	void __fastcall GridMouseDown(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y);
+	void __fastcall GridMouseMove(TObject *Sender, TShiftState Shift, int X, int Y);
 
 private:	// ユーザー宣言
 	TColor ColorRef;
+	__int64 DisplayAddress;
+	TBytes DisplayBytes;
+	bool HasSnapshot;
+	TStringGrid *CopySource;
 
 public:		// ユーザー宣言
 	std::unique_ptr<UsrScrollPanel> InspectScrPanel;	//!< シンプルスクロールバー

@@ -17,6 +17,8 @@ object CharInfoForm: TCharInfoForm
   FormStyle = fsStayOnTop
   PopupMenu = PopupMenu1
   Position = poDesigned
+  KeyPreview = True
+  OnKeyDown = FormKeyDown
   OnHide = FormHide
   OnShow = FormShow
   TextHeight = 15
@@ -71,9 +73,7 @@ object CharInfoForm: TCharInfoForm
       Width = 272
       Height = 153
       Align = alClient
-      AutoSize = True
       BevelOuter = bvNone
-      Enabled = False
       PopupMenu = PopupMenu1
       TabOrder = 0
       ExplicitWidth = 264
@@ -83,7 +83,7 @@ object CharInfoForm: TCharInfoForm
         Top = 0
         Width = 272
         Height = 153
-        TabStop = False
+        TabStop = True
         Style = lbOwnerDrawFixed
         AutoComplete = False
         Align = alClient

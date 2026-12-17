@@ -89,6 +89,9 @@ object FileInfoDlg: TFileInfoDlg
     object Sep_i_3: TMenuItem
       Caption = '-'
     end
+    object CalcDetailItem: TMenuItem
+      Action = CalcDetailAction
+    end
     object ImgPreviewItem: TMenuItem
       Action = ImgPreviewAction
     end
@@ -106,6 +109,11 @@ object FileInfoDlg: TFileInfoDlg
     object CopyValueAction: TAction
       Caption = #12371#12398#38917#30446#12398#20516#12434#12467#12500#12540'(&V)'
       OnExecute = CopyValueActionExecute
+    end
+    object CalcDetailAction: TAction
+      Caption = #35443#32048#34920#31034'(&D)'
+      OnExecute = CalcDetailActionExecute
+      OnUpdate = CalcDetailActionUpdate
     end
     object CopyAction: TAction
       Caption = #12467#12500#12540'(&C)'

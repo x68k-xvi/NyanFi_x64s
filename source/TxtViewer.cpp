@@ -15,6 +15,7 @@
 #include "FuncDlg.h"
 #include "FileInfDlg.h"
 #include "ChInfFrm.h"
+#include "char_info_data.h"
 #include "GraphFrm.h"
 #include "CsvRecFrm.h"
 #include "InspectFrm.h"
@@ -1670,9 +1671,7 @@ bool __fastcall TTxtViewer::AssignBin(
 
 		//ビットマップビューの更新
 		if (BitmapForm && BitmapForm->Visible) {
-			const int map_width = std::max(BitmapForm->MapWidth, 1);
-			BitmapForm->BitmapBox->ClientHeight = BinarySize/map_width + 1;
-			BitmapForm->BitmapBox->Invalidate();
+			BitmapForm->RefreshData();
 		}
 		cursor_Default();
 		return ToAddrR(adr);
@@ -3084,32 +3083,38 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 	//文字情報
 	if (isText && CharInfoForm->Visible) {
 		UnicodeString chstr, inf;
+		bool reference_error=false;
 		UnicodeString s = get_SelText();
 		if (!s.IsEmpty()) {
 			TMatch mt = TRegEx::Match(s, L"&[a-zA-Z]+[0-9]*;");
 			if (mt.Success) {
 				s = ChEntRef_to_NumChRef(mt.Value);
 				inf = mt.Value + L" (文字実体参照)";
+                if (SameStr(s,mt.Value)) {
+                    inf=mt.Value+L" (未対応の文字実体参照)"; reference_error=true;
+                }
 			}
-			int		   uc = extract_UnicodePoint(s, L"&#([0-9]{1,7});", true);
-			if (uc==0) uc = extract_UnicodePoint(s, L"&#x([0-9a-fA-F]{1,5});");
-			if (uc==0) uc = extract_UnicodePoint(s, L"\\\\u([0-9a-fA-F]{4})");
-			if (uc==0) uc = extract_UnicodePoint(s, L"\\\\U([0-9a-fA-F]{8})");
-			if (uc>0) {
-				chstr = UnicodePointToStr(uc);
-				if (inf.IsEmpty()) inf = s + (StartsStr(L"&#", s)? L" (数値文字参照)" : L" (ユニバーサル文字名)");
-			}
+            TMatch ref = TRegEx::Match(s, L"&#[^;\\s]*;|\\\\u[0-9a-zA-Z]{4}|\\\\U[0-9a-zA-Z]{8}");
+            UnicodeString token=ref.Success?ref.Value:s;
+            unsigned uc=0;
+            auto result=CharInfoData::ParseReference(std::wstring(token.c_str(),token.Length()),uc);
+            if (result==CharInfoData::Result::Valid) {
+                chstr=uc==0?UnicodeString(L'\0'):UnicodePointToStr(uc);
+                if (inf.IsEmpty()) inf=token+(StartsStr(L"&#",token)?L" (数値文字参照)":L" (ユニバーサル文字名)");
+            } else if (result==CharInfoData::Result::Invalid) {
+                inf=token+L" (不正なUnicodeコード値・文字参照)"; reference_error=true;
+            }
 		}
 
-		if (chstr.IsEmpty()) {
+		if (chstr.IsEmpty() && !reference_error) {
 			UnicodeString lnstr = get_DispLine(CurPos.y);
 			int p = CurPos.x;
 			if (p<lnstr.Length()) {
 				chstr = lnstr[++p];
 				if (lnstr.IsLeadSurrogate(p) && p<lnstr.Length())
 					chstr += lnstr[++p];
-				else if (lnstr.IsTrailSurrogate(p))
-					chstr = EmptyStr;
+				else if (lnstr.IsTrailSurrogate(p) && p>1 && lnstr.IsLeadSurrogate(p-1))
+					chstr = lnstr.SubString(p-1,2);
 			}
 		}
 
@@ -3139,6 +3144,7 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 			}
 			InspectForm->UpdateValue();
 		}
+		if (BitmapForm && BitmapForm->Visible) BitmapForm->UpdateCursor();
 	}
 }
 

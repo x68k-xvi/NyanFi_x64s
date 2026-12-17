@@ -17,6 +17,8 @@
 #include <Vcl.Menus.hpp>
 #include <Vcl.Buttons.hpp>
 #include <Vcl.Graphics.hpp>
+#include <memory>
+#include <vector>
 
 //---------------------------------------------------------------------------
 /**
@@ -55,6 +57,13 @@ __published:	// IDE で管理されるコンポーネント
 	TSpeedButton *PreButton;
 	TSpeedButton *TopButton;
 
+ void __fastcall FormMouseWheel(TObject *Sender,TShiftState Shift,int WheelDelta,TPoint &MousePos,bool &Handled);
+ void __fastcall MouseLeave(TObject *Sender);
+ void __fastcall ViewResize(TObject *Sender);
+ void __fastcall ZoomItemClick(TObject *Sender);
+ void __fastcall CopyItemClick(TObject *Sender);
+ void __fastcall LegendItemClick(TObject *Sender);
+ void __fastcall PopupMenuPopup(TObject *Sender);
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormHide(TObject *Sender);
@@ -77,12 +86,22 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall SetEndAdrActionUpdate(TObject *Sender);
 
 private:	// ユーザー宣言
+ int ZoomFactor;
+ __int64 CursorOffset, ContextAddress;
+ int ContextValue;
+ TMenuItem *ZoomRoot;
+ std::vector<TMenuItem *> CopyItems;
+ std::unique_ptr<Graphics::TBitmap> RenderBitmap;
+ void __fastcall SetView(int width,int zoom);
+ void __fastcall ShowByte(__int64 offset);
 	TRGBTriple BitPalette[256];	//ビットマップビュー用 RGB パレット
 
 	void __fastcall SetMapWidth(int w);
 	__int64 __fastcall GetMapAddr(int X, int Y);
 
 public:		// ユーザー宣言
+ void __fastcall RefreshData();
+ void __fastcall UpdateCursor();
 	int MapWidth;				//!< マップの幅
 
 	__fastcall TBitmapForm(TComponent* Owner);

@@ -29,6 +29,7 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *CopyAction;
 	TAction *CopyInfoAction;
 	TAction *CopyValueAction;
+	TAction *CalcDetailAction;
 	TAction *EmpItemAction;
 	TAction *ImgPreviewAction;
 	TAction *OpenLocAction;
@@ -43,6 +44,7 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *OpenDirItem;
 	TMenuItem *PopCopyFileInfoItm;
 	TMenuItem *PopCopyValueItem;
+	TMenuItem *CalcDetailItem;
 	TMenuItem *PropertyDlgItem;
 	TMenuItem *Sep_i_1;
 	TMenuItem *Sep_i_2;
@@ -61,6 +63,8 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall InfListBoxDblClick(TObject *Sender);
 	void __fastcall CopyInfoActionExecute(TObject *Sender);
 	void __fastcall CopyValueActionExecute(TObject *Sender);
+	void __fastcall CalcDetailActionExecute(TObject *Sender);
+	void __fastcall CalcDetailActionUpdate(TObject *Sender);
 	void __fastcall EmpItemActionExecute(TObject *Sender);
 	void __fastcall EmpItemActionUpdate(TObject *Sender);
 	void __fastcall CopyActionExecute(TObject *Sender);
@@ -82,7 +86,9 @@ private:	// ユーザー宣言
 	int MaxColWd0;
 	int MaxColWd1;
 	int MaxColWd2;
+	int MaxColWd3;
 	int FreqIndex;
+	bool CalcDetail;
 
 	bool __fastcall UpdateInfo();
 

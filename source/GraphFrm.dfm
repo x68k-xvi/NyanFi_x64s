@@ -3,8 +3,10 @@ object GraphForm: TGraphForm
   Top = 0
   BorderIcons = [biSystemMenu]
   Caption = #12464#12521#12501
-  ClientHeight = 289
-  ClientWidth = 426
+  ClientHeight = 400
+  ClientWidth = 640
+  Constraints.MinHeight = 300
+  Constraints.MinWidth = 420
   Color = clBtnFace
   DoubleBuffered = True
   Font.Charset = DEFAULT_CHARSET
@@ -22,17 +24,19 @@ object GraphForm: TGraphForm
   object PaintBox1: TPaintBox
     Left = 0
     Top = 0
-    Width = 426
-    Height = 289
+    Width = 640
+    Height = 400
     Align = alClient
     PopupMenu = PopupMenu1
     OnMouseDown = PaintBox1MouseDown
+    OnMouseMove = PaintBox1MouseMove
+    OnMouseLeave = PaintBox1MouseLeave
     OnPaint = PaintBox1Paint
   end
   object HiddenCanBtn: TButton
     Left = 0
-    Top = 289
-    Width = 426
+    Top = 400
+    Width = 640
     Height = 0
     Align = alBottom
     Cancel = True
@@ -59,6 +63,9 @@ object GraphForm: TGraphForm
     object ShowMinItem: TMenuItem
       Action = ShowMinAction
     end
+    object IncludeZeroItem: TMenuItem
+      Action = IncludeZeroAction
+    end
   end
   object ActionList1: TActionList
     Left = 144
@@ -69,6 +76,10 @@ object GraphForm: TGraphForm
     end
     object ShowMaxAction: TAction
       Caption = #26368#22823#20516'(&H)'
+      OnExecute = ShowInfActionExecute
+    end
+    object IncludeZeroAction: TAction
+      Caption = #32294#36600#12395#12476#12525#12434#21547#12416#40#38#90#41
       OnExecute = ShowInfActionExecute
     end
     object ShowMinAction: TAction

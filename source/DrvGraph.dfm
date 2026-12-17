@@ -35,11 +35,21 @@ object DriveGraph: TDriveGraph
     TabOrder = 0
     TabStop = False
   end
-  object GraphScrollBox: TScrollBox
+  object HeaderPaintBox: TPaintBox
     Left = 0
     Top = 21
     Width = 390
-    Height = 249
+    Height = 21
+    Align = alTop
+    PopupMenu = PopupMenu1
+    OnPaint = HeaderPaintBoxPaint
+  end
+  object GraphScrollBox: TScrollBox
+    Left = 0
+    Top = 42
+    Width = 390
+    Height = 228
+    PopupMenu = PopupMenu1
     HorzScrollBar.Visible = False
     VertScrollBar.Tracking = True
     Align = alClient
@@ -53,6 +63,7 @@ object DriveGraph: TDriveGraph
       Width = 390
       Height = 249
       Align = alClient
+      PopupMenu = PopupMenu1
       OnMouseDown = PaintBox1MouseDown
       OnPaint = PaintBox1Paint
       ExplicitWidth = 392
@@ -180,5 +191,8 @@ object DriveGraph: TDriveGraph
   object PopupMenu1: TPopupMenu
     Left = 128
     Top = 35
+    object BrightnessItem: TMenuItem
+      Caption = #26834#12398#26126#12427#12373
+    end
   end
 end

@@ -7,6 +7,8 @@
 #include "MainFrm.h"
 #include "SubView.h"
 #include "FileInfDlg.h"
+#include "TxtViewer.h"
+#include "csv_calc_stats.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -52,7 +54,9 @@ __fastcall TFileInfoDlg::TFileInfoDlg(TComponent* Owner)
 	  MaxColWd0(0),
 	  MaxColWd1(0),
 	  MaxColWd2(0),
+	  MaxColWd3(0),
 	  FreqIndex(0),
+	  CalcDetail(false),
 	FileRec(nullptr),
 	  isAppInfo(false),
 	  isGitInfo(false),
@@ -96,6 +100,8 @@ void __fastcall TFileInfoDlg::FormShow(TObject *Sender)
 	else
 		IniFile->LoadPosInfo(this, DialogCenter);
 
+	if (isCalcItem) CalcDetail = IniFile->ReadBoolGen(L"CsvCalcDetail", false);
+
 	if (!isAppInfo && !isGitInfo) InfListBox->Clear();
 
 	set_ListBoxItemHi(InfListBox, FileInfFont);
@@ -121,6 +127,7 @@ void __fastcall TFileInfoDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	if (isCalcItem) {
 		IniFile->SavePosInfo(this, L"CalcItem");
+		IniFile->WriteBoolGen(L"CsvCalcDetail", CalcDetail);
 	}
 	else {
 		IniFile->SavePosInfo(this);
@@ -190,140 +197,128 @@ bool __fastcall TFileInfoDlg::UpdateInfo()
 	//項目の集計
 	if (isCalcItem) {
 		try {
-			if (!DataList || DataList->Count==0) Abort();
-			UnicodeString top_str = DataList->Strings[0];
-			bool IsCSV = !ContainsStr(top_str, "\t");
-			set_FormTitle(this, IsCSV? L"CSV項目の集計" : L"TSV項目の集計");
-			TStringDynArray top_buf = IsCSV? get_csv_array(top_str, 99) : split_strings_tab(top_str);
+			const int line_count = DataList? DataList->Count : 0;
+			const int first_line = (TopIsHeader && line_count>0)? 1 : 0;
+			const int row_count = line_count-first_line;
+			const bool viewer_data = TxtViewer && DataList==TxtViewer->TxtBufList.get();
+			UnicodeString top_str = line_count>0? DataList->Strings[0] : EmptyStr;
+			const bool is_csv = viewer_data? !TxtViewer->isTSV : !ContainsStr(top_str, L"\t");
+			set_FormTitle(this, is_csv? L"CSV項目の集計" : L"TSV項目の集計");
 			if (CsvCol<0) CsvCol = 0;
-			if (CsvCol>=top_buf.Length) Abort();
+			UnicodeString item_name;
+			if (TopIsHeader && line_count>0)
+				item_name = is_csv? get_csv_item(top_str, CsvCol) : get_tsv_item(top_str, CsvCol);
+			if (item_name.IsEmpty()) item_name.sprintf(L"項目%d", CsvCol+1);
 
-			//項目名
-			UnicodeString i_nam;
-			if (TopIsHeader)
-				i_nam = IsCSV? get_csv_item(top_str, CsvCol) : get_tsv_item(top_str, CsvCol);
-			else
-				i_nam.sprintf(L"項目%u", CsvCol + 1);
-
-			long double total = 0.0;
-			long double i_max = 0, i_min = 0;
-			int f_w = 0;	//小数部の表示桁数
-			std::vector<long double> s_values;
-			s_values.reserve(DataList->Count - (TopIsHeader? 1 : 0));
-			for (int i=(TopIsHeader? 1 : 0); i<DataList->Count; i++) {
-				UnicodeString lbuf = DataList->Strings[i];
-				UnicodeString istr = extract_top_num_str(IsCSV? get_csv_item(lbuf, CsvCol) : get_tsv_item(lbuf, CsvCol));
-				if (istr.IsEmpty()) continue;
-				try {
-					long double r = istr.ToDouble();
-					if (!std::isfinite(r)) continue;
-					total += r;
-					if (s_values.empty()) {
-						i_min = i_max = r;
-					}
-					else {
-						i_min = std::min(i_min, r);
-						i_max = std::max(i_max, r);
-					}
-
-					s_values.push_back(r);
-
-					int p = istr.Pos('.');
-					if (p) f_w = std::max(f_w, istr.Length() - p);
+			int empty_count = 0, missing_count = 0, invalid_count = 0;
+			std::vector<long double> values;
+			values.reserve(row_count);
+			for (int i=first_line; i<line_count; ++i) {
+				UnicodeString line = DataList->Strings[i];
+				if (Trim(line).IsEmpty()) { ++empty_count; continue; }
+				TStringDynArray fields = is_csv? get_csv_array(line, CsvCol+1) : split_strings_tab(line);
+				if (CsvCol>=fields.Length) { ++missing_count; continue; }
+				UnicodeString field = Trim(fields[CsvCol]);
+				if (field.IsEmpty()) { ++empty_count; continue; }
+				long double value;
+				if (!CsvCalcStats::ParseNumber(std::wstring(field.c_str(), field.Length()), value)) {
+					++invalid_count;
+					continue;
 				}
-				catch (...) {
-					;
-				}
+				values.push_back(value);
 			}
-
-			int i_cnt = static_cast<int>(s_values.size());
-			if (i_cnt==0) Abort();
-
-			//平均値
-			long double i_ave = total/i_cnt;
-			//中央値
-			std::sort(s_values.begin(), s_values.end());
-			long double i_med = (i_cnt%2==1)?
-		 		s_values[(i_cnt - 1) / 2] :
-				(s_values[i_cnt/2 - 1] + s_values[i_cnt/2]) /2;
-			//分散
-			long double sum = 0;
-			for (long double v : s_values) {
-				sum += (v - i_ave) * (v - i_ave);
-			}
-			long double i_var = sum/i_cnt;
-			//標準偏差
-			long double i_std = sqrtl(i_var);
-
-			//階級数(スタージェスの公式)
-			int k = 1 + (int)(log10l(i_cnt)/log10l(2) + 0.5);
-			//階級幅
-			long double d = (i_max - i_min)/k;
-			//度数分布
-			auto freq = std::make_unique<int[]>(k);
-			auto f_lst = std::make_unique<TStringList>();
-			for (long double v : s_values) {
-				for (int j=0; j<k; j++) {
-					long double lmt = i_min + d * (j + 1);
-					if (f_w==0) lmt = floorl(lmt + 0.5);
-					if ((j==(k - 1) && v <=i_max) || (v < lmt)) {
-						freq[j]++;	break;
-					}
-				}
-			}
-
-			MaxColWd0 = MaxColWd1 = MaxColWd2 = 0;
-
-			TCanvas *cv = lp->Canvas;
-			cv->Font->Assign(lp->Font);
-
-			Max_freq = 0;
-			for (int i=0; i<k; i++) Max_freq = std::max(Max_freq, freq[i]);
-			if (Max_freq>0) {
-				int f_sum = 0;
-				for (int i=0; i<k; i++) {
-					UnicodeString s0, s1, s2;
-					//階級下限値
-					long double lmt = i_min + d * i;
-					if (f_w==0) lmt = floorl(lmt + 0.5);
-					s0.sprintf(L"%s～", ldouble_to_str(lmt, f_w).c_str());
-					//度数
-					s1 = IntToStr(freq[i]);
-					f_sum += freq[i];
-					//累積相対度数
-					s2.sprintf(L"%.3f", 1.0*f_sum/i_cnt);
-					f_lst->Add(s0 + L"\t" + s1 + L"\t" + s2);
-					MaxColWd0 = std::max(MaxColWd0, cv->TextWidth(s0));
-					MaxColWd1 = std::max(MaxColWd1, cv->TextWidth(s1));
-					MaxColWd2 = std::max(MaxColWd2, cv->TextWidth(s2));
-				}
-			}
-
-			//結果表示
-			auto i_lst = std::make_unique<TStringList>();
+			const int count = static_cast<int>(values.size());
+			auto result = CsvCalcStats::Calculate(values);
+			auto number = [](long double v) { return UnicodeString(CsvCalcStats::FormatNumber(v).c_str()); };
+			const auto boundary_labels = CsvCalcStats::FormatBoundaries(result.edges);
+			auto info = std::make_unique<TStringList>();
 			UnicodeString tmp;
 			FreqIndex = 0;
-			add_PropLine(L"項目名",		i_nam,	i_lst.get());
-			i_lst->Add(EmptyStr);
-			add_PropLine(L"有効項目数",	i_cnt,	i_lst.get());
-			add_PropLine(L"合計値",		ldouble_to_str(total, f_w),	i_lst.get());
-			add_PropLine(L"最小値",		ldouble_to_str(i_min, f_w),	i_lst.get());
-			add_PropLine(L"最大値",		ldouble_to_str(i_max, f_w),	i_lst.get());
-			i_lst->Add(EmptyStr);
-			add_PropLine(L"平均値",		ldouble_to_str(i_ave, f_w + 1),	i_lst.get());
-			add_PropLine(L"中央値",		ldouble_to_str(i_med, f_w),		i_lst.get());
-			add_PropLine(L"分散",		ldouble_to_str(i_var, f_w + 1),	i_lst.get());
-			add_PropLine(L"標準偏差",	ldouble_to_str(i_std, f_w + 1),	i_lst.get());
-			if (f_lst->Count>0) {
-				i_lst->Add(EmptyStr);
-				FreqIndex = i_lst->Add(L"度数分布");
-				i_lst->AddStrings(f_lst.get());
+			add_PropLine(L"項目名", item_name, info.get());
+			if (CalcDetail) {
+				add_PropLine(L"対象列", CsvCol+1, info.get());
+				tmp = L"対象行なし";
+				if (row_count>0) tmp.sprintf(L"読み込み済みの %d～%d 行", first_line+1, line_count);
+				add_PropLine(L"集計範囲", tmp, info.get());
+				add_PropLine(L"先頭行", TopIsHeader? L"項目名として除外" : L"集計に含む", info.get());
+				if (viewer_data && TxtViewer->isLimited)
+					add_PropLine(L"注意", L"読み込みサイズ制限あり。未読部分は集計対象外です。", info.get());
+				add_PropLine(L"数値判定", L"項目全体が数値（符号・小数・3桁区切り・指数表記）", info.get());
 			}
-			assign_InfListBox(lp, i_lst.get(), ListScrPanel.get());
+			info->Add(EmptyStr);
+			if (CalcDetail) add_PropLine(L"対象行数", row_count, info.get());
+			add_PropLine(L"有効項目数", count, info.get());
+			if (CalcDetail) {
+				add_PropLine(L"除外項目数", row_count-count, info.get());
+				add_PropLine(L"空欄・空行", empty_count, info.get());
+				add_PropLine(L"対象列なし", missing_count, info.get());
+				add_PropLine(L"数値以外・変換範囲外", invalid_count, info.get());
+			}
+			if (count==0) {
+				info->Add(EmptyStr);
+				add_PropLine(L"集計結果", !CalcDetail? L"有効な数値がありません" : row_count==0? L"対象行がありません" :
+					(empty_count==row_count? L"対象項目がすべて空欄です" :
+					(missing_count==row_count? L"対象列がありません" : L"有効な数値がありません。除外項目の内訳を確認してください。")), info.get());
+				assign_InfListBox(lp, info.get(), ListScrPanel.get());
+				return true;
+			}
+			info->Add(EmptyStr);
+			add_PropLine(L"合計値", number(result.total), info.get());
+			add_PropLine(L"最小値", number(result.minimum), info.get());
+			add_PropLine(L"最大値", number(result.maximum), info.get());
+			add_PropLine(L"平均値", number(result.mean), info.get());
+			add_PropLine(L"中央値", number(result.median), info.get());
+			add_PropLine(CalcDetail? L"母分散" : L"分散", number(result.variance), info.get());
+			add_PropLine(CalcDetail? L"母標準偏差" : L"標準偏差", number(result.standard_deviation), info.get());
+			if (CalcDetail) {
+				add_PropLine(L"不偏分散", count>1? number(result.variance*(static_cast<long double>(count)/(count-1))) : L"算出不可（2件以上必要）", info.get());
+				add_PropLine(L"標本標準偏差 (n-1)", count>1? number(result.standard_deviation*std::sqrt(static_cast<long double>(count)/(count-1))) : L"算出不可（2件以上必要）", info.get());
+				info->Add(EmptyStr);
+				add_PropLine(L"第1四分位数", number(result.q1), info.get());
+				add_PropLine(L"第3四分位数", number(result.q3), info.get());
+				add_PropLine(L"四分位範囲", number(result.q3-result.q1), info.get());
+				add_PropLine(L"四分位数の方式", L"位置 (n-1)×p の線形補間（Type 7）", info.get());
+			}
+
+			info->Add(EmptyStr);
+			FreqIndex = info->Add(CalcDetail?
+				L"度数分布（[下限, 上限)：下限を含み上限を含まない。最終区間は上限も含む）" : L"度数分布");
+			if (CalcDetail) info->Add(L"区間\t度数\t相対度数\t累積相対度数");
+			int cumulative = 0;
+			Max_freq = 0;
+			for (std::size_t i=0; i<result.frequencies.size(); ++i) {
+				int frequency = result.frequencies[i];
+				cumulative += frequency;
+				Max_freq = std::max(Max_freq, frequency);
+				UnicodeString lower = boundary_labels[i].c_str();
+				UnicodeString upper = boundary_labels[result.edges.size()==1? 0 : i+1].c_str();
+				UnicodeString interval = L"[" + lower + L", " + upper +
+					(i+1==result.frequencies.size()? L"]" : L")");
+				if (CalcDetail)
+					tmp.sprintf(L"\t%d\t%.3f%%\t%.3f%%", frequency, 100.0*frequency/count, 100.0*cumulative/count);
+				else
+					tmp.sprintf(L"\t%d\t%.3f", frequency, 1.0*cumulative/count);
+				info->Add(interval+tmp);
+			}
+			MaxColWd0 = MaxColWd1 = MaxColWd2 = MaxColWd3 = 0;
+			TCanvas *canvas = lp->Canvas;
+			canvas->Font->Assign(lp->Font);
+			for (int i=FreqIndex+1; i<info->Count; ++i) {
+				TStringDynArray fields = split_strings_tab(info->Strings[i]);
+				MaxColWd0 = std::max(MaxColWd0, canvas->TextWidth(fields[0]));
+				MaxColWd1 = std::max(MaxColWd1, canvas->TextWidth(fields[1]));
+				MaxColWd2 = std::max(MaxColWd2, canvas->TextWidth(fields[2]));
+				if (fields.Length==4) MaxColWd3 = std::max(MaxColWd3, canvas->TextWidth(fields[3]));
+			}
+			assign_InfListBox(lp, info.get(), ListScrPanel.get());
 			return true;
 		}
+		catch (const Exception &e) {
+			msgbox_ERR(L"CSV/TSV項目の集計に失敗しました。\r\n" + e.Message);
+			return false;
+		}
 		catch (...) {
-			msgbox_ERR(L"有効な数値項目がありません");
+			msgbox_ERR(L"CSV/TSV項目の集計に失敗しました。");
 			return false;
 		}
 	}
@@ -450,26 +445,23 @@ void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index
 			cv->Font->Color = use_fgsel? col_fgSelItem : col_fgInfNam;
 			cv->TextOut(xp, yp, itm_buf[0]);
 		}
-		else if (itm_buf.Length==3) {
-			//階級
+		else if (itm_buf.Length==3 || itm_buf.Length==4) {
 			cv->Font->Color = use_fgsel? col_fgSelItem : get_InfFgCol();
-			cv->TextOut(xp + MaxColWd0 - cv->TextWidth(itm_buf[0]), yp, itm_buf[0]);
-			xp += MaxColWd0 + SCALED_THIS(8);
-			//区切り線
-			cv->Pen->Style = psSolid;
-			cv->Pen->Width = 1;
-			cv->Pen->Color = col_HR;
-			cv->MoveTo(xp, Rect.Top);  cv->LineTo(xp, Rect.Bottom);
-			//度数
-			xp += SCALED_THIS(8);
+			const int widths[] = {MaxColWd0, MaxColWd1, MaxColWd2, MaxColWd3};
+			for (int column=0; column<itm_buf.Length; ++column) {
+				cv->TextOut(xp + widths[column] - cv->TextWidth(itm_buf[column]), yp, itm_buf[column]);
+				xp += widths[column] + SCALED_THIS(8);
+				cv->Pen->Style = psSolid;
+				cv->Pen->Width = 1;
+				cv->Pen->Color = col_HR;
+				cv->MoveTo(xp, Rect.Top); cv->LineTo(xp, Rect.Bottom);
+				xp += SCALED_THIS(8);
+			}
+			if (CalcDetail && Index==FreqIndex+1) {
+				draw_ListCursor2(lp, Rect, Index, State);
+				return;
+			}
 			int n = itm_buf[1].ToIntDef(0);
-			cv->TextOut(xp + MaxColWd1 - cv->TextWidth(itm_buf[1]), yp, itm_buf[1]);
-			xp += MaxColWd1 + SCALED_THIS(4);
-			cv->MoveTo(xp, Rect.Top);  cv->LineTo(xp, Rect.Bottom);
-			//累積相対度数
-			xp += SCALED_THIS(8);
-			cv->TextOut(xp + MaxColWd2 - cv->TextWidth(itm_buf[2]), yp, itm_buf[2]);
-			xp += MaxColWd2 + SCALED_THIS(4);
 
 			//グラフ
 			TRect rc = Rect;
@@ -480,8 +472,8 @@ void __fastcall TFileInfoDlg::InfListBoxDrawItem(TWinControl *Control, int Index
 			}
 			rc.Right -= SCALED_THIS(2);
 			cv->Brush->Color = col_bgPrgBar;
-			cv->FillRect(rc);
-			if (Max_freq>0) {
+			if (rc.Right>rc.Left) cv->FillRect(rc);
+			if (Max_freq>0 && rc.Right>rc.Left) {
 				rc.Right = rc.Left + rc.Width() * (0.9 * n / Max_freq);
 				cv->Brush->Color = col_fgPrgBar;
 				cv->FillRect(rc);
@@ -564,6 +556,24 @@ void __fastcall TFileInfoDlg::CopyInfoActionExecute(TObject *Sender)
 void __fastcall TFileInfoDlg::CopyValueActionExecute(TObject *Sender)
 {
 	copy_to_Clipboard(Trim(get_tkn_r(ListBoxGetStr(InfListBox), L": ")));
+}
+
+//---------------------------------------------------------------------------
+//CsvCalc の詳細表示を切り換え
+//---------------------------------------------------------------------------
+void __fastcall TFileInfoDlg::CalcDetailActionExecute(TObject *Sender)
+{
+	if (!isCalcItem) return;
+	CalcDetail = !CalcDetail;
+	UpdateInfo();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFileInfoDlg::CalcDetailActionUpdate(TObject *Sender)
+{
+	TAction *ap = (TAction*)Sender;
+	ap->Visible = isCalcItem;
+	ap->Enabled = isCalcItem;
+	ap->Checked = CalcDetail;
 }
 
 //---------------------------------------------------------------------------

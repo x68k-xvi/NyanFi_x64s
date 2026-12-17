@@ -17,6 +17,7 @@
 #include <Vcl.Menus.hpp>
 #include <memory>
 #include <vector>
+#include "csv_graph_scale.h"
 
 //---------------------------------------------------------------------------
 /**
@@ -28,6 +29,7 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *ShowAveAction;
 	TAction *ShowMaxAction;
 	TAction *ShowMinAction;
+	TAction *IncludeZeroAction;
 	TActionList *ActionList1;
 	TButton *HiddenCanBtn;
 	TMenuItem *CopyImgItem;
@@ -35,6 +37,7 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *ShowAveItem;
 	TMenuItem *ShowMaxItem;
 	TMenuItem *ShowMinItem;
+	TMenuItem *IncludeZeroItem;
 	TPaintBox *PaintBox1;
 	TPopupMenu *PopupMenu1;
 
@@ -44,6 +47,8 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall PaintBox1Paint(TObject *Sender);
 	void __fastcall PaintBox1MouseDown(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y);
+	void __fastcall PaintBox1MouseMove(TObject *Sender, TShiftState Shift, int X, int Y);
+	void __fastcall PaintBox1MouseLeave(TObject *Sender);
 	void __fastcall CopyImgItemClick(TObject *Sender);
 	void __fastcall ShowInfActionExecute(TObject *Sender);
 
@@ -51,14 +56,18 @@ private:	// ユーザー宣言
 	long double MinItemValue;
 	long double MaxItemValue;
 	long double AveItemValue;
-	int f_Width;	//小数部の表示桁数
-
-	int x_Margin;
-
-	std::vector<std::unique_ptr<long double>> ValueItems;
-	std::unique_ptr<TStringList> ValueList;
+	int FirstRow, LastRow;
+	int HoverIndex, SelectedIndex;
+	TRect PlotRect;
+	CsvGraphScale::Axis ValueAxis;
+	UnicodeString RangeText, CountText;
+	std::vector<CsvGraphScale::Point> Values;
 
 	void __fastcall ClearValues();
+	void __fastcall DrawGraph(TCanvas *canvas, int width, int height);
+	int __fastcall PointX(int row);
+	int __fastcall PointY(long double value);
+	int __fastcall NearestAt(int x, int y);
 
 public:		// ユーザー宣言
 	TStringList *DataList;

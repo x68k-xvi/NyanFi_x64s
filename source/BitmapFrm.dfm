@@ -7,7 +7,6 @@ object BitmapForm: TBitmapForm
   ClientHeight = 266
   ClientWidth = 156
   Color = clBtnFace
-  Constraints.MaxWidth = 164
   Constraints.MinHeight = 200
   Constraints.MinWidth = 164
   DoubleBuffered = True
@@ -24,6 +23,7 @@ object BitmapForm: TBitmapForm
   OnHide = FormHide
   OnKeyDown = FormKeyDown
   OnShow = FormShow
+  OnMouseWheel = FormMouseWheel
   TextHeight = 15
   object BorderShape1: TShape
     Left = 0
@@ -78,6 +78,7 @@ object BitmapForm: TBitmapForm
         Height = 183
         Align = alClient
         PopupMenu = PopupMenu2
+        OnMouseLeave = MouseLeave
         OnMouseDown = FileMapBoxMouseDown
         OnMouseMove = FileMapBoxMouseMove
         OnPaint = FileMapBoxPaint
@@ -145,7 +146,7 @@ object BitmapForm: TBitmapForm
         Top = 4
         Width = 126
         Height = 235
-        HorzScrollBar.Visible = False
+        HorzScrollBar.Tracking = True
         VertScrollBar.Tracking = True
         Align = alClient
         BevelInner = bvNone
@@ -155,6 +156,8 @@ object BitmapForm: TBitmapForm
         ParentColor = False
         PopupMenu = PopupMenu1
         TabOrder = 0
+        OnResize = ViewResize
+        OnMouseWheel = FormMouseWheel
         ExplicitWidth = 118
         ExplicitHeight = 223
         object BitmapBox: TPaintBox
@@ -162,6 +165,8 @@ object BitmapForm: TBitmapForm
           Top = 0
           Width = 128
           Height = 105
+          PopupMenu = PopupMenu1
+          OnMouseLeave = MouseLeave
           OnMouseDown = BitmapBoxMouseDown
           OnMouseMove = BitmapBoxMouseMove
           OnPaint = BitmapBoxPaint
