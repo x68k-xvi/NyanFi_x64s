@@ -2704,6 +2704,8 @@ void set_ComboBox_AutoComp(TForm *frm);
 
 /** @brief フォームにダイアログのフォントを適用 */
 void ApplyDialogFont(TForm *fp);
+void WidenDialogForFont(TForm *fp);
+double get_DialogWidthRatio(TForm *fp);
 void set_MigemoCheckBox(TCheckBox *cp, const _TCHAR *key, UnicodeString sct = EmptyStr);
 void set_MigemoAction(TAction *ap, const _TCHAR *key, UnicodeString sct = EmptyStr);
 void change_ComboBoxHistory(TComboBox *cp, const _TCHAR *nrm_sct, const _TCHAR *reg_sct, bool reg_sw);

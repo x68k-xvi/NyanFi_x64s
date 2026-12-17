@@ -11383,6 +11383,100 @@ void ApplyDialogFont(TForm *fp)
 }
 
 //---------------------------------------------------------------------------
+//ダイアログフォントの文字幅に合わせて、ダイアログの横方向の配置を広げる
+//  設計フォント (Segoe UI) と同じ幅のフォントでは何もしない。
+//  同じフォームに何度呼んでも、倍率は重ならない。
+//---------------------------------------------------------------------------
+static std::map<TForm*, double> DialogWidthRatio;
+
+double get_DialogWidthRatio(TForm *fp)
+{
+	auto it = DialogWidthRatio.find(fp);
+	return (it!=DialogWidthRatio.end())? it->second : 1.0;
+}
+//---------------------------------------------------------------------------
+struct dlg_ctrl_info {
+	TControl *ctrl;
+	TRect rect;
+	TAnchors anchors;
+};
+
+//子コントロールを親が先になる順に集める
+static void collect_DialogControls(TWinControl *wp, std::vector<dlg_ctrl_info> &lst)
+{
+	for(int i=0; i<wp->ControlCount; i++) {
+		TControl *cp = wp->Controls[i];
+		//LabeledEdit のラベルは、入力欄に追従する
+		if(!dynamic_cast<TBoundLabel*>(cp)) lst.push_back({cp, cp->BoundsRect, cp->Anchors});
+		if(TWinControl *sub = dynamic_cast<TWinControl*>(cp)) collect_DialogControls(sub, lst);
+	}
+}
+//---------------------------------------------------------------------------
+void WidenDialogForFont(TForm *fp)
+{
+	if(!fp) return;
+
+	//設計フォントとの文字幅の比を求める
+	const UnicodeString sample = L"ファイルのアイコンを表示する拡張子パスワード";
+	auto bmp = std::make_unique<Graphics::TBitmap>();
+	TCanvas *cv = bmp->Canvas;
+	cv->Font->Name	 = L"Segoe UI";
+	cv->Font->Height = -ScaledInt(12, fp);
+	const int org_w = cv->TextWidth(sample);
+	cv->Font->Assign(fp->Font);
+	const int new_w = cv->TextWidth(sample);
+
+	double ratio = (org_w>0)? (double)new_w / org_w : 1.0;
+	ratio = (ratio>1.02)? ratio * 1.03 : 1.0;	//少し余裕を持たせる
+
+	//画面に収まる範囲にする
+	const double cur = get_DialogWidthRatio(fp);
+	const TRect area = fp->Monitor->WorkareaRect;
+	const double max_ratio = cur * area.Width() / fp->Width;
+	if(ratio>max_ratio) ratio = std::max(1.0, max_ratio);
+
+	const double r = ratio / cur;
+	if(std::fabs(r - 1.0)<0.01) return;
+	DialogWidthRatio[fp] = ratio;
+
+	std::vector<dlg_ctrl_info> lst;
+	collect_DialogControls(fp, lst);
+
+	//大きさの変更中は、右端や下端への追従を止める
+	for(auto &c : lst) if(c.ctrl->Align==alNone) c.ctrl->Anchors = TAnchors() << akLeft << akTop;
+
+	const int min_w = fp->Constraints->MinWidth;
+	const int old_w = fp->Width;
+	fp->Constraints->MinWidth = 0;
+	fp->ClientWidth = (int)std::lround(fp->ClientWidth * r);
+	if(min_w>0) fp->Constraints->MinWidth = (int)std::lround(min_w * r);
+
+	for(auto &c : lst) {
+		int x = (int)std::lround(c.rect.Left * r);
+		int w = (int)std::lround(c.rect.Width() * r);
+		TLabel *lp = dynamic_cast<TLabel*>(c.ctrl);
+		if(lp && lp->AutoSize) {
+			//右寄せのラベルは右端の位置を合わせる
+			w = c.rect.Width();
+			if(lp->Alignment==taRightJustify) x = (int)std::lround(c.rect.Right * r) - w;
+		}
+		c.ctrl->SetBounds(x, c.rect.Top, w, c.rect.Height());
+	}
+	for(auto &c : lst) if(c.ctrl->Align==alNone) c.ctrl->Anchors = c.anchors;
+
+	//タブの見出しの幅も合わせる
+	for(auto &c : lst) {
+		TPageControl *pc = dynamic_cast<TPageControl*>(c.ctrl);
+		if(pc && pc->TabWidth>0) pc->TabWidth = (short)std::lround(pc->TabWidth * r);
+	}
+
+	//中心を保ち、画面からはみ出さないようにする
+	int left = fp->Left - (fp->Width - old_w)/2;
+	left = std::max((int)area.Left, std::min(left, (int)area.Right - fp->Width));
+	fp->Left = left;
+}
+
+//---------------------------------------------------------------------------
 void set_FormTitle(TForm *frm, const _TCHAR *s)
 {
 	frm->Caption = s;

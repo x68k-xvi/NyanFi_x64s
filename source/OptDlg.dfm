@@ -344,7 +344,7 @@ object OptionDlg: TOptionDlg
           TabOrder = 0
         end
         object SysAtrCheckBox: TCheckBox
-          Left = 143
+          Left = 134
           Top = 20
           Width = 154
           Height = 17
@@ -376,7 +376,7 @@ object OptionDlg: TOptionDlg
           TabOrder = 11
         end
         object IconCacheEdit: TLabeledEdit
-          Left = 313
+          Left = 328
           Top = 68
           Width = 50
           Height = 23
@@ -406,7 +406,7 @@ object OptionDlg: TOptionDlg
           TabOrder = 7
         end
         object DirDelimiterEdit: TLabeledEdit
-          Left = 387
+          Left = 394
           Top = 18
           Width = 36
           Height = 23
@@ -2790,7 +2790,7 @@ object OptionDlg: TOptionDlg
       Caption = #12501#12457#12531#12488#12539#37197#33394
       ImageIndex = -1
       object TLabel
-        Left = 470
+        Left = 464
         Top = 551
         Width = 37
         Height = 15
@@ -2815,9 +2815,9 @@ object OptionDlg: TOptionDlg
         OnClick = AppColorBtnClick
       end
       object ExpColBtn: TButton
-        Left = 604
+        Left = 605
         Top = 547
-        Width = 90
+        Width = 98
         Height = 24
         Caption = #12456#12463#12473#12509#12540#12488'...'
         TabOrder = 8
@@ -2969,7 +2969,7 @@ object OptionDlg: TOptionDlg
         object SymColToCheckBox: TCheckBox
           Left = 10
           Top = 273
-          Width = 263
+          Width = 320
           Height = 17
           Caption = #12501#12449#12452#12523#21517#20027#37096#12395#12471#12531#12508#12522#12483#12463#12522#12531#12463#33394#12434#36969#29992
           TabOrder = 13
@@ -3016,9 +3016,9 @@ object OptionDlg: TOptionDlg
         end
       end
       object InpColBtn: TButton
-        Left = 511
+        Left = 505
         Top = 547
-        Width = 90
+        Width = 98
         Height = 24
         Caption = #12452#12531#12509#12540#12488'...'
         TabOrder = 7
@@ -3908,7 +3908,7 @@ object OptionDlg: TOptionDlg
         Caption = 'px'
       end
       object TLabel
-        Left = 7
+        Left = 36
         Top = 19
         Width = 120
         Height = 15
@@ -4169,9 +4169,9 @@ object OptionDlg: TOptionDlg
         TabOrder = 7
       end
       object ScaleOptComboBox: TComboBox
-        Left = 147
+        Left = 160
         Top = 16
-        Width = 170
+        Width = 160
         Height = 23
         Style = csDropDownList
         TabOrder = 0
@@ -4722,7 +4722,7 @@ object OptionDlg: TOptionDlg
         BevelOuter = bvNone
         TabOrder = 1
         object TLabel
-          Left = 645
+          Left = 631
           Top = 103
           Width = 59
           Height = 15
@@ -4730,9 +4730,9 @@ object OptionDlg: TOptionDlg
           Caption = #12461#12540#35373#23450#12398
         end
         object InpKeyBtn: TButton
-          Left = 708
+          Left = 694
           Top = 97
-          Width = 90
+          Width = 98
           Height = 24
           Caption = #12452#12531#12509#12540#12488'...'
           TabOrder = 8
@@ -4945,9 +4945,9 @@ object OptionDlg: TOptionDlg
           TabOrder = 2
         end
         object ExpKeyBtn: TButton
-          Left = 802
+          Left = 796
           Top = 97
-          Width = 90
+          Width = 98
           Height = 24
           Caption = #12456#12463#12473#12509#12540#12488'...'
           TabOrder = 9
@@ -5344,9 +5344,9 @@ object OptionDlg: TOptionDlg
           AutoSize = False
         end
         object ToolTitEdit: TLabeledEdit
-          Left = 96
+          Left = 104
           Top = 8
-          Width = 220
+          Width = 212
           Height = 23
           EditLabel.Width = 58
           EditLabel.Height = 23
@@ -5357,9 +5357,9 @@ object OptionDlg: TOptionDlg
           OnChange = ToolTitEditChange
         end
         object ToolExeEdit: TLabeledEdit
-          Left = 96
+          Left = 104
           Top = 35
-          Width = 762
+          Width = 754
           Height = 23
           EditLabel.Width = 63
           EditLabel.Height = 23
@@ -5369,9 +5369,9 @@ object OptionDlg: TOptionDlg
           Text = ''
         end
         object ToolPrmEdit: TLabeledEdit
-          Left = 96
+          Left = 104
           Top = 62
-          Width = 762
+          Width = 754
           Height = 23
           EditLabel.Width = 49
           EditLabel.Height = 23
@@ -5439,9 +5439,9 @@ object OptionDlg: TOptionDlg
           OnClick = RefDirBtnClick
         end
         object ToolDirEdit: TLabeledEdit
-          Left = 96
+          Left = 104
           Top = 89
-          Width = 762
+          Width = 754
           Height = 23
           EditLabel.Width = 80
           EditLabel.Height = 23

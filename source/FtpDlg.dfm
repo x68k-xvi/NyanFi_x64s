@@ -218,9 +218,9 @@ object FtpConnectDlg: TFtpConnectDlg
             OnClick = AnonyCheckBoxClick
           end
           object HostAddrEdit: TLabeledEdit
-            Left = 58
+            Left = 68
             Top = 45
-            Width = 334
+            Width = 324
             Height = 23
             Hint = ': '#12391#21306#20999#12387#12390#27161#28310#20197#22806#12398#12509#12540#12488#30058#21495#12434#25351#23450#21487#33021
             Anchors = [akLeft, akTop, akRight]
@@ -244,9 +244,9 @@ object FtpConnectDlg: TFtpConnectDlg
             Text = ''
           end
           object UserIdEdit: TLabeledEdit
-            Left = 58
+            Left = 68
             Top = 74
-            Width = 228
+            Width = 218
             Height = 23
             Anchors = [akLeft, akTop, akRight]
             EditLabel.Width = 44
@@ -280,9 +280,9 @@ object FtpConnectDlg: TFtpConnectDlg
             OnClick = RefDirBtnClick
           end
           object PassWdEdit: TLabeledEdit
-            Left = 58
+            Left = 68
             Top = 107
-            Width = 228
+            Width = 218
             Height = 23
             Anchors = [akLeft, akTop, akRight]
             EditLabel.Width = 51
@@ -311,9 +311,9 @@ object FtpConnectDlg: TFtpConnectDlg
             OnChange = SSLComboBoxChange
           end
           object KeyFileEdit: TLabeledEdit
-            Left = 58
+            Left = 68
             Top = 302
-            Width = 296
+            Width = 286
             Height = 23
             Hint = 'SFTP'#12391#37749#35469#35388#12434#20351#12358#22580#21512#12395#25351#23450
             Anchors = [akLeft, akTop, akRight]
@@ -336,9 +336,9 @@ object FtpConnectDlg: TFtpConnectDlg
             OnClick = RefKeyBtnClick
           end
           object HostNameEdit: TLabeledEdit
-            Left = 58
+            Left = 68
             Top = 12
-            Width = 334
+            Width = 324
             Height = 23
             Anchors = [akLeft, akTop, akRight]
             EditLabel.Width = 43
@@ -349,7 +349,7 @@ object FtpConnectDlg: TFtpConnectDlg
             Text = ''
           end
           object PasvCheckBox: TCheckBox
-            Left = 58
+            Left = 68
             Top = 140
             Width = 97
             Height = 17

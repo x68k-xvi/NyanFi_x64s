@@ -44,6 +44,7 @@ void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 {
 	ApplyDialogFont(this);
+	WidenDialogForFont(this);
 	IniFile->LoadPosInfo(this);
 
 	if(IniFile->ReadIntGen(L"FtpConnectDlgWidth", 0)==0) {
@@ -459,14 +460,14 @@ void __fastcall TFtpConnectDlg::DragScrollTimerTimer(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostSplitterCanResize(TObject *Sender, int &NewSize, bool &Accept)
 {
-	const int max_w = HostPanel->Width - HostSplitter->Width - SCALED_THIS(397);
+	const int max_w = HostPanel->Width - HostSplitter->Width - (int)(SCALED_THIS(397) * get_DialogWidthRatio(this));
 	if(NewSize>max_w) NewSize = max_w;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::FormResize(TObject *Sender)
 {
 	//右側の入力欄が隠れないようにする
-	const int max_w = HostPanel->Width - HostSplitter->Width - SCALED_THIS(397);
+	const int max_w = HostPanel->Width - HostSplitter->Width - (int)(SCALED_THIS(397) * get_DialogWidthRatio(this));
 	if(LeftPanel->Width>max_w && max_w>SCALED_THIS(150)) LeftPanel->Width = max_w;
 }
 //---------------------------------------------------------------------------
