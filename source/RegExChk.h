@@ -8,6 +8,7 @@
 
 //---------------------------------------------------------------------------
 #include <memory>
+#include <vector>
 
 #include <System.Classes.hpp>
 #include <System.Actions.hpp>
@@ -49,6 +50,8 @@ __published:	// IDE で管理されるコンポーネント
 	TCheckBox *UpdtCheckBox;
 	TComboBox *PtnComboBox;
 	TLabel *ResultLabel;
+	TLabel *StatusLabel;
+	TLabel *SearchModeLabel;
 	TLabeledEdit *FileEdit;
 	TLabeledEdit *ReplaceEdit;
 	TListBox *ReferListBox;
@@ -72,6 +75,9 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
 	void __fastcall FormDestroy(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
+	void __fastcall InputChanged(TObject *Sender);
+	void __fastcall InfoLabelResize(TObject *Sender);
+	void __fastcall ResListBoxDblClick(TObject *Sender);
 	void __fastcall TestActionExecute(TObject *Sender);
 	void __fastcall TestActionUpdate(TObject *Sender);
 	void __fastcall ReplaceActionExecute(TObject *Sender);
@@ -91,6 +97,27 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall EditSampleActionUpdate(TObject *Sender);
 
 private:	// ユーザー宣言
+	struct ResultPosition {
+		int Line;
+		int Column;
+		int Length;
+	};
+	std::vector<ResultPosition> ResultPositions;
+	std::vector<ResultPosition> DetailPositions;
+	bool HasResult = false;
+	bool InputsChanged = false;
+	bool PatternChecked = false;
+	bool PatternValid = false;
+	bool CheckedCase = false;
+	UnicodeString CheckedPattern;
+	UnicodeString PatternError;
+
+	void __fastcall RunCheck(bool replace);
+	void __fastcall RefreshResults();
+	void __fastcall ValidatePattern();
+	void __fastcall UpdateStatus();
+	void __fastcall ClearResults();
+
 	int PtnSelStart;
 	int PtnSelLength;
 	bool with_Slash;

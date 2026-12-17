@@ -1603,29 +1603,115 @@ void __fastcall TAppListDlg::AppInfoActionExecute(TObject *Sender)
 		add_PropLine(L"場所",		ExtractFilePath(c_ap->FileName), i_lst.get(), LBFLG_PATH_FIF);
 		add_PropLine(L"パラメータ",	c_ap->CmdParam,	i_lst.get());
 
-		i_lst->Add(get_img_size_str(c_ap->win_wd, 	c_ap->win_hi, L"画面サイズ"));
+		HWND hWnd = c_ap->WinHandle;
+		if (!::IsWindow(hWnd)) {
+			cursor_Default();
+			return;
+		}
+		const DWORD style = static_cast<DWORD>(::GetWindowLong(hWnd, GWL_STYLE));
+		const DWORD ex_style = static_cast<DWORD>(::GetWindowLong(hWnd, GWL_EXSTYLE));
+		i_lst->Add(get_img_size_str(c_ap->win_wd, c_ap->win_hi, L"ウィンドウサイズ"));
+		RECT client_rect = {};
+		if (::GetClientRect(hWnd, &client_rect))
+			i_lst->Add(get_img_size_str(client_rect.right - client_rect.left,
+				client_rect.bottom - client_rect.top, L"クライアントサイズ"));
+		else
+			add_PropLine(L"クライアントサイズ", L"取得不可", i_lst.get());
+
+		// 新しい DPI API は動的に取得し、未対応環境では取得不可とする。
+		HMODULE hUser32Module = ::GetModuleHandle(L"user32.dll");
+		auto get_dpi = reinterpret_cast<UINT (WINAPI*)(HWND)>(
+			::GetProcAddress(hUser32Module, "GetDpiForWindow"));
+		auto get_context = reinterpret_cast<HANDLE (WINAPI*)(HWND)>(
+			::GetProcAddress(hUser32Module, "GetWindowDpiAwarenessContext"));
+		auto get_awareness = reinterpret_cast<int (WINAPI*)(HANDLE)>(
+			::GetProcAddress(hUser32Module, "GetAwarenessFromDpiAwarenessContext"));
+		auto equal_context = reinterpret_cast<BOOL (WINAPI*)(HANDLE, HANDLE)>(
+			::GetProcAddress(hUser32Module, "AreDpiAwarenessContextsEqual"));
+		UINT dpi = get_dpi? get_dpi(hWnd) : 0;
+		tmp = L"取得不可";
+		if (dpi) tmp.sprintf(L"%u dpi (%d%%)", dpi, ::MulDiv(dpi, 100, 96));
+		add_PropLine(L"ウィンドウDPI", tmp, i_lst.get());
+		tmp = L"取得不可";
+		HANDLE context = get_context? get_context(hWnd) : NULL;
+		if (context && get_awareness) {
+			switch (get_awareness(context)) {
+			case 0: tmp = L"DPI 非対応"; break;
+			case 1: tmp = L"システム DPI 対応"; break;
+			case 2: tmp = L"モニタごとの DPI 対応"; break;
+			}
+			if (equal_context) {
+				// DPI_AWARENESS_CONTEXT の定義値 (-4: V2, -5: GDI 拡大)。
+				if (equal_context(context, reinterpret_cast<HANDLE>(static_cast<LONG_PTR>(-4))))
+					tmp = L"モニタごとの DPI 対応 (V2)";
+				else if (equal_context(context, reinterpret_cast<HANDLE>(static_cast<LONG_PTR>(-5))))
+					tmp = L"DPI 非対応 (GDI 拡大)";
+			}
+		}
+		add_PropLine(L"DPI 認識", tmp, i_lst.get());
+
+		tmp = L"取得不可";
+		HMONITOR monitor = ::MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+		for (int i=0; i<Screen->MonitorCount; i++) {
+			if (Screen->Monitors[i]->Handle==monitor) {
+				tmp.sprintf(L"%d (%s)", i + 1,
+					Screen->Monitors[i]->Primary? L"プライマリ" : L"プライマリ以外");
+				break;
+			}
+		}
+		add_PropLine(L"モニタ", tmp, i_lst.get());
+		tmp = ::IsWindowVisible(hWnd)? L"表示" : L"非表示";
+		tmp += ::IsIconic(hWnd)? L" / 最小化" : (::IsZoomed(hWnd)? L" / 最大化" : L" / 通常");
+		tmp += (ex_style & WS_EX_TOPMOST)? L" / 最前面" : L" / 最前面なし";
+		tmp += ::IsWindowEnabled(hWnd)? L" / 有効" : L" / 無効";
+		add_PropLine(L"ウィンドウ状態", tmp, i_lst.get());
 		tmp.sprintf(L"(%d, %d) - (%d, %d)",
 			c_ap->win_left, c_ap->win_top, c_ap->win_left + c_ap->win_wd, c_ap->win_top + c_ap->win_hi);
-		add_PropLine(L"矩形",		tmp,	i_lst.get()),
-		add_PropLine(L"開始タイム",	format_DateTime(c_ap->StartTime),	i_lst.get());
+		add_PropLine(L"矩形",		tmp,	i_lst.get());
+		add_PropLine(L"プロセス開始時刻", format_DateTime(c_ap->StartTime), i_lst.get());
 		i_lst->Add(EmptyStr);
 
-		HWND hWnd = c_ap->WinHandle;
 		tmp = c_ap->ClassName;
 		if (!c_ap->ClassName2.IsEmpty()) tmp.cat_sprintf(L" (%s)", c_ap->ClassName2.c_str());
 		add_PropLine(L"クラス名",	tmp,	i_lst.get());
-		add_PropLine(L"スタイル",	tmp.sprintf(fmt_08X, ::GetWindowLong(hWnd, GWL_STYLE)),	i_lst.get());
+		tmp.sprintf(fmt_08X, style);
+		UnicodeString style_names;
+		const struct { DWORD flag; const wchar_t *name; } style_flags[] = {
+			{WS_POPUP, L"WS_POPUP"}, {WS_CHILD, L"WS_CHILD"},
+			{WS_VISIBLE, L"WS_VISIBLE"}, {WS_DISABLED, L"WS_DISABLED"},
+			{WS_MINIMIZE, L"WS_MINIMIZE"}, {WS_MAXIMIZE, L"WS_MAXIMIZE"},
+			{WS_CAPTION, L"WS_CAPTION"}, {WS_BORDER, L"WS_BORDER"},
+			{WS_DLGFRAME, L"WS_DLGFRAME"}, {WS_THICKFRAME, L"WS_THICKFRAME"},
+			{WS_SYSMENU, L"WS_SYSMENU"}, {WS_HSCROLL, L"WS_HSCROLL"},
+			{WS_VSCROLL, L"WS_VSCROLL"}, {WS_CLIPSIBLINGS, L"WS_CLIPSIBLINGS"},
+			{WS_CLIPCHILDREN, L"WS_CLIPCHILDREN"}
+		};
+		for (const auto &entry : style_flags) {
+			if ((style & entry.flag)!=entry.flag) continue;
+			if ((entry.flag==WS_BORDER || entry.flag==WS_DLGFRAME) &&
+				(style & WS_CAPTION)==WS_CAPTION) continue;
+			style_names += L", ";
+			style_names += entry.name;
+		}
+		// 子ウィンドウでは同じビットが別の意味を持つ。
+		if (style & WS_MINIMIZEBOX) style_names += (style & WS_CHILD)? L", WS_GROUP" : L", WS_MINIMIZEBOX";
+		if (style & WS_MAXIMIZEBOX) style_names += (style & WS_CHILD)? L", WS_TABSTOP" : L", WS_MAXIMIZEBOX";
+		if (!style_names.IsEmpty()) {
+			remove_top_s(style_names, L", ");
+			tmp.cat_sprintf(L" (%s)", style_names.c_str());
+		}
+		add_PropLine(L"スタイル", tmp, i_lst.get());
 
-		tmp.sprintf(fmt_08X, c_ap->win_xstyle);
+		tmp.sprintf(fmt_08X, ex_style);
 		UnicodeString tmp2;
-		if (c_ap->win_xstyle & WS_EX_DLGMODALFRAME) tmp2 += L"DLGMODALFRAME";
-		if (c_ap->win_xstyle & WS_EX_TOPMOST) 		tmp2 += L", TOPMOST";
-		if (c_ap->win_xstyle & WS_EX_TOOLWINDOW) 	tmp2 += L", TOOLWINDOW";
-		if (c_ap->win_xstyle & WS_EX_WINDOWEDGE) 	tmp2 += L", WINDOWEDGE";
-		if (c_ap->win_xstyle & WS_EX_CLIENTEDGE) 	tmp2 += L", CLIENTEDGE";
-		if (c_ap->win_xstyle & WS_EX_STATICEDGE) 	tmp2 += L", STATICEDGE";
-		if (c_ap->win_xstyle & WS_EX_APPWINDOW) 	tmp2 += L", APPWINDOW";
-		if (c_ap->win_xstyle & WS_EX_LAYERED)		tmp2 += L", LAYERED";
+		if (ex_style & WS_EX_DLGMODALFRAME) tmp2 += L"DLGMODALFRAME";
+		if (ex_style & WS_EX_TOPMOST) 		tmp2 += L", TOPMOST";
+		if (ex_style & WS_EX_TOOLWINDOW) 	tmp2 += L", TOOLWINDOW";
+		if (ex_style & WS_EX_WINDOWEDGE) 	tmp2 += L", WINDOWEDGE";
+		if (ex_style & WS_EX_CLIENTEDGE) 	tmp2 += L", CLIENTEDGE";
+		if (ex_style & WS_EX_STATICEDGE) 	tmp2 += L", STATICEDGE";
+		if (ex_style & WS_EX_APPWINDOW) 	tmp2 += L", APPWINDOW";
+		if (ex_style & WS_EX_LAYERED)		tmp2 += L", LAYERED";
 		if (!tmp2.IsEmpty()) {
 			remove_top_s(tmp2, L", ");
 			tmp.cat_sprintf(L" (%s)", tmp2.c_str());

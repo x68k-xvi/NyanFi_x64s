@@ -5,18 +5,7 @@
 #include "UserFunc.h"
 #include "Global.h"
 #include "InspectFrm.h"
-#include <cstring>
-
-namespace
-{
-template <typename T>
-T ReadValue(const BYTE *data)
-{
-	T value;
-	std::memcpy(&value, data, sizeof(value));
-	return value;
-}
-}
+#include "inspector_values.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -27,12 +16,16 @@ TInspectForm *InspectForm;
 __fastcall TInspectForm::TInspectForm(TComponent* Owner)
 	: TForm(Owner),
 	  ColorRef(clBlack),
+	  DisplayAddress(-1),
+	  HasSnapshot(false),
+	  CopySource(nullptr),
 	  Address(-1)
 {
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormCreate(TObject *Sender)
 {
+	CopySource = InspectGrid;
 	InspectScrPanel = std::make_unique<UsrScrollPanel>(
 		InspectPanel, InspectGrid, USCRPNL_FLAG_P_WP | USCRPNL_FLAG_G_WP | USCRPNL_FLAG_HS);
 	CodeScrPanel = std::make_unique<UsrScrollPanel>(
@@ -49,6 +42,10 @@ void __fastcall TInspectForm::FormShow(TObject *Sender)
 	GridPanel->Height		 = IniFile->ReadScaledIntGen(L"InspectGridHeight", 200, this);
 	UnsignedAction->Checked  = IniFile->ReadBoolGen(L"InspectUnsigned");
 	BigEndianAction->Checked = IniFile->ReadBoolGen(L"InspectBigEndian");
+	ShowHexAction->Checked = IniFile->ReadBoolGen(L"InspectShowHex");
+	ControlsAction->Checked = IniFile->ReadBoolGen(L"InspectControls");
+	FreezeAction->Checked = false;
+	HasSnapshot = false;
 
 	AssignScaledFont(InsStatusBar, ViewerFont);
 
@@ -84,11 +81,21 @@ void __fastcall TInspectForm::FormHide(TObject *Sender)
 	IniFile->WriteScaledIntGen(L"InspectGridHeight", GridPanel->Height, this);
 	IniFile->WriteBoolGen(L"InspectUnsigned",	UnsignedAction);
 	IniFile->WriteBoolGen(L"InspectBigEndian",	BigEndianAction);
+	IniFile->WriteBoolGen(L"InspectShowHex", ShowHexAction);
+	IniFile->WriteBoolGen(L"InspectControls", ControlsAction);
+	FreezeAction->Checked = false;
+	HasSnapshot = false;
+	DisplayBytes.Length = 0;
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
-	if (Key==VK_ESCAPE) Close(); else Application->MainForm->SetFocus();
+	if (Key==VK_ESCAPE) { Close(); Key = 0; }
+	else if (Key==VK_F6) { Application->MainForm->SetFocus(); Key = 0; }
+	else if (Key=='C' && Shift.Contains(ssCtrl) && !Shift.Contains(ssAlt)) {
+		CopyItemClick(Shift.Contains(ssShift)? CopyRowItem : CopyItem);
+		Key = 0;
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -101,7 +108,7 @@ void __fastcall TInspectForm::InsStatusBarDrawPanel(TStatusBar *StatusBar, TStat
 	cv->Brush->Color = get_InfHdrBgCol();
 	cv->FillRect(Rect);
 	cv->Font->Color  = get_InfHdrFgCol();
-	cv->TextOut(Rect.Left + SCALED_THIS(2), Rect.Top, Panel->Text);
+	cv->TextRect(Rect, Rect.Left + SCALED_THIS(2), Rect.Top, Panel->Text);
 }
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::InspectHeaderDrawSection(THeaderControl *HeaderControl,
@@ -146,143 +153,112 @@ void __fastcall TInspectForm::CodePageHeaderSectionResize(THeaderControl *Header
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::OptCheckBoxClick(TObject *Sender)
 {
-	const wchar_t * const tit[8] = {
-		UnsignedAction->Checked? L"unsigned char"  : L"char",
-		UnsignedAction->Checked? L"unsigned short" : L"short",
-		UnsignedAction->Checked? L"unsigned int"   : L"int",
-		UnsignedAction->Checked? L"unsigned int64" : L"int64",
-		L"float",
-		L"double",
-		L"synchsafe int BE",
-		L"COLORREF"
+	const wchar_t * const names[] = {
+		UnsignedAction->Checked? L"uint8 (8-bit)" : L"int8 (8-bit)",
+		UnsignedAction->Checked? L"uint16 (16-bit)" : L"int16 (16-bit)",
+		UnsignedAction->Checked? L"uint32 (32-bit)" : L"int32 (32-bit)",
+		UnsignedAction->Checked? L"uint64 (64-bit)" : L"int64 (64-bit)",
+		L"float (32-bit)", L"double (64-bit)",
+		L"synchsafe (28-bit, BE固定)", L"COLORREF (0x00BBGGRR)"
 	};
-
-	for (int i=0; i<8; i++) InspectGrid->Cells[0][i] = tit[i];
-
+	for (int i=0; i<8; ++i) InspectGrid->Cells[0][i] = names[i];
 	UpdateValue();
 }
 
 //---------------------------------------------------------------------------
-//表示値の更新
+// 表示の固定中も Address/Bytes は呼び出し側から更新されるため、表示用に分離する。
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::UpdateValue()
 {
 	if (UnInitializing) return;
-
-	//ヘッダ
-	UnicodeString hstr;
-	if (Address!=-1) {
-		hstr = get_AddrStr(Address);
-		UnicodeString astr;
-		for (int i=0; i<8; i++) {
-			if (i<Bytes.Length) {
-				unsigned char c = Bytes[i];
-				hstr.cat_sprintf(L" %02X", c);
-				if (isprint(c))
-					astr.cat_sprintf(L"%c", c);
-				else
-					astr += L".";
-			}
-			else {
-				hstr += L"   ";
-			}
-		}
-		hstr.cat_sprintf(L"  %s", alt_yen_to(astr).c_str());
+	if (!FreezeAction->Checked || !HasSnapshot) {
+		DisplayAddress = Bytes.Length>0? Address : -1;
+		DisplayBytes.Length = std::min<__int64>(Bytes.Length, 128);
+		for (int i=0; i<DisplayBytes.Length; ++i) DisplayBytes[i] = Bytes[i];
+		HasSnapshot = true;
 	}
-	InsStatusBar->Panels->Items[0]->Text = hstr;
+	const bool big = BigEndianAction->Checked;
+	const int available = DisplayBytes.Length;
+	Caption = FreezeAction->Checked? L"インスペクタ [表示固定]" : L"インスペクタ";
+	UnicodeString header = L"データなし";
+	if (DisplayAddress>=0 && available>0) {
+		header = get_AddrStr(DisplayAddress) + L"  ";
+		header += InspectorValues::ByteList(&DisplayBytes[0], std::min(available, 8)).c_str();
+		header += L"  ";
+		for (int i=0; i<std::min(available, 8); ++i)
+			header += DisplayBytes[i]>=0x20 && DisplayBytes[i]<=0x7e? WideChar(DisplayBytes[i]) : L'.';
+	}
+	UnicodeString mode = UnicodeString(big? L"BE" : L"LE") +
+		(UnsignedAction->Checked? L" / 符号なし" : L" / 符号あり");
+	InsStatusBar->Panels->Items[0]->Text = header;
+	InsStatusBar->Hint = header + UnicodeString().sprintf(L"\r\n解析対象 %d バイト / ", available) + mode +
+		L"\r\n文字コードの一覧はコードページごとに解釈します。F6：バイナリ画面に戻る";
 
-	//値
-	TStringGrid *gp = InspectGrid;
-	for (int i=0; i<gp->RowCount; i++) gp->Cells[1][i] = EmptyStr;
-
-	UnicodeString vstr;
+	TStringGrid *grid = InspectGrid;
+	const int required[] = {1, 2, 4, 8, 4, 8, 4, 4};
+	for (int row=0; row<8; ++row)
+		grid->Cells[1][row] = available<required[row]?
+			UnicodeString().sprintf(L"不足：残り%d / 必要%dバイト", available, required[row]) : EmptyStr;
 	ColorRef = clBlack;
-
-	//1バイト
-	BYTE buf[8] = {};
-	if (Bytes.Length>=1) {
-		BYTE n = Bytes[0];
-		if (UnsignedAction->Checked)
-			vstr.sprintf(L"%u", (unsigned char)n);
-		else
-			vstr.sprintf(L"%d", static_cast<signed char>(n));
-		//ビット表示
-		vstr += L"\t(";
-		unsigned int b = 0x0080;
-		for (int i=0; i<8; i++,b>>=1) vstr.cat_sprintf(L"%u", (n & b)? 1 : 0);
-		vstr += L")";
-		//ASCII表示
-		if (isprint(n)) vstr.cat_sprintf(L" '%c'", n);
-		gp->Cells[1][0] = vstr;
-	}
-	//2バイト
-	if (Bytes.Length>=2) {
-		for (int i=0; i<2; i++) buf[BigEndianAction->Checked? 1 - i : i] = Bytes[i];
-		gp->Cells[1][1] = UnsignedAction->Checked
-			? FormatFloat(L",0", ReadValue<unsigned short>(buf))
-			: FormatFloat(L",0", ReadValue<short>(buf));
-	}
-	//4バイト
-	if (Bytes.Length>=4) {
-		for (int i=0; i<4; i++) buf[BigEndianAction->Checked? 3 - i : i] = Bytes[i];
-		gp->Cells[1][2] = UnsignedAction->Checked
-			? FormatFloat(L",0", ReadValue<unsigned int>(buf))
-			: FormatFloat(L",0", ReadValue<int>(buf));
-		//float
-		float v = ReadValue<float>(buf);
-		if (IsNan(v)) vstr = L"NAN"; else vstr.sprintf(L"%g", v);
-		gp->Cells[1][4] = vstr;
-		//COLORREF
-		gp->Cells[1][7] = UnicodeString().sprintf(L"R:%u, G:%u, B:%u",buf[0], buf[1], buf[2]);
-		ColorRef = TColor(RGB(buf[0], buf[1], buf[2]));
-		//Synchsafe int
-		for (int i=0; i<4; i++) buf[i] = Bytes[i];
-		unsigned int sn =(unsigned int)
-			(((buf[0]&0x7f) << 21) + ((buf[1]&0x7f) << 14) + ((buf[2]&0x7f) << 7) + (buf[3] & 0x7f));
-		gp->Cells[1][6] = FormatFloat(L",0", sn);
-	}
-	//8バイト
-	if (Bytes.Length>=8) {
-		for (int i=0; i<8; i++) buf[BigEndianAction->Checked? 7-i : i] = Bytes[i];
-		if (UnsignedAction->Checked)
-			vstr.sprintf(L"%Lu", ReadValue<unsigned __int64>(buf));
-		else
-			vstr.sprintf(L"%Ld", ReadValue<__int64>(buf));
-		//int64 にカンマ挿入
-		int n = vstr.Length();
-		if (StartsStr(L'-', vstr)) n--;
-		for (int j=4,p=2; j<20 && j<=n; j+=3,p+=4) vstr.Insert(L",", vstr.Length() - p);
-		gp->Cells[1][3] = vstr;
-
-		//double
-		double v = ReadValue<double>(buf);
-		if (IsNan(v)) vstr = L"NAN"; else vstr.sprintf(L"%g", v);
-		gp->Cells[1][5] = vstr;
-	}
-
-	//文字コード解析
-	gp = CodePageGrid;
-	for (int i=0; i<gp->RowCount; i++) gp->Cells[1][i] = EmptyStr;
-	if (Bytes.Length>=4) {
-		//各種コードページで強制的にデコード
-		auto lst = std::make_unique<TStringList>();
-		lst->Text = CodePageList;
-		for (int i=0; i<lst->Count; i++) {
-			gp->Cells[0][i] = lst->Names[i];
-			try {
-				std::unique_ptr<TEncoding> enc(TEncoding::GetEncoding(lst->ValueFromIndex[i].ToIntDef(0)));
-				UnicodeString s = enc->GetString(Bytes, 0, Bytes.Length);
-				int n = wcslen(s.c_str());
-				if (n>0) s.SetLength(n); else s = EmptyStr;
-				gp->Cells[1][i] = s;
-			}
-			catch (...) {
-				;
-			}
+	const unsigned counts[] = {1, 2, 4, 8};
+	for (int row=0; row<4; ++row) {
+		unsigned count = counts[row];
+		if (available<static_cast<int>(count)) continue;
+		auto value = InspectorValues::ReadUnsigned(&DisplayBytes[0], count, big);
+		UnicodeString text = InspectorValues::Integer(value, count*8, UnsignedAction->Checked).c_str();
+		if (ShowHexAction->Checked) text += L" (" + UnicodeString(InspectorValues::Hex(value, count).c_str()) + L")";
+		if (row==0) {
+			text += L" / ";
+			for (int bit=7; bit>=0; --bit) text += (value & (1U<<bit))? L'1' : L'0';
+			if (value>=0x20 && value<=0x7e) text.cat_sprintf(L" '%c'", static_cast<int>(value));
 		}
+		grid->Cells[1][row] = text;
 	}
+	if (available>=4) {
+		grid->Cells[1][4] = InspectorValues::Float(InspectorValues::ReadFloat<float>(&DisplayBytes[0], big)).c_str();
+		auto color = static_cast<std::uint32_t>(InspectorValues::ReadUnsigned(&DisplayBytes[0], 4, big));
+		ColorRef = static_cast<TColor>(RGB(color&255, (color>>8)&255, (color>>16)&255));
+		UnicodeString text = UnicodeString().sprintf(L"R:%u, G:%u, B:%u", color&255, (color>>8)&255, (color>>16)&255);
+		if (ShowHexAction->Checked) text += L" ("+UnicodeString(InspectorValues::Hex(color, 4).c_str())+L")";
+		grid->Cells[1][7] = text;
+		std::uint32_t synchsafe = 0;
+		if (InspectorValues::Synchsafe(&DisplayBytes[0], synchsafe)) {
+			text = InspectorValues::Integer(synchsafe, 28, true).c_str();
+			if (ShowHexAction->Checked) text += L" ("+UnicodeString(InspectorValues::Hex(synchsafe, 4).c_str())+L")";
+			grid->Cells[1][6] = text;
+		}
+		else grid->Cells[1][6] = L"形式不正：各バイトの最上位ビットは0である必要があります";
+	}
+	if (available>=8)
+		grid->Cells[1][5] = InspectorValues::Float(InspectorValues::ReadFloat<double>(&DisplayBytes[0], big)).c_str();
 
-	Application->MainForm->SetFocus();
+	// 文字解析は数値に必要な4バイトという制約を設けない。
+	auto pages = std::make_unique<TStringList>();
+	pages->Text = CodePageList;
+	grid = CodePageGrid;
+	if (grid->RowCount!=pages->Count) grid->RowCount = std::max(pages->Count, 1);
+	for (int row=0; row<pages->Count; ++row) {
+		int code_page = pages->ValueFromIndex[row].ToIntDef(0);
+		grid->Cells[0][row] = code_page==1252? L"Windows-1252" :
+			(code_page==1200? L"UTF-16 (LE)" : pages->Names[row]);
+		grid->Cells[1][row] = available>0? EmptyStr : L"データなし";
+		if (available==0) continue;
+		try {
+			int count = available;
+			bool partial = (code_page==1200 || code_page==1201) && count%2!=0;
+			if (partial) --count;
+			if (count==0) {
+				grid->Cells[1][row] = L"不足：UTF-16には2バイト必要です";
+				continue;
+			}
+			std::unique_ptr<TEncoding> encoding(TEncoding::GetEncoding(code_page));
+			UnicodeString decoded = encoding->GetString(DisplayBytes, 0, count);
+			UnicodeString text = InspectorValues::Text(std::wstring(decoded.c_str(), decoded.Length()), ControlsAction->Checked).c_str();
+			if (partial) text += L" [末尾1バイト未完]";
+			grid->Cells[1][row] = text;
+		}
+		catch (...) { grid->Cells[1][row] = L"デコード不可（不正なデータ・未対応コードページ等）"; }
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -291,67 +267,105 @@ void __fastcall TInspectForm::UpdateValue()
 void __fastcall TInspectForm::InspectGridDrawCell(TObject *Sender, System::LongInt ACol, System::LongInt ARow,
 		TRect &Rect, TGridDrawState State)
 {
-	TStringGrid *gp = static_cast<TStringGrid*>(Sender);
-	TCanvas *cv = gp->Canvas;
-	cv->Font->Assign(gp->Font);
-	int xp = Rect.Left + SCALED_THIS(4);
-	int yp = Rect.Top  + get_TopMargin2(cv);
-	UnicodeString cellstr = gp->Cells[ACol][ARow];
-
-	//値解析
-	if (gp->Tag==0) {
-		cv->Brush->Color = get_ListBgCol();
-		cv->FillRect(Rect);
-		cv->Font->Color = get_ListFgCol();
-		//COLORREF
-		if (ACol==1 && ARow==7 && !cellstr.IsEmpty()) {
-			TRect rc = Rect;
-			rc.Right = rc.Left + SCALED_THIS(40);  InflateRect(rc, SCALED_THIS(-2), SCALED_THIS(-4));
-			cv->Brush->Color = ColorRef;	cv->FillRect(rc);
-			cv->Brush->Color = clLtGray;	cv->FrameRect(rc);
-			cv->Brush->Color = get_ListBgCol();
-			cv->TextOut(xp + SCALED_THIS(40), yp, cellstr);
-		}
-		else {
-			cv->TextRect(Rect, xp, yp, split_pre_tab(cellstr));
-			if (!cellstr.IsEmpty()) {
-				xp += get_CharWidth(cv, 7);		//"99999__";
-				cv->TextOut(xp, yp, cellstr);
-			}
-		}
+	TStringGrid *grid = static_cast<TStringGrid*>(Sender);
+	TCanvas *canvas = grid->Canvas;
+	canvas->Font->Assign(grid->Font);
+	bool selected = State.Contains(gdSelected);
+	canvas->Brush->Color = selected? col_selItem : get_ListBgCol();
+	canvas->FillRect(Rect);
+	canvas->Font->Color = selected && is_SelFgCol(State)? col_fgSelItem : get_ListFgCol();
+	int x = Rect.Left + SCALED_THIS(4), y = Rect.Top + get_TopMargin2(canvas);
+	UnicodeString text = grid->Cells[ACol][ARow];
+	// 部分的な TextOut が隣のセルへはみ出すことを防ぐ。
+	int saved = ::SaveDC(canvas->Handle);
+	::IntersectClipRect(canvas->Handle, Rect.Left, Rect.Top, Rect.Right, Rect.Bottom);
+	if (grid==InspectGrid && ACol==1 && ARow==7 && DisplayBytes.Length>=4) {
+		TRect swatch = Rect;
+		swatch.Right = std::min(static_cast<int>(Rect.Right), static_cast<int>(Rect.Left)+SCALED_THIS(36));
+		InflateRect(swatch, SCALED_THIS(-2), SCALED_THIS(-4));
+		TColor background = canvas->Brush->Color;
+		canvas->Brush->Color = ColorRef; canvas->FillRect(swatch);
+		canvas->Brush->Color = clLtGray; canvas->FrameRect(swatch);
+		canvas->Brush->Color = background;
+		x += SCALED_THIS(36);
 	}
-	//文字解析
-	else {
-		cv->Brush->Color = State.Contains(gdSelected)? col_selItem : get_ListBgCol();
-		cv->FillRect(Rect);
-		TabCrTextOut(cellstr, cv, xp, yp, is_SelFgCol(State)? col_fgSelItem : get_ListFgCol());
-	}
-
-	//区切り線
-	cv->Pen->Width = SCALED_THIS(1);
-	cv->Pen->Color = SelectWorB(cv->Brush->Color, 0.3);
-	cv->MoveTo(Rect.Right, Rect.Top);  cv->LineTo(Rect.Right, Rect.Bottom);
+	if (grid==CodePageGrid) TabCrTextOut(text, canvas, x, y, canvas->Font->Color, Rect.Right);
+	else canvas->TextRect(Rect, x, y, text);
+	::RestoreDC(canvas->Handle, saved);
+	canvas->Pen->Width = SCALED_THIS(1);
+	canvas->Pen->Color = SelectWorB(canvas->Brush->Color, 0.3);
+	canvas->MoveTo(Rect.Right, Rect.Top); canvas->LineTo(Rect.Right, Rect.Bottom);
 }
 //---------------------------------------------------------------------------
-//コピー
+// コピーの範囲はメニューに明記し、右クリックした一覧を優先する。
 //---------------------------------------------------------------------------
 void __fastcall TInspectForm::CopyItemClick(TObject *Sender)
 {
-	UnicodeString cpystr = InsStatusBar->Panels->Items[0]->Text + L"\r\n";
-	TStringGrid *gp;
-	//値
-	if (InspectGrid->Focused()) {
-		gp = InspectGrid;
-		for (int i=0; i<gp->RowCount; i++)
-			cpystr.cat_sprintf(L"%s\t%s\r\n", gp->Cells[0][i].c_str(), gp->Cells[1][i].c_str());
+	TMenuItem *item = static_cast<TMenuItem*>(Sender);
+	TStringGrid *grid = CopySource? CopySource : InspectGrid;
+	UnicodeString text;
+	if (item->Tag==3) {
+		if (DisplayBytes.Length>0)
+			text = InspectorValues::ByteList(&DisplayBytes[0], std::min<__int64>(DisplayBytes.Length, 8)).c_str();
 	}
-	//文字
-	else if (CodePageGrid->Focused()) {
-		gp = CodePageGrid;
-		cpystr.cat_sprintf(L"%s\t%s", gp->Cells[0][gp->Row].c_str(), gp->Cells[1][gp->Row].c_str());
+	else if (item->Tag==2) {
+		text = InsStatusBar->Panels->Items[0]->Text + L"\r\n";
+		text += UnicodeString(BigEndianAction->Checked? L"BE" : L"LE") +
+			(UnsignedAction->Checked? L" / 符号なし\r\n" : L" / 符号あり\r\n");
+		for (int row=0; row<InspectGrid->RowCount; ++row)
+			text += InspectGrid->Cells[0][row] + L"\t" + InspectGrid->Cells[1][row] + L"\r\n";
 	}
-	copy_to_Clipboard(cpystr);
-	Application->MainForm->SetFocus();
+	else if (grid->Row>=0 && grid->Row<grid->RowCount) {
+		if (item->Tag==1) text = grid->Cells[0][grid->Row] + L"\t";
+		text += grid->Cells[1][grid->Row];
+	}
+	copy_to_Clipboard(text);
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::PopupMenu1Popup(TObject *Sender)
+{
+	if (PopupMenu1->PopupComponent==CodePageGrid) CopySource = CodePageGrid;
+	else if (PopupMenu1->PopupComponent==InspectGrid) CopySource = InspectGrid;
+	CopyBytesItem->Enabled = DisplayBytes.Length>0;
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::GridEnter(TObject *Sender)
+{
+	CopySource = static_cast<TStringGrid*>(Sender);
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::GridMouseDown(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y)
+{
+	TStringGrid *grid = static_cast<TStringGrid*>(Sender);
+	CopySource = grid;
+	if (Button==mbRight) {
+		int column, row;
+		grid->MouseToCell(X, Y, column, row);
+		if (row>=0 && row<grid->RowCount) grid->Row = row;
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::GridMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
+{
+	TStringGrid *grid = static_cast<TStringGrid*>(Sender);
+	int column, row;
+	grid->MouseToCell(X, Y, column, row);
+	if (row>=0 && row<grid->RowCount && column>=0 && column<grid->ColCount)
+		grid->Hint = grid->Cells[0][row] + L"\r\n" + grid->Cells[1][row];
+	else grid->Hint = EmptyStr;
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::DisplayOptionExecute(TObject *Sender)
+{
+	TAction *action = static_cast<TAction*>(Sender);
+	action->Checked = !action->Checked;
+	OptCheckBoxClick(nullptr);
+}
+//---------------------------------------------------------------------------
+void __fastcall TInspectForm::FreezeActionExecute(TObject *Sender)
+{
+	FreezeAction->Checked = !FreezeAction->Checked;
+	UpdateValue();
 }
 
 //---------------------------------------------------------------------------

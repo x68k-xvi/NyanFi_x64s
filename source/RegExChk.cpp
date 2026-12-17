@@ -39,6 +39,18 @@ void __fastcall TRegExChecker::FormCreate(TObject *Sender)
 	}
 	
 	PtnComboBox->Tag = CBTAG_HISTORY;
+	TestAction->Hint = L"検索対象を行ごとに検索し、マッチ箇所を結果に表示します";
+	ReplaceAction->Hint = L"置換結果をプレビューします。検索対象の内容やファイルは変更しません";
+	PasteAction->Hint = L"呼び出し元の入力欄にパターンを貼り付けて、この画面を閉じます";
+	CopyAction->Hint = L"パターンをクリップボードにコピーします";
+	CopyCAction->Hint = L"パターンをエスケープし、二重引用符で囲んだ C 文字列としてコピーします";
+	UpdtCheckBox->Hint = L"検索対象を編集した場合、この画面を閉じる際に指定ファイルへ保存します";
+	ReferListBox->Hint = L"ダブルクリックで、パターンの選択範囲またはキャレット位置に挿入します";
+	SampleListBox->Hint = ReferListBox->Hint;
+	ReplaceEdit->Hint = L"例: $1 はグループ1、${name} は名前付きグループの参照です";
+	ObjMemo->Hint = L"各行の改行を除いて検索します。ファイル未指定時に次回へ保存されるのは先頭20行です";
+	ResListBox->Hint = L"ダブルクリックで元の検索対象へ移動します。桁と長さは UTF-16 単位です。縦線は長さ0の位置です";
+	DetailCheckBox->Hint = L"マッチ・置換・グループと、元の行・桁・長さを表示します";
 
 }
 //---------------------------------------------------------------------------
@@ -129,11 +141,14 @@ void __fastcall TRegExChecker::FormShow(TObject *Sender)
 	PtnSelStart  = PtnComboBox->SelStart;
 	PtnSelLength = PtnComboBox->SelLength;
 
+	ClearResults();
+	HasResult = InputsChanged = false;
+	PatternChecked = false;
 	ResultLabel->Caption = L"結果";
-	ResListBox->Clear();
-	ResultList->Clear();
-	DetailList->Clear();
-	MatchCount = MatchLines = 0;
+	ResultLabel->Hint = ResultLabel->Caption;
+	ResultLabel->Font->Color = get_TextColor();
+	ValidatePattern();
+	UpdateStatus();
 	// 初期表示時に読み込んだ内容は、ユーザーによる編集として扱わない。
 	ObjMemo->Modified = false;
 }
@@ -189,66 +204,171 @@ void __fastcall TRegExChecker::FormKeyDown(TObject *Sender, WORD &Key, TShiftSta
 //---------------------------------------------------------------------------
 //テスト
 //---------------------------------------------------------------------------
+void __fastcall TRegExChecker::ClearResults()
+{
+	ResListBox->Clear();
+	ResultList->Clear();
+	DetailList->Clear();
+	ResultPositions.clear();
+	DetailPositions.clear();
+	MatchCount = MatchLines = 0;
+	ResListBox->ScrollWidth = 0;
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::ValidatePattern()
+{
+	if (PatternChecked && CheckedPattern==PtnComboBox->Text &&
+		CheckedCase==CaseCheckBox->Checked) return;
+	CheckedPattern = PtnComboBox->Text;
+	CheckedCase = CaseCheckBox->Checked;
+	PatternChecked = true;
+	PatternValid = false;
+	PatternError = EmptyStr;
+	if (!CheckedPattern.IsEmpty()) {
+		try {
+			TRegExOptions opt;
+			if (!CheckedCase) opt << roIgnoreCase;
+			TRegEx regex(CheckedPattern, opt << roCompiled);
+			PatternValid = true;
+		}
+		catch (const Exception &e) {
+			PatternError = L"正規表現エラー: " + e.Message;
+		}
+		catch (...) {
+			PatternError = L"正規表現を確認してください";
+		}
+	}
+	ErrMarkList->SetErrFrame(this, PtnComboBox, !CheckedPattern.IsEmpty() && !PatternValid);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::UpdateStatus()
+{
+	if (!PatternError.IsEmpty()) {
+		StatusLabel->Caption = PatternError;
+		StatusLabel->Font->Color = col_Error;
+	}
+	else {
+		StatusLabel->Caption = InputsChanged? L"入力が変更されています。再テストしてください。" :
+			CheckedPattern.IsEmpty()? L"パターンを入力してください。" :
+			L"構文・サンプルはダブルクリックで挿入できます。";
+		StatusLabel->Font->Color = get_TextColor();
+	}
+	StatusLabel->Hint = StatusLabel->Caption;
+	InfoLabelResize(ReferPanel);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::InfoLabelResize(TObject *Sender)
+{
+	if (ComponentState.Contains(csLoading)) return;
+	// パネルの新しい幅が、下端揃えのラベルに反映された後で測定する。
+	ReferPanel->Realign();
+	TLabel *labels[] = {SearchModeLabel, StatusLabel};
+	for (TLabel *label : labels) {
+		if (!label || label->Width<=0) continue;
+		UnicodeString text = label->Caption;
+		int height = 0;
+		if (!text.IsEmpty()) {
+			label->Canvas->Font->Assign(label->Font);
+			TRect rc(0, 0, label->Width, 0);
+			DrawTextW(label->Canvas->Handle, text.c_str(), text.Length(), &rc,
+				DT_CALCRECT | DT_WORDBREAK | DT_EXPANDTABS | DT_NOPREFIX);
+			height = rc.Height();
+		}
+		if (label->Height!=height) label->Height = height;
+	}
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::InputChanged(TObject *Sender)
+{
+	if (HasResult) {
+		InputsChanged = true;
+		ClearResults();
+		ResultLabel->Caption = L"結果（未更新）";
+		ResultLabel->Hint = ResultLabel->Caption;
+		ResultLabel->Font->Color = get_TextColor();
+	}
+	ValidatePattern();
+	UpdateStatus();
+}
+//---------------------------------------------------------------------------
 void __fastcall TRegExChecker::TestActionExecute(TObject *Sender)
 {
+	RunCheck(false);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::ReplaceActionExecute(TObject *Sender)
+{
+	RunCheck(true);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::RunCheck(bool replace)
+{
+	ClearResults();
+	HasResult = false;
 	try {
 		cursor_HourGlass();
-		ResListBox->Clear();
-		ResultList->Clear();
-		DetailList->Clear();
-		MatchCount = MatchLines = 0;
-
-		UnicodeString ptnstr = PtnComboBox->Text;
 		TRegExOptions opt;
 		if (!CaseCheckBox->Checked) opt << roIgnoreCase;
-		opt << roCompiled;
-		TRegEx regex(ptnstr, opt);
+		TRegEx regex(PtnComboBox->Text, opt << roCompiled);
 		auto slst = std::make_unique<TStringList>();
 		slst->Text = ObjMemo->Lines->Text;
-		int max_wd = 0;
 		for (int i=0; i<slst->Count; i++) {
 			UnicodeString lbuf = slst->Strings[i];
-			TMatchCollection mts = regex.Matches(lbuf);
-			if (mts.Count>0) {
-				MatchLines++;
-				UnicodeString mbuf;
-				for (int j=0; j<mts.Count; j++) {
-					if (mts.Item[j].Success) {
-						if (j>0) mbuf += L"\t";
-						mbuf.cat_sprintf(L"%u,%u", mts.Item[j].Index, mts.Item[j].Length);
-						MatchCount++;
-					}
+			TMatch match = regex.Match(lbuf);
+			if (!match.Success) continue;
+			MatchLines++;
+			ResultPosition first = {i, match.Index - 1, match.Length};
+			// 行の先頭にマッチ行を予約し、後から強調位置を設定する。
+			int detail_row = DetailList->AddObject(EmptyStr, (TObject*)0);
+			DetailPositions.push_back(first);
+			UnicodeString shown, marks;
+			int next = 1, ordinal = 0;
+			while (match.Success) {
+				ordinal++;
+				MatchCount++;
+				ResultPosition pos = {i, match.Index - 1, match.Length};
+				UnicodeString value = replace? match.Result(ReplaceEdit->Text) : match.Value;
+				shown += lbuf.SubString(next, match.Index - next);
+				int offset = shown.Length();
+				shown += value;
+				next = match.Index + match.Length;
+				if (!marks.IsEmpty()) marks += L"\t";
+				marks.cat_sprintf(L"%d,%d", offset, value.Length());
+				UnicodeString where = UnicodeString().sprintf(L"%d行 %d桁 長さ%d", i + 1, match.Index, match.Length);
+				DetailList->AddObject(where, (TObject*)3);
+				DetailPositions.push_back(pos);
+				DetailList->AddObject((replace? L"Replace " : L"Match ") + IntToStr(ordinal) + L":" + match.Value, (TObject*)1);
+				DetailPositions.push_back(pos);
+				if (replace) {
+					DetailList->AddObject(L"→:" + value, (TObject*)2);
+					DetailPositions.push_back(pos);
 				}
-				max_wd = std::max(max_wd, get_TabTextWidth(lbuf, ResListBox->Canvas, 8));
-				lbuf += (L"\f" + mbuf);
-				ResultList->AddObject(lbuf, (TObject*)0);
-				DetailList->AddObject(lbuf, (TObject*)0);
-				//詳細
-				for (int j=0; j<mts.Count; j++) {
-					if (mts.Item[j].Success) {
-						//Match
-						DetailList->AddObject(L"Match " + IntToStr(j + 1) + L":" + mts.Item[j].Value, (TObject*)1);
-						//Group
-						if (mts.Item[j].Groups.Count>1) {
-							for (int k=1; k<mts.Item[j].Groups.Count; k++) {
-								DetailList->AddObject(
-									L"Group " + IntToStr(k) + L":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
-							}
-						}
-					}
+				for (int k=1; k<match.Groups.Count; k++) {
+					auto group = match.Groups.Item[k];
+					DetailList->AddObject(L"Group " + IntToStr(k) + L":" + group.Value, (TObject*)2);
+					ResultPosition gp = {i, group.Index - 1, group.Length};
+					DetailPositions.push_back(group.Success && group.Index>0? gp : pos);
 				}
-				DetailList->AddObject(L"-", (TObject*)9);
+				// Result は現在のマッチ状態を使うため、置換計算後に次へ進める。
+				match = match.NextMatch();
 			}
+			shown += lbuf.SubString(next, lbuf.Length() - next + 1);
+			shown += L"\f" + marks;
+			ResultList->AddObject(shown, (TObject*)0);
+			ResultPositions.push_back(first);
+			DetailList->Strings[detail_row] = shown;
+			DetailList->AddObject(L"-", (TObject*)9);
+			DetailPositions.push_back(first);
 		}
-		TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
-		ResListBox->Items->Assign(result_list);
-		ResListBox->ScrollWidth = max_wd + ResListBox->Font->Size * 2;
-		cursor_Default();
-
-		//結果
-		if (ResListBox->Count>0) {
-			add_ComboBox_history(PtnComboBox);
-			ResultLabel->Caption = UnicodeString().sprintf(L"%u行、%u箇所でマッチしました", MatchLines, MatchCount);
+		if (MatchCount>0) add_ComboBox_history(PtnComboBox);
+		RefreshResults();
+		HasResult = true;
+		InputsChanged = false;
+		ValidatePattern();
+		UpdateStatus();
+		if (MatchCount>0) {
+			ResultLabel->Caption = UnicodeString().sprintf(replace?
+				L"%u行、%u箇所を置換しました" : L"%u行、%u箇所でマッチしました", MatchLines, MatchCount);
 			ResultLabel->Font->Color = get_TextColor();
 		}
 		else {
@@ -257,109 +377,33 @@ void __fastcall TRegExChecker::TestActionExecute(TObject *Sender)
 			beep_Warn();
 		}
 	}
+	catch (const Exception &e) {
+		ClearResults();
+		ResultLabel->Caption = L"失敗しました";
+		ResultLabel->Font->Color = col_Error;
+		StatusLabel->Caption = L"実行エラー: " + e.Message;
+		StatusLabel->Hint = StatusLabel->Caption;
+		StatusLabel->Font->Color = col_Error;
+		InfoLabelResize(ReferPanel);
+		beep_Warn();
+	}
 	catch (...) {
-		cursor_Default();
+		ClearResults();
 		ResultLabel->Caption = L"失敗しました";
 		ResultLabel->Font->Color = col_Error;
 		beep_Warn();
 	}
+	ResultLabel->Hint = ResultLabel->Caption;
+	cursor_Default();
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::TestActionUpdate(TObject *Sender)
 {
-	bool reg_ok = chk_RegExPtn(PtnComboBox->Text);
-	((TAction *)Sender)->Enabled = !ObjMemo->Lines->Text.IsEmpty() && reg_ok;
-
-	ErrMarkList->SetErrFrame(this, PtnComboBox, !PtnComboBox->Text.IsEmpty() && !reg_ok);
-
+	ValidatePattern();
+	((TAction *)Sender)->Enabled = !ObjMemo->Lines->Text.IsEmpty() && PatternValid;
 	if (PtnComboBox->Focused()) {
 		PtnSelStart  = PtnComboBox->SelStart;
 		PtnSelLength = PtnComboBox->SelLength;
-	}
-}
-//---------------------------------------------------------------------------
-//置換
-//---------------------------------------------------------------------------
-void __fastcall TRegExChecker::ReplaceActionExecute(TObject *Sender)
-{
-	try {
-		cursor_HourGlass();
-		ResListBox->Clear();
-		ResultList->Clear();
-		DetailList->Clear();
-		MatchCount = MatchLines = 0;
-
-		UnicodeString ptnstr = PtnComboBox->Text;
-		TRegExOptions opt;
-		if (!CaseCheckBox->Checked) opt << roIgnoreCase;
-		opt << roCompiled;
-		TRegEx regex(ptnstr, opt);
-		auto slst = std::make_unique<TStringList>();
-		slst->Text = ObjMemo->Lines->Text;
-		int max_wd = 0;
-		for (int i=0; i<slst->Count; i++) {
-			UnicodeString lbuf = slst->Strings[i];
-			TMatchCollection mts = regex.Matches(lbuf);
-			if (mts.Count>0) {
-				MatchLines++;
-				UnicodeString rbuf = replace_regex_2(lbuf, ptnstr, ReplaceEdit->Text, opt);
-				UnicodeString mbuf;
-				int ofs = 0;
-				for (int j=0; j<mts.Count; j++) {
-					if (mts.Item[j].Success) {
-						if (j>0) mbuf += L"\t";
-						UnicodeString rwd = TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt);
-						int p = mts.Item[j].Index + ofs;
-						int n = rwd.Length();
-						ofs += n - mts.Item[j].Value.Length();
-						mbuf.cat_sprintf(L"%u,%u", p, n);
-						MatchCount++;
-					}
-				}
-				max_wd = std::max(max_wd, get_TabTextWidth(rbuf, ResListBox->Canvas, 8));
-				rbuf += (L"\f" + mbuf);
-				ResultList->AddObject(rbuf, (TObject*)0);
-				DetailList->AddObject(rbuf, (TObject*)0);
-				//詳細
-				for (int j=0; j<mts.Count; j++) {
-					if (mts.Item[j].Success) {
-						//Replace
-						DetailList->AddObject(L"Replace " + IntToStr(j + 1) + L":" + mts.Item[j].Value, (TObject*)1);
-						DetailList->AddObject(
-							L"→:" + TRegEx::Replace(mts.Item[j].Value, ptnstr, ReplaceEdit->Text, opt), (TObject*)2);
-						//Group
-						if (mts.Item[j].Groups.Count>1) {
-							for (int k=1; k<mts.Item[j].Groups.Count; k++) {
-								DetailList->AddObject(
-									L"Group " + IntToStr(k) + L":" + mts.Item[j].Groups.Item[k].Value, (TObject*)2);
-							}
-						}
-					}
-				}
-				DetailList->AddObject(L"-", (TObject*)9);
-			}
-		}
-		TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
-		ResListBox->Items->Assign(result_list);
-		ResListBox->ScrollWidth = max_wd + ResListBox->Font->Size * 2;
-		cursor_Default();
-
-		//結果
-		if (ResListBox->Count>0) {
-			ResultLabel->Caption	 = UnicodeString().sprintf(L"%u行、%u箇所を置換しました", MatchLines, MatchCount);
-			ResultLabel->Font->Color = get_TextColor();
-		}
-		else {
-			ResultLabel->Caption	 = L"マッチしません";
-			ResultLabel->Font->Color = col_Error;
-			beep_Warn();
-		}
-	}
-	catch (...) {
-		cursor_Default();
-		ResultLabel->Caption	 = L"失敗しました";
-		ResultLabel->Font->Color = col_Error;
-		beep_Warn();
 	}
 }
 //---------------------------------------------------------------------------
@@ -423,6 +467,7 @@ void __fastcall TRegExChecker::ReferListBoxDblClick(TObject *Sender)
 			PtnComboBox->SelStart  = PtnSelStart;
 			PtnComboBox->SelLength = PtnSelLength;
 			PtnComboBox->SelText   = s;
+			PtnComboBoxChange(PtnComboBox);
 		}
 	}
 }
@@ -501,9 +546,11 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 		//描画
 		rc.Left += SCALED_THIS(4);
 		rc.Top  += 1; rc.Bottom -= 1;
-		if (l_len==0) return;
-		cv->Font->Color  = FgCol[1];
-		cv->Brush->Color = BgCol[1];
+		const auto &positions = DetailCheckBox->Checked? DetailPositions : ResultPositions;
+		if (Index < static_cast<int>(positions.size())) {
+			out_TextRect(cv, rc, IntToStr(positions[Index].Line + 1) + L" | ", col_Headline, get_ViewBgCol());
+		}
+		const int text_left = rc.Left;
 		int cp = 0;
 		for (int i=1; i<=l_len; i++) {
 			UnicodeString sbuf;
@@ -517,12 +564,24 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 				cp += str_len_half(sbuf);
 			}
 			rc.Right = rc.Left + cv->TextWidth(sbuf);
-			out_TextRect(cv, rc, sbuf, FgCol[i], BgCol[i]); 
+			out_TextRect(cv, rc, sbuf, FgCol[i], BgCol[i]);
+		}
+		for (int i=0; i<mbuf.Length; i++) {
+			UnicodeString mark = mbuf[i];
+			int p = split_tkn(mark, L',').ToIntDef(-1);
+			if (mark.ToIntDef(-1)==0 && p>=0 && p<=l_len) {
+				int x = text_left + get_TabTextWidth(lbuf.SubString(1, p), cv, 8);
+				cv->Pen->Color = clHighlight;
+				cv->Pen->Width = SCALED_THIS(2);
+				cv->MoveTo(x, rc.Top);
+				cv->LineTo(x, rc.Bottom);
+				cv->Pen->Width = 1;
+			}
 		}
 	}
 	else {
 		//詳細
-		if (lbuf.Pos(L":")) {
+		if ((flag==1 || flag==2) && lbuf.Pos(L":")) {
 			UnicodeString t = get_tkn(lbuf, L":");
 			if (!SameStr(t, L"→")) t += L":";
 			UnicodeString s = get_tkn_r(lbuf, L":");
@@ -567,6 +626,7 @@ void __fastcall TRegExChecker::ResListBoxDrawItem(TWinControl *Control, int Inde
 void __fastcall TRegExChecker::PtnComboBoxChange(TObject *Sender)
 {
 	StxPaintBox->Invalidate();
+	InputChanged(Sender);
 }
 //---------------------------------------------------------------------------
 void __fastcall TRegExChecker::StxPaintBoxPaint(TObject *Sender)
@@ -694,10 +754,56 @@ void __fastcall TRegExChecker::StxPaintBoxPaint(TObject *Sender)
 	}
 }
 //---------------------------------------------------------------------------
+void __fastcall TRegExChecker::RefreshResults()
+{
+	TStringList *list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
+	const auto &positions = DetailCheckBox->Checked? DetailPositions : ResultPositions;
+	ResListBox->Items->Assign(list);
+	int width = 0;
+	for (int i=0; i<list->Count; i++) {
+		UnicodeString text = list->Strings[i];
+		int flag = static_cast<int>(reinterpret_cast<NativeInt>(list->Objects[i]));
+		if (flag==9) continue;
+		if (flag==0) {
+			int prefix = ResListBox->Canvas->TextWidth(IntToStr(positions[i].Line + 1) + L" | ");
+			width = std::max(width, prefix + get_TabTextWidth(get_tkn(text, L"\f"), ResListBox->Canvas, 8));
+			continue;
+		}
+		// 詳細の項目名用の余白も含め、切り替え時に横スクロール幅を再計算する。
+		int extra = flag==1 || flag==2? ResListBox->Canvas->TextWidth(L"WWWWWWWWWW") : 0;
+		width = std::max(width, get_TabTextWidth(text, ResListBox->Canvas, 8) + extra);
+	}
+	ResListBox->ScrollWidth = width + SCALED_THIS(16);
+}
+//---------------------------------------------------------------------------
+void __fastcall TRegExChecker::ResListBoxDblClick(TObject *Sender)
+{
+	if (!HasResult || InputsChanged) return;
+	const auto &positions = DetailCheckBox->Checked? DetailPositions : ResultPositions;
+	int idx = ResListBox->ItemIndex;
+	if (idx<0 || idx>=static_cast<int>(positions.size())) return;
+	ResultPosition pos = positions[idx];
+	// EM_LINEINDEX は折り返し表示行を数えるため、テキストの改行から元の行を求める。
+	UnicodeString text = ObjMemo->Text;
+	int start = 0, line = 0;
+	while (start<text.Length() && line<pos.Line) {
+		WideChar c = text[++start];
+		if (c==L'\r') {
+			if (start<text.Length() && text[start + 1]==L'\n') start++;
+			line++;
+		}
+		else if (c==L'\n') line++;
+	}
+	if (line!=pos.Line) return;
+	ObjMemo->SetFocus();
+	ObjMemo->SelStart = start + pos.Column;
+	ObjMemo->SelLength = pos.Length;
+	SendMessage(ObjMemo->Handle, EM_SCROLLCARET, 0, 0);
+}
+//---------------------------------------------------------------------------
 void __fastcall TRegExChecker::DetailCheckBoxClick(TObject *Sender)
 {
-	TStringList *result_list = DetailCheckBox->Checked? DetailList.get() : ResultList.get();
-	ResListBox->Items->Assign(result_list);
+	RefreshResults();
 }
 
 //---------------------------------------------------------------------------

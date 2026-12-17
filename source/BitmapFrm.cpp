@@ -1,260 +1,244 @@
-﻿//----------------------------------------------------------------------//
-// NyanFi																//
-//  ビットマップビュー													//
-//----------------------------------------------------------------------//
+﻿// ビットマップビュー
 #include "UserFunc.h"
 #include "Global.h"
 #include "TxtViewer.h"
 #include "BitmapFrm.h"
-
-//---------------------------------------------------------------------------
+#include "bitmap_view_data.h"
+#include <Vcl.Clipbrd.hpp>
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TBitmapForm *BitmapForm;
 
-namespace
-{
+namespace {
 bool ViewerAvailable()
 {
-	return !UnInitializing && TxtViewer && TxtViewer->MMF.get();
+ return !UnInitializing && TxtViewer && TxtViewer->isBinary && TxtViewer->MMF.get();
 }
-
+BitmapViewData::Size DataSize()
+{
+ if (!ViewerAvailable() || TxtViewer->TopAddress<0) return 0;
+ auto r=BitmapViewData::Loaded(TxtViewer->TopAddress, TxtViewer->BinarySize, TxtViewer->BinFileSize);
+ return r.end-r.begin;
+}
 void FocusMainForm()
 {
-	if (Application && Application->MainForm && Application->MainForm->CanFocus())
-		Application->MainForm->SetFocus();
+ if (Application && Application->MainForm && Application->MainForm->CanFocus())
+  Application->MainForm->SetFocus();
 }
-
-__int64 GetBitmapOffset(int x, int y, int map_width)
-{
-	if (!ViewerAvailable() || map_width<=0 || x<0 || x>=map_width || y<0) return -1;
-
-	unsigned __int64 offset = static_cast<unsigned __int64>(y) * map_width + x;
-	return (offset<TxtViewer->BinarySize)? static_cast<__int64>(offset) : -1;
-}
-
 TRGBTriple ToRGBTriple(TColor color)
 {
-	int rgb = ColorToRGB(color);
-	TRGBTriple result;
-	result.rgbtRed   = GetRValue(rgb);
-	result.rgbtGreen = GetGValue(rgb);
-	result.rgbtBlue  = GetBValue(rgb);
-	return result;
+ int rgb=ColorToRGB(color);
+ TRGBTriple r; r.rgbtRed=GetRValue(rgb); r.rgbtGreen=GetGValue(rgb); r.rgbtBlue=GetBValue(rgb); return r;
 }
 }
-
-//---------------------------------------------------------------------------
-__fastcall TBitmapForm::TBitmapForm(TComponent* Owner)
-	: TForm(Owner)
-{
-}
-//---------------------------------------------------------------------------
+__fastcall TBitmapForm::TBitmapForm(TComponent* Owner): TForm(Owner) {}
 void __fastcall TBitmapForm::FormCreate(TObject *Sender)
 {
-	//ビットマップビュー用パレットの初期化
-	for (int i=0; i<256; i++) {
-		TColor color = (i==0)					? clBlack   :
-					   (i>0 && i<=0x1f) 	? clFuchsia :
-					   (i>=0x20 && i<=0x7f) ? clYellow  : clBlue;
-		BitPalette[i] = ToRGBTriple(color);
-	}
-
-	MapWidth = 128;
+ MapWidth=128; ZoomFactor=1; CursorOffset=-1; ContextAddress=-1; ContextValue=-1;
+ for (int i=0;i<256;++i) {
+  auto kind=BitmapViewData::Classify(i);
+  BitPalette[i]=ToRGBTriple(kind==BitmapViewData::ByteClass::Null? clBlack :
+   kind==BitmapViewData::ByteClass::Control? clFuchsia :
+   kind==BitmapViewData::ByteClass::Printable? clYellow : clBlue);
+ }
+ ZoomRoot=new TMenuItem(this); ZoomRoot->Caption=L"拡大率"; PopupMenu1->Items->Add(ZoomRoot);
+ for (int z=1;z<=8;z*=2) {
+  auto item=new TMenuItem(this); item->Caption=IntToStr(z)+L"倍"; item->Tag=z;
+  item->RadioItem=true; item->OnClick=ZoomItemClick; ZoomRoot->Add(item);
+ }
+ for (auto menu : {PopupMenu1,PopupMenu2}) {
+  auto sep=new TMenuItem(this); sep->Caption=L"-"; menu->Items->Add(sep);
+  const wchar_t *labels[]={L"アドレスをコピー (16進)",L"アドレスをコピー (10進)",L"値をコピー (16進)",L"値をコピー (10進)"};
+  for (int i=0;i<(menu==PopupMenu1?4:2);++i) {
+   auto item=new TMenuItem(this); item->Caption=labels[i]; item->Tag=i; item->OnClick=CopyItemClick;
+   menu->Items->Add(item); CopyItems.push_back(item);
+  }
+  auto legend=new TMenuItem(this); legend->Caption=L"色の凡例・操作方法"; legend->OnClick=LegendItemClick;
+  menu->Items->Add(legend); menu->OnPopup=PopupMenuPopup;
+ }
+ FileMapBox->Hint=L"緑: 読み込み済み範囲 / 赤枠: 表示範囲\nクリックで移動";
 }
-//---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FormShow(TObject *Sender)
 {
 	ApplyDialogFont(this);
-	IniFile->LoadPosInfo(this, DialogCenter);
-
-	SetToolWinBorder(this);
-	SetMapWidth(IniFile->ReadIntGen(L"BitmapFormMapWidth",	128));
-
-	set_BtnMarkStyle(TopButton, UBMK_VTOP);
-	set_BtnMarkStyle(PreButton, UBMK_VUP);
-	set_BtnMarkStyle(NxtButton, UBMK_VDOWN);
-	set_BtnMarkStyle(EndButton, UBMK_VEND);
-
-	BorderPanel->Color = TStyleManager::ActiveStyle->GetSystemColor(clAppWorkSpace);
-	MapScrBox->Color   = BorderPanel->Color;
-
-	setup_Panel(SttPanel, SttBarFont);
-	SttPanel->Color 	  = TStyleManager::ActiveStyle->GetSystemColor(clBtnFace);
-	SttPanel->Font->Color = TStyleManager::ActiveStyle->GetSystemColor(clBtnText);
+ IniFile->LoadPosInfo(this, DialogCenter); SetToolWinBorder(this);
+ ZoomFactor=IniFile->ReadIntGen(L"BitmapFormZoom",1);
+ if (!BitmapViewData::ValidZoom(ZoomFactor)) ZoomFactor=1;
+ MapWidth=IniFile->ReadIntGen(L"BitmapFormMapWidth",128);
+ if (MapWidth!=128 && MapWidth!=256) MapWidth=128;
+ Constraints->MaxWidth=0;
+ set_BtnMarkStyle(TopButton,UBMK_VTOP); set_BtnMarkStyle(PreButton,UBMK_VUP);
+ set_BtnMarkStyle(NxtButton,UBMK_VDOWN); set_BtnMarkStyle(EndButton,UBMK_VEND);
+ BorderPanel->Color=TStyleManager::ActiveStyle->GetSystemColor(clAppWorkSpace);
+ MapScrBox->Color=BorderPanel->Color;
+ setup_Panel(SttPanel,SttBarFont);
+ SttPanel->Color=TStyleManager::ActiveStyle->GetSystemColor(clBtnFace);
+ SttPanel->Font->Color=TStyleManager::ActiveStyle->GetSystemColor(clBtnText);
+ RefreshData();
 }
-//---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FormHide(TObject *Sender)
 {
-	IniFile->SavePosInfo(this);
-	IniFile->WriteIntGen(_T("BitmapFormMapWidth"),	MapWidth);
+ IniFile->SavePosInfo(this); IniFile->WriteIntGen(L"BitmapFormMapWidth",MapWidth);
+ IniFile->WriteIntGen(L"BitmapFormZoom",ZoomFactor);
 }
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
+void __fastcall TBitmapForm::FormKeyDown(TObject *Sender, WORD &Key,TShiftState Shift)
 {
-	FocusMainForm();
+ int p=MapScrBox->VertScrollBar->Position;
+ switch (Key) {
+ case VK_ESCAPE: Close(); break;
+ case VK_F6: FocusMainForm(); break;
+ case VK_UP: p-=ZoomFactor; break;
+ case VK_DOWN: p+=ZoomFactor; break;
+ case VK_PRIOR: p-=MapScrBox->ClientHeight; break;
+ case VK_NEXT: p+=MapScrBox->ClientHeight; break;
+ case VK_HOME: p=0; break;
+ case VK_END: p=MapScrBox->VertScrollBar->Range; break;
+ case VK_LEFT: MapScrBox->HorzScrollBar->Position-=ZoomFactor; Key=0; return;
+ case VK_RIGHT: MapScrBox->HorzScrollBar->Position+=ZoomFactor; Key=0; return;
+ default: return;
+ }
+ if (Key!=VK_ESCAPE && Key!=VK_F6) MapScrBox->VertScrollBar->Position=(std::max)(0,p);
+ FileMapBox->Invalidate(); Key=0;
 }
-
-//---------------------------------------------------------------------------
-//ビットマップの描画
-//---------------------------------------------------------------------------
+void __fastcall TBitmapForm::FormMouseWheel(TObject *Sender,TShiftState Shift,int WheelDelta,TPoint &MousePos,bool &Handled)
+{
+ if (Shift.Contains(ssCtrl)) {
+  int z=WheelDelta>0? ZoomFactor*2:ZoomFactor/2;
+  if (BitmapViewData::ValidZoom(z)) SetView(MapWidth,z);
+ } else MapScrBox->VertScrollBar->Position=(std::max)(0,MapScrBox->VertScrollBar->Position-WheelDelta/120*3*ZoomFactor);
+ FileMapBox->Invalidate(); Handled=true;
+}
+void __fastcall TBitmapForm::RefreshData()
+{
+ ContextAddress=-1; ContextValue=-1;
+ MapScrBox->HorzScrollBar->Position=0; MapScrBox->VertScrollBar->Position=0;
+ BitmapBox->SetBounds(0,0,MapWidth*ZoomFactor,
+  static_cast<int>((std::max)(BitmapViewData::Size(1),BitmapViewData::Rows(DataSize(),MapWidth)*ZoomFactor)));
+ UpdateCursor(); FileMapBox->Invalidate();
+}
+void __fastcall TBitmapForm::UpdateCursor()
+{
+ CursorOffset=DataSize()? static_cast<__int64>(TxtViewer->get_CurAddrR()): -1;
+ ShowByte(CursorOffset); BitmapBox->Invalidate();
+}
 void __fastcall TBitmapForm::BitmapBoxPaint(TObject *Sender)
 {
-	if (!ViewerAvailable() || MapWidth<=0 || MapScrBox->ClientHeight<=0) return;
-
-	try {
-		auto bmp = std::make_unique<Graphics::TBitmap>();
-		bmp->PixelFormat = pf24bit;
-		bmp->SetSize(MapWidth, MapScrBox->ClientHeight);
-
-		int top_y = MapScrBox->VertScrollBar->Position;
-		unsigned __int64 adr = static_cast<unsigned __int64>(top_y) * MapWidth;
-		const unsigned int binary_size = TxtViewer->BinarySize;
-		const TRGBTriple background = ToRGBTriple(MapScrBox->Color);
-		for (int y = 0; y<bmp->Height; y++) {
-			TRGBTriple *pYX = reinterpret_cast<TRGBTriple *>(bmp->ScanLine[y]);
-			for (int i=0; i<MapWidth; i++,adr++,pYX++) {
-				*pYX = (adr<binary_size)? BitPalette[TxtViewer->MMF->Bytes[static_cast<unsigned int>(adr)]] : background;
-			}
-		}
-		BitmapBox->Canvas->Draw(0, top_y, bmp.get());
-
-		FileMapBox->Invalidate();
-	}
-	catch (...) {
-		;
-	}
-
-	FocusMainForm();
+ auto cv=BitmapBox->Canvas;
+ cv->Brush->Color=MapScrBox->Color; cv->FillRect(cv->ClipRect);
+ if (!DataSize()) { ShowByte(-1); return; }
+ if (MapScrBox->ClientHeight<=0) return;
+ try {
+  int row=MapScrBox->VertScrollBar->Position/ZoomFactor;
+  int rows=MapScrBox->ClientHeight/ZoomFactor+2;
+  if (!RenderBitmap) RenderBitmap=std::make_unique<Graphics::TBitmap>();
+  RenderBitmap->PixelFormat=pf24bit; RenderBitmap->SetSize(MapWidth,rows);
+  auto adr=static_cast<BitmapViewData::Size>(row)*MapWidth;
+  auto size=DataSize(); auto bg=ToRGBTriple(MapScrBox->Color);
+  for (int y=0;y<rows;++y) {
+   auto pixels=reinterpret_cast<TRGBTriple *>(RenderBitmap->ScanLine[y]);
+   for (int x=0;x<MapWidth;++x,++adr) pixels[x]=adr<size?BitPalette[TxtViewer->MMF->Bytes[static_cast<unsigned>(adr)]]:bg;
+  }
+  SetStretchBltMode(cv->Handle,COLORONCOLOR);
+  StretchBlt(cv->Handle,0,row*ZoomFactor,MapWidth*ZoomFactor,rows*ZoomFactor,
+   RenderBitmap->Canvas->Handle,0,0,MapWidth,rows,SRCCOPY);
+  if (CursorOffset>=0 && static_cast<BitmapViewData::Size>(CursorOffset)<size) {
+   int x=CursorOffset%MapWidth*ZoomFactor, y=CursorOffset/MapWidth*ZoomFactor;
+   cv->Brush->Color=clBlack; cv->FrameRect(TRect(x-2,y-2,x+ZoomFactor+2,y+ZoomFactor+2));
+   cv->Brush->Color=clWhite; cv->FrameRect(TRect(x-1,y-1,x+ZoomFactor+1,y+ZoomFactor+1));
+  }
+  FileMapBox->Invalidate();
+ } catch (...) { SttPanel->Caption=L" 描画できません"; SttPanel->Hint=L"ビットマップの描画に失敗しました。拡大率やウィンドウサイズを小さくして再試行してください。"; }
 }
-
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::BitmapBoxMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
+void __fastcall TBitmapForm::ShowByte(__int64 offset)
 {
-	__int64 offset = GetBitmapOffset(X, Y, MapWidth);
-	__int64 adr = (offset>=0 && TxtViewer->TopAddress>=0)? TxtViewer->TopAddress + offset : -1;
-	if (adr<0 || static_cast<unsigned __int64>(adr)>=TxtViewer->BinFileSize) adr = -1;
-	SttPanel->Caption = (adr!=-1)? L" " + get_AddrStr(adr) : EmptyStr;
+ if (offset<0 || static_cast<BitmapViewData::Size>(offset)>=DataSize()) {
+  SttPanel->Caption=DataSize()?EmptyStr:UnicodeString(L" データなし"); SttPanel->Hint=EmptyStr; return;
+ }
+ auto adr=TxtViewer->TopAddress+offset; int value=TxtViewer->MMF->Bytes[static_cast<unsigned>(offset)];
+ SttPanel->Caption=L" "+get_AddrStr(adr)+L" : "+IntToHex(value,2);
+ SttPanel->Hint=L"アドレス: "+IntToHex(adr,8)+L" ("+IntToStr(adr)+L")\n値: 0x"+IntToHex(value,2)+L" ("+IntToStr(value)+L")";
+ BitmapBox->Hint=SttPanel->Hint;
 }
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::BitmapBoxMouseDown(TObject *Sender, TMouseButton Button,
-		TShiftState Shift, int X, int Y)
+void __fastcall TBitmapForm::BitmapBoxMouseMove(TObject *Sender,TShiftState Shift,int X,int Y)
+{ ShowByte(BitmapViewData::Offset(X,Y,MapWidth,ZoomFactor,DataSize())); }
+void __fastcall TBitmapForm::MouseLeave(TObject *Sender) { ShowByte(CursorOffset); }
+void __fastcall TBitmapForm::ViewResize(TObject *Sender)
+{ if (FileMapBox) FileMapBox->Invalidate(); if (BitmapBox) BitmapBox->Invalidate(); }
+void __fastcall TBitmapForm::BitmapBoxMouseDown(TObject *Sender,TMouseButton Button,TShiftState Shift,int X,int Y)
 {
-	if (Button==mbLeft) {
-		__int64 offset = GetBitmapOffset(X, Y, MapWidth);
-		if (offset>=0) TxtViewer->ToAddrR(static_cast<unsigned int>(offset));
-		FocusMainForm();
-	}
+ auto off=BitmapViewData::Offset(X,Y,MapWidth,ZoomFactor,DataSize());
+ if (Button==mbLeft && off>=0) { TxtViewer->ToAddrR(static_cast<unsigned>(off)); if(MapScrBox->CanFocus()) MapScrBox->SetFocus(); }
 }
-//---------------------------------------------------------------------------
-//ファイルマップの描画
-//---------------------------------------------------------------------------
 void __fastcall TBitmapForm::FileMapBoxPaint(TObject *Sender)
 {
-	if (!ViewerAvailable()) return;
-
-	TPaintBox *pp = dynamic_cast<TPaintBox *>(Sender);
-	if (!pp || pp->ClientWidth<=0 || pp->ClientHeight<=0) return;
-
-	auto bmp = std::make_unique<Graphics::TBitmap>();
-	bmp->SetSize(pp->ClientWidth, pp->ClientHeight);
-	TCanvas *cv = bmp->Canvas;
-	TRect rc = pp->ClientRect;
-	cv->Brush->Color = col_bgPrgBar;
-	cv->FillRect(rc);
-
-	unsigned __int64 f_size = TxtViewer->BinFileSize;
-	if (f_size>0) {
-		long hi = pp->ClientHeight;
-		unsigned __int64 top_address = (TxtViewer->TopAddress>=0)?
-			static_cast<unsigned __int64>(TxtViewer->TopAddress) : 0;
-		rc.Top	  = hi * (1.0*top_address/f_size);
-		rc.Bottom = rc.Top + hi * (1.0*TxtViewer->BinarySize/f_size);
-		rc.Top	  = std::max(std::min(rc.Top, hi), 0L);
-		rc.Bottom = std::max(std::min(rc.Bottom, hi), 0L);
-		cv->Brush->Color = clLime;
-		cv->FillRect(rc);
-
-		unsigned int p = MapScrBox->VertScrollBar->Position;
-		unsigned __int64 adr0 = top_address + static_cast<unsigned __int64>(p) * MapWidth;
-		unsigned __int64 adr1 = top_address +
-			(static_cast<unsigned __int64>(p) + MapScrBox->ClientHeight) * MapWidth;
-		rc.Top	  = hi * (1.0*adr0/f_size);
-		rc.Bottom = hi * (1.0*adr1/f_size);
-		rc.Top	  = std::max(std::min(rc.Top, hi), 0L);
-		rc.Bottom = std::max(std::min(rc.Bottom, hi), 0L);
-		cv->Brush->Color = clRed;
-		cv->FrameRect(rc);
-	}
-
-	pp->Canvas->Draw(0, 0, bmp.get());
+ auto cv=FileMapBox->Canvas; auto rc=FileMapBox->ClientRect;
+ cv->Brush->Color=col_bgPrgBar; cv->FillRect(rc);
+ if (!DataSize()) return;
+ auto loaded=BitmapViewData::Loaded(TxtViewer->TopAddress,DataSize(),TxtViewer->BinFileSize);
+ auto p=BitmapViewData::ToPixels(loaded,TxtViewer->BinFileSize,FileMapBox->Height);
+ cv->Brush->Color=clLime; cv->FillRect(TRect(0,p.begin,FileMapBox->Width,p.end));
+ auto r=BitmapViewData::Visible(DataSize(),MapWidth,ZoomFactor,MapScrBox->HorzScrollBar->Position,
+  MapScrBox->VertScrollBar->Position,MapScrBox->ClientWidth,MapScrBox->ClientHeight);
+ p=BitmapViewData::ToPixels({loaded.begin+r.begin,loaded.begin+r.end},TxtViewer->BinFileSize,FileMapBox->Height);
+ cv->Brush->Color=clRed; cv->FrameRect(TRect(0,p.begin,FileMapBox->Width,p.end));
 }
-//---------------------------------------------------------------------------
-__int64 __fastcall TBitmapForm::GetMapAddr(int X, int Y)
+__int64 __fastcall TBitmapForm::GetMapAddr(int X,int Y)
+{ return ViewerAvailable()?BitmapViewData::MapAddress(Y,FileMapBox->ClientHeight,TxtViewer->BinFileSize):-1; }
+void __fastcall TBitmapForm::FileMapBoxMouseDown(TObject *Sender,TMouseButton Button,TShiftState Shift,int X,int Y)
 {
-	if (!ViewerAvailable() || FileMapBox->ClientHeight<=0 ||
-		Y<0 || Y>=FileMapBox->ClientHeight || TxtViewer->BinFileSize==0)
-			return -1;
-
-	unsigned __int64 adr = static_cast<unsigned __int64>(
-		TxtViewer->BinFileSize * (static_cast<long double>(Y)/FileMapBox->ClientHeight));
-	adr -= adr%16;
-	return (adr<TxtViewer->BinFileSize && adr<=0x7FFFFFFFFFFFFFFFULL)?
-			static_cast<__int64>(adr) : -1;
+ auto adr=GetMapAddr(X,Y);
+ if (Button==mbLeft && adr>=0) { TxtViewer->AssignBin(adr,true); TxtViewer->ToAddrR(0); }
 }
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::FileMapBoxMouseDown(TObject *Sender, TMouseButton Button,
-		TShiftState Shift, int X, int Y)
+void __fastcall TBitmapForm::FileMapBoxMouseMove(TObject *Sender,TShiftState Shift,int X,int Y)
 {
-	if (Button==mbLeft) {
-		__int64 adr = GetMapAddr(X, Y);
-		if (adr!=-1) {
-			TxtViewer->AssignBin(adr, true);
-			TxtViewer->ToAddrR(0);
-		}
-	}
+ auto adr=GetMapAddr(X,Y); SttPanel->Caption=adr>=0?L" "+get_AddrStr(adr):EmptyStr;
+ SttPanel->Hint=adr>=0?L"アドレス: "+IntToStr(adr):EmptyStr;
 }
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::FileMapBoxMouseMove(TObject *Sender, TShiftState Shift, int X, int Y)
+void __fastcall TBitmapForm::SetView(int width,int zoom)
 {
-	__int64 adr = GetMapAddr(X, Y);
-	SttPanel->Caption = (adr!=-1)? " " + get_AddrStr(adr) : EmptyStr;
+ auto address=static_cast<BitmapViewData::Size>(MapScrBox->VertScrollBar->Position/ZoomFactor)*MapWidth+
+  MapScrBox->HorzScrollBar->Position/ZoomFactor;
+ MapWidth=width; ZoomFactor=zoom;
+ BitmapBox->Width=MapWidth*ZoomFactor;
+ BitmapBox->Height=static_cast<int>((std::max)(BitmapViewData::Size(1),BitmapViewData::Rows(DataSize(),MapWidth)*ZoomFactor));
+ MapScrBox->VertScrollBar->Position=static_cast<int>(address/MapWidth)*ZoomFactor;
+ MapScrBox->HorzScrollBar->Position=static_cast<int>(address%MapWidth)*ZoomFactor;
+ BitmapBox->Invalidate(); FileMapBox->Invalidate();
 }
-//---------------------------------------------------------------------------
-//ビットマップ幅の変更
-//---------------------------------------------------------------------------
+void __fastcall TBitmapForm::SetMapWidth(int w) { SetView(w==256?256:128,ZoomFactor); }
 void __fastcall TBitmapForm::MapWidthActionExecute(TObject *Sender)
-{
-	TAction *action = dynamic_cast<TAction *>(Sender);
-	if (action) SetMapWidth(action->Tag);
-}
-//---------------------------------------------------------------------------
+{ auto a=dynamic_cast<TAction *>(Sender); if(a) SetMapWidth(a->Tag); }
 void __fastcall TBitmapForm::MapWidthActionUpdate(TObject *Sender)
+{ auto a=dynamic_cast<TAction *>(Sender); if(a) a->Checked=a->Tag==MapWidth; }
+void __fastcall TBitmapForm::ZoomItemClick(TObject *Sender)
+{ auto item=dynamic_cast<TMenuItem *>(Sender); if(item) SetView(MapWidth,item->Tag); }
+void __fastcall TBitmapForm::PopupMenuPopup(TObject *Sender)
 {
-	TAction *ap = dynamic_cast<TAction *>(Sender);
-	if (ap) ap->Checked = (ap->Tag == MapWidth);
+ ContextAddress=-1; ContextValue=-1;
+ TPoint point; GetCursorPos(&point);
+ if (Sender==PopupMenu2) { point=FileMapBox->ScreenToClient(point); ContextAddress=GetMapAddr(point.x,point.y); }
+ else {
+  point=BitmapBox->ScreenToClient(point);
+  auto off=BitmapViewData::Offset(point.x,point.y,MapWidth,ZoomFactor,DataSize());
+  // キーボードから開いた場合は現在のバイナリカーソルを対象にする。
+  if (GetKeyState(VK_APPS)<0 || GetKeyState(VK_F10)<0) off=CursorOffset;
+  if (off>=0 && static_cast<BitmapViewData::Size>(off)<DataSize()) {
+   ContextAddress=TxtViewer->TopAddress+off; ContextValue=TxtViewer->MMF->Bytes[static_cast<unsigned>(off)];
+  }
+ }
+ for (auto item:CopyItems) item->Enabled=item->Tag<2?ContextAddress>=0:ContextValue>=0;
+ for (int i=0;i<ZoomRoot->Count;++i) ZoomRoot->Items[i]->Checked=ZoomRoot->Items[i]->Tag==ZoomFactor;
 }
-//---------------------------------------------------------------------------
-//ビットマップ幅を設定
-//---------------------------------------------------------------------------
-void __fastcall TBitmapForm::SetMapWidth(int w)
+void __fastcall TBitmapForm::CopyItemClick(TObject *Sender)
 {
-	if (w!=128 && w!=256) w = 128;
-	MapWidth = w;
-
-	Constraints->MinWidth
-		= FileMapPanel->Width + MapWidth + (Width - ClientWidth) + get_SysMetricsForPPI(SM_CXVSCROLL, CurrentPPI)
-			+ (BorderShape1->Visible? TlWinBorderWidth * 2 : 0) + SCALED_THIS(12);
-
-	Constraints->MaxWidth = Constraints->MinWidth;
-
-	BitmapBox->ClientWidth  = MapWidth;
-	BitmapBox->ClientHeight = ViewerAvailable()? TxtViewer->BinarySize/MapWidth + 1 : 1;
-	MapScrBox->VertScrollBar->Position = 0;
+ auto item=dynamic_cast<TMenuItem *>(Sender); if(!item) return;
+ if (item->Tag<2 && ContextAddress>=0) Clipboard()->AsText=item->Tag==0?IntToHex(ContextAddress,8):IntToStr(ContextAddress);
+ else if (item->Tag>=2 && ContextValue>=0) Clipboard()->AsText=item->Tag==2?IntToHex(ContextValue,2):IntToStr(ContextValue);
 }
-//---------------------------------------------------------------------------
-//先頭アドレスをファイルの先頭に
-//---------------------------------------------------------------------------
+void __fastcall TBitmapForm::LegendItemClick(TObject *Sender)
+{
+ Application->MessageBox(L"黒: 00\n赤紫: 01～1F・7F (制御文字)\n黄: 20～7E (ASCII表示文字)\n青: 80～FF\n\n左の全体マップ: 緑は読み込み済み範囲、赤枠は表示範囲\n白黒の枠: バイナリカーソル\n\n矢印・PageUp/Down・Home/End: スクロール\nCtrl+ホイール: 拡大率変更\nF6: ビューアへ戻る / Esc: 閉じる",L"ビットマップビュー",MB_OK);
+}
 void __fastcall TBitmapForm::SetTopAdrActionExecute(TObject *Sender)
 {
 	if (ViewerAvailable()) TxtViewer->TextTop();

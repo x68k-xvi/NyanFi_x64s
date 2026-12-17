@@ -16,7 +16,7 @@
 #include <Vcl.Dialogs.hpp>
 
 //---------------------------------------------------------------------------
-#define CHARINF_ITEMCOUNT	9
+
 
 //---------------------------------------------------------------------------
 class TCharInfoForm : public TForm
@@ -43,6 +43,8 @@ __published:	// IDE で管理されるコンポーネント
 	TShape *BorderShape2;
 	TSplitter *Splitter1;
 
+ void __fastcall FormKeyDown(TObject *Sender,WORD &Key,TShiftState Shift);
+ void __fastcall CopyExtraClick(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall FormHide(TObject *Sender);
 	void __fastcall Splitter1Moved(TObject *Sender);
@@ -57,6 +59,9 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall FontNameItemClick(TObject *Sender);
 
 private:	// ユーザー宣言
+ bool HasLast=false;
+ UnicodeString CurrentChar, LastInfo, CodePointText;
+ TMenuItem *CopyCharacterItem=nullptr,*CopyCodePointItem=nullptr,*CopyRowItem=nullptr;
 	UnicodeString UniCharName;
 	UnicodeString NumRefHex;
 	UnicodeString NumRefDec;

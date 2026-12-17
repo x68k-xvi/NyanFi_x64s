@@ -18,6 +18,7 @@ __fastcall TDriveGraph::TDriveGraph(TComponent* Owner)
 	  DataList(std::make_unique<TStringList>()),
 	  GraphTopX(0),
 	  BarSize(8),
+	  BarBrightness(100),
 	  SttIndex(-1),
 	  MinUsed(-1),
 	  MaxUsed(-1)
@@ -27,6 +28,16 @@ __fastcall TDriveGraph::TDriveGraph(TComponent* Owner)
 void __fastcall TDriveGraph::FormCreate(TObject *Sender)
 {
 	for (int i=1; i<=16; i++) SizeComboBox->Items->Add(IntToStr(i));
+	for (int brightness=20; brightness<=100; brightness+=10) {
+		TMenuItem *item = new TMenuItem(BrightnessItem);
+		item->Caption = IntToStr(brightness) + (brightness==100? L"%（標準）" : L"%");
+		item->Tag = brightness;
+		item->RadioItem = true;
+		item->GroupIndex = 1;
+		item->OnClick = BrightnessItemClick;
+		BrightnessItem->Add(item);
+	}
+
 }
 //---------------------------------------------------------------------------
 void __fastcall TDriveGraph::FormShow(TObject *Sender)
@@ -42,6 +53,9 @@ void __fastcall TDriveGraph::FormShow(TObject *Sender)
 	OldOdrAction->Checked = IniFile->ReadBoolGen(L"DrvGraphOldOdr");
 	MinMaxAction->Checked = IniFile->ReadBoolGen(L"DrvGraphMinMax");
 	CursorAction->Checked = IniFile->ReadBoolGen(L"DrvGraphCursor");
+	BarBrightness = std::clamp(IniFile->ReadIntGen(L"DrvGraphBrightness", 100), 20, 100);
+	BarBrightness = ((BarBrightness+5)/10)*10;
+	UpdateBrightnessMenu();
 
 	AssignScaledFont(StatusBar1, SttBarFont);
 
@@ -71,6 +85,8 @@ void __fastcall TDriveGraph::FormShow(TObject *Sender)
 	}
 	UpdateDataCache();
 
+	Canvas->Font->Assign(Font);
+	HeaderPaintBox->Height = Canvas->TextHeight(L"0") + SCALED_THIS(6);
 	GraphTopX = Canvas->TextWidth(L"9999/99/99 ") + SCALED_THIS(4);
 
 	DlgInitialized = true;
@@ -89,12 +105,14 @@ void __fastcall TDriveGraph::FormClose(TObject *Sender, TCloseAction &Action)
 	IniFile->WriteBoolGen(L"DrvGraphMinMax",	MinMaxAction);
 	IniFile->WriteBoolGen(L"DrvGraphCursor",	CursorAction);
 	IniFile->WriteIntGen( L"DrvGraphBarSize",	BarSize);
+	IniFile->WriteIntGen(L"DrvGraphBrightness", BarBrightness);
 	DataList->Clear();
 	DataCache.clear();
 }
 //---------------------------------------------------------------------------
 void __fastcall TDriveGraph::FormResize(TObject *Sender)
 {
+	HeaderPaintBox->Invalidate();
 	PaintBox1->Invalidate();
 }
 
@@ -129,10 +147,39 @@ void __fastcall TDriveGraph::FormMouseWheel(TObject *Sender, TShiftState Shift, 
 }
 
 //---------------------------------------------------------------------------
+// スクロールしても見える使用率の目盛り
+//---------------------------------------------------------------------------
+void __fastcall TDriveGraph::HeaderPaintBoxPaint(TObject *Sender)
+{
+	TCanvas *cv = HeaderPaintBox->Canvas;
+	cv->Brush->Style = bsSolid;
+	cv->Brush->Color = get_ListBgCol();
+	cv->FillRect(HeaderPaintBox->ClientRect);
+	cv->Font->Assign(Font);
+	cv->Font->Color = get_ListFgCol();
+	cv->Brush->Style = bsClear;
+	int width = GraphScrollBox->ClientWidth - GraphTopX - 1;
+	if (width<=0) return;
+	cv->Font->Color = static_cast<TColor>(RGB(208, 112, 0));
+	RECT legend = {SCALED_THIS(4), 0, GraphTopX-SCALED_THIS(4), HeaderPaintBox->Height};
+	::DrawTextW(cv->Handle, L"総容量変更", -1, &legend,
+		DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+	cv->Font->Color = get_ListFgCol();
+	for (int percent : {0, 25, 50, 75, 100}) {
+		UnicodeString text = IntToStr(percent) + L"%";
+		int x = GraphTopX + width * percent / 100;
+		int text_width = cv->TextWidth(text);
+		if (percent==100) x -= text_width;
+		else if (percent!=0) x -= text_width/2;
+		cv->TextOut(x, SCALED_THIS(2), text);
+	}
+}
+//---------------------------------------------------------------------------
 //描画
 //---------------------------------------------------------------------------
 void __fastcall TDriveGraph::PaintBox1Paint(TObject *Sender)
 {
+	CapacityLabels.clear();
 	TCanvas *cv = PaintBox1->Canvas;
 
 	cv->Brush->Color = get_ListBgCol();
@@ -165,12 +212,12 @@ void __fastcall TDriveGraph::PaintBox1Paint(TObject *Sender)
 			//日付
 			if (yp>=yt) {
 				cv->Font->Color = get_ListFgCol();
-				cv->TextOut(SCALED_THIS(4), yp, data.Date);
+				cv->TextOut(SCALED_THIS(4), yp, data.CapacityChanged? L"*" + data.Date : data.Date);
 				yt = yp + ym;
 			}
 			//グラフ
 			if (data.UsedRatio>=0.0)
-				draw_BarGraph(cv, Rect(GraphTopX, yp, GraphTopX + xw, yp + BarSize), data.UsedRatio);
+				DrawBar(cv, Rect(GraphTopX, yp, GraphTopX + xw, yp + BarSize), data.UsedRatio);
 			//グリッド
 			cv->Pen->Color = col_grid;
 			cv->MoveTo(x25, yp);  cv->LineTo(x25, yp + BarSize);
@@ -189,12 +236,57 @@ void __fastcall TDriveGraph::PaintBox1Paint(TObject *Sender)
 				cv->MoveTo(x_cur, yp);  cv->LineTo(x_cur, yp + BarSize);
 			}
 
+			// 総容量が変わった二つの記録の間を示す。
+			if (data.CapacityChanged) {
+				int y = OldOdrAction->Checked? yp : yp + BarSize;
+				cv->Pen->Color = static_cast<TColor>(RGB(208, 112, 0));
+				cv->Pen->Width = SCALED_THIS(2);
+				cv->Pen->Style = psSolid;
+				cv->MoveTo(0, y); cv->LineTo(GraphScrollBox->ClientWidth, y);
+				cv->Pen->Width = SCALED_THIS(1);
+			}
+
 			//ラインカーソル
-			if (HiddenEdit->Focused() && idx==SttIndex) {
+			if (idx==SttIndex) {
 				alpha_blend_Rect(cv, Rect(0, yp, GraphScrollBox->ClientWidth, yp + BarSize), col_Cursor, 64);
 			}
 
 			idx += OldOdrAction->Checked? 1 : -1;
+		}
+
+		// 棒の上書きが終わってから変更ラベルを描く。密集時もラベルを重ねない。
+		TRect clip = cv->ClipRect;
+		int padding = SCALED_THIS(4);
+		int label_height = cv->TextHeight(L"総容量変更") + padding*2;
+		int next_label_y = clip.Top;
+		idx = OldOdrAction->Checked? 0 : DataList->Count - 1;
+		for (int i=0; i<DataList->Count; ++i, idx+=OldOdrAction->Checked? 1 : -1) {
+			if (!DataCache[idx].CapacityChanged || idx==0) continue;
+			int boundary = i*BarSize + (OldOdrAction->Checked? 0 : BarSize);
+			if (boundary<clip.Top || boundary>=clip.Bottom || clip.Height()<label_height) continue;
+			int top = std::max(static_cast<int>(clip.Top),
+				std::min(static_cast<int>(clip.Bottom)-label_height, boundary-label_height/2));
+			if (top<next_label_y) continue;
+			const auto &current = DataCache[idx];
+			const auto &previous = DataCache[idx-1];
+			UnicodeString label = UnicodeString().sprintf(L"総容量変更 %s → %s",
+				get_size_str_T(previous.UsedSize+previous.FreeSize, 1).c_str(),
+				get_size_str_T(current.UsedSize+current.FreeSize, 1).c_str());
+			if (cv->TextWidth(label)+padding*4>xw) label = L"総容量変更";
+			int label_width = cv->TextWidth(label)+padding*2;
+			if (label_width+padding*2>xw) continue;
+			int right = GraphScrollBox->ClientWidth-padding;
+			cv->Brush->Style = bsSolid;
+			cv->Brush->Color = get_ListBgCol();
+			cv->Pen->Color = static_cast<TColor>(RGB(208, 112, 0));
+			cv->Pen->Style = psSolid;
+			cv->Pen->Width = SCALED_THIS(1);
+			CapacityLabels.emplace_back(TRect(right-label_width, top, right, top+label_height), idx);
+			cv->Rectangle(right-label_width, top, right, top+label_height);
+			cv->Font->Color = get_ListFgCol();
+			cv->Brush->Style = bsClear;
+			cv->TextOut(right-label_width+padding, top+padding, label);
+			next_label_y = top+label_height+padding;
 		}
 	}
 }
@@ -203,11 +295,17 @@ void __fastcall TDriveGraph::PaintBox1Paint(TObject *Sender)
 void __fastcall TDriveGraph::PaintBox1MouseDown(TObject *Sender, TMouseButton Button,
 	TShiftState Shift, int X, int Y)
 {
-	if (Button==mbLeft && DataList->Count>0 && BarSize>0 && GraphTopX<X && Y>=0) {
-		int p = Y/BarSize;
-		if (p>=DataList->Count) return;
-
-		SetStatus(OldOdrAction->Checked? p : DataList->Count - 1 - p);
+	if (Button==mbLeft && DataList->Count>0 && BarSize>0 && X>=0 && X<GraphScrollBox->ClientWidth && Y>=0) {
+		int index = -1;
+		for (const auto &label : CapacityLabels) {
+			if (label.first.Contains(TPoint(X, Y))) { index = label.second; break; }
+		}
+		if (index<0) {
+			int p = Y/BarSize;
+			if (p>=DataList->Count) return;
+			index = OldOdrAction->Checked? p : DataList->Count - 1 - p;
+		}
+		SetStatus(index);
 		PaintBox1->Invalidate();
 		HiddenEdit->SetFocus();
 	}
@@ -230,6 +328,13 @@ void __fastcall TDriveGraph::UpdateDataCache()
 		double total_size = static_cast<double>(data.UsedSize) + static_cast<double>(data.FreeSize);
 		if (data.UsedSize>=0 && data.FreeSize>=0 && total_size>0)
 			data.UsedRatio = data.UsedSize / total_size;
+		data.CapacityChanged = false;
+		if (!DataCache.empty() && data.UsedRatio>=0.0 && DataCache.back().UsedRatio>=0.0) {
+			const auto &previous = DataCache.back();
+			unsigned __int64 current_total = static_cast<unsigned __int64>(data.UsedSize) + data.FreeSize;
+			unsigned __int64 previous_total = static_cast<unsigned __int64>(previous.UsedSize) + previous.FreeSize;
+			data.CapacityChanged = current_total!=previous_total;
+		}
 		DataCache.push_back(data);
 	}
 }
@@ -264,6 +369,14 @@ void __fastcall TDriveGraph::SetStatus(int idx)
 			msg.cat_sprintf(L"/ %s Free", get_size_str_T(data.FreeSize, 1).c_str());
 		}
 
+		if (data.CapacityChanged && idx>0) {
+			const auto &previous = DataCache[idx - 1];
+			UnicodeString change = UnicodeString().sprintf(L"【総容量変更: %s → %s】 ",
+				get_size_str_T(previous.UsedSize + previous.FreeSize, 1).c_str(),
+				get_size_str_T(data.UsedSize + data.FreeSize, 1).c_str());
+			msg = change + msg;
+		}
+
 		//スクロール位置の調整
 		int yp = BarSize * (OldOdrAction->Checked? idx : DataList->Count - 1 - idx);
 		if (yp < GraphScrollBox->VertScrollBar->Position)
@@ -273,6 +386,7 @@ void __fastcall TDriveGraph::SetStatus(int idx)
 	}
 
 	StatusBar1->Panels->Items[0]->Text = msg;
+	StatusBar1->Hint = msg;
 }
 //---------------------------------------------------------------------------
 //ドライブの変更
@@ -381,3 +495,37 @@ void __fastcall TDriveGraph::HiddenEditEnterExit(TObject *Sender)
 	PaintBox1->Invalidate();
 }
 //---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+// この画面の棒だけに明るさを適用する。使用率による配色は共通処理と同じ。
+//---------------------------------------------------------------------------
+void __fastcall TDriveGraph::DrawBar(TCanvas *canvas, TRect rect, double ratio)
+{
+	TColor original_color = canvas->Brush->Color;
+	TBrushStyle original_style = canvas->Brush->Style;
+	canvas->Brush->Style = bsSolid;
+	canvas->Brush->Color = col_bgPrgBar;
+	canvas->FillRect(rect);
+	rect.Right = rect.Left + rect.Width()*ratio;
+	TColor color = ratio<=0.5? clLime : static_cast<TColor>(RGB(
+		std::min(static_cast<int>((ratio-0.5)*1020), 255),
+		std::min(static_cast<int>((1.0-ratio)*1020), 255), 0));
+	canvas->Brush->Color = RatioCol(color, BarBrightness/100.0f);
+	canvas->FillRect(rect);
+	canvas->Brush->Color = original_color;
+	canvas->Brush->Style = original_style;
+}
+//---------------------------------------------------------------------------
+void __fastcall TDriveGraph::UpdateBrightnessMenu()
+{
+	for (int i=0; i<BrightnessItem->Count; ++i)
+		BrightnessItem->Items[i]->Checked = (BrightnessItem->Items[i]->Tag==BarBrightness);
+}
+//---------------------------------------------------------------------------
+void __fastcall TDriveGraph::BrightnessItemClick(TObject *Sender)
+{
+	TMenuItem *item = static_cast<TMenuItem*>(Sender);
+	BarBrightness = std::clamp(static_cast<int>(item->Tag), 20, 100);
+	UpdateBrightnessMenu();
+	PaintBox1->Invalidate();
+}

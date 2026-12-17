@@ -101,6 +101,7 @@ object RegExChecker: TRegExChecker
         Height = 17
         Anchors = [akTop, akRight]
         Caption = #22823#23567#21306#21029
+        OnClick = InputChanged
         TabOrder = 2
       end
       object CCopyBtn: TButton
@@ -134,6 +135,7 @@ object RegExChecker: TRegExChecker
         TabOrder = 0
         StyleElements = [seClient, seBorder]
         OnChange = PtnComboBoxChange
+        OnSelect = PtnComboBoxChange
       end
       object ReplaceBtn: TButton
         Left = 288
@@ -157,6 +159,7 @@ object RegExChecker: TRegExChecker
         PopupMenu = UserModule.EditPopupMenuE
         TabOrder = 3
         Text = ''
+        OnChange = InputChanged
         StyleElements = [seClient, seBorder]
       end
       object CopyBtn: TButton
@@ -188,6 +191,7 @@ object RegExChecker: TRegExChecker
         Lines.Strings = (
           '')
         ScrollBars = ssVertical
+        OnChange = InputChanged
         TabOrder = 11
         StyleElements = [seFont, seBorder]
       end
@@ -235,8 +239,11 @@ object RegExChecker: TRegExChecker
       object ResultLabel: TLabel
         Left = 4
         Top = 6
-        Width = 26
+        Width = 292
         Height = 15
+        Anchors = [akLeft, akTop, akRight]
+        AutoSize = False
+        ShowHint = True
         Caption = #32080#26524
       end
       object ResListBox: TListBox
@@ -252,12 +259,14 @@ object RegExChecker: TRegExChecker
         TabWidth = 40
         StyleElements = [seBorder]
         OnDrawItem = ResListBoxDrawItem
+        OnDblClick = ResListBoxDblClick
       end
       object DetailCheckBox: TCheckBox
-        Left = 204
+        Left = 304
         Top = 4
         Width = 65
         Height = 17
+        Anchors = [akTop, akRight]
         Caption = #35443#32048
         TabOrder = 0
         OnClick = DetailCheckBoxClick
@@ -273,6 +282,28 @@ object RegExChecker: TRegExChecker
     BevelOuter = bvLowered
     BorderWidth = 4
     TabOrder = 1
+    OnResize = InfoLabelResize
+    object SearchModeLabel: TLabel
+      Left = 5
+      Top = 365
+      Width = 230
+      Height = 30
+      Align = alBottom
+      AutoSize = False
+      WordWrap = True
+      ShowAccelChar = False
+      Caption = #34892#21336#20301#12391#26908#32034#65288#25913#34892#12399#23550#35937#22806#65289#32#47#32#26689#12539#38263#12373#12399#32#85#84#70#45#49#54#32#21336#20301
+    end
+    object StatusLabel: TLabel
+      Left = 5
+      Top = 350
+      Width = 230
+      Height = 15
+      Align = alBottom
+      AutoSize = False
+      WordWrap = True
+      ShowAccelChar = False
+    end
     object Splitter3: TSplitter
       Left = 5
       Top = 225
@@ -310,7 +341,7 @@ object RegExChecker: TRegExChecker
       Left = 5
       Top = 230
       Width = 230
-      Height = 165
+      Height = 120
       Align = alClient
       BorderStyle = bsNone
       ItemHeight = 15
