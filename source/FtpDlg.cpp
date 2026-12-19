@@ -7,6 +7,8 @@
 #include "InpExDlg.h"
 #include "UserFunc.h"
 #include "UserMdl.h"
+#include "remote_task.h"
+#include "usr_terminal.h"
 #include "FtpDlg.h"
 
 //---------------------------------------------------------------------------
@@ -17,7 +19,8 @@ TFtpConnectDlg *FtpConnectDlg = nullptr;
 //---------------------------------------------------------------------------
 __fastcall TFtpConnectDlg::TFtpConnectDlg(TComponent* Owner)
 	: TForm(Owner),
-	  TreeImages(nullptr), Building(false), HostIndex(-1)
+	  TreeImages(nullptr), Building(false),
+	  OrgHosts(std::make_unique<TStringList>()), OrgFolders(std::make_unique<TStringList>()), HostIndex(-1)
 {
 }
 //---------------------------------------------------------------------------
@@ -34,6 +37,7 @@ void __fastcall TFtpConnectDlg::FormCreate(TObject *Sender)
 		L"Explicit TLS\n"
 		L"Implicit TLS\n"
 		L"SFTP (SSH)\n");
+	for(int i=0; i<TerminalPresetCount; i++) TermPresetComboBox->Items->Add(TerminalPresets[i].Name);
 
 	UnicodeString hntstr  = LoadUsrMsg(USTR_HintSndID);
 	SndConnectEdit->Hint  = hntstr;
@@ -56,6 +60,8 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	FormResize(this);
 
 	Data.Load();
+	OrgHosts->Assign(Data.Hosts.get());
+	OrgFolders->Assign(Data.Folders.get());
 	MakeTreeImages();
 	Building = true;
 	FilterEdit->Text = EmptyStr;
@@ -91,6 +97,17 @@ void __fastcall TFtpConnectDlg::FormShow(TObject *Sender)
 	SndConnectEdit->Text		= FTPSndConnect;
 	SndDisconEdit->Text 		= FTPSndDiscon;
 	SndTransferEdit->Text		= FTPSndTransfer;
+	CipherInfoCheckBox->Checked = FTPSaveCipherInfo;
+
+	TermPathEdit->Text			  = TerminalPath;
+	TermPrmPassEdit->Text		  = TerminalPrmPass;
+	TermPrmKeyEdit->Text		  = TerminalPrmKey;
+	TermSendPassCheckBox->Checked = TerminalSendPass;
+	TermPresetComboBox->ItemIndex = -1;
+	for(int i=0; i<TerminalPresetCount; i++) {
+		if(SameStr(TerminalPrmPass, TerminalPresets[i].PrmPass) && SameStr(TerminalPrmKey, TerminalPresets[i].PrmKey))
+			TermPresetComboBox->ItemIndex = i;
+	}
 
 	PageControl1->ActivePage = HostSheet;
 	HostTree->SetFocus();
@@ -110,6 +127,23 @@ void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
 	DragScrollTimer->Enabled = false;
 
+	//次に開くときのための、画面の状態
+	IniFile->SavePosInfo(this);
+	if(SelHost()!=-1) IniFile->WriteStrGen(L"FtpDlgHostSel", Data.HostPath(SelHost()));
+	IniFile->WriteIntGen(L"FtpDlgTreeWidth", UnscaledInt(LeftPanel->Width, this));
+
+	//取り消しの場合は、フォルダの開閉状態だけを残して、接続設定は開いたときに戻す
+	if(!IsSaveResult()) {
+		for(int i=0; i<OrgFolders->Count; i++) {
+			const int idx = Data.IndexOfFolder(OrgFolders->Strings[i]);
+			if(idx!=-1) OrgFolders->Objects[i] = Data.Folders->Objects[idx];
+		}
+		Data.Hosts->Assign(OrgHosts.get());
+		Data.Folders->Assign(OrgFolders.get());
+		Data.Save();
+		return;
+	}
+
 	FTPRemoteSide	 = RSide1Btn->Checked? 1 : RSide2Btn->Checked? 2 : 0;
 	FTPTextModeFExt  = TextFExtEdit->Text;
 	FTPDisconTimeout = EditToInt(DisconTimeEdit, 300);
@@ -121,11 +155,32 @@ void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 	FTPSndDiscon	 = SndDisconEdit->Text;
 	FTPSndTransfer	 = SndTransferEdit->Text;
 
-	IniFile->SavePosInfo(this);
+	TerminalPath	 = Trim(TermPathEdit->Text);
+	TerminalPrmPass  = TermPrmPassEdit->Text;
+	TerminalPrmKey	 = TermPrmKeyEdit->Text;
+	TerminalSendPass = TermSendPassCheckBox->Checked;
 
 	Data.Save();
-	if(SelHost()!=-1) IniFile->WriteStrGen(L"FtpDlgHostSel", Data.HostPath(SelHost()));
-	IniFile->WriteIntGen(L"FtpDlgTreeWidth", UnscaledInt(LeftPanel->Width, this));
+	FTPSaveCipherInfo = CipherInfoCheckBox->Checked;
+	SaveCipherInfo();
+}
+//---------------------------------------------------------------------------
+//保存して閉じる操作か (接続と「保存して閉じる」)
+bool __fastcall TFtpConnectDlg::IsSaveResult()
+{
+	return ModalResult==mrOk || ModalResult==mrYes;
+}
+//---------------------------------------------------------------------------
+//接続設定かフォルダの構成を変えたか (開閉状態は含めない)
+bool __fastcall TFtpConnectDlg::IsListModified()
+{
+	return !SameStr(Data.Hosts->Text, OrgHosts->Text) || !SameStr(Data.Folders->Text, OrgFolders->Text);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::FormCloseQuery(TObject *Sender, bool &CanClose)
+{
+	if(!IsSaveResult() && IsListModified())
+		CanClose = msgbox_Y_N(L"接続先の一覧の変更を破棄して閉じますか?");
 }
 
 //---------------------------------------------------------------------------
@@ -225,7 +280,14 @@ void __fastcall TFtpConnectDlg::RebuildTree(int sel_host, const UnicodeString &s
 	try {
 		HostTree->Items->Clear();
 		Nodes.clear();
-		AddTreeNodes(nullptr, EmptyStr, filter);
+		//一番上の階層を選んだり、そこへ移動したりできるようにする
+		Nodes.push_back({-1, EmptyStr});
+		TTreeNode *root = HostTree->Items->AddChild(nullptr, L"ルート");
+		root->Data			= (void*)(NativeInt)0;
+		root->ImageIndex	= 1;
+		root->SelectedIndex = 1;
+		AddTreeNodes(root, EmptyStr, filter);
+		root->Expanded = true;
 
 		TTreeNode *first_host = nullptr;
 		for(int i=0; i<HostTree->Items->Count; i++) {
@@ -240,6 +302,7 @@ void __fastcall TFtpConnectDlg::RebuildTree(int sel_host, const UnicodeString &s
 			}
 		}
 		if(!sel_node && !filter.IsEmpty()) sel_node = first_host;
+		if(!sel_node) sel_node = HostTree->Items->Item[0];
 	}
 	__finally {
 		HostTree->Items->EndUpdate();
@@ -331,6 +394,12 @@ void __fastcall TFtpConnectDlg::HostTreeExpandChange(TObject *Sender, TTreeNode 
 	if(IsFiltering()) return;
 	const int idx = Data.IndexOfFolder(Nodes[(NativeInt)Node->Data].folder);
 	if(idx!=-1) Data.Folders->Objects[idx] = (TObject*)(NativeInt)((Node->Expanded)? 1 : 0);
+}
+//---------------------------------------------------------------------------
+//ルートは閉じない
+void __fastcall TFtpConnectDlg::HostTreeCollapsing(TObject *Sender, TTreeNode *Node, bool &AllowCollapse)
+{
+	AllowCollapse = Node->Level>0;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostTreeDblClick(TObject *Sender)
@@ -556,8 +625,8 @@ void __fastcall TFtpConnectDlg::ChgHostActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ChgHostActionUpdate(TObject *Sender)
 {
-	HostItemActionUpdate(Sender);
-	if(SelHost()==-1) ((TAction*)Sender)->Enabled = false;
+	//有効と無効を続けて設定すると点滅するので、1 回で決める
+	((TAction*)Sender)->Enabled = SelHost()!=-1 && CanRegisterHost();
 }
 
 //---------------------------------------------------------------------------
@@ -716,41 +785,191 @@ void __fastcall TFtpConnectDlg::RenameItemActionExecute(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
-//WinSCP の設定の取り込み
+//接続設定の取り込み (取り込み元を選ぶ)
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::ImportBtnClick(TObject *Sender)
+{
+	const TPoint pt = ImportBtn->ClientToScreen(Point(0, ImportBtn->Height));
+	ImportPopupMenu->Popup(pt.x, pt.y);
+}
+//---------------------------------------------------------------------------
+//同じ名前の接続設定がある場合の扱いを尋ねる
+static FtpDupAction ask_dup_action(const UnicodeString &list, const UnicodeString &title)
+{
+	const TModalResult res = msgbox_Y_N_C(
+		list + L"\n\n上書きしますか?\nYes: 上書きする  No: 飛ばす  Cancel: 取り込みを中止", title);
+	return (res==mrYes)? ftpDupOverwrite : (res==mrNo)? ftpDupSkip : ftpDupCancel;
+}
+//---------------------------------------------------------------------------
+//取り込み先のフォルダを決める。中止した場合は false
+//フォルダ (その中の接続先) を選んでいなければ、尋ねずにルート
+bool __fastcall TFtpConnectDlg::AskImportFolder(const UnicodeString &title, UnicodeString &folder)
+{
+	folder = TargetFolder();
+	if(folder.IsEmpty()) return true;
+
+	const TModalResult res = msgbox_Y_N_C(
+		L"フォルダ [" + folder + L"] の下に取り込みますか?\n\nYes: このフォルダの下  No: ルート  Cancel: 中止", title);
+	if(res==mrNo) folder = EmptyStr;
+	return (res==mrYes || res==mrNo);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ShowImportResult(const UnicodeString &report, const UnicodeString &title,
+	const UnicodeString &folder)
+{
+	if(report.IsEmpty()) return;	//中止
+
+	Building = true;
+	FilterEdit->Text = EmptyStr;
+	Building = false;
+	ExpandPath(folder);
+	RebuildTree(SelHost(), SelFolder());
+	msgbox_OK(report, title);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ImportWinScpItemClick(TObject *Sender)
 {
 	UserModule->PrepareOpenDlg(L"WinSCP の設定ファイルの指定",
 		L"設定ファイル (*.ini)|*.ini|すべてのファイル (*.*)|*.*", NULL, ExePath);
 	UnicodeString fnam;
 	if(!UserModule->OpenDlgToStr(fnam, true)) return;
 
+	const UnicodeString title = L"WinSCP の取り込み";
+	UnicodeString folder;
+	if(!AskImportFolder(title, folder)) return;
+
 	UnicodeString report;
 	try {
-		report = import_WinScpIni(fnam, Data, [](const UnicodeString &list) {
-			const TModalResult res = msgbox_Y_N_C(
-				list + L"\n\n上書きしますか?\nYes: 上書きする  No: 飛ばす  Cancel: 取り込みを中止",
-				L"WinSCP の取り込み");
-			return (res==mrYes)? ftpDupOverwrite : (res==mrNo)? ftpDupSkip : ftpDupCancel;
-		});
+		report = import_WinScpIni(fnam, Data, folder,
+			[&](const UnicodeString &list) { return ask_dup_action(list, title); });
 	}
 	catch (Exception &e) {
 		msgbox_ERR(L"取り込みに失敗しました: " + e.Message);
 		return;
 	}
-	if(report.IsEmpty()) return;	//中止
+	ShowImportResult(report, title, folder);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::ImportRLoginItemClick(TObject *Sender)
+{
+	//端末ソフトに RLogin を指定していれば、そのフォルダを最初に開く
+	const UnicodeString exe = Trim(TermPathEdit->Text);
+	const UnicodeString inidir = ContainsText(ExtractFileName(exe), L"rlogin")?
+		ExtractFileDir(to_absolute_name(exe)) : ExePath;
+	UserModule->PrepareOpenDlg(L"RLogin の設定ファイルの指定",
+		L"設定ファイル (*.ini)|*.ini|すべてのファイル (*.*)|*.*", NULL, inidir);
+	UnicodeString fnam;
+	if(!UserModule->OpenDlgToStr(fnam, true)) return;
 
-	Building = true;
-	FilterEdit->Text = EmptyStr;
-	Building = false;
-	RebuildTree(SelHost(), SelFolder());
-	msgbox_OK(report, L"WinSCP の取り込み");
+	const UnicodeString title = L"RLogin の取り込み";
+	UnicodeString folder;
+	if(!AskImportFolder(title, folder)) return;
+
+	UnicodeString report;
+	try {
+		report = import_RLoginIni(fnam, Data, folder,
+			[&](const UnicodeString &list) { return ask_dup_action(list, title); },
+			[&](int cnt, UnicodeString &names) {
+				//プロンプトは 1 行しか表示できないので、件数はタイトルに出す
+				UnicodeString tit;
+				tit.sprintf(L"復号できないパスワード %d 件 (空欄なら飛ばす)", cnt);
+				return input_query_ex(tit.c_str(), L"以前の ユーザー名@PC名", &names, 480, false,
+					L"複数はカンマで区切ります");
+			});
+	}
+	catch (Exception &e) {
+		msgbox_ERR(L"取り込みに失敗しました: " + e.Message);
+		return;
+	}
+	ShowImportResult(report, title, folder);
+}
+//---------------------------------------------------------------------------
+//端末ソフトで開く
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::TermActionExecute(TObject *Sender)
+{
+	UnicodeString exe = Trim(exclude_quot(cv_env_str(TermPathEdit->Text)));
+	if(exe.IsEmpty()) {
+		msgbox_WARN(L"「端末」タブで、端末ソフトの実行ファイルを指定してください。");
+		return;
+	}
+	//パスのない指定 (ssh.exe など) は、検索パスから探させる
+	UnicodeString wdir;
+	if(exe.Pos(L'\\')>0 || exe.Pos(L'/')>0) {
+		exe = to_absolute_name(exe);
+		if(!FileExists(exe)) {
+			msgbox_WARN(L"端末ソフトが見つかりません: " + exe);
+			return;
+		}
+		//RLogin.ini のように、フォルダから設定を読むソフトのため
+		wdir = ExtractFileDir(exe);
+	}
+
+	TerminalValues val;
+	int port = 0;
+	bool ipv6 = false;
+	try {
+		ParseFTPAddress(HostAddrEdit->Text, val.Host, port, ipv6);
+	}
+	catch (Exception &e) {
+		msgbox_WARN(e.Message);
+		return;
+	}
+	val.Port = IntToStr((port>0)? port : 22);
+	val.User = UserIdEdit->Text;
+	val.Name = HostNameEdit->Text;
+	if(TermSendPassCheckBox->Checked) val.Passwd = PassWdEdit->Text;
+	const UnicodeString keyfile = Trim(KeyFileEdit->Text);
+	if(!keyfile.IsEmpty()) val.KeyFile = to_absolute_name(keyfile);
+
+	//'-' で始まる値は、端末ソフトがオプションと解釈する
+	if(StartsStr(L"-", val.Host) || StartsStr(L"-", val.User)) {
+		msgbox_WARN(L"アドレスとユーザーID は '-' で始められません。");
+		return;
+	}
+
+	const UnicodeString prm = format_TerminalPrm(
+		keyfile.IsEmpty()? TermPrmPassEdit->Text : TermPrmKeyEdit->Text,
+		val, ContainsText(ExtractFileName(exe), L"ttermpro"));
+
+	//Execute_ex はパラメータ (パスワードを含む) をログに残すので使わない
+	if(::ShellExecute(NULL, L"open", exe.c_str(), prm.c_str(), wdir.IsEmpty()? NULL : wdir.c_str(), SW_SHOWNORMAL)
+			<= (HINSTANCE)32)
+		msgbox_ERR(L"端末ソフトを起動できません: " + exe);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::TermActionUpdate(TObject *Sender)
+{
+	((TAction*)Sender)->Enabled = SSLComboBox->ItemIndex==3
+		&& !HostAddrEdit->Text.IsEmpty() && !UserIdEdit->Text.IsEmpty();
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::TermPresetComboBoxChange(TObject *Sender)
+{
+	const int idx = TermPresetComboBox->ItemIndex;
+	if(idx<0 || idx>=TerminalPresetCount) return;
+	TermPrmPassEdit->Text = TerminalPresets[idx].PrmPass;
+	TermPrmKeyEdit->Text  = TerminalPresets[idx].PrmKey;
+}
+//---------------------------------------------------------------------------
+void __fastcall TFtpConnectDlg::RefTermBtnClick(TObject *Sender)
+{
+	const UnicodeString exe = Trim(TermPathEdit->Text);
+	UserModule->PrepareOpenDlg(L"端末ソフトの指定", L"実行ファイル (*.exe)|*.exe|すべてのファイル (*.*)|*.*", NULL,
+		exe.IsEmpty()? ExePath : ExtractFileDir(to_absolute_name(exe)));
+	UnicodeString fnam;
+	if(UserModule->OpenDlgToStr(fnam, true)) TermPathEdit->Text = fnam;
 }
 //---------------------------------------------------------------------------
 void __fastcall TFtpConnectDlg::HostItemActionUpdate(TObject *Sender)
 {
-	((TAction*)Sender)->Enabled
-		= !HostNameEdit->Text.IsEmpty() && !HostAddrEdit->Text.IsEmpty() &&
+	((TAction*)Sender)->Enabled = CanRegisterHost();
+}
+//---------------------------------------------------------------------------
+//入力欄の内容で接続設定を登録できるか
+bool __fastcall TFtpConnectDlg::CanRegisterHost()
+{
+	return !HostNameEdit->Text.IsEmpty() && !HostAddrEdit->Text.IsEmpty() &&
 		  !UserIdEdit->Text.IsEmpty() && (AnonyCheckBox->Checked || !PassWdEdit->Text.IsEmpty() ||
 		   (SSLComboBox->ItemIndex==3 && !KeyFileEdit->Text.IsEmpty()));
 }

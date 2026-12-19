@@ -5,7 +5,7 @@ object FtpConnectDlg: TFtpConnectDlg
   BorderStyle = bsSizeable
   BorderIcons = [biSystemMenu, biMaximize]
   Caption = 'FTP'#25509#32154
-  ClientHeight = 397
+  ClientHeight = 435
   ClientWidth = 700
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -17,6 +17,7 @@ object FtpConnectDlg: TFtpConnectDlg
   Position = poDesigned
   ShowHint = True
   OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnKeyDown = FormKeyDown
   OnResize = FormResize
@@ -108,12 +109,21 @@ object FtpConnectDlg: TFtpConnectDlg
             Width = 72
             Height = 24
             Caption = #21462#12426#36796#12415
-            Hint = 'WinSCP '#12398#35373#23450' (WinSCP.ini) '#12434#21462#12426#36796#12415#12414#12377
+            Hint = 'WinSCP '#12363' RLogin '#12398#25509#32154#35373#23450#12434#21462#12426#36796#12415#12414#12377
             TabOrder = 6
             OnClick = ImportBtnClick
           end
+          object TermBtn: TButton
+            Left = 514
+            Top = 6
+            Width = 80
+            Height = 26
+            Action = TermAction
+            Anchors = [akTop, akRight]
+            TabOrder = 7
+          end
           object ConnectBtn: TButton
-            Left = 506
+            Left = 602
             Top = 6
             Width = 80
             Height = 26
@@ -121,17 +131,6 @@ object FtpConnectDlg: TFtpConnectDlg
             Anchors = [akTop, akRight]
             Default = True
             ModalResult = 1
-            TabOrder = 7
-          end
-          object CancelBtn: TButton
-            Left = 602
-            Top = 6
-            Width = 80
-            Height = 26
-            Anchors = [akTop, akRight]
-            Cancel = True
-            Caption = #12461#12515#12531#12475#12523
-            ModalResult = 2
             TabOrder = 8
           end
         end
@@ -171,6 +170,7 @@ object FtpConnectDlg: TFtpConnectDlg
             TabOrder = 1
             OnChange = HostTreeChange
             OnCollapsed = HostTreeExpandChange
+            OnCollapsing = HostTreeCollapsing
             OnDblClick = HostTreeDblClick
             OnDragDrop = HostTreeDragDrop
             OnDragOver = HostTreeDragOver
@@ -500,6 +500,15 @@ object FtpConnectDlg: TFtpConnectDlg
             OnClick = RefSoundBtnClick
           end
         end
+        object CipherInfoCheckBox: TCheckBox
+          Left = 20
+          Top = 326
+          Width = 560
+          Height = 17
+          Hint = #26377#21177#12395#12377#12427#12392#12289'INI '#12501#12449#12452#12523#12384#12369#12391#12497#12473#12527#12540#12489#12434#24489#20803#12391#12365#12414#12377#12290#19981#23433#12394#22580#21512#12399#12289#31227#34892#12377#12427#12392#12365#12384#12369#26377#21177#12395#12375#12390#12367#12384#12373#12356
+          Caption = 'PC '#31227#34892#29992#12395#12518#12540#12470#12540#21517#12392#12471#12473#12486#12512#12489#12521#12452#12502#12398#12471#12522#12450#12523#30058#21495#12434' INI '#12395#20445#23384#12377#12427
+          TabOrder = 8
+        end
         object TextFExtEdit: TLabeledEdit
           Left = 20
           Top = 98
@@ -607,6 +616,152 @@ object FtpConnectDlg: TFtpConnectDlg
         end
       end
     end
+    object TermSheet: TTabSheet
+      Caption = #31471#26411
+      ImageIndex = 2
+      object TermPanel: TPanel
+        Left = 0
+        Top = 0
+        Width = 692
+        Height = 367
+        Align = alClient
+        BevelOuter = bvNone
+        TabOrder = 0
+        DesignSize = (
+          692
+          367)
+        object TermPathEdit: TLabeledEdit
+          Left = 104
+          Top = 16
+          Width = 534
+          Height = 23
+          Anchors = [akLeft, akTop, akRight]
+          EditLabel.Width = 60
+          EditLabel.Height = 23
+          EditLabel.Caption = #23455#34892#12501#12449#12452#12523
+          LabelPosition = lpLeft
+          TabOrder = 0
+          Text = ''
+        end
+        object RefTermBtn: TButton
+          Left = 644
+          Top = 17
+          Width = 36
+          Height = 22
+          Hint = #21442#29031
+          Anchors = [akTop, akRight]
+          Caption = '...'
+          TabOrder = 1
+          OnClick = RefTermBtnClick
+        end
+        object PresetLabel: TLabel
+          Left = 62
+          Top = 54
+          Width = 36
+          Height = 15
+          Alignment = taRightJustify
+          Caption = #12402#12394#24418
+        end
+        object TermPresetComboBox: TComboBox
+          Left = 104
+          Top = 50
+          Width = 200
+          Height = 23
+          Style = csDropDownList
+          TabOrder = 2
+          OnChange = TermPresetComboBoxChange
+        end
+        object TermPrmPassEdit: TLabeledEdit
+          Left = 104
+          Top = 84
+          Width = 576
+          Height = 23
+          Anchors = [akLeft, akTop, akRight]
+          EditLabel.Width = 60
+          EditLabel.Height = 23
+          EditLabel.Caption = #12497#12473#12527#12540#12489#35469#35388
+          LabelPosition = lpLeft
+          TabOrder = 3
+          Text = ''
+        end
+        object TermPrmKeyEdit: TLabeledEdit
+          Left = 104
+          Top = 114
+          Width = 576
+          Height = 23
+          Anchors = [akLeft, akTop, akRight]
+          EditLabel.Width = 60
+          EditLabel.Height = 23
+          EditLabel.Caption = #37749#35469#35388
+          LabelPosition = lpLeft
+          TabOrder = 4
+          Text = ''
+        end
+        object TermSendPassCheckBox: TCheckBox
+          Left = 104
+          Top = 148
+          Width = 420
+          Height = 17
+          Hint = #28193#12375#12383#12497#12473#12527#12540#12489#12399#12289#21516#12376'PC'#12398#20182#12398#12503#12525#12475#12473#12363#12425#12467#12510#12531#12489#12521#12452#12531#12392#12375#12390#35501#12417#12414#12377
+          Caption = #12497#12473#12527#12540#12489#12434#31471#26411#12477#12501#12488#12395#28193#12377' ($W)'
+          TabOrder = 5
+        end
+        object TermHelpLabel1: TLabel
+          Left = 104
+          Top = 180
+          Width = 300
+          Height = 15
+          Caption = #26360#24335': $H '#12450#12489#12524#12473' ($A '#12399' IPv6 '#12395' [ ] '#12434#20184#12369#12427')  $P '#12509#12540#12488'  $U '#12518#12540#12470#12540'ID'
+        end
+        object TermHelpLabel2: TLabel
+          Left = 104
+          Top = 200
+          Width = 300
+          Height = 15
+          Caption = '$W '#12497#12473#12527#12540#12489'  $K '#31192#23494#37749'  $N '#12507#12473#12488#21517'  $$ '#12399' $'
+        end
+        object TermHelpLabel3: TLabel
+          Left = 104
+          Top = 220
+          Width = 300
+          Height = 15
+          Caption = '{ } '#12391#22258#12435#12384#37096#20998#12399#12289#20013#12398#20516#12364#31354#12394#12425#30465#12365#12414#12377
+        end
+      end
+    end
+  end
+  object BottomPanel: TPanel
+    Left = 0
+    Top = 397
+    Width = 700
+    Height = 38
+    Align = alBottom
+    BevelOuter = bvNone
+    TabOrder = 1
+    DesignSize = (
+      700
+      38)
+    object SaveCloseBtn: TButton
+      Left = 478
+      Top = 6
+      Width = 120
+      Height = 26
+      Anchors = [akTop, akRight]
+      Caption = #20445#23384#12375#12390#38281#12376#12427
+      ModalResult = 6
+      TabOrder = 0
+    end
+    object CancelBtn: TButton
+      Left = 606
+      Top = 6
+      Width = 80
+      Height = 26
+      Anchors = [akTop, akRight]
+      Cancel = True
+      Caption = #12461#12515#12531#12475#12523
+      ModalResult = 2
+      TabOrder = 1
+    end
   end
   object ActionList1: TActionList
     Left = 536
@@ -651,6 +806,12 @@ object FtpConnectDlg: TFtpConnectDlg
       OnExecute = RenameItemActionExecute
       OnUpdate = DelItemActionUpdate
     end
+    object TermAction: TAction
+      Caption = #31471#26411
+      Hint = #20837#21147#27396#12398#25509#32154#20808#12434#31471#26411#12477#12501#12488#12391#38283#12365#12414#12377' (SFTP)'
+      OnExecute = TermActionExecute
+      OnUpdate = TermActionUpdate
+    end
   end
   object TreePopupMenu: TPopupMenu
     Left = 592
@@ -663,6 +824,18 @@ object FtpConnectDlg: TFtpConnectDlg
     end
     object DeleteItem: TMenuItem
       Action = DelItemAction
+    end
+  end
+  object ImportPopupMenu: TPopupMenu
+    Left = 592
+    Top = 96
+    object ImportWinScpItem: TMenuItem
+      Caption = 'WinSCP (WinSCP.ini)...'
+      OnClick = ImportWinScpItemClick
+    end
+    object ImportRLoginItem: TMenuItem
+      Caption = 'RLogin (RLogin.ini)...'
+      OnClick = ImportRLoginItemClick
     end
   end
   object DragScrollTimer: TTimer

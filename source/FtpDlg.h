@@ -99,6 +99,26 @@ __published:	// IDE で管理されるコンポーネント
 	TTabSheet *HostSheet;
 	TTabSheet *OptionSheet;
 	TCheckBox *LastDirCheckBox;
+	TAction *TermAction;
+	TButton *TermBtn;
+	TButton *RefTermBtn;
+	TCheckBox *TermSendPassCheckBox;
+	TCheckBox *CipherInfoCheckBox;
+	TPanel *BottomPanel;
+	TButton *SaveCloseBtn;
+	TComboBox *TermPresetComboBox;
+	TLabel *PresetLabel;
+	TLabel *TermHelpLabel1;
+	TLabel *TermHelpLabel2;
+	TLabel *TermHelpLabel3;
+	TLabeledEdit *TermPathEdit;
+	TLabeledEdit *TermPrmKeyEdit;
+	TLabeledEdit *TermPrmPassEdit;
+	TMenuItem *ImportRLoginItem;
+	TMenuItem *ImportWinScpItem;
+	TPanel *TermPanel;
+	TPopupMenu *ImportPopupMenu;
+	TTabSheet *TermSheet;
 
 	void __fastcall FormCreate(TObject *Sender);
 	void __fastcall FormShow(TObject *Sender);
@@ -139,6 +159,14 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall TestSoundBtnClick(TObject *Sender);
 	void __fastcall SSLComboBoxChange(TObject *Sender);
 	void __fastcall RefKeyBtnClick(TObject *Sender);
+	void __fastcall FormCloseQuery(TObject *Sender, bool &CanClose);
+	void __fastcall HostTreeCollapsing(TObject *Sender, TTreeNode *Node, bool &AllowCollapse);
+	void __fastcall ImportWinScpItemClick(TObject *Sender);
+	void __fastcall ImportRLoginItemClick(TObject *Sender);
+	void __fastcall TermActionExecute(TObject *Sender);
+	void __fastcall TermActionUpdate(TObject *Sender);
+	void __fastcall TermPresetComboBoxChange(TObject *Sender);
+	void __fastcall RefTermBtnClick(TObject *Sender);
 
 private:	// ユーザー宣言
 	//ツリーの項目 (host が -1 ならフォルダ)
@@ -151,7 +179,12 @@ private:	// ユーザー宣言
 	std::vector<NodeInfo> Nodes;
 	TImageList *TreeImages;
 	bool Building;		//ツリーを作り直している
+	std::unique_ptr<TStringList> OrgHosts;		//開いたときの接続設定 (取り消し用)
+	std::unique_ptr<TStringList> OrgFolders;
 
+	bool __fastcall AskImportFolder(const UnicodeString &title, UnicodeString &folder);
+	void __fastcall ShowImportResult(const UnicodeString &report, const UnicodeString &title,
+		const UnicodeString &folder);
 	UnicodeString __fastcall MakeHostItem(const UnicodeString &folder);
 	void __fastcall MakeTreeImages();
 	void __fastcall RebuildTree(int sel_host = -1, const UnicodeString &sel_folder = EmptyStr);
@@ -160,6 +193,9 @@ private:	// ユーザー宣言
 	void __fastcall ShowHostItem(int idx);
 	void __fastcall ExpandPath(const UnicodeString &folder);
 	bool __fastcall IsFiltering();
+	bool __fastcall IsSaveResult();
+	bool __fastcall IsListModified();
+	bool __fastcall CanRegisterHost();
 	int  __fastcall SelHost();
 	UnicodeString __fastcall SelFolder();
 	UnicodeString __fastcall TargetFolder();

@@ -41,7 +41,7 @@
 #define RELEASE_URL	L"https://api.github.com/repos/Nekomimi1958/NyanFi_x64s/releases/latest"
 
 //改造版の識別名 (バージョン情報とタイトルバーに表示。大きな変更で番号を増やす)
-#define PATCH_NAME	L"patch-10"
+#define PATCH_NAME	L"patch-11"
 
 //---------------------------------------------------------------------------
 #define WM_FORM_SHOWED		(WM_APP + 1)	//!< フォームが表示された
@@ -758,6 +758,11 @@ extern int  FTPDisconTimeout;			//!< FTPが無操作の場合切断する時間
 extern UnicodeString FTPSndConnect;		//!< 接続時の通知音
 extern UnicodeString FTPSndDiscon;		//!< 切断時の通知音
 extern UnicodeString FTPSndTransfer;	//!< 転送完了時の通知音
+extern UnicodeString TerminalPath;		//!< 端末ソフトの実行ファイル
+extern UnicodeString TerminalPrmPass;	//!< 端末ソフトのパラメータ (パスワード認証)
+extern UnicodeString TerminalPrmKey;	//!< 端末ソフトのパラメータ (鍵認証)
+extern bool TerminalSendPass;			//!< パスワードを端末ソフトに渡す
+extern bool FTPSaveCipherInfo;			//!< パスワード移行用の情報を INI に保存する
 
 extern UnicodeString FTPPathName;
 
@@ -3141,6 +3146,8 @@ bool OpenWebMaps(double lat, double lng, UnicodeString fnam, int map_idx, int zo
 
 UnicodeString cipher(UnicodeString orgstr);
 UnicodeString uncipher(UnicodeString cipstr);
+//パスワード移行用の情報を INI に反映する (無効なら削除する)
+void SaveCipherInfo();
 
 void AddToRecentFile(UnicodeString fnam);
 void AddToRecentFile(TStringList *lst);

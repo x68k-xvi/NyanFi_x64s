@@ -37,6 +37,7 @@
       接続先の一覧は、フォルダで整理できます。登録できるのは 1000 件までです。<br>
       ・<span class="btn_frame">新規フォルダ</span>でフォルダを作ります。<span class="btn_frame">F2</span>で名前の変更、<span class="btn_frame">DEL</span>で削除できます。<br>
       ・上下ボタン (<span class="btn_frame">Shift</span>+<span class="btn_frame">Ctrl</span>+<span class="btn_frame">↑</span>/<span class="btn_frame">↓</span>) で順番を変え、ドラッグ＆ドロップでフォルダ間を移動します。<br>
+      ・一覧の一番上の「<b>ルート</b>」を選んで追加やフォルダの作成をすると、一番上の階層に作ります。「ルート」へドラッグすると、一番上の階層に移動します。<br>
       ・一覧の上の欄に入力すると、名前かアドレスが一致する接続先だけを表示します。<br>
       ・ウィンドウの大きさと、左右の境界の位置を変えられます。<br>
       ・<b>FTPConnect</b> コマンドは <b>FTPConnect_フォルダ/名前</b> の形式で指定できます。名前だけでも指定できます。<br>
@@ -45,12 +46,48 @@
 </div>
   <div class="sph" id="sph-winscp">
     <p>
-      <span class="btn_frame">取り込み</span>ボタンで、WinSCP の「設定のエクスポート」で作った <b>WinSCP.ini</b> を読み込みます。<br>
+      <span class="btn_frame">取り込み</span>ボタンを押すと、取り込み元を <b>WinSCP</b> か <b>RLogin</b> から選べます。<br>
+      フォルダ (またはその中の接続先) を選んでいる場合は、そのフォルダの下に取り込むか、ルートに取り込むかを選べます。<br>
+      同じフォルダに同じ名前がある場合は、上書きするか、飛ばすかを選べます。<br>
+      <br>
+      <b>WinSCP (WinSCP.ini)</b>: WinSCP の「設定のエクスポート」で作ったファイルを読み込みます。<br>
       ・対象は FTP、FTPS、SFTP です。SCP、WebDAV、S3 の設定は取り込みません。<br>
-      ・同じフォルダに同じ名前がある場合は、上書きするか、飛ばすかを選べます。<br>
       ・マスターパスワードを使っている場合と、ASCII 以外の文字を含むパスワードは、パスワードを取り込めません。<br>
       ・<b>.ppk</b> の秘密鍵は使えません。PuTTYgen で OpenSSH 形式に変換してください。<br>
       ・<b>WinSCP.ini</b> はパスワードを含むので、取り込んだ後は削除してください。<br>
+    </p>
+</div>
+  <div class="sph" id="sph-rlogin">
+    <p>
+      <b>RLogin (RLogin.ini)</b>: RLogin を INI ファイルで運用している場合の設定ファイルを読み込みます。ファイルは変更しません。<br>
+      ・SSH の接続先だけを SFTP として取り込みます。グループはフォルダになります。<br>
+      ・名前の <b>/</b> は <b>-</b> に置き換えます。同じ名前が複数ある場合は番号を付けます。ポートが番号でない場合は 22 にします。<br>
+      ・パスワードは、保存時の Windows のユーザー名と PC 名で復号します。今の環境で復号できないものがあると「<b>ユーザー名@PC名</b>」を尋ねるので、以前の名前を入力します (大文字と小文字は区別します。複数はカンマで区切ります)。入力した名前は保存しません。空欄かキャンセルで飛ばすと、パスワードは空で取り込みます。<br>
+      ・パスワードロックや別の暗号化方式を使っている場合と、NyanFi で保存できない文字を含むパスワードは、取り込めません。<br>
+      ・RLogin の中に登録した鍵は取り込みません。<b>.ppk</b> の秘密鍵は使えないので、OpenSSH 形式に変換してください。<br>
+      ・取り込みの結果に、パスワードが空になった接続先や、見つからない鍵ファイルを表示します。<br>
+    </p>
+</div>
+  <div class="sph" id="sph-term">
+    <p>
+      <span class="btn_frame">端末</span>ボタンは、入力欄の接続先を端末ソフトで開きます。接続方式が「<b>SFTP (SSH)</b>」で、アドレスとユーザIDを入力しているときに使えます。<br>
+      端末ソフトは<span class="tab_frame">端末</span>タブで設定します。<br>
+      ・「<b>実行ファイル</b>」: 端末ソフトを指定します。<b>ssh.exe</b> のようにフォルダを省くと、検索パスから探します。フォルダを指定した場合は、そのフォルダを作業フォルダにして起動します。<br>
+      ・「<b>ひな形</b>」: RLogin (初期値)、Tera Term、PuTTY、OpenSSH (ssh.exe) を選ぶと、下の 2 つの欄に書式が入ります。書式は編集できます。<br>
+      ・「<b>パスワード認証</b>」「<b>鍵認証</b>」: 起動時のパラメータです。秘密鍵を指定している接続先には「鍵認証」を使います。<br>
+      ・<img src="chkbox.png" alt=""> <b>パスワードを端末ソフトに渡す ($W)</b>: 初期値はオフです。オンにすると、渡したパスワードは同じ PC の他のプロセスからコマンドラインとして読めます。<br>
+      <br>
+      <b>書式</b>: <b>$H</b> アドレス、<b>$A</b> アドレス (IPv6 は [ ] 付き)、<b>$P</b> ポート (省略時は 22)、<b>$U</b> ユーザID、<b>$W</b> パスワード、<b>$K</b> 秘密鍵、<b>$N</b> ホスト名、<b>$$</b> は $<br>
+      <b>{ }</b> で囲んだ部分は、中の値が 1 つでも空なら丸ごと省きます。<br>
+      <span class="note_text">OpenSSH はパスワードを引数で渡せません。PuTTY の鍵認証には .ppk 形式の鍵が必要です。アドレスとユーザIDが「-」で始まる場合は起動しません。</span>
+    </p>
+</div>
+  <div class="sph" id="sph-close">
+    <p>
+      どのタブでも、下の<span class="btn_frame">保存して閉じる</span>か<span class="btn_frame">キャンセル</span>で閉じます。<br>
+      ・<span class="btn_frame">保存して閉じる</span>: 接続せずに、変更を保存して閉じます。<br>
+      ・<span class="btn_frame">キャンセル</span>と右上の×: 接続先の一覧、オプション、端末の変更をすべて破棄して閉じます。一覧を変更している場合は確認します。<br>
+      ・<span class="btn_frame">接続</span>を押した場合は、変更を保存して接続します。<br>
     </p>
 </div>
     <dt>ホストの登録</dt>
@@ -77,8 +114,10 @@
         <dt class="no_bg">パスワード <img src="edit.png" alt=""></dt>
         <dd>ホストのログイン用パスワードです。<br>
           <b>anonymous</b> をチェックしている場合、メールアドレスをパスワードとして設定する慣行があります。<br>
+          <div class="sph" id="sph-passwd">
           <div class="note_text">
-            パスワードは暗号化してINIファイルに保存されます。ユーザ名とシステムドライブのシリアルナンバーを元に暗号化しているため、別環境にINIファイルを移動した場合は再設定が必要となります。<br>
+            パスワードは暗号化してINIファイルに保存されます。ユーザ名とシステムドライブのシリアルナンバーを元に暗号化しているため、別環境にINIファイルを移動した場合は再設定が必要となります。ただし、オプションの<a href="#sph-migrate">PC 移行用の設定</a>を有効にして保存した INI ファイルは、そのまま移行できます。<br>
+          </div>
           </div>
         </dd>
 
@@ -115,7 +154,9 @@
         class="btn_frame">↓</span>ボタンで、項目を上下に移動できます。一覧にフォーカスがある場合は、 <span class="btn_frame">Shift</span>+<span
         class="btn_frame">Ctrl</span>+<span class="btn_frame">↑</span>/<span class="btn_frame">↓</span>キーで項目の上下移動、<span
         class="btn_frame">DEL</span>キーで削除が可能です。項目の移動はドラッグ＆ドロップでもできます(上下端で自動スクロール)。<br>
-      なお、<span class="btn_frame">キャンセル</span>ボタンを押しても、登録された内容は保存されます。<br>
+      <div class="sph" id="sph-cancel">
+      なお、<span class="btn_frame">キャンセル</span>ボタンや右上の×で閉じると、追加や変更した内容は<a href="#sph-close">保存されません</a>。
+      </div>
       <br><br>
     </dd>
 
@@ -228,6 +269,12 @@
 
         <dt class="no_bg"><img src="chkbox.png" alt=""> ホストからの応答メッセージをログに表示</dt>
         <dd>チェックすると、FTPコマンド実行後のホストからの応答メッセージをログに表示します。</dd>
+
+        <dt class="no_bg sph" id="sph-migrate"><img src="chkbox.png" alt=""> PC 移行用にユーザー名とシステムドライブのシリアル番号を INI に保存する</dt>
+        <dd class="sph">初期値はオフです。チェックして保存すると、NyanFi.INI に今のユーザー名とシステムドライブのシリアル番号を記録します。この INI ファイルを別の環境で読み込むと、記録した情報でパスワードを復号し、その環境の情報で暗号化し直します。<br>
+          チェックを外して保存すると、記録を削除します。移行する場合は、移行元の PC で有効にして保存してください。<br>
+          <span class="note_text">有効にすると、INI ファイルだけでパスワードを復元できます。不安な場合は、移行するときだけ有効にしてください。</span>
+        </dd>
 
         <dt class="no_bg"><img src="grpbox.png" alt=""> 通知音</dt>
         <dd>ホスト接続、切断、ファイル転送完了時の通知音です。無指定の場合は何も鳴りません。<br>

@@ -5,6 +5,7 @@
 #include <vector>
 #include "Global.h"
 #include "UserFunc.h"
+#include "usr_rlogin.h"
 #include "usr_ftphost.h"
 
 //---------------------------------------------------------------------------
@@ -333,7 +334,108 @@ static UnicodeString name_report(const UnicodeString &title, TStringList *lst)
 	return ret;
 }
 //---------------------------------------------------------------------------
-UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
+//取り込みの共通処理 (同じ名前の扱い、追加と上書き)
+//---------------------------------------------------------------------------
+struct ImportItem {
+	UnicodeString folder, name, addr, user, passwd, host_dir, local_dir, optstr, keyfile;
+	bool is_sftp = true;
+};
+
+class HostImporter {
+public:
+	std::unique_ptr<TStringList> Duplicated, Overwritten, PpkKeys;
+	int Added = 0, Over = 0;
+
+	explicit HostImporter(FtpHostData &data)
+		: Duplicated(std::make_unique<TStringList>()), Overwritten(std::make_unique<TStringList>()),
+		  PpkKeys(std::make_unique<TStringList>()), Data(data), OrgCount(data.Hosts->Count),
+		  Done(data.Hosts->Count, false), Overwrite(false)
+	{
+	}
+
+	//今ある設定と同じ名前のものがあれば、扱いを確認する (この時点では何も変更しない)
+	//中止する場合は false
+	bool Confirm(TStringList *exists, const std::function<FtpDupAction(const UnicodeString &)> &ask)
+	{
+		if(exists->Count==0) return true;
+		const FtpDupAction act = ask(name_report(L"同じ名前の接続設定", exists).Trim());
+		if(act==ftpDupCancel) return false;
+		Overwrite = (act==ftpDupOverwrite);
+		return true;
+	}
+
+	//取り込めるかを調べる。-1: 追加、0 以上: 上書き先、-2: 取り込まない
+	int Prepare(const UnicodeString &folder, const UnicodeString &name, const UnicodeString &path)
+	{
+		//上書きするのは、元からある項目に 1 回だけ
+		const int idx = Data.FindHost(folder, name);
+		if(idx!=-1 && (!Overwrite || idx>=OrgCount || Done[idx])) {
+			Duplicated->Add(path);
+			return -2;
+		}
+		if(idx==-1 && (Data.Hosts->Count>=MAX_FTP_HOST || !Data.AddFolder(folder))) {
+			Over++;
+			return -2;
+		}
+		return idx;
+	}
+
+	void Commit(int idx, ImportItem it, const UnicodeString &path)
+	{
+		UnicodeString enc_pass = cipher(it.passwd);
+		if(idx==-1) {
+			if(SameText(ExtractFileExt(it.keyfile), L".ppk")) PpkKeys->Add(path);
+			Data.Hosts->Add(make_csv_rec_str({
+				it.name, it.addr, it.user, enc_pass, it.host_dir, it.local_dir, it.optstr, it.keyfile, it.folder}));
+			Added++;
+			return;
+		}
+
+		//上書き。取り込み元にない内容は、今の値を残す
+		TStringDynArray org = get_csv_array(Data.Hosts->Strings[idx], FTPITM_COUNT, true);
+		const UnicodeString org_opt = org[FTPITM_OPT];
+		//パスワードは、接続先とユーザー名が同じ場合だけ残す
+		if(it.passwd.IsEmpty() && SameText(it.addr, org[FTPITM_ADDR]) && SameStr(it.user, org[FTPITM_USER]))
+			enc_pass = org[FTPITM_PASS];
+		//「切断時のディレクトリ」を使う場合は、保存されたディレクトリを残す
+		const bool last_dir = ContainsText(org_opt, L"LastDir");
+		if(last_dir || it.host_dir.IsEmpty())  it.host_dir	= org[FTPITM_HOSTDIR];
+		if(last_dir || it.local_dir.IsEmpty()) it.local_dir = org[FTPITM_LOCDIR];
+		if(last_dir) it.optstr += L"LastDir;";
+		if(ContainsText(org_opt, L"SyncLR")) it.optstr += L"SyncLR;";
+		//変換済みの鍵を .ppk に戻さない
+		const bool is_ppk = SameText(ExtractFileExt(it.keyfile), L".ppk");
+		if(it.is_sftp && !org[FTPITM_KEY].IsEmpty()
+			&& (it.keyfile.IsEmpty() || (is_ppk && !SameText(ExtractFileExt(org[FTPITM_KEY]), L".ppk")))) it.keyfile = org[FTPITM_KEY];
+		if(SameText(ExtractFileExt(it.keyfile), L".ppk")) PpkKeys->Add(path);
+
+		Data.Hosts->Strings[idx] = make_csv_rec_str({
+			org[FTPITM_NAME], it.addr, it.user, enc_pass, it.host_dir, it.local_dir, it.optstr, it.keyfile, org[FTPITM_FOLDER]});
+		Done[idx] = true;
+		Overwritten->Add(path);
+	}
+
+private:
+	FtpHostData &Data;
+	int OrgCount;
+	std::vector<bool> Done;		//上書きした項目
+	bool Overwrite;
+};
+
+//cipher() は 1 文字を 8 ビットで保存するので、それを超える文字は扱えない
+static bool can_cipher(const UnicodeString &s)
+{
+	for(int i=1; i<=s.Length(); i++) if(s[i]>0xFF) return false;
+	return true;
+}
+//---------------------------------------------------------------------------
+//取り込み先 base の下のフォルダ (どちらも空ならルート)
+static UnicodeString under_folder(const UnicodeString &base, const UnicodeString &folder)
+{
+	return folder.IsEmpty()? base : FtpHostData::Join(base, folder);
+}
+//---------------------------------------------------------------------------
+UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data, const UnicodeString &base,
 	const std::function<FtpDupAction(const UnicodeString &)> &ask)
 {
 	auto fbuf = std::make_unique<TStringList>();
@@ -364,11 +466,8 @@ UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
 	if(sections.empty()) return L"WinSCP の接続設定が見つかりませんでした。";
 
 	auto unsupported = std::make_unique<TStringList>();
-	auto duplicated  = std::make_unique<TStringList>();
 	auto no_passwd   = std::make_unique<TStringList>();
-	auto ppk_keys	 = std::make_unique<TStringList>();
-	auto overwritten = std::make_unique<TStringList>();
-	int added = 0, over = 0;
+	HostImporter imp(data);
 
 	//0:SCP  1,2:SFTP (省略時)  5:FTP  6:WebDAV  7:S3
 	auto get_proto = [](TStringList *lst) { return StrToIntDef(lst->Values[L"FSProtocol"], 1); };
@@ -378,27 +477,19 @@ UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
 				&& (proto==1 || proto==2 || proto==5);
 	};
 
-	//今ある設定と同じ名前のものがあれば、扱いを確認する (この時点では何も変更しない)
-	const int org_count = data.Hosts->Count;
 	auto exists = std::make_unique<TStringList>();
 	for(size_t n=0; n<sections.size(); n++) {
 		if(SameText(names[n], L"Default Settings") || !is_supported(n)) continue;
-		if(data.FindHost(FtpHostData::ParentOf(names[n]), FtpHostData::LeafOf(names[n]))!=-1) exists->Add(names[n]);
+		if(data.FindHost(under_folder(base, FtpHostData::ParentOf(names[n])), FtpHostData::LeafOf(names[n]))!=-1) exists->Add(names[n]);
 	}
-	bool overwrite = false;
-	if(exists->Count>0) {
-		const FtpDupAction act = ask(name_report(L"同じ名前の接続設定", exists.get()).Trim());
-		if(act==ftpDupCancel) return EmptyStr;
-		overwrite = (act==ftpDupOverwrite);
-	}
-	std::vector<bool> done(org_count, false);		//上書きした項目
+	if(!imp.Confirm(exists.get(), ask)) return EmptyStr;
 
 	for(size_t n=0; n<sections.size(); n++) {
 		TStringList *lst = sections[n].get();
 		const UnicodeString path = names[n];
 		if(SameText(path, L"Default Settings")) continue;
 
-		const UnicodeString folder = FtpHostData::ParentOf(path);
+		const UnicodeString folder = under_folder(base, FtpHostData::ParentOf(path));
 		const UnicodeString name   = FtpHostData::LeafOf(path);
 		const UnicodeString host   = unmunge_ini(lst->Values[L"HostName"]);
 		const UnicodeString raw_user = unmunge_ini(lst->Values[L"UserName"]);
@@ -409,16 +500,8 @@ UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
 			unsupported->Add(path);
 			continue;
 		}
-		//上書きするのは、元からある項目に 1 回だけ
-		const int idx = data.FindHost(folder, name);
-		if(idx!=-1 && (!overwrite || idx>=org_count || done[idx])) {
-			duplicated->Add(path);
-			continue;
-		}
-		if(idx==-1 && (data.Hosts->Count>=MAX_FTP_HOST || !data.AddFolder(folder))) {
-			over++;
-			continue;
-		}
+		const int idx = imp.Prepare(folder, name, path);
+		if(idx==-2) continue;
 
 		//0:なし  1:Implicit  2,3:Explicit
 		const int ftps = (is_sftp)? 0 : StrToIntDef(lst->Values[L"Ftps"], 0);
@@ -439,13 +522,9 @@ UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
 			}
 		}
 
-		//cipher() は 1 文字を 8 ビットで保存するので、それを超える文字は扱えない
-		for(int i=1; i<=passwd.Length(); i++) {
-			if(passwd[i]>0xFF) {
-				no_passwd->Add(path);
-				passwd = EmptyStr;
-				break;
-			}
+		if(!can_cipher(passwd)) {
+			no_passwd->Add(path);
+			passwd = EmptyStr;
 		}
 
 		UnicodeString optstr;
@@ -454,50 +533,133 @@ UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
 		else if(ftps>=2) optstr += L"EXPLICIT;";
 		if(is_sftp) optstr += L"SFTP;";
 
-		UnicodeString host_dir	= unmunge_ini(lst->Values[L"RemoteDirectory"]);
-		UnicodeString local_dir = unmunge_ini(lst->Values[L"LocalDirectory"]);
-		UnicodeString enc_pass	= cipher(passwd);
+		ImportItem it;
+		it.folder	 = folder;
+		it.name		 = name;
+		it.addr		 = addr;
+		it.user		 = user;
+		it.passwd	 = passwd;
+		it.host_dir	 = unmunge_ini(lst->Values[L"RemoteDirectory"]);
+		it.local_dir = unmunge_ini(lst->Values[L"LocalDirectory"]);
+		it.optstr	 = optstr;
+		it.keyfile	 = keyfile;
+		it.is_sftp	 = is_sftp;
+		imp.Commit(idx, it, path);
+	}
 
-		if(idx==-1) {
-			if(SameText(ExtractFileExt(keyfile), L".ppk")) ppk_keys->Add(path);
-			data.Hosts->Add(make_csv_rec_str({
-				name, addr, user, enc_pass, host_dir, local_dir, optstr, keyfile, folder}));
-			added++;
+	UnicodeString ret = UnicodeString().sprintf(L"%d 件を取り込みました。", imp.Added);
+	if(use_master) ret += L"\n\nマスターパスワードが使われているため、パスワードは取り込めません。";
+	ret += name_report(L"上書きしたもの", imp.Overwritten.get());
+	ret += name_report(L"対応していない接続方式 (SCP、WebDAV、S3 など)", unsupported.get());
+	ret += name_report(L"同じ名前があるので取り込まなかったもの", imp.Duplicated.get());
+	if(imp.Over>0) ret.cat_sprintf(L"\n\n上限を超えたため取り込まなかったもの: %d 件", imp.Over);
+	ret += name_report(L"パスワードを取り込めなかったもの", no_passwd.get());
+	ret += name_report(L".ppk の秘密鍵 (PuTTYgen で OpenSSH 形式に変換してください)", imp.PpkKeys.get());
+	ret += L"\n\nエクスポートした WinSCP.ini はパスワードを含むので、不要になったら削除してください。";
+	return ret;
+}
+//---------------------------------------------------------------------------
+//RLogin.ini の取り込み
+//---------------------------------------------------------------------------
+UnicodeString import_RLoginIni(const UnicodeString &fnam, FtpHostData &data, const UnicodeString &base,
+	const std::function<FtpDupAction(const UnicodeString &)> &ask,
+	const std::function<bool(int, UnicodeString &)> &ask_names)
+{
+	RLoginIni ini;
+	if(!ini.Load(fnam)) return L"RLogin の接続設定が見つかりませんでした。";
+
+	//今の環境の名前で開けないものは、以前の名前を尋ねる
+	ini.UnlockCurrent();
+	while(!ini.OtherKeyMode && ini.LockedCount()>0) {
+		UnicodeString names;
+		if(!ask_names(ini.LockedCount(), names)) break;
+		if(Trim(names).IsEmpty()) break;
+		TStringDynArray lst = SplitString(names, L",");
+		for(int i=0; i<lst.Length; i++) {
+			const UnicodeString nam = Trim(lst[i]);
+			if(!nam.IsEmpty()) ini.Unlock(nam);
+		}
+	}
+
+	auto unsupported = std::make_unique<TStringList>();
+	auto no_passwd   = std::make_unique<TStringList>();
+	auto no_key		 = std::make_unique<TStringList>();
+	HostImporter imp(data);
+
+	//接続設定の形にする。SSH 以外は対象外
+	std::vector<ImportItem> items;
+	std::vector<bool> locked;
+	auto paths = std::make_unique<TStringList>();
+	for(const RLoginEntry &e : ini.Entries) {
+		//グループの階層は U+FFE5 区切り。名前の '/' はフォルダと区別できないので置き換える
+		UnicodeString folder = base;
+		TStringDynArray grp = SplitString(e.Group, L"\xFFE5");
+		for(int i=0; i<grp.Length; i++) {
+			const UnicodeString g = Trim(ReplaceStr(grp[i], L"/", L"-"));
+			if(!g.IsEmpty()) folder = FtpHostData::Join(folder, g);
+		}
+		UnicodeString name = Trim(ReplaceStr(e.Name, L"/", L"-"));
+		if(name.IsEmpty()) name = e.Host;
+
+		if(e.Proto!=RLOGIN_PROTO_SSH || e.Host.IsEmpty() || name.IsEmpty()) {
+			unsupported->Add(FtpHostData::Join(folder, e.Name));
 			continue;
 		}
 
-		//上書き。WinSCP 側にない内容は、今の値を残す
-		TStringDynArray org = get_csv_array(data.Hosts->Strings[idx], FTPITM_COUNT, true);
-		const UnicodeString org_opt = org[FTPITM_OPT];
-		//パスワードは、接続先とユーザー名が同じ場合だけ残す
-		if(passwd.IsEmpty() && SameText(addr, org[FTPITM_ADDR]) && SameStr(user, org[FTPITM_USER])) enc_pass = org[FTPITM_PASS];
-		//「切断時のディレクトリ」を使う場合は、保存されたディレクトリを残す
-		const bool last_dir = ContainsText(org_opt, L"LastDir");
-		if(last_dir || host_dir.IsEmpty())  host_dir  = org[FTPITM_HOSTDIR];
-		if(last_dir || local_dir.IsEmpty()) local_dir = org[FTPITM_LOCDIR];
-		if(last_dir) optstr += L"LastDir;";
-		if(ContainsText(org_opt, L"SyncLR")) optstr += L"SyncLR;";
-		//変換済みの鍵を .ppk に戻さない
-		const bool is_ppk = SameText(ExtractFileExt(keyfile), L".ppk");
-		if(is_sftp && !org[FTPITM_KEY].IsEmpty()
-			&& (keyfile.IsEmpty() || (is_ppk && !SameText(ExtractFileExt(org[FTPITM_KEY]), L".ppk")))) keyfile = org[FTPITM_KEY];
-		if(SameText(ExtractFileExt(keyfile), L".ppk")) ppk_keys->Add(path);
+		//RLogin は同じ名前を許すので、番号を付けて区別する
+		UnicodeString path = FtpHostData::Join(folder, name);
+		if(paths->IndexOf(path)!=-1) {
+			int n = 2;
+			while(paths->IndexOf(FtpHostData::Join(folder, name + L" (" + IntToStr(n) + L")"))!=-1) n++;
+			name += L" (" + IntToStr(n) + L")";
+			path = FtpHostData::Join(folder, name);
+		}
+		paths->Add(path);
 
-		data.Hosts->Strings[idx] = make_csv_rec_str({
-			org[FTPITM_NAME], addr, user, enc_pass, host_dir, local_dir, optstr, keyfile, org[FTPITM_FOLDER]});
-		done[idx] = true;
-		overwritten->Add(path);
+		ImportItem it;
+		it.folder = folder;
+		it.name   = name;
+		//ポートは番号かサービス名。番号でなければ 22 とする
+		const UnicodeString host = Trim(e.Host);
+		const int port = StrToIntDef(Trim(e.Port), 22);
+		it.addr = (host.Pos(L':')>0 && host[1]!=L'[')? L"[" + host + L"]" : host;
+		if(port!=22) it.addr.cat_sprintf(L":%d", port);
+		it.user    = e.User;
+		it.passwd  = e.Passwd;
+		it.keyfile = e.KeyFile;
+		it.optstr  = L"SFTP;";
+		items.push_back(it);
+		locked.push_back(e.Locked);
 	}
 
-	UnicodeString ret = UnicodeString().sprintf(L"%d 件を取り込みました。", added);
-	if(use_master) ret += L"\n\nマスターパスワードが使われているため、パスワードは取り込めません。";
-	ret += name_report(L"上書きしたもの", overwritten.get());
-	ret += name_report(L"対応していない接続方式 (SCP、WebDAV、S3 など)", unsupported.get());
-	ret += name_report(L"同じ名前があるので取り込まなかったもの", duplicated.get());
-	if(over>0) ret.cat_sprintf(L"\n\n上限を超えたため取り込まなかったもの: %d 件", over);
+	auto exists = std::make_unique<TStringList>();
+	for(size_t n=0; n<items.size(); n++)
+		if(data.FindHost(items[n].folder, items[n].name)!=-1) exists->Add(paths->Strings[(int)n]);
+	if(!imp.Confirm(exists.get(), ask)) return EmptyStr;
+
+	for(size_t n=0; n<items.size(); n++) {
+		ImportItem &it = items[n];
+		const UnicodeString path = paths->Strings[(int)n];
+		const int idx = imp.Prepare(it.folder, it.name, path);
+		if(idx==-2) continue;
+
+		if(locked[n] || !can_cipher(it.passwd)) {
+			no_passwd->Add(path);
+			it.passwd = EmptyStr;
+		}
+		if(!it.keyfile.IsEmpty() && !FileExists(to_absolute_name(it.keyfile))) no_key->Add(path);
+		imp.Commit(idx, it, path);
+	}
+
+	UnicodeString ret = UnicodeString().sprintf(L"%d 件を取り込みました。", imp.Added);
+	if(ini.OtherKeyMode) ret += L"\n\nパスワードロックか別の暗号化方式が使われているため、パスワードは取り込めません。";
+	ret += name_report(L"上書きしたもの", imp.Overwritten.get());
+	ret += name_report(L"SSH 以外の接続方式", unsupported.get());
+	ret += name_report(L"同じ名前があるので取り込まなかったもの", imp.Duplicated.get());
+	if(imp.Over>0) ret.cat_sprintf(L"\n\n上限を超えたため取り込まなかったもの: %d 件", imp.Over);
 	ret += name_report(L"パスワードを取り込めなかったもの", no_passwd.get());
-	ret += name_report(L".ppk の秘密鍵 (PuTTYgen で OpenSSH 形式に変換してください)", ppk_keys.get());
-	ret += L"\n\nエクスポートした WinSCP.ini はパスワードを含むので、不要になったら削除してください。";
+	ret += name_report(L"秘密鍵ファイルが見つからないもの", no_key.get());
+	ret += name_report(L".ppk の秘密鍵 (PuTTYgen で OpenSSH 形式に変換してください)", imp.PpkKeys.get());
 	return ret;
 }
 //---------------------------------------------------------------------------

@@ -74,9 +74,17 @@ public:
 enum FtpDupAction { ftpDupOverwrite, ftpDupSkip, ftpDupCancel };
 
 //WinSCP の設定ファイル (WinSCP.ini) を取り込み、結果の説明を返す
+//base は取り込み先のフォルダ (空ならルート)。取り込み元の階層はその下に作る
 //同じ名前がある場合は、その一覧を ask に渡して扱いを決める。中止した場合は空を返す
-UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data,
+UnicodeString import_WinScpIni(const UnicodeString &fnam, FtpHostData &data, const UnicodeString &base,
 	const std::function<FtpDupAction(const UnicodeString &)> &ask);
+
+//RLogin の設定ファイル (RLogin.ini) を取り込み、結果の説明を返す。中止した場合は空を返す
+//今の環境の名前でパスワードを復号できないものがあれば、残りの件数を ask_names に渡して
+//以前の「ユーザー名@PC名」(カンマ区切り) を尋ねる。false か空なら、そのまま取り込む
+UnicodeString import_RLoginIni(const UnicodeString &fnam, FtpHostData &data, const UnicodeString &base,
+	const std::function<FtpDupAction(const UnicodeString &)> &ask,
+	const std::function<bool(int, UnicodeString &)> &ask_names);
 
 //---------------------------------------------------------------------------
 #endif

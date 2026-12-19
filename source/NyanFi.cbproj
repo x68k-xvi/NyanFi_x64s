@@ -769,6 +769,12 @@
         <CppCompile Include="usr_ftphost.cpp">
             <BuildOrder>135</BuildOrder>
         </CppCompile>
+        <CppCompile Include="usr_rlogin.cpp">
+            <BuildOrder>137</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="usr_terminal.cpp">
+            <BuildOrder>138</BuildOrder>
+        </CppCompile>
         <CppCompile Include="usr_elevate.cpp">
             <BuildOrder>136</BuildOrder>
         </CppCompile>

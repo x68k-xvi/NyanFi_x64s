@@ -25,6 +25,7 @@
 #include "InpExDlg.h"
 #include "InpDir.h"
 #include "Global.h"
+#include "usr_ftphost.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -525,6 +526,11 @@ int  FTPDisconTimeout;
 UnicodeString FTPSndConnect;
 UnicodeString FTPSndDiscon;
 UnicodeString FTPSndTransfer;
+UnicodeString TerminalPath;
+UnicodeString TerminalPrmPass;
+UnicodeString TerminalPrmKey;
+bool TerminalSendPass;
+bool FTPSaveCipherInfo;
 
 UnicodeString FTPPathName;
 int CurTabIndex = 0;
@@ -1561,6 +1567,11 @@ void InitializeGlobal()
 		{L"FTPSndConnect=\"\"",					(TObject*)&FTPSndConnect},
 		{L"FTPSndDiscon=\"\"",					(TObject*)&FTPSndDiscon},
 		{L"FTPSndTransfer=\"\"",				(TObject*)&FTPSndTransfer},
+		{L"TerminalPath=\"\"",					(TObject*)&TerminalPath},
+		{L"TerminalPrmPass=\"/ssh /ip $H /port $P /user $U {/pass $W} /title $N /inuse\"",
+												(TObject*)&TerminalPrmPass},
+		{L"TerminalPrmKey=\"/ssh /ip $H /port $P /user $U /idkey $K {/pass $W} /title $N /inuse\"",
+												(TObject*)&TerminalPrmKey},
 
 		{L"TabPinMark=\"\"",					(TObject*)&TabPinMark},
 		{L"HEAD_Mark=\"\"",						(TObject*)&HEAD_Mark},		//隠し設定
@@ -1874,6 +1885,8 @@ void InitializeGlobal()
 		{L"FTPUpKeepTime=false",		(TObject*)&FTPUpKeepTime},
 		{L"FTPUpToLower=false",			(TObject*)&FTPUpToLower},
 		{L"FTPLogResponse=false",		(TObject*)&FTPLogResponse},
+		{L"TerminalSendPass=false",		(TObject*)&TerminalSendPass},
+		{L"FTPSaveCipherInfo=false",	(TObject*)&FTPSaveCipherInfo},
 		{L"FindPathColumn=false",		(TObject*)&FindPathColumn},
 		{L"FindTagsColumn=false",		(TObject*)&FindTagsColumn},
 		{L"FindTagsSort=false",			(TObject*)&usr_TAG->SortTags},
@@ -2389,6 +2402,8 @@ void ClearNopStt()
 //---------------------------------------------------------------------------
 //オプション設定の読み込み
 //---------------------------------------------------------------------------
+static void convert_CipherInfo();
+
 void LoadOptions()
 {
 	UnicodeString sct, tmp;
@@ -2429,6 +2444,8 @@ void LoadOptions()
 			}
 		}
 	}
+
+	convert_CipherInfo();
 
 	//既存の Git 情報キャッシュに同じパスがあれば、先頭の情報だけを残す。
 	for (int i=GitInfList->Count - 1; i>=0; i--) {
@@ -2554,6 +2571,8 @@ void SaveOptions()
 			}
 		}
 	}
+
+	SaveCipherInfo();
 
 	//ディレクトリ履歴
 	save_DirHistory(IniFile);
@@ -16075,18 +16094,24 @@ bool OpenWebMaps(
 //---------------------------------------------------------------------------
 #define MAX_XORBIT_SIZE 128
 //---------------------------------------------------------------------------
-void get_cipher_ptn(BYTE *bp, int size)
+//システムドライブのボリュームシリアル番号 (取得できなければ空)
+static UnicodeString get_cipher_serial()
 {
-	UnicodeString keystr = UserName;
-	if (keystr.IsEmpty()) keystr = L"UnknownUser";
-
 	UnicodeString sysdrv = GetEnvironmentVariable(L"SYSTEMDRIVE");
-	if (!sysdrv.IsEmpty()) {
-		UnicodeString dstr = IncludeTrailingPathDelimiter(sysdrv).UpperCase();
-		DWORD VolSerialNo, MaxCompLen, Flags;
-		if (::GetVolumeInformation(dstr.c_str(), NULL, 0, &VolSerialNo, &MaxCompLen, &Flags, NULL, 0))
-			keystr += IntToHex((int)VolSerialNo, 8);
-	}
+	if (sysdrv.IsEmpty()) return EmptyStr;
+
+	UnicodeString dstr = IncludeTrailingPathDelimiter(sysdrv).UpperCase();
+	DWORD VolSerialNo, MaxCompLen, Flags;
+	if (!::GetVolumeInformation(dstr.c_str(), NULL, 0, &VolSerialNo, &MaxCompLen, &Flags, NULL, 0)) return EmptyStr;
+	return IntToHex((int)VolSerialNo, 8);
+}
+//---------------------------------------------------------------------------
+//ユーザー名とシリアル番号から、ビットパターンを作る
+static void get_cipher_ptn(BYTE *bp, int size, const UnicodeString &user, const UnicodeString &serial)
+{
+	UnicodeString keystr = user;
+	if (keystr.IsEmpty()) keystr = L"UnknownUser";
+	keystr += serial;
 
 	int n = keystr.Length();
 	for (int i=0; i<size; i++) bp[i] = (unsigned char)(~keystr[(i%n) + 1] & 0x00ff);
@@ -16099,6 +16124,10 @@ void get_cipher_ptn(BYTE *bp, int size)
 }
 
 //---------------------------------------------------------------------------
+//指定した鍵の材料で暗号化、復号する
+static UnicodeString cipher_with(const UnicodeString &orgstr, const UnicodeString &user, const UnicodeString &serial);
+static UnicodeString uncipher_with(const UnicodeString &cipstr, const UnicodeString &user, const UnicodeString &serial);
+//---------------------------------------------------------------------------
 //暗号化
 //  1. 文字列を逆順にひっくり返す
 //  2. 文字ごとにビットパターンとXOR
@@ -16106,10 +16135,15 @@ void get_cipher_ptn(BYTE *bp, int size)
 //---------------------------------------------------------------------------
 UnicodeString cipher(UnicodeString orgstr)
 {
+	return cipher_with(orgstr, UserName, get_cipher_serial());
+}
+//---------------------------------------------------------------------------
+static UnicodeString cipher_with(const UnicodeString &orgstr, const UnicodeString &user, const UnicodeString &serial)
+{
 	if (orgstr.IsEmpty()) return EmptyStr;
 
 	std::unique_ptr<BYTE[]> ptn(new BYTE[MAX_XORBIT_SIZE]);
-	get_cipher_ptn(ptn.get(), MAX_XORBIT_SIZE);
+	get_cipher_ptn(ptn.get(), MAX_XORBIT_SIZE, user, serial);
 
 	UnicodeString retstr;
 	int n = orgstr.Length();
@@ -16127,10 +16161,15 @@ UnicodeString cipher(UnicodeString orgstr)
 //---------------------------------------------------------------------------
 UnicodeString uncipher(UnicodeString cipstr)
 {
+	return uncipher_with(cipstr, UserName, get_cipher_serial());
+}
+//---------------------------------------------------------------------------
+static UnicodeString uncipher_with(const UnicodeString &cipstr, const UnicodeString &user, const UnicodeString &serial)
+{
 	if (cipstr.IsEmpty()) return EmptyStr;
 
 	std::unique_ptr<BYTE[]> ptn(new BYTE[MAX_XORBIT_SIZE]);
-	get_cipher_ptn(ptn.get(), MAX_XORBIT_SIZE);
+	get_cipher_ptn(ptn.get(), MAX_XORBIT_SIZE, user, serial);
 
 	UnicodeString retstr = EmptyStr;
 	int n = cipstr.Length();
@@ -16142,6 +16181,45 @@ UnicodeString uncipher(UnicodeString cipstr)
 	}
 
 	return retstr;
+}
+
+//---------------------------------------------------------------------------
+//パスワード移行用の情報を INI に反映する (無効なら削除する)
+//---------------------------------------------------------------------------
+void SaveCipherInfo()
+{
+	if (FTPSaveCipherInfo) {
+		IniFile->WriteString(SCT_Option, L"CipherUser",   UserName);
+		IniFile->WriteString(SCT_Option, L"CipherSerial", get_cipher_serial());
+	}
+	else {
+		IniFile->DeleteKey(SCT_Option, L"CipherUser");
+		IniFile->DeleteKey(SCT_Option, L"CipherSerial");
+	}
+}
+//---------------------------------------------------------------------------
+//INI が別の環境の鍵で保存されていれば、接続パスワードを今の鍵で暗号化し直す
+//---------------------------------------------------------------------------
+static void convert_CipherInfo()
+{
+	if (!IniFile->KeyExists(SCT_Option, L"CipherUser")) return;
+
+	const UnicodeString user   = IniFile->ReadString(SCT_Option, L"CipherUser");
+	const UnicodeString serial = IniFile->ReadString(SCT_Option, L"CipherSerial");
+	if (SameStr(user, UserName) && SameStr(serial, get_cipher_serial())) return;
+
+	auto lst = std::make_unique<TStringList>();
+	IniFile->LoadListItems(L"FtpHostList", lst.get(), MAX_FTP_HOST, false);
+	for (int i=0; i<lst->Count; i++) {
+		TStringDynArray itm_buf = get_csv_array(lst->Strings[i], FTPITM_COUNT, true);
+		if (itm_buf[FTPITM_PASS].IsEmpty()) continue;
+		itm_buf[FTPITM_PASS] = cipher(uncipher_with(itm_buf[FTPITM_PASS], user, serial));
+		lst->Strings[i] = make_csv_rec_str(itm_buf);
+	}
+	IniFile->SaveListItems(L"FtpHostList", lst.get(), MAX_FTP_HOST);
+
+	//変換は 1 回だけ (パスワードと記録は、INI の保存時にまとめて書き出される)
+	SaveCipherInfo();
 }
 
 //---------------------------------------------------------------------------
