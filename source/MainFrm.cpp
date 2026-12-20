@@ -18939,9 +18939,8 @@ void __fastcall TNyanFiForm::DiffDirActionExecute(TObject *Sender)
 void __fastcall TNyanFiForm::DirHistoryActionExecute(TObject *Sender)
 {
 	if (TestActionParam(L"AC")) {
-		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, get_LRUD_str() + L"側")),
-			!(ExeCmdsBusy && XCMD_MsgOff))
-				clear_DirHistory();
+		if (msgbox_Sure(LoadUsrMsg(USTR_DelHistoryQ, get_LRUD_str() + L"側"), !(ExeCmdsBusy && XCMD_MsgOff)))
+			clear_DirHistory();
 		return;
 	}
 
