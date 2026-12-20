@@ -15390,7 +15390,10 @@ void __fastcall TNyanFiForm::AlphaBlendActionExecute(TObject *Sender)
 		int  r_flg = 0;
 
 		if (TestActionParam(L"IN")) {
-			a = inputbox_ex_n(L"透過表示", L"不透明度(64～255)", AlphaBlendValue, 255);
+			//キャンセルや空欄では何も変えない
+			UnicodeString istr = inputbox_ex(L"透過表示", L"不透明度(64～255)", IntToStr(AlphaBlendValue), true);
+			if(Trim(istr).IsEmpty()) return;
+			a = istr.ToIntDef(255);
 		}
 		else {
 			switch (ActionParam[1]) {
@@ -15732,6 +15735,7 @@ void __fastcall TNyanFiForm::BgImgModeActionExecute(TObject *Sender)
 void __fastcall TNyanFiForm::BinaryEditActionExecute(TObject *Sender)
 {
 	try {
+		if (CurStt->is_FTP) UserAbort(USTR_CantOperate);	//サーバー上のファイルは対象外
 		if (TestCurIncDir()) UserAbort(USTR_IncludeDir);
 
 		TStringList *lst = GetCurList();
