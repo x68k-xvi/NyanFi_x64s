@@ -16218,7 +16218,7 @@ void __fastcall TNyanFiForm::ChangeOppRegDirActionExecute(TObject *Sender)
 		UnicodeString unam;
 		UnicodeString dnam = get_RegDirItem(ActionParam[1], &unam);
 		if (dnam.IsEmpty()) Abort();
-		UpdateCurPath(dnam, -1, false, unam);
+		UpdateOppPath(dnam, -1, unam);
 	}
 	catch (EAbort &e) {
 		SetActionAbort(e.Message);
@@ -16622,6 +16622,8 @@ void __fastcall TNyanFiForm::CompareDlgActionExecute(TObject *Sender)
 			UnicodeString idstr = get_word_i_idx(HASH_ID_STR, FileCompDlg->AlgComboBox->ItemIndex);
 
 			try {
+				//サーバー上のファイルは中身を読めないので、ハッシュと同一性の比較はできない
+				if ((CurStt->is_FTP || OppStt->is_FTP) && (h_mode>0 || i_mode>0)) UserAbort(USTR_CantOperate);
 				CurWorking = true;
 				ShowMessageHint(USTR_ProcessingESC, col_bgHint, false, true);
 				SttWorkMsg(L"同名ファイルの比較中...", CurListTag);
@@ -32055,7 +32057,7 @@ void __fastcall TNyanFiForm::ConvertDoc2TxtActionExecute(TObject *Sender)
 			PosWorkProgress(i, lst->Count);
 
 			file_rec *fp = (file_rec*)lst->Objects[i];
-			if (fp->is_dir) continue;
+			if (!fp || fp->is_dir) continue;
 			if (sel_cnt>0 && !fp->selected) continue;
 			if (sel_cnt==0 && cur_idx!=i)   continue;
 
@@ -38393,7 +38395,7 @@ void __fastcall TNyanFiForm::ClipCopyActionExecute(TObject *Sender)
 					copy_to_Clipboard(ImgViewThread->ImgBuff);
 				}
 			}
-			else if (is_ExtractIcon(cfp)) {
+			else if (cfp && is_ExtractIcon(cfp)) {
 				copy_to_Clipboard(ViewerImage->Picture);
 			}
 			else Abort();
