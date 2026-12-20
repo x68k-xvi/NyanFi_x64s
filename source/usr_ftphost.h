@@ -45,6 +45,7 @@ public:
 
 	void Load();
 	void Save();
+	void SaveFolders();	//フォルダの構成と開閉状態だけを保存する
 
 	static UnicodeString NameOf(const UnicodeString &item);
 	static UnicodeString FolderOf(const UnicodeString &item);

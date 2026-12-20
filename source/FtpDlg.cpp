@@ -138,9 +138,13 @@ void __fastcall TFtpConnectDlg::FormClose(TObject *Sender, TCloseAction &Action)
 			const int idx = Data.IndexOfFolder(OrgFolders->Strings[i]);
 			if(idx!=-1) OrgFolders->Objects[i] = Data.Folders->Objects[idx];
 		}
-		Data.Hosts->Assign(OrgHosts.get());
-		Data.Folders->Assign(OrgFolders.get());
-		Data.Save();
+		//接続設定を変えていなければ、開いている間の他の更新を消さないよう一覧は書かない
+		if(IsListModified()) {
+			Data.Hosts->Assign(OrgHosts.get());
+			Data.Folders->Assign(OrgFolders.get());
+			Data.Save();
+		}
+		else Data.SaveFolders();
 		return;
 	}
 
@@ -923,8 +927,8 @@ void __fastcall TFtpConnectDlg::TermActionExecute(TObject *Sender)
 	if(!keyfile.IsEmpty()) val.KeyFile = to_absolute_name(keyfile);
 
 	//'-' で始まる値は、端末ソフトがオプションと解釈する
-	if(StartsStr(L"-", val.Host) || StartsStr(L"-", val.User)) {
-		msgbox_WARN(L"アドレスとユーザーID は '-' で始められません。");
+	if(StartsStr(L"-", val.Host) || StartsStr(L"-", val.User) || StartsStr(L"-", val.Name)) {
+		msgbox_WARN(L"アドレス、ユーザーID、接続名は '-' で始められません。");
 		return;
 	}
 

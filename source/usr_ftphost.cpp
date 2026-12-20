@@ -36,7 +36,11 @@ void FtpHostData::Load()
 void FtpHostData::Save()
 {
 	IniFile->SaveListItems(L"FtpHostList", Hosts.get(), MAX_FTP_HOST);
-
+	SaveFolders();
+}
+//---------------------------------------------------------------------------
+void FtpHostData::SaveFolders()
+{
 	auto lst = std::make_unique<TStringList>();
 	for(int i=0; i<Folders->Count; i++)
 		lst->Add(make_csv_rec_str({Folders->Strings[i], (Folders->Objects[i])? L"1" : L"0"}));
