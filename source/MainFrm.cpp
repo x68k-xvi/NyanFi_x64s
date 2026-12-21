@@ -30350,7 +30350,11 @@ void __fastcall TNyanFiForm::UndoRenameActionExecute(TObject *Sender)
 				UnicodeString new_name = new_lst->Strings[i];
 				UnicodeString tmp_name = ExtractFilePath(new_name);
 				tmp_name.cat_sprintf(L"$~NF%04u.~TMP", i);
-				if (!move_FileT(new_name, tmp_name)) TextAbort(L"中間処理に失敗、中断しました。");
+				if (!move_FileT(new_name, tmp_name)) {
+					//すでに中間改名したものを元に戻す
+					for (int j=0; j<tmp_lst->Count; j++) move_FileT(tmp_lst->Strings[j], new_lst->Strings[j]);
+					TextAbort(L"中間処理に失敗、中断しました。");
+				}
 				tmp_lst->Add(tmp_name);
 			}
 			Sleep(500);
@@ -30469,7 +30473,7 @@ void __fastcall TNyanFiForm::UnPackActionExecute(TObject *Sender)
 			if (!is_AvailableArc(cfp->f_name, true)) UserAbort(USTR_FmtNotSuported);
 
 			if (msgbox_Sure(msg.sprintf(L"%s を解凍しますか?", cfp->n_name.c_str()), sure_unpack)) {
-				StartLog(msg.sprintf(L"解凍開始  %s\t%s", GetSrcPathStr().c_str(), CurPath[OppListTag].c_str()));
+				StartLog(msg.sprintf(L"解凍開始  %s\t%s", GetSrcPathStr().c_str(), dst_dir.c_str()));
 				UnicodeString dnam = dst_dir;
 				UnicodeString opp_dnam;
 				//ディレクトリ作成
