@@ -17,6 +17,7 @@ NyanFi.exe
 shexe.exe
 NyanFi.chm
 build/
+orig/
 
 # editor extensions
 .github/modernize/
