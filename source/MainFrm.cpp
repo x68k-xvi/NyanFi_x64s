@@ -26836,8 +26836,15 @@ void __fastcall TNyanFiForm::PowerOffActionExecute(TObject *Sender)
 void __fastcall TNyanFiForm::PowerShellActionExecute(TObject *Sender)
 {
 	if (TestActionParam(L"RC")) {
+		//単一引用符(全角の引用符も含む)は二重にして、フォルダ名がコマンドとして解釈されないようにする
+		UnicodeString dnam = ExcludeTrailingPathDelimiter(CurPath[CurListTag]);
+		dnam = ReplaceStr(dnam, L"'",	  L"''");
+		dnam = ReplaceStr(dnam, L"\u2018", L"\u2018\u2018");
+		dnam = ReplaceStr(dnam, L"\u2019", L"\u2019\u2019");
+		dnam = ReplaceStr(dnam, L"\u201A", L"\u201A\u201A");
+		dnam = ReplaceStr(dnam, L"\u201B", L"\u201B\u201B");
 		UnicodeString prm;
-		prm.sprintf(L"-NoExit -Command \"Set-Location -path '%s'\"", ExcludeTrailingPathDelimiter(CurPath[CurListTag]).c_str());
+		prm.sprintf(L"-NoExit -Command \"Set-Location -LiteralPath '%s'\"", dnam.c_str());
 		if (!Execute_ex(L"powershell.exe", prm, EmptyStr, L"A")) SetActionAbort(USTR_FaildExec);
 	}
 	else if (!Execute_ex(L"powershell.exe", EmptyStr, CurPath[CurListTag], TestActionParam(L"RA")? L"A" : L"")) {
