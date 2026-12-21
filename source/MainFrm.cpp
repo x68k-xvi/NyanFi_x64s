@@ -26857,7 +26857,9 @@ void __fastcall TNyanFiForm::PowerShellActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::WinTerminalActionExecute(TObject *Sender)
 {
-	if (!Execute_ex(L"wt.exe", EmptyStr, CurPath[CurListTag], TestActionParam(L"RA")? L"A" : L"")) SetActionAbort(USTR_FaildExec);
+	UnicodeString wdir = CurPath[CurListTag];
+	if (CurStt->is_Arc || CurStt->is_FTP || !dir_exists(wdir)) wdir = EmptyStr;
+	if (!Execute_ex(L"wt.exe", EmptyStr, wdir, TestActionParam(L"RA")? L"A" : L"")) SetActionAbort(USTR_FaildExec);
 }
 
 //---------------------------------------------------------------------------
@@ -37340,7 +37342,7 @@ void __fastcall TNyanFiForm::WatchTailActionExecute(TObject *Sender)
 	}
 
 	try {
-		if (CurStt->is_Arc) UserAbort(USTR_CantOperate);
+		if (CurStt->is_Arc || CurStt->is_FTP || CurStt->is_ADS) UserAbort(USTR_CantOperate);
 
 		file_rec *cfp = GetCurFrecPtr(true);
 		if (!cfp || cfp->is_dummy || cfp->is_dir || cfp->f_attr==faInvalid) Abort();
@@ -37431,6 +37433,7 @@ void __fastcall TNyanFiForm::WebMapActionExecute(TObject *Sender)
 		else {
 			file_rec *cfp = GetCurFrecPtr();
 			if (!cfp || !is_Viewable(cfp)) Abort();
+			if (cfp->is_ftp) UserAbort(USTR_CantOperate);
 			if (cfp->is_virtual && !SetTmpFile(cfp)) UserAbort(USTR_FaildTmpUnpack);
 
 			fnam = cfp->is_virtual? cfp->tmp_name : cfp->f_name;
@@ -37455,7 +37458,8 @@ void __fastcall TNyanFiForm::WebSearchActionExecute(TObject *Sender)
 		UnicodeString kwd = TestActionParam(L"CB")? GetClipboardText(true) :
 							TestActionParam(L"FN")? ExtractFileName(GetCurFileStr(true)) : ActionParam;
 		if (kwd.IsEmpty()) kwd = inputbox_dir(get_WebSeaCaption(EmptyStr, false).c_str(), L"WebSearch");
-		exe_WebSearch(kwd);
+		if (kwd.IsEmpty()) { SetActionAbort(L"SKIP"); return; }
+		if (!exe_WebSearch(kwd)) SetActionAbort(USTR_FaildProc);
 	}
 	else if (ScrMode==SCMD_TVIEW) {
 		ExeCommandV(L"WebSearch");
