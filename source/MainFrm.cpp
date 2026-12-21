@@ -10832,6 +10832,13 @@ int __fastcall TNyanFiForm::ChangeWorkList(
 	if (tag<0 || tag>=MAX_FILELIST || !FileListBox[tag]) return WorkList->Count;
 
 	flist_stt *cur_stt = &ListStt[tag];
+
+	//FTP 表示のままではワークリストにできないので、先に FTP から抜ける
+	if (cur_stt->is_FTP) {
+		RecoverFileList(tag);
+		if (cur_stt->is_FTP) return WorkList->Count;	//通信中などで抜けられない
+	}
+
 	cur_stt->is_Arc  = false;
 	cur_stt->is_ADS  = false;
 	cur_stt->is_Find = false;
