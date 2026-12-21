@@ -22807,7 +22807,9 @@ void __fastcall TNyanFiForm::JsonViewerActionExecute(TObject *Sender)
 			file_rec *cfp = GetCurFrecPtr(true);
 			if (!cfp || cfp->is_dummy || cfp->is_dir || cfp->f_attr==faInvalid) Abort();
 			if (cfp->is_virtual && !SetTmpFile(cfp)) UserAbort(USTR_FaildTmpUnpack);
+			if (cfp->is_ftp && !file_exists(cfp->tmp_name)) cfp->tmp_name = DownloadFtpCore(cfp);
 			fnam = (cfp->is_virtual || cfp->is_ftp)? cfp->tmp_name : cfp->f_name;
+			if (fnam.IsEmpty() || !file_exists(fnam)) UserAbort(USTR_FileNotOpen);
 			if (!is_TextFile(fnam)) UserAbort(USTR_NotText);
 		}
 
