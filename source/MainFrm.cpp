@@ -24721,6 +24721,7 @@ void __fastcall TNyanFiForm::MonitorOffActionExecute(TObject *Sender)
 	try {
 		bool is_lk = TestDelActionParam(L"LK");
 		bool is_km = !is_lk && TestDelActionParam(L"KM");
+		if (is_km && (!ModalScrForm || hKeyHook || hMouseHook)) UserAbort(USTR_CantOperate);	//すでにロック中
 		if (is_km && !ActionParam.IsEmpty() && !is_alnum_str(ActionParam)) UserAbort(USTR_IllegalParam);
 
 		UnicodeString msg;
@@ -24742,6 +24743,11 @@ void __fastcall TNyanFiForm::MonitorOffActionExecute(TObject *Sender)
 			HINSTANCE hInstance = ::GetModuleHandle(NULL);
 			hKeyHook   = ::SetWindowsHookEx(WH_KEYBOARD_LL, KeyHookProc,	hInstance, 0);
 			hMouseHook = ::SetWindowsHookEx(WH_MOUSE_LL, 	MouseHookProc,	hInstance, 0);
+			if (!hKeyHook || !hMouseHook) {
+				if (hKeyHook)   { ::UnhookWindowsHookEx(hKeyHook);   hKeyHook = NULL; }
+				if (hMouseHook) { ::UnhookWindowsHookEx(hMouseHook); hMouseHook = NULL; }
+				UserAbort(USTR_FaildProc);
+			}
 
 			//モーダルスクリーンでデスクトップを覆う
 			ModalScrForm->CoverDesktop();
