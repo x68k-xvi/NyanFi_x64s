@@ -24010,6 +24010,7 @@ void __fastcall TNyanFiForm::LoadBgImageActionExecute(TObject *Sender)
 void __fastcall TNyanFiForm::LoadFindSetActionExecute(TObject *Sender)
 {
 	try {
+		if (CurStt && CurStt->is_FTP) UserAbort(USTR_OpeNotSuported);
 		UnicodeString fnam;
 		if (!ActionParam.IsEmpty()) {
 			if (SameStr(ActionParam, L"*")) {
@@ -24052,6 +24053,7 @@ void __fastcall TNyanFiForm::LoadResultListActionExecute(TObject *Sender)
 		if (!CurStt || !OppStt || !UserModule || CurListTag<0 || CurListTag>=MAX_FILELIST
 			|| OppListTag<0 || OppListTag>=MAX_FILELIST || !ResultList[CurListTag]
 			|| !FileListBox[CurListTag]) Abort();
+		if (CurStt->is_FTP) UserAbort(USTR_OpeNotSuported);
 		UnicodeString fnam;
 		if (!ActionParam.IsEmpty()) {
 			fnam = to_absolute_name(ActionParam);
@@ -24069,13 +24071,14 @@ void __fastcall TNyanFiForm::LoadResultListActionExecute(TObject *Sender)
 		FindTag    = CurListTag;
 		ShowMessageHint(USTR_WaitForReady, col_bgHint, false, true);
 
-		if (OppStt->is_Find) RecoverFileList(OppListTag);
-		TStringList *r_lst = ResultList[FindTag];
-		clear_FileList(r_lst);
-
+		//形式を確認してから現在の結果リストを消す
 		auto fbuf = std::make_unique<TStringList>();
 		fbuf->LoadFromFile(fnam);
 		if (fbuf->Count==0 || !SameText(fbuf->Strings[0], L";[ResultList]")) UserAbort(USTR_IllegalFormat);
+
+		if (OppStt->is_Find) RecoverFileList(OppListTag);
+		TStringList *r_lst = ResultList[FindTag];
+		clear_FileList(r_lst);
 
 		auto stt_lst = std::make_unique<TStringList>();
 		for (int i=0; i<fbuf->Count; i++) {
