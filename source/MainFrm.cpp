@@ -29823,6 +29823,7 @@ void __fastcall TNyanFiForm::TextViewerActionExecute(TObject *Sender)
 				//ファイル
 				else {
 					fnam = to_absolute_name(cv_env_str(fnam), CurPath[CurListTag]);
+					if (!file_exists(fnam)) UserAbort(USTR_FileNotOpen);
 					xtv = new TExTxtViewer(this);
 					xtv->FileName = xtv->OrgName = fnam;
 				}
@@ -29837,6 +29838,7 @@ void __fastcall TNyanFiForm::TextViewerActionExecute(TObject *Sender)
 				else if (CurStt->is_FTP && !file_exists(cfp->tmp_name))
 					cfp->tmp_name = DownloadFtpCore(cfp);
 
+				if ((cfp->is_virtual || cfp->is_ftp) && !file_exists(cfp->tmp_name)) UserAbort(USTR_FileNotOpen);
 				xtv = new TExTxtViewer(this);
 				xtv->OrgName  = cfp->f_name;
 				xtv->FileName = (cfp->is_virtual || cfp->is_ftp)? cfp->tmp_name : cfp->f_name;
