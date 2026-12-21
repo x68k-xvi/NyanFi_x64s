@@ -516,6 +516,7 @@ extern bool SeekSwapNxtPrv;			//!< 右綴じでNext/PrevFile入替
 extern bool HideCsrInFull;			//!< 全画面表示でマウスカーソルを隠す
 extern bool HideThumbInFull;		//!< 全画面表示でサムネイルを隠す
 extern bool AnimateGif;				//!< イメージビューアでアニメーションGIFを表示
+extern bool InvertDxfBackground;		//!< DXFの背景色を反転
 extern bool ShowThumbScroll;		//!< サムネイルのスクロールバーを表示
 extern bool ShowHistogram;			//!< ヒストグラムを表示
 extern bool ShowLoupe;				//!< ルーペを表示
@@ -2658,6 +2659,7 @@ int  load_ImageFile(UnicodeString fnam, Graphics::TBitmap *o_bmp, int img_type =
  * @return UnicodeString ファイル名 [TAB] 表示情報
  */
 UnicodeString load_ImageThumbCache(UnicodeString fnam, Graphics::TBitmap *o_bmp);
+UnicodeString get_DxfThumbCacheKey();
 
 /**
  * @brief グローバル変数などの初期化

@@ -245,6 +245,14 @@ NyanFi.exe -XCalculator_CB
       </div>
     </dd>
 
+    <dt id="CalendarPreview">CalendarPreview<span class="pram_text">[_NX|PR]</span></dt>
+    <dd>今日を基準にした月間カレンダーをプレビューに一時表示します。今日の日付は背景色で、対象月の日付は前月・翌月の日付と異なる色で表示されます。<br>
+      <b>NX</b> を指定すると翌月、<b>PR</b> を指定すると前月を表示します。カレンダー表示中に NX または PR を繰り返し実行すると、現在表示中の月を基準に続けて移動します。<br>
+      テキストプレビューを表示中の場合は、それを一時的に切り替えてカレンダーを表示します。プレビューが非表示の場合は、表示中だけ一時的に表示されます。<br>
+      ファイルリストの項目を移動するなど、通常のファイル情報表示が更新されると、元のプレビューに戻ります。<br>
+      <a href="#ShowPreview">→ ShowPreview</a>　<a href="#MoonPreview">→ MoonPreview</a>
+    </dd>
+
     <dt id="CancelAllTask">CancelAllTask</dt>
     <dd>実行中のタスクをすべて中止します。確認メッセージは出ません。<br>
       <a href="#TaskMan">→ TaskMan</a>　<a href="#Suspend">→ Suspend</a>
@@ -2351,6 +2359,13 @@ NyanFi.exe -Ld:\hoge -CL -XGrep_"にゃぁ":GrepSetMask_*.txt:GrepStart
       <a href="#LockComputer">→ LockComputer</a>　<a href="#LockKeyMouse">→ LockKeyMouse</a>
     </dd>
 
+    <dt id="MoonPreview">MoonPreview</dt>
+    <dd>現在日時(JST)の月の形をプレビューに一時表示します。月齢と輝面比も表示されます。<br>
+      テキストプレビューを表示中の場合は、それを一時的に切り替えて月を表示します。プレビューが非表示の場合は、月を表示する間だけ一時的に表示されます。<br>
+      ファイルリストの項目を移動するなど、通常のファイル情報表示が更新されると、元のプレビューに戻ります。<br>
+      <a href="#ShowPreview">→ ShowPreview</a>　<a href="#CalendarPreview">→ CalendarPreview</a>
+    </dd>
+
     <dt id="Move">Move<span class="pram_text">[_SO][;{OP|OP2}][;{TO|SD|SS}][;PR][;KT]</span></dt>
     <dd>選択中(無ければカーソル位置)の項目を反対パスに移動します。<br>
       移動処理はバックグラウンド・タスクで行われます。<br>
@@ -3485,7 +3500,7 @@ D:\Data\hoge.txt
     <dt id="ShowPreview">ShowPreview<span class="pram_text">[_{ON|OFF}]</span></dt>
     <dd>パラメータを指定しない場合、プレビューの表示/非表示をトグルで切り替えます。<br>
       パラメータに <b>ON</b> を指定すると表示、<b>OFF</b> で非表示になります。<br>
-      <a href="hid00010.htm#ShowPreview">→ オプション設定 - デザイン - 「プレビューを表示」</a>
+      <a href="hid00010.htm#ShowPreview">→ オプション設定 - デザイン - 「プレビューを表示」</a><br>
       <a href="#ShowLogWin">→ ShowLogWin</a>　<a href="#ShowProperty">→ ShowProperty</a>
     </dd>
 

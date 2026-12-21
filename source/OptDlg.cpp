@@ -747,6 +747,7 @@ void __fastcall TOptionDlg::FormCreate(TObject *Sender)
 	HideCsrFullCheckBox->Tag	= (NativeInt)&HideCsrInFull;
 	HideThumbCheckBox->Tag		= (NativeInt)&HideThumbInFull;
 	AnimateGifCheckBox->Tag 	= (NativeInt)&AnimateGif;
+	InvertDxfBackgroundCheckBox->Tag = (NativeInt)&InvertDxfBackground;
 	ThumbScrCheckBox->Tag		= (NativeInt)&ShowThumbScroll;
 	MarkImgCheckBox->Tag		= (NativeInt)&MarkImgClose;
 	UseSpiFirstCheckBox->Tag	= (NativeInt)&UseSpiFirst;

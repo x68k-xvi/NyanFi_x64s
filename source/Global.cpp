@@ -10,6 +10,7 @@
 #include <System.Character.hpp>
 #include <IdURI.hpp>
 #include "usr_wic.h"
+#include "usr_dxf.h"
 #include "usr_arc.h"
 #include "usr_mmfile.h"
 #include "usr_exif.h"
@@ -294,6 +295,7 @@ bool SeekSwapNxtPrv;
 bool HideCsrInFull;
 bool HideThumbInFull;
 bool AnimateGif;
+bool InvertDxfBackground;
 bool ShowThumbScroll;
 bool ShowHistogram;
 bool ShowLoupe;
@@ -1800,6 +1802,7 @@ void InitializeGlobal()
 		{L"HideCsrInFull=true",			(TObject*)&HideCsrInFull},
 		{L"HideThumbInFull=false",		(TObject*)&HideThumbInFull},
 		{L"AnimateGif=false",			(TObject*)&AnimateGif},
+		{L"InvertDxfBackground=false",	(TObject*)&InvertDxfBackground},
 		{L"ShowThumbScroll=true",		(TObject*)&ShowThumbScroll},
 		{L"MarkImgClose=false",			(TObject*)&MarkImgClose},
 		{L"TimColEnabled=false",		(TObject*)&TimColEnabled},
@@ -9446,6 +9449,9 @@ bool get_FileInfList(
 		else if (test_PspExt(fext)) {
 			get_PspInf(fnam,  lst);
 		}
+		else if (test_FileExt(fext, FEXT_DXF)) {
+			DXF_get_info(fnam, lst);
+		}
 		//表示可能な画像
 		else if (is_ViewableFext(fext) || is_fav_png) {
 			if (test_MetaExt(fext)) {
@@ -10224,7 +10230,7 @@ bool is_SoundID(UnicodeString s)
 bool is_ViewableFext(UnicodeString fext)
 {
 	if (test_FileExt(fext, FEXT_ICONVIEW)) return false;
-	if (test_FileExt(fext, FEXT_META + get_img_fext())) return true;
+	if (test_FileExt(fext, FEXT_META FEXT_DXF + get_img_fext())) return true;
 	return false;
 }
 //---------------------------------------------------------------------------
@@ -10417,10 +10423,20 @@ int load_ImageFile(
 		try {
 			if (fnam.IsEmpty()) Abort();
 			UnicodeString fext = get_extension(fnam);
+			if (test_FileExt(fext, FEXT_DXF)) {
+				TColor bg = (trans_bg==col_None)? clWhite : trans_bg;
+				if (InvertDxfBackground) {
+					COLORREF rgb = ColorToRGB(bg);
+					bg = static_cast<TColor>(RGB(255-GetRValue(rgb), 255-GetGValue(rgb), 255-GetBValue(rgb)));
+					// 明るい背景に反転した場合は純白にして、図面の黒線とのコントラストを確保する。
+					if (GetLuminance(bg)>=0.5) bg = clWhite;
+				}
+				if (DXF_load_preview(fnam, o_bmp, wic_type, bg)) res = LOADED_BY_STD;
+			}
 			//PNG/GIFは独自に処理
 			//※TWICImage だとメモリリークするみたい?
 			//PNG は WIC で展開する (速い上に、透過度も同時に取り出せる)
-			if (test_PngExt(fext) && !png_has_gamma(fnam)
+			else if (test_PngExt(fext) && !png_has_gamma(fnam)
 				&& WIC_load_image(fnam, o_bmp, WICIMG_FRAME, (trans_bg!=col_None)? trans_bg : clWhite, mask))
 			{
 				got_mask = true;
@@ -10482,9 +10498,18 @@ int load_ImageFile(
 //サムネイルキャッシュを取得
 //戻り値: ファイル名 [TAB] 表示情報
 //---------------------------------------------------------------------------
+UnicodeString get_DxfThumbCacheKey()
+{
+	UnicodeString key;
+	key.sprintf(L"DXF6:%06X:%u", static_cast<unsigned int>(ColorToRGB(col_bgImage)),
+		InvertDxfBackground? 1 : 0);
+	return key;
+}
+
 UnicodeString load_ImageThumbCache(UnicodeString fnam, Graphics::TBitmap *o_bmp)
 {
 	UnicodeString ibuf;
+	bool is_dxf = test_FileExt(get_extension(fnam), FEXT_DXF);
 	if (is_NTFS_Drive(fnam) && file_exists(fnam)) {
 		UnicodeString fnam_t = fnam + THUMB_JPG_ADS;
 		UnicodeString fnam_x = fnam + THUMB_TXT_ADS;
@@ -10493,7 +10518,7 @@ UnicodeString load_ImageThumbCache(UnicodeString fnam, Graphics::TBitmap *o_bmp)
 		{
 			//表示情報 [TAB] タイムスタンプ [TAB] サムネイルサイズ [TAB] アルゴリズム
 			TStringDynArray itm_buf = split_strings_tab(get_top_line(fnam_x, 65001));
-			if (itm_buf.Length==4
+			if ((is_dxf? (itm_buf.Length==5 && SameStr(itm_buf[4], get_DxfThumbCacheKey())) : itm_buf.Length==4)
 				&& SameStr(itm_buf[1], FormatDateTime(L"yyyymmddhhnnss", get_file_age(fnam)))
 				&& (itm_buf[2].ToIntDef(0)==ThumbnailSize)
 				&& (itm_buf[3].ToIntDef(0)==ThumbScaleOpt))

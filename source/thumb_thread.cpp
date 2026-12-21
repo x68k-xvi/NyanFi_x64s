@@ -367,7 +367,8 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 
 				//ADSにキャッシュ
 				UnicodeString pnam = ExtractFilePath(fnam);
-				if (CacheThumbADS && to_resize && is_NTFS_Drive(pnam)
+				bool is_dxf = test_FileExt(fext, FEXT_DXF);
+				if (CacheThumbADS && (to_resize || is_dxf) && is_NTFS_Drive(pnam)
 					&& !is_drive_protected(pnam) && !is_NoInfPath(pnam, NoCachePath))
 				{
 					int atr = file_GetAttr(fnam);
@@ -380,6 +381,7 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 							UnicodeString lbuf = get_post_tab(list_item);
 							lbuf.cat_sprintf(L"\t%s\t%u\t%u",
 									FormatDateTime(L"yyyymmddhhnnss", ft).c_str(), ThumbnailSize, ThumbScaleOpt);
+							if (is_dxf) lbuf += L"\t" + get_DxfThumbCacheKey();
 							saveto_TextUTF8(fnam_x, lbuf);
 						}
 						else {

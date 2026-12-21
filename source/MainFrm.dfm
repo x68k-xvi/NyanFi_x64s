@@ -1,4 +1,4 @@
-object NyanFiForm: TNyanFiForm
+﻿object NyanFiForm: TNyanFiForm
   Left = 0
   Top = 0
   HelpContext = 1
@@ -2663,6 +2663,12 @@ object NyanFiForm: TNyanFiForm
       HelpContext = 87
       OnExecute = CalculatorActionExecute
     end
+    object CalendarPreviewAction: TAction
+      Category = 'Command'
+      Caption = #20170#26085#12434#22522#28310#12395#12375#12383#12459#12524#12531#12480#12540#12434#12503#12524#12499#12517#12540#12395#34920#31034
+      OnExecute = CalendarPreviewActionExecute
+      OnUpdate = CalendarPreviewActionUpdate
+    end
     object CancelAllTaskAction: TAction
       Category = 'Command'
       OnExecute = CancelAllTaskActionExecute
@@ -4137,6 +4143,12 @@ object NyanFiForm: TNyanFiForm
       Caption = #12503#12524#12499#12517#12540#12434#34920#31034'(&P)'
       OnExecute = ShowPreviewActionExecute
       OnUpdate = ShowPreviewActionUpdate
+    end
+    object MoonPreviewAction: TAction
+      Category = 'Command'
+      Caption = #26376#12398#24418#12392#26376#40802#12434#12503#12524#12499#12517#12540#12395#34920#31034
+      OnExecute = MoonPreviewActionExecute
+      OnUpdate = MoonPreviewActionUpdate
     end
     object ShowPropertyAction: TAction
       Category = 'Command'

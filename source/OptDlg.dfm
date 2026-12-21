@@ -3939,6 +3939,14 @@ object OptionDlg: TOptionDlg
         Caption = #12450#12491#12513#12540#12471#12519#12531'GIF'#12434#20877#29983#12377#12427
         TabOrder = 18
       end
+      object InvertDxfBackgroundCheckBox: TCheckBox
+        Left = 223
+        Top = 277
+        Width = 228
+        Height = 17
+        Caption = 'DXF '#32972#26223#12434#21453#36578#12377#12427
+        TabOrder = 19
+      end
       object BeepTopEndCheckBox: TCheckBox
         Left = 380
         Top = 177
@@ -3955,7 +3963,7 @@ object OptionDlg: TOptionDlg
         EditLabel.Width = 144
         EditLabel.Height = 15
         EditLabel.Caption = #34920#31034#12375#12394#12356#12501#12449#12452#12523#12398#25313#24373#23376
-        TabOrder = 22
+        TabOrder = 23
         Text = ''
       end
       object FitMaxZoomEdit: TLabeledEdit
@@ -4065,7 +4073,7 @@ object OptionDlg: TOptionDlg
           #12501#12451#12483#12488#34920#31034
           #31561#20493#34920#31034
           #21069#22238#12398#20493#29575)
-        TabOrder = 19
+        TabOrder = 20
       end
       object IntrPgEdit: TLabeledEdit
         Left = 147
@@ -4103,7 +4111,7 @@ object OptionDlg: TOptionDlg
         Width = 433
         Height = 139
         Caption = #38281#12376#12383#26178#12395#26654#12510#12540#12463#12434#35373#23450
-        TabOrder = 21
+        TabOrder = 22
         object MarkImgCheckBox: TCheckBox
           Left = 10
           Top = 20
@@ -4198,7 +4206,7 @@ object OptionDlg: TOptionDlg
         Width = 434
         Height = 201
         Caption = #12469#12512#12493#12452#12523
-        TabOrder = 20
+        TabOrder = 21
         DesignSize = (
           434
           201)
