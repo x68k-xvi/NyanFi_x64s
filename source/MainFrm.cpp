@@ -20477,6 +20477,7 @@ void __fastcall TNyanFiForm::FindFolderIconActionExecute(TObject *Sender)
 {
 	try {
 		if (!CurStt || !OppStt || CurListTag<0 || CurListTag>=MAX_FILELIST || OppListTag<0 || OppListTag>=MAX_FILELIST) Abort();
+		if (CurStt->is_FTP) UserAbort(USTR_CantOperate);
 		if (OppStt->is_Find) RecoverFileList(OppListTag);
 
 		if (!TagManDlg) TagManDlg = new TTagManDlg(this);	//初回に動的作成
@@ -20639,7 +20640,7 @@ void __fastcall TNyanFiForm::FindDuplDlgActionExecute(TObject *Sender)
 			//ハッシュ値を取得
 			for (int ps=0; ps<2 && !CancelWork; ps++) {
 				BeginWorkProgress(L"ハッシュ値取得中...",
-					msg.sprintf(L"%s (%u)L", (ps==0)? L"簡易L" : L"全体", f_lst->Count),
+					msg.sprintf(L"%s (%u)", (ps==0)? L"簡易" : L"全体", f_lst->Count),
 					FileListBox[CurListTag]);
 				for (int i=0; i<f_lst->Count && !CancelWork; i++) {
 					PosWorkProgress(i, f_lst->Count);
@@ -21123,7 +21124,7 @@ void __fastcall TNyanFiForm::FindFileDlgActionExecute(TObject *Sender)
 		UnicodeString lst_name = ExceptActionParam(L"NM;FK;R0;R1;NT;X0;X1;A0;A1");
 		if (!lst_name.IsEmpty()) {
 			if (SameStr(lst_name, L"*")) {
-				UserModule->PrepareOpenDlg(L"リストファイルの選択L", F_FILTER_TXT, L"*.txt", ListFilePath);
+				UserModule->PrepareOpenDlg(L"リストファイルの選択", F_FILTER_TXT, L"*.txt", ListFilePath);
 				lst_name = UserModule->OpenDlgExecute();
 				if (lst_name.IsEmpty()) SkipAbort();
 				ListFilePath = ExtractFilePath(lst_name);
@@ -21380,7 +21381,7 @@ void __fastcall TNyanFiForm::FindMarkActionExecute(TObject *Sender)
 {
 	if (!CurStt || !OppStt || !CurStt->find_SubList || CurListTag<0 || CurListTag>=MAX_FILELIST
 		|| OppListTag<0 || OppListTag>=MAX_FILELIST) { SetActionAbort(USTR_CantOperate); return; }
-	if (CurStt->is_Arc || CurStt->is_ADS || CurStt->is_Work || (CurStt->is_Find && !CurStt->find_MARK)) {
+	if (CurStt->is_Arc || CurStt->is_ADS || CurStt->is_FTP || CurStt->is_Work || (CurStt->is_Find && !CurStt->find_MARK)) {
 		SetActionAbort(USTR_CantOperate);  return;
 	}
 
