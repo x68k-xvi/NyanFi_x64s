@@ -30584,11 +30584,13 @@ void __fastcall TNyanFiForm::ViewTailActionExecute(TObject *Sender)
 {
 	try {
 		file_rec *cfp = GetCurFrecPtr(true);
-		if (!cfp) Abort();
+		if (!cfp || cfp->is_dummy || cfp->is_dir || cfp->f_attr==faInvalid) Abort();
 		if ((CurStt->is_Arc || contains_Slash(cfp->f_name)) && !SetTmpFile(cfp)) UserAbort(USTR_FaildTmpUnpack);
+		if (cfp->is_ftp && !file_exists(cfp->tmp_name)) cfp->tmp_name = DownloadFtpCore(cfp);
 
 		bool reverse = remove_top_text(ActionParam, L"R");
 		int limit_ln = ActionParam.ToIntDef(100);
+		if (limit_ln<=0) UserAbort(USTR_IllegalParam);
 		if (!OpenTxtViewerTail(cfp, limit_ln, reverse)) GlobalAbort();
 	}
 	catch (EAbort &e) {
