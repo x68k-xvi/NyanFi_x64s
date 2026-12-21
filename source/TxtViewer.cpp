@@ -5229,10 +5229,10 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 	}
 	//ズーム
 	else if (contained_wd_i(L"ZoomIn|ZoomOut", cmd)) {
-		int d_sz = std::min(prm.ToIntDef(1), 12);
-		ViewBox->Font->Size =
-			SameText(cmd, L"ZoomIn") ? std::min(ViewBox->Font->Size + d_sz, MAX_FNTZOOM_SZ)
-									: std::max(ViewBox->Font->Size - d_sz, MIN_FNTZOOM_SZ);
+		int d_sz = std::clamp(prm.ToIntDef(1), -12, 12);
+		ViewBox->Font->Size = std::clamp(
+			SameText(cmd, L"ZoomIn") ? (ViewBox->Font->Size + d_sz) : (ViewBox->Font->Size - d_sz),
+			MIN_FNTZOOM_SZ, MAX_FNTZOOM_SZ);
 		SetMetric(true);
 	}
 	else if (SameText(cmd, L"ZoomReset")) {
