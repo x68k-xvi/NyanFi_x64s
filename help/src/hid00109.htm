@@ -15,6 +15,16 @@
   <div class="sph" id="sph-history">
   <h2>改造版</h2>
   <dl>
+    <dt>patch-12 <span class="ver_date">(2026-12-21)</span></dt>
+    <dd>
+      ・内部コマンドを総点検し、不具合を修正。<br>
+      ・FTP 表示のままワークリストに切り替えたとき、先に FTP から抜けるように修正。<br>
+      ・FTP 側を想定していないコマンド (FindMark、FindFolderIcon、LoadResultList、LoadFindSet、BinaryEdit、CompareDlg、WatchTail、WebMap など) で、FTP 表示のときは操作できない旨を表示するように修正。<br>
+      ・FTP 上のファイルを取得してから開くように修正 (JsonViewer、ViewTail)。<br>
+      ・キャンセルしたのに設定が変わる問題を修正 (AlphaBlend、SetWidth、SetAlias)。<br>
+      ・SelByList の正規表現、SwapName の別フォルダ、SwapLR の並び順、SortDlg の逆順、UndoRename の中間改名失敗、ZoomIn/ZoomOut の下限などを修正。<br>
+      ・表示文字列の末尾に付いていた余分な「L」を除去。<br>
+    </dd>
     <dt>patch-11 <span class="ver_date">(2026-12-20)</span></dt>
     <dd>
       ・SFTP の接続先を端末ソフトで開くボタンを追加。<br>
