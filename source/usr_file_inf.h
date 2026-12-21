@@ -28,12 +28,13 @@
 #define FEXT_EXECUTE	L".exe.com.bat.cmd.msi.msu.lnk.scr"					//!< 実行可能
 #define FEXT_JPEG		L".jpg.jpeg.jpe.jif.jfif"							//!< Jpeg
 #define FEXT_META		L".wmf.emf"											//!< メタファイル
+#define FEXT_DXF		L".dxf"											//!< ASCII DXF
 #define FEXT_RAW		L".3fr.arw.cr2.crw.dng.erf.mef.nef.nrw.orf.pef.raf.raw.rw2.sr2.srw.x3f"
 																				//!< RAW
 #define FEXT_PSP		L".psp.pspimage"										//!< Paint Shop Pro
 #define FEXT_WICSTD		FEXT_JPEG L".bmp.png.gif.tif.wdp.hdp"				//!< WICが標準で表示可能
 #define FEXT_EXIF		FEXT_JPEG FEXT_RAW L".heic"							//!< Exif情報取得可能
-#define FEXT_IMAGE		FEXT_WICSTD FEXT_RAW FEXT_META L".heic.webp"			//!< 画像
+#define FEXT_IMAGE		FEXT_WICSTD FEXT_RAW FEXT_META FEXT_DXF L".heic.webp"		//!< 画像
 #define FEXT_WEBIMG		FEXT_JPEG L".gif.png.webp.ico"						//!< Webで用いられる画像
 #define FEXT_FONT		L".ttf.ttc.fon.otf"									//!< フォント
 #define FEXT_MCISND		L".wav.wma.mp3.mid.rmi"								//!< MCI対応サウンド

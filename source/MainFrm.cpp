@@ -96,6 +96,8 @@
 #include "DuplDlg.h"
 #include "FindKey.h"
 #include "enter_key_filter.h"
+#include "moon_preview.h"
+#include "calendar_preview.h"
 
 #pragma link "IdAllFTPListParsers"
 #ifdef _WIN64
@@ -347,6 +349,9 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	IsEvenPage	  = true;
 	InhSeekBar	  = 0;
 	LockTxtPrv	  = false;
+	PreviewOverride = PREVIEW_OVERRIDE_NONE;
+	PreviewOverrideOpenedPanel = false;
+	CalendarPreviewDate = 0.0;
 	FinfSkipped   = false;
 	InhGrepFilter = false;
 
@@ -8772,6 +8777,14 @@ void __fastcall TNyanFiForm::SetScrSelLines(int tag)
 void __fastcall TNyanFiForm::SetFileInf()
 {
 	if (!Initialized || UnInitializing || ScrMode!=SCMD_FLIST || CurWorking) return;
+	if (IsPreviewOverrideActive()) {
+		PreviewOverride = PREVIEW_OVERRIDE_NONE;
+		if (PreviewOverrideOpenedPanel) {
+			PreviewPanel->Visible = false;
+			PreviewOverrideOpenedPanel = false;
+			SetSubLayout();
+		}
+	}
 
 	//ディレクトリ比較結果リストのカーソル位置同期
 	if (IsDiffList()) {
@@ -11423,6 +11436,34 @@ void __fastcall TNyanFiForm::SetPrvImgCursor(bool sw)
 	TPoint p = Mouse->CursorPos;
 	Mouse->CursorPos = Point(p.x+1, p.y+1);
 	Mouse->CursorPos = p;
+}
+//---------------------------------------------------------------------------
+//月相・カレンダー用の一時プレビュー表示を開始
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::BeginPreviewOverride(int kind)
+{
+	if (!IsPreviewOverrideActive()) PreviewOverrideOpenedPanel = !PreviewPanel->Visible;
+	if (PreviewOverrideOpenedPanel) {
+		PreviewPanel->Visible = true;
+		SetSubLayout();
+	}
+	PreviewOverride = kind;
+	PreviewSttLabel->Visible = false;
+	TxtPrvListPanel->Visible = false;
+	TxtTailListPanel->Visible = false;
+	TxtPrvSplitter->Visible = false;
+	PreviewImage->Enabled = false;
+	PreviewImage->Transparent = false;
+	PreviewImage->Align = alClient;
+	PreviewImage->Picture->Bitmap->SetSize(PreviewImage->ClientWidth, PreviewImage->ClientHeight);
+}
+//---------------------------------------------------------------------------
+TColor __fastcall TNyanFiForm::GetPreviewOverrideTextColor() const
+{
+	const COLORREF background = ColorToRGB(col_bgImage);
+	const int brightness = (GetRValue(background) * 299 + GetGValue(background) * 587
+		+ GetBValue(background) * 114) / 1000;
+	return brightness<128 ? static_cast<TColor>(RGB(240, 240, 240)) : clWindowText;
 }
 //---------------------------------------------------------------------------
 //ファイル情報を表示
@@ -28541,6 +28582,48 @@ void __fastcall TNyanFiForm::ShowPreviewActionUpdate(TObject *Sender)
 {
 	((TAction*)Sender)->Visible = ScrMode==SCMD_FLIST;
 	((TAction*)Sender)->Checked = ShowImgPreview;
+}
+//---------------------------------------------------------------------------
+//現在の月齢・月相をプレビューに一時表示
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::MoonPreviewActionExecute(TObject *Sender)
+{
+	MoonPreviewInfo info;
+	if (!GetMoonPreviewInfo(Now(), info)) {
+		SetActionAbort(L"月齢を計算できませんでした。");
+		return;
+	}
+	BeginPreviewOverride(PREVIEW_OVERRIDE_MOON);
+	TCanvas *canvas = PreviewImage->Picture->Bitmap->Canvas;
+	DrawMoonPreview(canvas, PreviewImage->ClientRect, info, col_bgImage, GetPreviewOverrideTextColor());
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::MoonPreviewActionUpdate(TObject *Sender)
+{
+	TAction *action = static_cast<TAction *>(Sender);
+	action->Visible = ScrMode==SCMD_FLIST;
+	action->Enabled = action->Visible;
+}
+//---------------------------------------------------------------------------
+//今日を基準にした月間カレンダーをプレビューに一時表示
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::CalendarPreviewActionExecute(TObject *Sender)
+{
+	TDateTime calendarDate = PreviewOverride==PREVIEW_OVERRIDE_CALENDAR ? CalendarPreviewDate : Now();
+	if (TestActionParam(L"NX")) calendarDate = IncMonth(calendarDate, 1);
+	else if (TestActionParam(L"PR")) calendarDate = IncMonth(calendarDate, -1);
+	else calendarDate = Now();
+	CalendarPreviewDate = calendarDate;
+	BeginPreviewOverride(PREVIEW_OVERRIDE_CALENDAR);
+	DrawCalendarPreview(PreviewImage->Picture->Bitmap->Canvas, PreviewImage->ClientRect,
+		calendarDate, col_bgImage, GetPreviewOverrideTextColor());
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::CalendarPreviewActionUpdate(TObject *Sender)
+{
+	TAction *action = static_cast<TAction *>(Sender);
+	action->Visible = ScrMode==SCMD_FLIST;
+	action->Enabled = action->Visible;
 }
 //---------------------------------------------------------------------------
 //ファイル情報を表示

@@ -53,6 +53,7 @@ void set_CmdList(
 		L"F:BorderRight=ファイルリストの境界を右に移動\n"
 		L"F:CalcDirSize=ディレクトリ容量を計算\n"
 		L"F:CalcDirSizeAll=全ディレクトリの容量を計算\n"
+		L"F:CalendarPreview=今日を基準にしたカレンダーをプレビューに表示\n"
 		L"F:ChangeDir=ディレクトリを変更\n"
 		L"F:ChangeDrive=ドライブの変更\n"
 		L"F:ChangeOppDir=反対側のディレクトリを変更\n"
@@ -249,6 +250,7 @@ void set_CmdList(
 		L"F:ShowHideAtr=隠しファイルを表示\n"
 		L"F:ShowIcon=アイコンの表示\n"
 		L"F:ShowLogWin=ログウィンドウーの表示\n"
+		L"F:MoonPreview=現在の月の形、月齢、輝面比をプレビューに表示\n"
 		L"F:ShowPreview=イメージプレビューの表示\n"
 		L"F:ShowProperty=ファイル情報の表示\n"
 		L"F:ShowSystemAtr=システムファイルを表示\n"
@@ -549,7 +551,7 @@ void get_PrmList(
 		cp->Enabled = false;
 
 		if (contained_wd_i(
-			L"AddTag|AppList|CalcDirSize|CalcDirSizeAll|Calculator|ChangeDir|ChangeOppDir|Clone|CloneToCurr|"
+			L"AddTag|AppList|CalcDirSize|CalcDirSizeAll|Calculator|CalendarPreview|ChangeDir|ChangeOppDir|Clone|CloneToCurr|"
 			L"ContextMenu|ConvertHtm2Txt|Copy|CopyTo|CountLines|CreateDir|CursorDown|CursorTop|CursorUp|DateSelect|"
 			L"DebugCmdFile|Delete|DistributionDlg|ExeCommands|ExeMenuFile|FileEdit|FileRun|Filter|FindDown|"
 			L"FindFileDirDlg|FindFileDlg|FindTag|FindUp|FTPChmod|FunctionList|GitDiff|GitViewer|Grep|Grep2|HelpCurWord|"
@@ -627,6 +629,9 @@ void get_PrmList(
 	}
 	else if (SameText(cmd, L"Calculator")) {
 		params = L"\nCB : クリップボードを介して計算\n";
+	}
+	else if (SameText(cmd, L"CalendarPreview")) {
+		params = L"\nNX : 翌月を表示\nPR : 前月を表示\n";
 	}
 	else if (SameText(cmd, L"ChangeCodePage")) {
 		params.sprintf(L"%s",

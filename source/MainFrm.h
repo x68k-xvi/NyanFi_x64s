@@ -107,6 +107,7 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *CalcDirSizeAction;
 	TAction *CalcDirSizeAllAction;
 	TAction *CalculatorAction;
+	TAction *CalendarPreviewAction;
 	TAction *CancelAllTaskAction;
 	TAction *ChangeDirAction;
 	TAction *ChangeDriveAction;
@@ -339,6 +340,7 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *MaskSelectAction;
 	TAction *MatchSelectAction;
 	TAction *MenuBarAction;
+	TAction *MoonPreviewAction;
 	TAction *MonitorOffAction;
 	TAction *MoveAction;
 	TAction *MoveTabAction;
@@ -1456,6 +1458,10 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall MatchSelectActionExecute(TObject *Sender);
 	void __fastcall MenuBarActionExecute(TObject *Sender);
 	void __fastcall MenuBarActionUpdate(TObject *Sender);
+	void __fastcall MoonPreviewActionExecute(TObject *Sender);
+	void __fastcall MoonPreviewActionUpdate(TObject *Sender);
+	void __fastcall CalendarPreviewActionExecute(TObject *Sender);
+	void __fastcall CalendarPreviewActionUpdate(TObject *Sender);
 	void __fastcall MonitorOffActionExecute(TObject *Sender);
 	void __fastcall MuteVolumeActionExecute(TObject *Sender);
 	void __fastcall MuteVolumeActionUpdate(TObject *Sender);
@@ -2178,6 +2184,10 @@ private:	// ユーザー宣言
 	bool TxtPrvShowLineNo;				//テキストプレビューで行番号表示
 	bool TxtPrvKeepIndex;				//テキストプレビューでカーソル行を維持
 	bool LockTxtPrv;					//テキストプレビューをロック
+	enum { PREVIEW_OVERRIDE_NONE, PREVIEW_OVERRIDE_MOON, PREVIEW_OVERRIDE_CALENDAR };
+	int PreviewOverride;				//一時プレビュー表示の種類
+	bool PreviewOverrideOpenedPanel;	//一時表示のためにプレビューパネルを開いた
+	TDateTime CalendarPreviewDate;		//カレンダープレビューで現在表示している月
 
 	UnicodeString UnlockWord;			//LockKeyMouse の解除ワード
 	UnicodeString InputWord;
@@ -2675,6 +2685,7 @@ private:	// ユーザー宣言
 	int  __fastcall MakeMatchRepList();
 
 public:		// ユーザー宣言
+	bool __fastcall IsPreviewOverrideActive() const { return PreviewOverride!=PREVIEW_OVERRIDE_NONE; }
 	//CurPath プロパティ
 	UnicodeString FCurPath[MAX_FILELIST];
 	UnicodeString __fastcall GetCurPath(int Index) { return FCurPath[Index]; }
@@ -2772,6 +2783,8 @@ public:		// ユーザー宣言
 	bool __fastcall PopSelLibrary(UnicodeString prm, int tag = CurListTag, TControl *cp = nullptr);
 
 	void __fastcall SetPrvImgCursor(bool sw);
+	void __fastcall BeginPreviewOverride(int kind);
+	TColor __fastcall GetPreviewOverrideTextColor() const;
 
 	BEGIN_MESSAGE_MAP
 	VCL_MESSAGE_HANDLER(WM_FORM_SHOWED, 	TMessage,			WmFormShowed)		//!< フォームが表示された

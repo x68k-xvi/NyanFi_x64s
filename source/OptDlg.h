@@ -186,6 +186,7 @@ __published:	// IDE で管理されるコンポーネント
 	TCheckBox *AltCheckBox;
 	TCheckBox *AniGifCheckBox;
 	TCheckBox *AnimateGifCheckBox;
+	TCheckBox *InvertDxfBackgroundCheckBox;
 	TCheckBox *AozoraCheckBox;
 	TCheckBox *AppAltCheckBox;
 	TCheckBox *AppCtrlCheckBox;

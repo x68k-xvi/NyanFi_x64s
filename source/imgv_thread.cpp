@@ -247,6 +247,7 @@ void __fastcall TImgViewThread::AddRequest(const _TCHAR *cmd, int prm)
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::ClearImage()
 {
+	if (NyanFiForm->IsPreviewOverrideActive() && !NyanFiForm->ImgViewPanel->Visible) return;
 	TImage *v_img = nullptr;
 
 	//イメージビューア
@@ -283,6 +284,7 @@ void __fastcall TImgViewThread::ClearImage()
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawImage()
 {
+	if (NyanFiForm->IsPreviewOverrideActive() && !NyanFiForm->ImgViewPanel->Visible) return;
 	if (ImgIsWmf && MetaBuff->Empty) return;
 	if (!ImgIsWmf && ImgBuff->Empty) return;
 
@@ -443,6 +445,7 @@ void __fastcall TImgViewThread::DrawImage()
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawViewBuff()
 {
+	if (NyanFiForm->IsPreviewOverrideActive()) return;
 	if (NyanFiForm->PreviewPanel->Visible) {
 		NyanFiForm->PreviewSttLabel->Visible = false;
 		NyanFiForm->PreviewSttLabel->Caption = EmptyStr;
@@ -466,6 +469,7 @@ void __fastcall TImgViewThread::DrawViewBuff()
 //---------------------------------------------------------------------------
 void __fastcall TImgViewThread::DrawMessage()
 {
+	if (NyanFiForm->IsPreviewOverrideActive() && !NyanFiForm->ImgViewPanel->Visible) return;
 	if (MsgStr.IsEmpty()) {
 		if (NyanFiForm->ImgViewPanel->Visible) {
 			if (ShowSttBar)
@@ -739,7 +743,7 @@ void __fastcall TImgViewThread::Execute()
 					MsgIsErr = false;
 					Synchronize(&DrawMessage);
 
-					//動画
+					//動画 (Windows Shell サムネイル)
 					if (ReqVideo || test_FileExt(fext, FEXT_VIDEO)) {
 						ReqVideo = false;
 						if (!usr_SH->get_Thumbnail(Img_f_name, ImgBuff, 2048)) TextAbort(L"サムネイルが取得できません");
@@ -809,7 +813,7 @@ void __fastcall TImgViewThread::Execute()
 						Rotation = 0;
 					}
 					//画像
-					else if (test_FileExt(fext, FEXT_META + get_img_fext())
+					else if (test_FileExt(fext, FEXT_META FEXT_DXF + get_img_fext())
 						|| (EndsText(FAVICON_ADS, Img_f_name) && test_Png(Img_f_name)))
 					{
 						int res = load_ImageFile(Img_f_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
