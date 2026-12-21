@@ -27041,6 +27041,8 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			if (!cfp || cfp->is_dummy) Abort();
 			UnicodeString new_name = cfp->n_name;
 			if (!input_query_ex(USTR_Rename, L"名前", &new_name)) SkipAbort();
+			if (Trim(new_name).IsEmpty()) UserAbort(USTR_IllegalParam);
+			if (SameStr(new_name, cfp->n_name)) SkipAbort();
 			if (!CurStt->arc_SubPath.IsEmpty())
 				new_name = IncludeTrailingPathDelimiter(CurStt->arc_SubPath) + new_name;
 			StartLog(L"改名開始  " + CurStt->arc_Name);
@@ -27072,6 +27074,8 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			file_rec *cfp = GetCurFrecPtr();  if (!cfp) Abort();
 			UnicodeString new_snam = cfp->n_name;
 			if (!input_query_ex(L"代替データストリーム名の変更", L"名前", &new_snam)) SkipAbort();
+			if (Trim(new_snam).IsEmpty()) UserAbort(USTR_IllegalParam);
+			if (SameStr(new_snam, cfp->n_name)) SkipAbort();
 			StartLog(L"改名開始  " + CurStt->ads_Name + L":");
 			UnicodeString msg = make_RenameLog(cfp->f_name, new_snam);
 			if (rename_ADS(cfp->f_name, L":" + new_snam)) {
@@ -27103,6 +27107,8 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			UnicodeString old_name = cfp->n_name;
 			UnicodeString new_name = old_name;
 			if (!input_query_ex(USTR_Rename, L"名前", &new_name)) SkipAbort();
+			if (Trim(new_name).IsEmpty()) UserAbort(USTR_IllegalParam);
+			if (SameStr(new_name, old_name)) SkipAbort();
 			StartLog(L"改名開始  " + CurFTPPath);
 			UnicodeString msg = make_RenameLog(yen_to_slash(cfp->f_name), new_name);
 			CurWorking = true;
