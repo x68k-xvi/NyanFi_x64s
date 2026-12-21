@@ -22447,9 +22447,12 @@ void __fastcall TNyanFiForm::InputPathMaskActionExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::InsSeparatorActionExecute(TObject *Sender)
 {
+	if (!CurStt || !WorkList || CurListTag<0 || CurListTag>=MAX_FILELIST || !FileListBox[CurListTag]
+		|| !CurStt->is_Work) { SetActionAbort(USTR_CantOperate); return; }	//ワークリスト以外では何もしない
 	if (WorkListFiltered) { SetActionAbort(USTR_WorkFiltered); return; }
 
 	file_rec *fp = cre_new_file_rec(L"-", CurListTag);
+	if (!fp) { SetActionAbort(USTR_CantOperate); return; }
 	int idx = FileListBox[CurListTag]->ItemIndex;
 	if (idx>=0 && idx<WorkList->Count-1)
 		WorkList->InsertObject(idx + 1, EmptyStr, (TObject*)fp);
