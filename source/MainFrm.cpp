@@ -8301,13 +8301,13 @@ void __fastcall TNyanFiForm::SetDirRelation()
 		}
 		else if (StartsText(path1, path0)) {	//左の方が階層が下
 			int cnt = count_PathDlmtr(get_tkn_r(path0, path1));
-			rel_str.sprintf(L"%s", (cnt>1)? L"≪L" : L"＜");
-			msg.cat_sprintf(L"%u階層%s\n", cnt, (CurListTag==0)? L"下L" : L"上");
+			rel_str.sprintf(L"%s", (cnt>1)? L"≪" : L"＜");
+			msg.cat_sprintf(L"%u階層%s\n", cnt, (CurListTag==0)? L"下" : L"上");
 		}
 		else if (StartsText(path0, path1)) {	//左の方が階層が上
 			int cnt = count_PathDlmtr(get_tkn_r(path1, path0));
-			rel_str.sprintf(L"%s", (cnt>1)? L"≫L" : L"＞");
-			msg.cat_sprintf(L"%u階層%s\n", cnt, (CurListTag==0)? L"上L" : L"下");
+			rel_str.sprintf(L"%s", (cnt>1)? L"≫" : L"＞");
+			msg.cat_sprintf(L"%u階層%s\n", cnt, (CurListTag==0)? L"上" : L"下");
 		}
 		else if (SameText(b_path0, b_path1)) {
 			rel_str = L"≒";
@@ -8785,7 +8785,7 @@ UnicodeString __fastcall TNyanFiForm::GetDriveInfo(
 	UnicodeString msk_str;
 	if (sm_lst && sm_lst->Count>0) msk_str += L"SelMask";
 	if (!mask_nam.IsEmpty())
-		msk_str.cat_sprintf(L"%s%s", (msk_str.IsEmpty()? L"Mask:L" : L": "), mask_nam.c_str());
+		msk_str.cat_sprintf(L"%s%s", (msk_str.IsEmpty()? L"Mask:" : L": "), mask_nam.c_str());
 
 	stt_str = msk_str + L"\t" + stt_str;
 
@@ -17679,7 +17679,7 @@ void __fastcall TNyanFiForm::CountLinesActionExecute(TObject *Sender)
 		}
 		//ヘッダ
 		r_lst->Insert(0, hr_str);
-		r_lst->Insert(0, msg.sprintf(L"ファイル名%*s     行数      有効  コメント      空白L", f_wd - 9, L" "));
+		r_lst->Insert(0, msg.sprintf(L"ファイル名%*s     行数      有効  コメント      空白", f_wd - 9, L" "));
 		r_lst->Insert(0, CurPath[CurListTag]);
 		//ログ出力
 		AddLogStrings(r_lst.get());
@@ -23360,7 +23360,7 @@ void __fastcall TNyanFiForm::ListDurationActionExecute(TObject *Sender)
 		r_lst->Add(msg);
 		//ヘッダ
 		r_lst->Insert(0, hr_str);
-		msg.sprintf(L"ファイル名%*s長さL", f_wd - 9, L" ");
+		msg.sprintf(L"ファイル名%*s長さ", f_wd - 9, L" ");
 		if (inc_dir) msg += L"        ファイル数";
 		r_lst->Insert(0, msg);
 		r_lst->Insert(0, CurPath[CurListTag]);
@@ -23514,7 +23514,7 @@ void __fastcall TNyanFiForm::ListNyanFiActionExecute(TObject *Sender)
 
 	TRect w_rc = get_window_rect(Handle);
 	add_PropLine(L"画面サイズ", get_wd_x_hi_str(w_rc.Width(), w_rc.Height()), i_lst);
-	add_PropLine(L"スケーリングL", UnicodeString().sprintf(L"%u%%", SCALED_THIS(100)), i_lst);
+	add_PropLine(L"スケーリング", UnicodeString().sprintf(L"%u%%", SCALED_THIS(100)), i_lst);
 	if (Screen->MonitorCount>1) {
 		add_PropLine(L"モニタ番号",	this->Monitor->MonitorNum + 1, i_lst);
 		add_PropLine(L"モニタ数",	Screen->MonitorCount, i_lst);
@@ -24016,7 +24016,7 @@ void __fastcall TNyanFiForm::LoadFindSetActionExecute(TObject *Sender)
 			}
 		}
 		else {
-			UserModule->PrepareOpenDlg(L"検索設定を読み込むL", F_FILTER_INI, L"*.ini", FindSetPath);
+			UserModule->PrepareOpenDlg(L"検索設定を読み込む", F_FILTER_INI, L"*.ini", FindSetPath);
 			fnam = UserModule->OpenDlgExecute();
 			FindSetPath = ExtractFilePath(fnam);
 		}
@@ -24052,7 +24052,7 @@ void __fastcall TNyanFiForm::LoadResultListActionExecute(TObject *Sender)
 			fnam = to_absolute_name(ActionParam);
 		}
 		else {
-			UserModule->PrepareOpenDlg(L"結果リストを読み込むL", F_FILTER_TXT, L"*.txt", ResultListPath);
+			UserModule->PrepareOpenDlg(L"結果リストを読み込む", F_FILTER_TXT, L"*.txt", ResultListPath);
 			fnam = UserModule->OpenDlgExecute();
 		}
 		if (fnam.IsEmpty()) SkipAbort();
@@ -24184,7 +24184,7 @@ void __fastcall TNyanFiForm::LoadTabGroupActionExecute(TObject *Sender)
 			}
 		}
 		else {
-			UserModule->PrepareOpenDlg(L"タブグループを読み込むL", F_FILTER_INI, L"*.INI");
+			UserModule->PrepareOpenDlg(L"タブグループを読み込む", F_FILTER_INI, L"*.INI");
 			fnam = UserModule->OpenDlgExecute();
 		}
 
@@ -24257,7 +24257,7 @@ void __fastcall TNyanFiForm::LoadWorkListActionExecute(TObject *Sender)
 		}
 		//通常動作
 		else {
-			UserModule->PrepareOpenDlg(L"ワークリストを読み込むL", F_FILTER_NWL, L"*.nwl", WorkListPath);
+			UserModule->PrepareOpenDlg(L"ワークリストを読み込む", F_FILTER_NWL, L"*.nwl", WorkListPath);
 			wnam = UserModule->OpenDlgExecute();
 			if (wnam.IsEmpty()) SkipAbort();
 			if (!SetWorkList(wnam)) UserAbort(USTR_WlistCantOpen);
@@ -24857,7 +24857,7 @@ bool __fastcall TNyanFiForm::NameToUpLowCore(bool upper)
 {
 	if (!CurStt || CurListTag<0 || CurListTag>=MAX_FILELIST || !FileListBox[CurListTag]) return false;
 	UnicodeString msg, prestr;
-	prestr.sprintf(L"%s", upper? L"大文字化L" : L"小文字化");
+	prestr.sprintf(L"%s", upper? L"大文字化" : L"小文字化");
 	StartLog(msg.sprintf(L"%s開始  %s", prestr.c_str(), GetSrcPathStr().c_str()));
 
 	CurWorking = true;
@@ -26142,7 +26142,7 @@ void __fastcall TNyanFiForm::PackActionExecute(TObject *Sender)
 					if (file_exists(arc_file)) {
 						if (sure_same) {
 							tmp.sprintf(L"同名アーカイブ[%s]があります。\r\n", ExtractFileName(arc_file).c_str());
-							tmp.cat_sprintf(L"%sしますか?L", (same_mode==0)? L"既存内容に追加L" : L"削除して新規作成");
+							tmp.cat_sprintf(L"%sしますか?", (same_mode==0)? L"既存内容に追加" : L"削除して新規作成");
 							if (msgbox_Y_N_C(tmp)!=mrYes) {
 								msg[1] = L'C';
 								delete_FileIf(res_file);
@@ -26201,7 +26201,7 @@ void __fastcall TNyanFiForm::PackActionExecute(TObject *Sender)
 				if (file_exists(arc_file)) {
 					if (sure_same) {
 						tmp.sprintf(L"同名アーカイブ[%s]があります。\r\n", ExtractFileName(arc_file).c_str());
-						tmp.cat_sprintf(L"%sしますか?L", (same_mode==0)? L"既存内容に追加L" : L"削除して新規作成");
+						tmp.cat_sprintf(L"%sしますか?", (same_mode==0)? L"既存内容に追加" : L"削除して新規作成");
 						if (msgbox_Y_N_C(tmp)!=mrYes) {
 							msg[1] = L'C';
 							delete_FileIf(res_file);
@@ -41423,7 +41423,7 @@ void __fastcall TNyanFiForm::FlScrPanelMouseUp(TObject *Sender, TMouseButton But
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::DefHighlightActionExecute(TObject *Sender)
 {
-	UnicodeString fext = inputbox_ex(L"デフォルトの構文強調表示定義をコピーL", L"拡張子(単独指定)", EmptyStr);
+	UnicodeString fext = inputbox_ex(L"デフォルトの構文強調表示定義をコピー", L"拡張子(単独指定)", EmptyStr);
 	if (!fext.IsEmpty()) {
 		auto rbuf = std::make_unique<TStringList>();
 		if (GetDefaultHighlight(fext, rbuf.get(), HeadlineList)) {
