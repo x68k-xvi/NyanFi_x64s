@@ -3940,8 +3940,8 @@ object OptionDlg: TOptionDlg
         TabOrder = 18
       end
       object InvertDxfBackgroundCheckBox: TCheckBox
-        Left = 223
-        Top = 277
+        Left = 12
+        Top = 297
         Width = 228
         Height = 17
         Caption = 'DXF '#32972#26223#12434#21453#36578#12377#12427
