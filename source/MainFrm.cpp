@@ -27747,10 +27747,6 @@ void __fastcall TNyanFiForm::SelByListActionExecute(TObject *Sender)
 				//パス無し
 				else {
 					bool is_ptn = !is_reg && (fnam.Pos(L'*') || fnam.Pos(L'?'));
-					if (is_reg) {
-						fnam = exclude_top_end(fnam);
-						if (!chk_RegExPtn(fnam)) UserAbort(USTR_IllegalRegEx);
-					}
 					TRegExOptions opt; opt << roIgnoreCase;
 					for (int k=0; k<lst->Count; k++) {
 						file_rec *fp = (file_rec*)lst->Objects[k];
@@ -28276,10 +28272,14 @@ void __fastcall TNyanFiForm::SetAliasActionExecute(TObject *Sender)
 	file_rec *cfp = GetCurFrecPtr();
 	if (cfp && !cfp->is_dummy) {
 		UnicodeString anam = def_if_empty(cfp->alias, cfp->b_name);
-		if (input_query_ex((cfp->n_name + L" のエイリアスを設定").c_str(), L"名前", &anam)) cfp->alias = anam;
-		RepaintList(CurListTag);
-		rqWorkListDirInf = !WorkListChanged;
-		WorkListChanged  = true;
+		if (input_query_ex((cfp->n_name + L" のエイリアスを設定").c_str(), L"名前", &anam)) {
+			cfp->alias = anam;
+			RepaintList(CurListTag);
+			if (CurStt->is_Work) {
+				rqWorkListDirInf = !WorkListChanged;
+				WorkListChanged  = true;
+			}
+		}
 	}
 	else SetActionAbort();
 }
@@ -29199,7 +29199,6 @@ void __fastcall TNyanFiForm::SortDlgActionExecute(TObject *Sender)
 				FlOdrSmall[OppListTag]	 = !FlOdrSmall[OppListTag];
 				FlOdrDscAttr[OppListTag] = !FlOdrDscAttr[OppListTag];
 				FlOdrDscName[OppListTag] = !FlOdrDscName[OppListTag];
-				FlOdrDscPath[OppListTag] = !FlOdrDscPath[OppListTag];
 				if (OppStt->is_Find && FindPathColumn) FlOdrDscPath[OppListTag] = !FlOdrDscPath[OppListTag];
 				chg_opp = true;
 			}
@@ -29483,6 +29482,12 @@ void __fastcall TNyanFiForm::SwapLRActionExecute(TObject *Sender)
 
 	std::swap(ListStt[0],  ListStt[1]);
 	std::swap(SortMode[0], SortMode[1]);
+	std::swap(DirSortMode[0],	 DirSortMode[1]);
+	std::swap(FlOdrDscName[0],	 FlOdrDscName[1]);
+	std::swap(FlOdrSmall[0],	 FlOdrSmall[1]);
+	std::swap(FlOdrOld[0],		 FlOdrOld[1]);
+	std::swap(FlOdrDscAttr[0],	 FlOdrDscAttr[1]);
+	std::swap(FlOdrDscPath[0],	 FlOdrDscPath[1]);
 	std::swap(PathMask[0], PathMask[1]);
 
 	SetFlItemWidth(GetFileList(0), 0);
@@ -29559,8 +29564,8 @@ void __fastcall TNyanFiForm::SwapNameActionExecute(TObject *Sender)
 				itm_name[i] = org_name[i] = fp->f_name;
 				fext[i] = fp->f_ext;
 			}
-			new_name[0] = ChangeFileExt(org_name[1], fext[0]);
-			new_name[1] = ChangeFileExt(org_name[0], fext[1]);
+			new_name[0] = ExtractFilePath(org_name[0]) + ChangeFileExt(ExtractFileName(org_name[1]), fext[0]);
+			new_name[1] = ExtractFilePath(org_name[1]) + ChangeFileExt(ExtractFileName(org_name[0]), fext[1]);
 		}
 
 		StartLog(L"改名開始  " + GetSrcPathStr());
@@ -37225,11 +37230,14 @@ void __fastcall TNyanFiForm::SetWidthActionExecute(TObject *Sender)
 	if (ActionParam.IsEmpty()) {
 		UnicodeString tmp;
 		tmp.sprintf(L"～%u (0でウィンドウ幅)", TxtViewer->MaxFoldWd);
-		wd = inputbox_ex(L"折り返し幅を設定", tmp.c_str(), (ViewFoldFitWin? 0 : ViewFoldWidth), true).ToIntDef(0);
+		UnicodeString inp_buf = IntToStr(ViewFoldFitWin? 0 : ViewFoldWidth);
+		if (!input_query_ex(L"折り返し幅を設定", tmp.c_str(), &inp_buf, 0, true)) { SetActionAbort(L"SKIP"); return; }
+		wd = inp_buf.ToIntDef(0);
 	}
 	else {
 		wd = ActionParam.ToIntDef(0);
 	}
+	if (wd<0) { SetActionAbort(USTR_IllegalParam); return; }
 
 	if (wd==0) {
 		ViewFoldFitWin = true;

@@ -5176,7 +5176,10 @@ bool __fastcall TTxtViewer::ExeCommand(const _TCHAR *t_cmd, UnicodeString prm)
 	//配色の設定
 	else if (SameText(cmd, L"SetColor")) {
 		if (!prm.IsEmpty()) {
-			SetColor(prm);
+			if (!SameText(prm, L"RS") && !file_exists(to_absolute_name(prm)))
+				GlobalErrMsg = LoadUsrMsg(USTR_NotFound, L"配色ファイル");
+			else
+				SetColor(prm);
 		}
 		else {
 			if (!ColorDlg) ColorDlg = new TColorDlg(Application->MainForm);	//初回に動的作成
