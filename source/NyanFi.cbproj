@@ -7,8 +7,8 @@
         <MainSource>NyanFi.cpp</MainSource>
         <Base>True</Base>
         <Config Condition="'$(Config)'==''">Release</Config>
-        <Platform Condition="'$(Platform)'==''">Win64</Platform>
-        <TargetedPlatforms>2</TargetedPlatforms>
+        <Platform Condition="'$(Platform)'==''">Win64x</Platform>
+        <TargetedPlatforms>1048578</TargetedPlatforms>
         <ProjectName Condition="'$(ProjectName)'==''">NyanFi</ProjectName>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
@@ -96,11 +96,11 @@
         <SanitizedProjectName>NyanFi</SanitizedProjectName>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_Locale>1041</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=2画面ファイラー NyanFi (x64 VCL Style);FileVersion=16.4.1.1;InternalName=NyanFi;LegalCopyright=2026 by Nekomimi;LegalTrademarks=;OriginalFilename=NyanFi.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=NyanFi;ProductVersion=16.4.1.1;Comments=Susie(SPH) 対応版</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=2画面ファイラー NyanFi (x64 VCL Style);FileVersion=16.4.2.1;InternalName=NyanFi;LegalCopyright=2026 by Nekomimi;LegalTrademarks=;OriginalFilename=NyanFi.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=NyanFi;ProductVersion=16.4.2.1;Comments=Susie(SPH) 対応版</VerInfo_Keys>
         <VerInfo_MajorVer>16</VerInfo_MajorVer>
         <Custom_Styles>Amakrits|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Amakrits.vsf;&quot;Amethyst Kamri|VCLSTYLE|$(BDSCOMMONDIR)\Styles\AmethystKamri.vsf&quot;;&quot;Aqua Graphite|VCLSTYLE|$(BDSCOMMONDIR)\Styles\AquaGraphite.vsf&quot;;&quot;Aqua Light Slate|VCLSTYLE|$(BDSCOMMONDIR)\Styles\AquaLightSlate.vsf&quot;;Auric|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Auric.vsf;Calypso|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Calypso.vsf;&quot;Calypso LE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CalypsoLE.vsf&quot;;&quot;Calypso SE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CalypsoSE.vsf&quot;;&quot;Calypso SLE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CalypsoSLE.vsf&quot;;Carbon|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Carbon.vsf;&quot;Charcoal Dark Slate|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CharcoalDarkSlate.vsf&quot;;&quot;Cobalt XEMedia|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CobaltXEMedia.vsf&quot;;Copper|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Copper.vsf;CopperDark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CopperDark.vsf;Coral|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Coral.vsf;&quot;Cyan Dusk|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CyanDusk.vsf&quot;;&quot;Cyan Night|VCLSTYLE|$(BDSCOMMONDIR)\Styles\CyanNight.vsf&quot;;Diamond|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Diamond.vsf;Emerald|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Emerald.vsf;&quot;Emerald Light Slate|VCLSTYLE|$(BDSCOMMONDIR)\Styles\EmeraldLightSlate.vsf&quot;;&quot;Flat UI Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\FlatUILight.vsf&quot;;Glossy|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Glossy.vsf;Glow|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Glow.vsf;&quot;Golden Graphite|VCLSTYLE|$(BDSCOMMONDIR)\Styles\GoldenGraphite.vsf&quot;;&quot;Iceberg Classico|VCLSTYLE|$(BDSCOMMONDIR)\Styles\IcebergClassico.vsf&quot;;Jet|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Jet.vsf;&quot;Lavender Classico|VCLSTYLE|$(BDSCOMMONDIR)\Styles\LavenderClassico.vsf&quot;;Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Light.vsf;Luna|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Luna.vsf;&quot;Material Oxford Blue|VCLSTYLE|$(BDSCOMMONDIR)\Styles\MaterialOxfordBlue.vsf&quot;;&quot;Material Oxford Blue SE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\MaterialOxfordBlueSE.vsf&quot;;Obsidian|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Obsidian.vsf;&quot;Onyx Blue|VCLSTYLE|$(BDSCOMMONDIR)\Styles\OnyxBlue.vsf&quot;;&quot;Puerto Rico|VCLSTYLE|$(BDSCOMMONDIR)\Styles\PuertoRico.vsf&quot;;Radiant|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Radiant.vsf;&quot;Ruby Graphite|VCLSTYLE|$(BDSCOMMONDIR)\Styles\RubyGraphite.vsf&quot;;&quot;Sapphire Kamri|VCLSTYLE|$(BDSCOMMONDIR)\Styles\SapphireKamri.vsf&quot;;Silver|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Silver.vsf;Sky|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Sky.vsf;&quot;Slate Classico|VCLSTYLE|$(BDSCOMMONDIR)\Styles\SlateClassico.vsf&quot;;&quot;Smokey Quartz Kamri|VCLSTYLE|$(BDSCOMMONDIR)\Styles\SmokeyQuartzKamri.vsf&quot;;Stellar|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Stellar.vsf;&quot;Stellar Dark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\StellarDark.vsf&quot;;Sterling|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Sterling.vsf;&quot;Tablet Dark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\TabletDark.vsf&quot;;&quot;Tablet Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\TabletLight.vsf&quot;;&quot;Turquoise Gray|VCLSTYLE|$(BDSCOMMONDIR)\Styles\TurquoiseGray.vsf&quot;;Vapor|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Vapor.vsf;&quot;Wedgewood Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\WedgewoodLight.vsf&quot;;&quot;Windows Modern Dark SE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows_Modern_Dark_SE.vsf&quot;;Windows10|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10.vsf;&quot;Windows10 BlackPearl|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10BlackPearl.vsf&quot;;&quot;Windows10 Blue|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Blue.vsf&quot;;&quot;Windows10 Blue Whale|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10BlueWhale.vsf&quot;;&quot;Windows10 Blue Whale LE|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10BlueWhaleLE.vsf&quot;;&quot;Windows10 Clear Day|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10ClearDay.vsf&quot;;&quot;Windows10 Dark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Dark.vsf&quot;;&quot;Windows10 Green|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Green.vsf&quot;;&quot;Windows10 Malibu|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Malibu.vsf&quot;;&quot;Windows10 Purple|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Purple.vsf&quot;;&quot;Windows10 SlateGray|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10SlateGray.vsf&quot;;&quot;Windows11 MineShaft|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows11_MineShaft.vsf&quot;;&quot;Windows11 Modern Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows11_Modern_Light.vsf&quot;;&quot;Windows11 Polar Dark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows11_Polar_Dark.vsf&quot;;&quot;Windows11 Polar Light|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows11_Polar_Light.vsf&quot;;&quot;Windows11 White Smoke|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows11_WhiteSmoke.vsf&quot;</Custom_Styles>
         <VerInfo_MinorVer>4</VerInfo_MinorVer>
-        <VerInfo_Release>1</VerInfo_Release>
+        <VerInfo_Release>2</VerInfo_Release>
         <VerInfo_Build>1</VerInfo_Build>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
@@ -126,12 +126,11 @@
     <PropertyGroup Condition="'$(Base_Win64x)'!=''">
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
         <BT_BuildType>Debug</BT_BuildType>
-        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
-        <VerInfo_Locale>1033</VerInfo_Locale>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
         <BCC_PCHName_Clang>NyanFiPCH1.h</BCC_PCHName_Clang>
         <BCC_EnableBatchCompilation>true</BCC_EnableBatchCompilation>
         <UsePackages>false</UsePackages>
+        <AppDPIAwarenessMode>none</AppDPIAwarenessMode>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <BCC_OptimizeForSpeed>false</BCC_OptimizeForSpeed>
@@ -186,6 +185,8 @@
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_2_Win64x)'!=''">
         <AppDPIAwarenessMode>PerMonitorV2</AppDPIAwarenessMode>
+        <LinkPackageStatics>rtl.lib;vcl.lib;vclimg.lib;vclx.lib;IndySystem.lib;IndyProtocols.lib;IndyCore.lib;xmlrtl.lib;vclwinx.lib;bindengine.lib</LinkPackageStatics>
+        <Icon_MainIcon>NyanFi_Icon.ico</Icon_MainIcon>
     </PropertyGroup>
     <ItemGroup>
         <CppCompile Include="About.cpp">
@@ -831,32 +832,34 @@
         <FormResources Include="SyncDlg.dfm"/>
         <FormResources Include="SrtModDlg.dfm"/>
         <FormResources Include="SubView.dfm"/>
-        <FormResources Include="MaskSelDlg.dfm"/>
-        <FormResources Include="MainFrm.dfm"/>
         <FormResources Include="MaskDlg.dfm"/>
+        <FormResources Include="MaskSelDlg.dfm"/>
         <FormResources Include="MemoFrm.dfm"/>
+        <FormResources Include="KeyDlg.dfm"/>
+        <FormResources Include="LoupeFrm.dfm"/>
+        <FormResources Include="MainFrm.dfm"/>
+        <FormResources Include="ModalScr.dfm"/>
         <FormResources Include="OptDlg.dfm"/>
         <FormResources Include="PackDlg.dfm"/>
-        <FormResources Include="ModalScr.dfm"/>
         <FormResources Include="NewDlg.dfm"/>
         <FormResources Include="XmlView.dfm"/>
         <FormResources Include="UserMdl.dfm"/>
-        <FormResources Include="LoupeFrm.dfm"/>
+        <FormResources Include="JsonView.dfm"/>
+        <FormResources Include="DebugFrm.dfm"/>
         <FormResources Include="DiffDlg.dfm"/>
         <FormResources Include="DirDlg.dfm"/>
-        <FormResources Include="DistrDlg.dfm"/>
-        <FormResources Include="DebugFrm.dfm"/>
+        <FormResources Include="CvImgDlg.dfm"/>
+        <FormResources Include="CreDirsDlg.dfm"/>
         <FormResources Include="CsvRecFrm.dfm"/>
         <FormResources Include="CvEncDlg.dfm"/>
-        <FormResources Include="CvImgDlg.dfm"/>
-        <FormResources Include="DotDlg.dfm"/>
+        <FormResources Include="DistrDlg.dfm"/>
+        <FormResources Include="EditHistDlg.dfm"/>
         <FormResources Include="EditItem.dfm"/>
         <FormResources Include="ExeDlg.dfm"/>
-        <FormResources Include="ExpCsv.dfm"/>
-        <FormResources Include="EditHistDlg.dfm"/>
+        <FormResources Include="DuplDlg.dfm"/>
+        <FormResources Include="DotDlg.dfm"/>
         <FormResources Include="DriveDlg.dfm"/>
         <FormResources Include="DrvGraph.dfm"/>
-        <FormResources Include="DuplDlg.dfm"/>
         <FormResources Include="BitmapFrm.dfm"/>
         <FormResources Include="BtnDlg.dfm"/>
         <FormResources Include="CalcDlg.dfm"/>
@@ -864,37 +867,35 @@
         <FormResources Include="About.dfm"/>
         <FormResources Include="AppDlg.dfm"/>
         <FormResources Include="AskRep.dfm"/>
+        <FormResources Include="ColDlg.dfm"/>
         <FormResources Include="ColPicker.dfm"/>
         <FormResources Include="CompDlg.dfm"/>
-        <FormResources Include="CreDirsDlg.dfm"/>
-        <FormResources Include="ColDlg.dfm"/>
+        <FormResources Include="CmdListDlg.dfm"/>
         <FormResources Include="ChInfFrm.dfm"/>
         <FormResources Include="ChmodDlg.dfm"/>
-        <FormResources Include="CmdListDlg.dfm"/>
-        <FormResources Include="ExTViewer.dfm"/>
+        <FormResources Include="ExpCsv.dfm"/>
         <FormResources Include="HistFrm.dfm"/>
-        <FormResources Include="GrepOptDlg.dfm"/>
         <FormResources Include="HistDlg.dfm"/>
-        <FormResources Include="JoinDlg.dfm"/>
-        <FormResources Include="JsonView.dfm"/>
-        <FormResources Include="KeyDlg.dfm"/>
-        <FormResources Include="InspectFrm.dfm"/>
-        <FormResources Include="InpCmds.dfm"/>
-        <FormResources Include="InpDir.dfm"/>
+        <FormResources Include="GraphFrm.dfm"/>
+        <FormResources Include="GrepOptDlg.dfm"/>
         <FormResources Include="InpExDlg.dfm"/>
+        <FormResources Include="InspectFrm.dfm"/>
+        <FormResources Include="JoinDlg.dfm"/>
+        <FormResources Include="InpDir.dfm"/>
+        <FormResources Include="InpCmds.dfm"/>
+        <FormResources Include="FindDlg.dfm"/>
         <FormResources Include="FindKey.dfm"/>
         <FormResources Include="FindTag.dfm"/>
-        <FormResources Include="FindTxtDlg.dfm"/>
-        <FormResources Include="FindDlg.dfm"/>
+        <FormResources Include="ExTViewer.dfm"/>
         <FormResources Include="FileExtDlg.dfm"/>
         <FormResources Include="FileInfDlg.dfm"/>
-        <FormResources Include="FtpDlg.dfm"/>
-        <FormResources Include="GitView.dfm"/>
-        <FormResources Include="GraphFrm.dfm"/>
+        <FormResources Include="FindTxtDlg.dfm"/>
         <FormResources Include="GitTag.dfm"/>
+        <FormResources Include="GitView.dfm"/>
+        <FormResources Include="GitGrep.dfm"/>
+        <FormResources Include="FtpDlg.dfm"/>
         <FormResources Include="FuncDlg.dfm"/>
         <FormResources Include="GenInfDlg.dfm"/>
-        <FormResources Include="GitGrep.dfm"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -2002,7 +2003,7 @@
             <Platforms>
                 <Platform value="Win32">False</Platform>
                 <Platform value="Win64">True</Platform>
-                <Platform value="Win64x">False</Platform>
+                <Platform value="Win64x">True</Platform>
             </Platforms>
         </BorlandProject>
         <ProjectFileVersion>12</ProjectFileVersion>

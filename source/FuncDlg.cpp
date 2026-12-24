@@ -235,7 +235,7 @@ void __fastcall TFuncListDlg::UpdateList(
 		int idx = 0;
 		if (LineNo!=-1) {
 			for (int i=0; i<lp->Count; i++) {
-				int lno = (int)lp->Items->Objects[i];
+				int lno = (int)(NativeInt)lp->Items->Objects[i];
 				if (LineNo < lno) break;
 				if (LineNo >= lno) idx = i;
 			}
@@ -259,7 +259,7 @@ void __fastcall TFuncListDlg::ToLine()
 	TListBox *lp = FuncListBox;
 	int idx = lp->ItemIndex;
 	if (idx>=0 && idx<lp->Count) {
-		LineNo = (int)lp->Items->Objects[idx];
+		LineNo = (int)(NativeInt)lp->Items->Objects[idx];
 		TxtViewer->ToLine(LineNo);
 	}
 }
@@ -278,7 +278,7 @@ void __fastcall TFuncListDlg::FuncListBoxDrawItem(TWinControl *Control, int Inde
 	cv->FillRect(rc);
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	int lno = (int)lp->Items->Objects[Index];
+	int lno = (int)(NativeInt)lp->Items->Objects[Index];
 
 	int xp = Rect.Left;
 	int yp = Rect.Top + get_TopMargin2(cv);
@@ -374,7 +374,7 @@ void __fastcall TFuncListDlg::FuncListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 		//マーク
 		else if (SameText(cmd_V, L"Mark")) {
 			if (ListMode!=2 && idx>=0 && idx<lp->Count) {
-				TxtViewer->MarkLine((int)lp->Items->Objects[idx]);
+				TxtViewer->MarkLine((int)(NativeInt)lp->Items->Objects[idx]);
 				lp->Repaint();
 			}
 		}

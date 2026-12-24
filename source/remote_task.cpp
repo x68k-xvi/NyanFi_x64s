@@ -17,6 +17,7 @@
 #include "Global.h"
 #include "task_thread.h"
 #include "remote_task.h"
+#include "scope_guard.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -89,7 +90,13 @@ bool verify_server_cert(TIdX509 *Certificate, int ADepth, const UnicodeString &h
 	PCCERT_CONTEXT cert = nullptr;
 	PCCERT_CHAIN_CONTEXT chain = nullptr;
 	bool accepted = false;
-	try {
+	{
+		SCOPE_EXIT(
+			if (chain) ::CertFreeCertificateChain(chain);
+			if (cert) ::CertFreeCertificateContext(cert);
+			if (ADepth==0 || !accepted) clear_cert_store(store);
+			if (!accepted && error.IsEmpty()) error = L"TLS証明書を検証できませんでした";
+		);
 		try {
 			if (!Certificate || !Certificate->Certificate || ADepth<0 || ADepth>16) return false;
 			if (!store) {
@@ -142,12 +149,6 @@ bool verify_server_cert(TIdX509 *Certificate, int ADepth, const UnicodeString &h
 		catch (...) {
 			return false;
 		}
-	}
-	__finally {
-		if (chain) ::CertFreeCertificateChain(chain);
-		if (cert) ::CertFreeCertificateContext(cert);
-		if (ADepth==0 || !accepted) clear_cert_store(store);
-		if (!accepted && error.IsEmpty()) error = L"TLS証明書を検証できませんでした";
 	}
 }
 
@@ -397,12 +398,10 @@ bool RemoteClient::Get(const UnicodeString &fnam, const UnicodeString &local_fna
 
 	try {
 		Transferring = true;
-		try {
+		{
+			SCOPE_EXIT( Transferring = false; );
 			Ftp->TransferType = text? ftASCII : ftBinary;
 			Ftp->Get(fnam, local_fnam, true);
-		}
-		__finally {
-			Transferring = false;
 		}
 	}
 	catch (...) {
@@ -425,12 +424,10 @@ bool RemoteClient::Put(const UnicodeString &local_fnam, const UnicodeString &fna
 
 	try {
 		Transferring = true;
-		try {
+		{
+			SCOPE_EXIT( Transferring = false; );
 			Ftp->TransferType = text? ftASCII : ftBinary;
 			Ftp->Put(local_fnam, fnam);
-		}
-		__finally {
-			Transferring = false;
 		}
 	}
 	catch (...) {
@@ -1618,15 +1615,13 @@ void __fastcall TTaskThread::RemotePut(const UnicodeString &local, const Unicode
 		}
 		TSearchRec sr;
 		if (FindFirst(cv_ex_filename(IncludeTrailingPathDelimiter(local) + L"*"), faAnyFile, sr)==0) {
-			try {
+			{
+				SCOPE_EXIT( FindClose(sr); );
 				do {
 					if (TaskCancel || Terminated || !Remote->Connected()) break;
 					if (sr.Name==L"." || sr.Name==L"..") continue;
 					RemotePut(IncludeTrailingPathDelimiter(local) + sr.Name, dst_path);
 				} while (FindNext(sr)==0);
-			}
-			__finally {
-				FindClose(sr);
 			}
 		}
 		return;

@@ -695,7 +695,7 @@ UnicodeString ldouble_to_str(
 
 	long double ip;
 	//整数
-	if (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<=_I64_MAX) {
+	if (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<-static_cast<long double>(_I64_MIN)) {
 		ret_str.sprintf(L"%lld", (__int64)ip);
 	}
 	//実数
@@ -1973,8 +1973,8 @@ UnicodeString to_HalfWidth(UnicodeString s)
 //---------------------------------------------------------------------------
 int is_RuledLine(UnicodeString s)
 {
-	return SameStr(s, StringOfChar(L'─', s.Length())) ? 1 :
-			(SameStr(s, StringOfChar(L'━', s.Length()))? 2 : 0);
+	return SameStr(s, StringOfChar(L'\u2500', s.Length())) ? 1 :
+			(SameStr(s, StringOfChar(L'\u2501', s.Length()))? 2 : 0);
 }
 
 //---------------------------------------------------------------------------

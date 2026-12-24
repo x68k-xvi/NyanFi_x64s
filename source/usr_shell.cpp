@@ -14,6 +14,22 @@
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 
+namespace {
+template<class TCleanup>
+class ShellCleanupGuard
+{
+private:
+	TCleanup &Cleanup;
+
+public:
+	explicit ShellCleanupGuard(TCleanup &cleanup) : Cleanup(cleanup) {}
+	~ShellCleanupGuard() noexcept(false) { Cleanup(); }
+
+	ShellCleanupGuard(const ShellCleanupGuard&) = delete;
+	ShellCleanupGuard& operator=(const ShellCleanupGuard&) = delete;
+};
+}
+
 //---------------------------------------------------------------------------
 //指定ウィンドウのテキストを取得
 //---------------------------------------------------------------------------
@@ -628,7 +644,12 @@ IDataObject* UserShell::GetFilePathDataObject(UnicodeString dnam, TStringList *f
 	ITEMIDLIST *dir_pidl = nullptr;
 	LPITEMIDLIST *p_pIDL = nullptr;
 	int pidl_count = flist->Count;
-	try {
+	{
+		auto filePathCleanup = [&]() {
+			free_PidlArray(p_pIDL, pidl_count);
+			::ILFree(dir_pidl);
+		};
+		ShellCleanupGuard<decltype(filePathCleanup)> filePathCleanupGuard(filePathCleanup);
 		try {
 			//デスクトップの IShellFolder インターフェイスを取得
 			TComInterface<IShellFolder> desktop;
@@ -659,10 +680,6 @@ IDataObject* UserShell::GetFilePathDataObject(UnicodeString dnam, TStringList *f
 				dataObject = NULL;
 			}
 		}
-	}
-	__finally {
-		free_PidlArray(p_pIDL, pidl_count);
-		::ILFree(dir_pidl);
 	}
 	return dataObject;
 }
@@ -729,7 +746,17 @@ UnicodeString UserShell::ShowContextMenu(
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
-	try {
+	{
+		auto contextMenuCleanup = [&]() {
+			SetExceptionMask(orgMask);
+			if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
+			if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
+			if (hMenu) ::DestroyMenu(hMenu);
+			for (int i=0; i<bmp_lst->Count; i++) ::DeleteObject((HBITMAP)bmp_lst->Items[i]);
+			free_PidlArray(p_pIDL, pidl_count);
+			::ILFree(dir_pidl);
+		};
+		ShellCleanupGuard<decltype(contextMenuCleanup)> contextMenuCleanupGuard(contextMenuCleanup);
 		try {
 			if (!flist || flist->Count==0) Abort();
 
@@ -912,15 +939,6 @@ UnicodeString UserShell::ShowContextMenu(
 			ret_str = L"ERROR";
 		}
 	}
-	__finally {
-		SetExceptionMask(orgMask);
-		if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
-		if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
-		if (hMenu) ::DestroyMenu(hMenu);
-		for (int i=0; i<bmp_lst->Count; i++) ::DeleteObject((HBITMAP)bmp_lst->Items[i]);
-		free_PidlArray(p_pIDL, pidl_count);
-		::ILFree(dir_pidl);
-	}
 	return ret_str;
 }
 
@@ -947,7 +965,15 @@ UnicodeString UserShell::DriveContextMenu(
 	ITEMIDLIST  *pidlEnum	  = nullptr;
 	HMENU hMenu = nullptr;
 
-	try {
+	{
+		auto driveMenuCleanup = [&]() {
+			if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
+			if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
+			if (hMenu) ::DestroyMenu(hMenu);
+			::ILFree(pidlComputer);
+			::ILFree(pidlEnum);
+		};
+		ShellCleanupGuard<decltype(driveMenuCleanup)> driveMenuCleanupGuard(driveMenuCleanup);
 		try {
 			//デスクトップの IShellFolder インターフェイスを取得
 			TComInterface<IShellFolder> desktop;
@@ -1043,13 +1069,6 @@ UnicodeString UserShell::DriveContextMenu(
 			ret_str = L"ERROR";
 		}
 	}
-	__finally {
-		if (ContextMenu2) { ContextMenu2->Release(); ContextMenu2 = NULL; }
-		if (ContextMenu3) { ContextMenu3->Release(); ContextMenu3 = NULL; }
-		if (hMenu) ::DestroyMenu(hMenu);
-		::ILFree(pidlComputer);
-		::ILFree(pidlEnum);
-	}
 
 	return ret_str;
 }
@@ -1065,7 +1084,13 @@ bool UserShell::InvokeMenuCmd(HWND hWnd, UnicodeString dnam, TStringList *flist,
 	int pidl_count = 0;
 	HMENU hMenu = nullptr;
 
-	try {
+	{
+		auto menuCommandCleanup = [&]() {
+			if (hMenu) ::DestroyMenu(hMenu);
+			free_PidlArray(p_pIDL, pidl_count);
+			::ILFree(dir_pidl);
+		};
+		ShellCleanupGuard<decltype(menuCommandCleanup)> menuCommandCleanupGuard(menuCommandCleanup);
 		try {
 			if (!flist || flist->Count==0 || !cmd) Abort();
 
@@ -1110,11 +1135,6 @@ bool UserShell::InvokeMenuCmd(HWND hWnd, UnicodeString dnam, TStringList *flist,
 		catch (...) {
 			;
 		}
-	}
-	__finally {
-		if (hMenu) ::DestroyMenu(hMenu);
-		free_PidlArray(p_pIDL, pidl_count);
-		::ILFree(dir_pidl);
 	}
 	return ok;
 }
@@ -1196,20 +1216,26 @@ static bool GetPackagedShortcutTarget(const UnicodeString &target,
 		LPWSTR executable = nullptr;
 		HRESULT hr = app->GetStringValue(L"Executable", &executable);
 		UnicodeString app_exe;
-		try {
+		{
+			auto executableCleanup = [&]() {
+				::CoTaskMemFree(executable);
+			};
+			ShellCleanupGuard<decltype(executableCleanup)> executableCleanupGuard(executableCleanup);
 			if (SUCCEEDED(hr) && executable) app_exe = executable;
 		}
-		__finally { ::CoTaskMemFree(executable); }
 		if (FAILED(hr)) return false;
 		if (!app_exe.IsEmpty() && SameText(full_target,
 			ExpandFileName(IncludeTrailingPathDelimiter(root) + app_exe))) {
 			matches++;
 			LPWSTR id = nullptr;
 			hr = app->GetAppUserModelId(&id);
-			try {
+			{
+				auto appIdCleanup = [&]() {
+					::CoTaskMemFree(id);
+				};
+				ShellCleanupGuard<decltype(appIdCleanup)> appIdCleanupGuard(appIdCleanup);
 				if (SUCCEEDED(hr) && id) aumid = id;
 			}
-			__finally { ::CoTaskMemFree(id); }
 			if (FAILED(hr)) return false;
 		}
 		if (FAILED(apps->MoveNext(&has_current))) return false;
@@ -1259,10 +1285,13 @@ bool UserShell::CreateShortCut(UnicodeString fnam, UnicodeString target, Unicode
 		else {
 			PIDLIST_ABSOLUTE pidl = nullptr;
 			HRESULT hr = ::SHParseDisplayName(shell_name.c_str(), nullptr, &pidl, 0, nullptr);
-			try {
+			{
+				auto shortcutPidlCleanup = [&]() {
+					::CoTaskMemFree(pidl);
+				};
+				ShellCleanupGuard<decltype(shortcutPidlCleanup)> shortcutPidlCleanupGuard(shortcutPidlCleanup);
 				if (SUCCEEDED(hr)) hr = psl->SetIDList(pidl);
 			}
-			__finally { ::CoTaskMemFree(pidl); }
 			if (FAILED(hr)) {
 				if (error) *error = L"現在のユーザーのAppsFolderでアプリのリンク先を設定できません。";
 				return false;
@@ -1298,7 +1327,13 @@ UnicodeString UserShell::get_PropInf(
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
-	try {
+	{
+		auto propertyCleanup = [&]() {
+			SetExceptionMask(orgMask);
+			::ILFree(dir_pidl);
+			::ILFree(object);
+		};
+		ShellCleanupGuard<decltype(propertyCleanup)> propertyCleanupGuard(propertyCleanup);
 		try {
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
@@ -1399,7 +1434,11 @@ UnicodeString UserShell::get_PropInf(
 					UnicodeString vstr, ustr;
 					VARIANT varValue;	VariantInit(&varValue);
 					SHCOLUMNID psid;
-					try {
+					{
+						auto variantCleanup = [&]() {
+							::VariantClear(&varValue);
+						};
+						ShellCleanupGuard<decltype(variantCleanup)> variantCleanupGuard(variantCleanup);
 						//ビットレート
 						psid.fmtid = Sysutils::StringToGUID(L"{64440490-4c8b-11d1-8b70-080036b11a03}");
 						psid.pid = 4;
@@ -1431,9 +1470,6 @@ UnicodeString UserShell::get_PropInf(
 						default: vstr.cat_sprintf(L" %uch", varValue.lVal);
 						}
 					}
-					__finally {
-						::VariantClear(&varValue);
-					}
 
 					if (!vstr.IsEmpty()) lst->Strings[idx] = make_PropLine(L"オーディオ", vstr);
 					else lst->Delete(idx);
@@ -1443,11 +1479,6 @@ UnicodeString UserShell::get_PropInf(
 		catch (...) {
 			typ_str = EmptyStr;
 		}
-	}
-	__finally {
-		SetExceptionMask(orgMask);
-		::ILFree(dir_pidl);
-		::ILFree(object);
 	}
 
 	return typ_str;
@@ -1466,7 +1497,13 @@ UnicodeString UserShell::get_PropStr(UnicodeString fnam, UnicodeString prp_nam)
 	TFPUExceptionMask orgMask = GetExceptionMask();
 	SetExceptionMask(FpuTmpMask);
 
-	try {
+	{
+		auto propertyStringCleanup = [&]() {
+			SetExceptionMask(orgMask);
+			::ILFree(dir_pidl);
+			::ILFree(object);
+		};
+		ShellCleanupGuard<decltype(propertyStringCleanup)> propertyStringCleanupGuard(propertyStringCleanup);
 		try {
 			TComInterface<IShellFolder> desktop;
 			if (FAILED(SHGetDesktopFolder(&desktop))) Abort();
@@ -1494,11 +1531,6 @@ UnicodeString UserShell::get_PropStr(UnicodeString fnam, UnicodeString prp_nam)
 		catch (...) {
 			ret_str = EmptyStr;
 		}
-	}
-	__finally {
-		SetExceptionMask(orgMask);
-		::ILFree(dir_pidl);
-		::ILFree(object);
 	}
 	return ret_str;
 }
@@ -1748,7 +1780,12 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 			PWSTR parsing_name = nullptr;
 			HRESULT parse_hr = ::SHParseDisplayName(L"shell:AppsFolder", nullptr,
 				&apps_folder, 0, nullptr);
-			try {
+			{
+				auto appLinkCleanup = [&]() {
+					::CoTaskMemFree(parsing_name);
+					::CoTaskMemFree(apps_folder);
+				};
+				ShellCleanupGuard<decltype(appLinkCleanup)> appLinkCleanupGuard(appLinkCleanup);
 				PCIDLIST_ABSOLUTE full_pidl = (PCIDLIST_ABSOLUTE)((BYTE*)msp->Memory + id_p);
 				if (SUCCEEDED(parse_hr) && ::ILIsParent(apps_folder, full_pidl, TRUE)) {
 					parse_hr = ::SHGetNameFromIDList(full_pidl, SIGDN_PARENTRELATIVEPARSING, &parsing_name);
@@ -1757,10 +1794,6 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 						is_app_link = true;
 					}
 				}
-			}
-			__finally {
-				::CoTaskMemFree(parsing_name);
-				::CoTaskMemFree(apps_folder);
 			}
 			for (int i=0; pnam.IsEmpty() && id_p<id_end; i++) {
 				int len = msRead_ushort(msp, id_p);
@@ -1778,12 +1811,13 @@ bool UserShell::get_LnkInf(UnicodeString fnam, TStringList *lst,
 					::CopyMemory(&guid, &bp[14], sizeof(guid));
 					RPC_WSTR ws = NULL;
 					if (::UuidToString(&guid, &ws)==RPC_S_OK) {
-						try {
+						{
+							auto rpcStringCleanup = [&]() {
+								::RpcStringFree(&ws);
+							};
+							ShellCleanupGuard<decltype(rpcStringCleanup)> rpcStringCleanupGuard(rpcStringCleanup);
 							pnam = (WCHAR*)ws;
 							if (!pnam.IsEmpty()) pnam = L"::{" + pnam.UpperCase() + L"}";
-						}
-						__finally {
-							::RpcStringFree(&ws);
 						}
 					}
 				}
@@ -2028,7 +2062,12 @@ HICON UserShell::get_Icon(
 	bool res = true;
 	ITEMIDLIST *dir_pidl = nullptr;
 	ITEMIDLIST *object	 = nullptr;
-	try {
+	{
+		auto iconCleanup = [&]() {
+			::ILFree(dir_pidl);
+			::ILFree(object);
+		};
+		ShellCleanupGuard<decltype(iconCleanup)> iconCleanupGuard(iconCleanup);
 		try {
 			//デスクトップの IShellFolder インターフェイスを取得
 			TComInterface<IShellFolder> desktop;
@@ -2071,10 +2110,6 @@ HICON UserShell::get_Icon(
 				res = (hIcon!=nullptr);
 			}
 		}
-	}
-	__finally {
-		::ILFree(dir_pidl);
-		::ILFree(object);
 	}
 	if (!res) return nullptr;
 
@@ -2150,7 +2185,13 @@ bool UserShell::get_Thumbnail(UnicodeString fnam, Graphics::TBitmap *o_bmp, int 
 	ITEMIDLIST *object	 = nullptr;
 	HBITMAP hBmp = nullptr;
 
-	try {
+	{
+		auto thumbnailCleanup = [&]() {
+			if (hBmp) ::DeleteObject(hBmp);
+			::ILFree(dir_pidl);
+			::ILFree(object);
+		};
+		ShellCleanupGuard<decltype(thumbnailCleanup)> thumbnailCleanupGuard(thumbnailCleanup);
 		try {
 			//デスクトップの IShellFolder インターフェイスを取得
 			TComInterface<IShellFolder> desktop;
@@ -2189,11 +2230,6 @@ bool UserShell::get_Thumbnail(UnicodeString fnam, Graphics::TBitmap *o_bmp, int 
 			res = false;
 		}
 	}
-	__finally {
-		if (hBmp) ::DeleteObject(hBmp);
-		::ILFree(dir_pidl);
-		::ILFree(object);
-	}
 	return res;
 }
 
@@ -2204,7 +2240,11 @@ UnicodeString UserShell::KnownGuidStrToPath(UnicodeString s)
 {
 	UnicodeString ret_str = s;
 	PWSTR pbuf = nullptr;
-	try {
+	{
+		auto knownPathCleanup = [&]() {
+			::CoTaskMemFree(pbuf);
+		};
+		ShellCleanupGuard<decltype(knownPathCleanup)> knownPathCleanupGuard(knownPathCleanup);
 		try {
 			TGUID guid = StringToGUID(s);
 			if (FAILED(::SHGetKnownFolderPath(guid, 0, NULL, &pbuf)) || !pbuf) Abort();
@@ -2213,9 +2253,6 @@ UnicodeString UserShell::KnownGuidStrToPath(UnicodeString s)
 		catch (...) {
 			ret_str = EmptyStr;
 		}
-	}
-	__finally {
-		::CoTaskMemFree(pbuf);
 	}
 	return ret_str;
 }
@@ -2226,13 +2263,14 @@ UnicodeString UserShell::KnownGuidToPath(REFKNOWNFOLDERID id)
 {
 	UnicodeString ret_str;
 	PWSTR pbuf = nullptr;
-	try {
+	{
+		auto knownFolderCleanup = [&]() {
+			::CoTaskMemFree(pbuf);
+		};
+		ShellCleanupGuard<decltype(knownFolderCleanup)> knownFolderCleanupGuard(knownFolderCleanup);
 		if (SUCCEEDED(::SHGetKnownFolderPath(id, 0, NULL, &pbuf)) && pbuf) {
 			ret_str = pbuf;
 		}
-	}
-	__finally {
-		::CoTaskMemFree(pbuf);
 	}
 	return ret_str;
 }

@@ -60,6 +60,9 @@ object FileInfoDlg: TFileInfoDlg
     AutoHotkeys = maManual
     Left = 40
     Top = 38
+    object PopCopyFileNameItem: TMenuItem
+      Action = CopyFileNameAction
+    end
     object PopCopyFileInfoItm: TMenuItem
       Action = CopyInfoAction
     end
@@ -105,6 +108,11 @@ object FileInfoDlg: TFileInfoDlg
     object CopyInfoAction: TAction
       Caption = #24773#22577#12434#12377#12409#12390#12467#12500#12540'(&I)'
       OnExecute = CopyInfoActionExecute
+    end
+    object CopyFileNameAction: TAction
+      Caption = #12497#12473#20184#12365#12501#12449#12452#12523#21517#12434#12467#12500#12540'(&F)'
+      OnExecute = CopyFileNameActionExecute
+      OnUpdate = CopyFileNameActionUpdate
     end
     object CopyValueAction: TAction
       Caption = #12371#12398#38917#30446#12398#20516#12434#12467#12500#12540'(&V)'

@@ -28,6 +28,7 @@ class TFileInfoDlg : public TForm
 __published:	// IDE で管理されるコンポーネント
 	TAction *CopyAction;
 	TAction *CopyInfoAction;
+	TAction *CopyFileNameAction;
 	TAction *CopyValueAction;
 	TAction *CalcDetailAction;
 	TAction *EmpItemAction;
@@ -43,6 +44,7 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *InfEditSelectAllItem;
 	TMenuItem *OpenDirItem;
 	TMenuItem *PopCopyFileInfoItm;
+	TMenuItem *PopCopyFileNameItem;
 	TMenuItem *PopCopyValueItem;
 	TMenuItem *CalcDetailItem;
 	TMenuItem *PropertyDlgItem;
@@ -62,6 +64,8 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall InfListBoxKeyPress(TObject *Sender, System::WideChar &Key);
 	void __fastcall InfListBoxDblClick(TObject *Sender);
 	void __fastcall CopyInfoActionExecute(TObject *Sender);
+	void __fastcall CopyFileNameActionExecute(TObject *Sender);
+	void __fastcall CopyFileNameActionUpdate(TObject *Sender);
 	void __fastcall CopyValueActionExecute(TObject *Sender);
 	void __fastcall CalcDetailActionExecute(TObject *Sender);
 	void __fastcall CalcDetailActionUpdate(TObject *Sender);

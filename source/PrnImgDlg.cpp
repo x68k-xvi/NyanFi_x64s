@@ -368,7 +368,10 @@ void __fastcall TPrintImgDlg::ClearPreview()
 void __fastcall TPrintImgDlg::PrintActionExecute(TObject *Sender)
 {
 	cursor_HourGlass();
-	try {
+	{
+		struct TCursorRestore {
+			~TCursorRestore() { cursor_Default(); }
+		} cursorRestore;
 		auto *printer = Printer();
 		bool print_started = false;
 		try {
@@ -382,9 +385,6 @@ void __fastcall TPrintImgDlg::PrintActionExecute(TObject *Sender)
 			if (print_started && printer->Printing) printer->Abort();
 			throw;
 		}
-	}
-	__finally {
-		cursor_Default();
 	}
 }
 //---------------------------------------------------------------------------

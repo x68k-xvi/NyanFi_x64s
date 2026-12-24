@@ -327,7 +327,7 @@ void __fastcall TThumbnailThread::MakeThumbnail(int idx)
 							}
 							if (size==256) size = 48; else if (size==48) size = 32;
 						}
-						int ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
+						int ixn = (int)(NativeUInt)::ExtractIcon(HInstance, fnam.c_str(), -1);
 						if (ixn>0) list_item = tmp.sprintf(L"%s\t%u Icons", fnam.c_str(), ixn);
 					}
 					//画像

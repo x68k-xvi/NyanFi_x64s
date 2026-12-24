@@ -5865,7 +5865,7 @@ bool check_file_ex(UnicodeString fnam, flist_stt *lst_stt)
 		if (test_IcoExt(fext) || test_CurExt(fext))
 			get_IconInf(fnam, NULL, &ixn);
 		else
-			ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
+			ixn = (int)(NativeUInt)::ExtractIcon(HInstance, fnam.c_str(), -1);
 		if (ixn!=-1 && !check_int(ixn, lst_stt->find_IC_value, lst_stt->find_IC_mode)) return false;
 	}
 
@@ -8917,6 +8917,20 @@ void GetFileInfList(
 					add_PropLine_if(L"説明", cfg_lst->Values[L"Description"], i_list);
 				}
 
+				//直下にある VS Code ワークスペース (内容は解析しない)
+				if ((force || !is_NoInfPath(rpnam, NoInfPath))
+					&& !test_word_i(L"ワークスペース", HideInfItems->Values[L"\\"]))
+				{
+					auto ws_lst = std::make_unique<TStringList>();
+					get_files(rpnam, L"*.code-workspace", ws_lst.get(), false);
+					ws_lst->Sort();
+					for (int i=0; i<ws_lst->Count; i++) {
+						UnicodeString fnam = ExtractFileName(ws_lst->Strings[i]);
+						if (SameText(ExtractFileExt(fnam), L".code-workspace"))
+							add_PropLine(L"ワークスペース", fnam, i_list);
+					}
+				}
+
 				//同期先
 				auto syn_lst = std::make_unique<TStringList>();
 				get_SyncDirList(fp->is_up? fp->p_name : fp->f_name, syn_lst.get());
@@ -9055,7 +9069,7 @@ void assign_InfListBox(
 
 		int w_max = 0;
 		for (int i=((lp->Tag & LBTAG_OPT_FIF1)? 3: 0); i<i_lst->Count; i++) {
-			if ((int)i_lst->Objects[i] & LBFLG_FEXT_FIF) continue;
+			if ((int)(NativeInt)i_lst->Objects[i] & LBFLG_FEXT_FIF) continue;
 			UnicodeString lbuf = i_lst->Strings[i];
 			if (lbuf.Pos(L": ")>1) w_max = std::max(w_max, cv->TextWidth(get_tkn(lbuf, L": ")));
 		}
@@ -9094,7 +9108,7 @@ void draw_InfListBox(TListBox *lp, TRect &Rect, int Index, TOwnerDrawState State
 	cv->Font->Color = use_fgsel? col_fgSelItem : get_InfFgCol();
 
 	//基本情報/リンク先基本情報
-	int flag = (int)lp->Items->Objects[Index];
+	int flag = (int)(NativeInt)lp->Items->Objects[Index];
 	if (flag & LBFLG_STD_FINF) {
 		if		(flag & LBFLG_FILE_FIF)	Emphasis_RLO_info(lbuf, cv, xp, yp);
 		else if (flag & LBFLG_PATH_FIF)	PathNameOut(lbuf, cv, xp, yp);
@@ -10333,12 +10347,12 @@ void add_FExtInfList(
 			lst->Add(EmptyStr);
 
 			int max_cnt = 0;
-			for (int i=0; i<x_lst->Count; i++) max_cnt = std::max(max_cnt, (int)x_lst->Objects[i]);
+			for (int i=0; i<x_lst->Count; i++) max_cnt = std::max(max_cnt, (int)(NativeInt)x_lst->Objects[i]);
 			int w = std::max(UnicodeString(max_cnt).Length(), 3);
 
 			for (int i=0; i<x_lst->Count; i++) {
 				lst->AddObject(
-					get_PropTitle(x_lst->Strings[i]).cat_sprintf(L"%*u", w, (int)x_lst->Objects[i]),
+					get_PropTitle(x_lst->Strings[i]).cat_sprintf(L"%*u", w, (int)(NativeInt)x_lst->Objects[i]),
 					(TObject*)LBFLG_FEXT_FIF);
 			}
 		}
@@ -10418,8 +10432,12 @@ int load_ImageFile(
 	int res = 0;
 	bool got_mask = false;
 	if (mask) mask->Handle = NULL;
-	try {
+	{
 		o_bmp->Canvas->Lock();
+		struct TCanvasUnlock {
+			TCanvas *Canvas;
+			~TCanvasUnlock() { Canvas->Unlock(); }
+		} canvasUnlock = { o_bmp->Canvas };
 		try {
 			if (fnam.IsEmpty()) Abort();
 			UnicodeString fext = get_extension(fnam);
@@ -10486,9 +10504,6 @@ int load_ImageFile(
 		catch (...) {
 			res = 0;
 		}
-	}
-	__finally {
-		o_bmp->Canvas->Unlock();
 	}
 	if (mask_done) *mask_done = (res!=0 && mask && got_mask);
 	return res;
@@ -16341,12 +16356,12 @@ void MakeTreeList(
 	std::vector<bool> has_next(1, false);
 	for (int i=lst->Count - 1; i>=0; i--) {
 		UnicodeString lnam = lst->Strings[i];
-		int n = (int)lst->Objects[i];
+		int n = (int)(NativeInt)lst->Objects[i];
 		if (n>=1) {
 			if (static_cast<int>(has_next.size())<=n) has_next.resize(n + 1, false);
 			for (int j=n + 1; j<static_cast<int>(has_next.size()); j++) has_next[j] = false;
-			lnam[n] = has_next[n]? L'├' : L'└';
-			for (int j=1; j<n; j++) if (has_next[j]) lnam[j] = L'│';
+			lnam[n] = has_next[n]? L'\u251c' : L'\u2514';
+			for (int j=1; j<n; j++) if (has_next[j]) lnam[j] = L'\u2502';
 			has_next[n] = true;
 		}
 
@@ -16355,12 +16370,12 @@ void MakeTreeList(
 
 	for (int i=0; i<lst->Count; i++) {
 		UnicodeString lnam = lst->Strings[i];
-		int n = (int)lst->Objects[i];
+		int n = (int)(NativeInt)lst->Objects[i];
 		UnicodeString s0 = lnam.SubString(1, n);
 		UnicodeString s1 = lnam.SubString(n + 1, lnam.Length() - n);
-		s0 = ReplaceStr(s0, L"├", L"├─");
-		s0 = ReplaceStr(s0, L"└", L"└─");
-		s0 = ReplaceStr(s0, L"│", L"│  ");
+		s0 = ReplaceStr(s0, L"\u251c", L"\u251c\u2500");
+		s0 = ReplaceStr(s0, L"\u2514", L"\u2514\u2500");
+		s0 = ReplaceStr(s0, L"\u2502", L"\u2502  ");
 		s0 = ReplaceStr(s0, L"?",  L"    ");
 		lst->Strings[i] = s0 + s1;
 	}

@@ -552,6 +552,29 @@ void __fastcall TFileInfoDlg::CopyInfoActionExecute(TObject *Sender)
 	copy_to_Clipboard(InfListBox->Items->Text);
 }
 //---------------------------------------------------------------------------
+//パス付きファイル名をコピー
+//---------------------------------------------------------------------------
+void __fastcall TFileInfoDlg::CopyFileNameActionExecute(TObject *Sender)
+{
+	CopyFileNameActionUpdate(CopyFileNameAction);
+	if (!CopyFileNameAction->Enabled) return;
+
+	UnicodeString fnam = FileRec->is_up? FileRec->p_name : FileRec->f_name;
+	copy_to_Clipboard(FileRec->is_ftp? yen_to_slash(fnam) : fnam);
+}
+//---------------------------------------------------------------------------
+void __fastcall TFileInfoDlg::CopyFileNameActionUpdate(TObject *Sender)
+{
+	TAction *ap = (TAction*)Sender;
+	int idx = InfListBox->ItemIndex;
+	ap->Visible = !isAppInfo && !isGitInfo && !isCalcItem && FileRec
+		&& idx>=0 && idx<2 && idx<InfListBox->Count
+		&& ((NativeInt)InfListBox->Items->Objects[idx] & (LBFLG_FILE_FIF|LBFLG_PATH_FIF));
+	ap->Enabled = ap->Visible && Active && !FileRec->is_dummy
+		&& !(FileRec->is_up? FileRec->p_name : FileRec->f_name).IsEmpty();
+}
+
+//---------------------------------------------------------------------------
 //項目の値をコピー
 //---------------------------------------------------------------------------
 void __fastcall TFileInfoDlg::CopyValueActionExecute(TObject *Sender)
@@ -598,7 +621,7 @@ void __fastcall TFileInfoDlg::EmpItemActionExecute(TObject *Sender)
 void __fastcall TFileInfoDlg::EmpItemActionUpdate(TObject *Sender)
 {
 	TAction *ap  = (TAction *)Sender;
-	int flag = (int)ListBoxGetObj(InfListBox);
+	NativeInt flag = (NativeInt)ListBoxGetObj(InfListBox);
 	UnicodeString inam = ((flag & LBFLG_STD_FINF)==0)? Trim(get_tkn(ListBoxGetStr(InfListBox), L": ")) : EmptyStr;
 	ap->Enabled = !inam.IsEmpty();
 	ap->Checked = test_word_i(inam, EmpInfItems);

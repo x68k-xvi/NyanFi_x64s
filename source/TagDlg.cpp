@@ -419,7 +419,7 @@ void __fastcall TTagManDlg::TagCheckListBoxDrawItem(TWinControl *Control, int In
 	}
 
 	//使用数
-	int n = (int)lp->Items->Objects[Index];
+	int n = (int)(NativeInt)lp->Items->Objects[Index];
 	if (n>0) {
 		cv->Font->Color = get_ListFgCol();
 		UnicodeString lbuf = n;

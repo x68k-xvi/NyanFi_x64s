@@ -30,6 +30,8 @@ __published:	// IDE で管理されるコンポーネント
 	TActionList *ActionList1;
 	TImage *Image1;
 	TMenuItem *BgColItem;
+	TMenuItem *FitItem;
+	TMenuItem *OpacityItem;
 	TMenuItem *FlipHItem;
 	TMenuItem *FlipVItem;
 	TMenuItem *LockItem;
@@ -51,12 +53,17 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall FormClick(TObject *Sender);
 	void __fastcall PopupMenu1Popup(TObject *Sender);
 	void __fastcall BgColItemClick(TObject *Sender);
+	void __fastcall FitItemClick(TObject *Sender);
+	void __fastcall OpacityItemClick(TObject *Sender);
 	void __fastcall LockItemClick(TObject *Sender);
 	void __fastcall RotateActionExecute(TObject *Sender);
 	void __fastcall RotateActionUpdate(TObject *Sender);
 
 private:	// ユーザー宣言
 	bool hasBitmap;
+	bool FitImage, FittingWindow, SizingWindow;
+	int FitAreaWidth, FitAreaHeight;
+	int Opacity;
 	UnicodeString TitleInf, ZoomInf;
 
 	void __fastcall WmSysCommand(TWMSysCommand & SysCom)
@@ -68,9 +75,17 @@ private:	// ユーザー宣言
 		else TForm::Dispatch(&SysCom);
 	}
 
-	void __fastcall WmExitSizeMove(TMessage &msg) { Application->MainForm->SetFocus(); }
+	void __fastcall WmExitSizeMove(TMessage &msg)
+	{
+		SizingWindow = false;
+		Application->MainForm->SetFocus();
+	}
+	void __fastcall WmSizing(TMessage &msg);
 
+	void __fastcall FitWindowToImage();
+	void __fastcall UpdateCaption();
 	double __fastcall GetZoomRatio();
+	void __fastcall SetOpacity(int value);
 
 public:		// ユーザー宣言
 	UnicodeString FileName;		//!< 表示ファイル名
@@ -89,6 +104,7 @@ public:		// ユーザー宣言
 	__fastcall TSubViewer(TComponent* Owner);
 
 	BEGIN_MESSAGE_MAP
+		VCL_MESSAGE_HANDLER(WM_SIZING,			TMessage,		WmSizing)
 		VCL_MESSAGE_HANDLER(WM_SYSCOMMAND,		TWMSysCommand,	WmSysCommand)
 		VCL_MESSAGE_HANDLER(WM_EXITSIZEMOVE,	TMessage,		WmExitSizeMove)
 	END_MESSAGE_MAP(TForm)

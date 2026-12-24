@@ -87,12 +87,20 @@ object SubViewer: TSubViewer
     object Sep_2: TMenuItem
       Caption = '-'
     end
+    object FitItem: TMenuItem
+      Caption = #12501#12451#12483#12488#34920#31034'(&F)'
+      OnClick = FitItemClick
+    end
     object LockItem: TMenuItem
       Caption = #34920#31034#12434#12525#12483#12463'(&L)'
       OnClick = LockItemClick
     end
     object Sep_1: TMenuItem
       Caption = '-'
+    end
+    object OpacityItem: TMenuItem
+      Caption = #19981#36879#26126#24230'(&O)...'
+      OnClick = OpacityItemClick
     end
     object BgColItem: TMenuItem
       Caption = #32972#26223#33394'(&C)'

@@ -411,7 +411,7 @@ bool __fastcall TGeneralInfoDlg::UpdateList(bool reload)
 
 	TListBox *lp = GenListBox;
 	int idx = lp->ItemIndex;
-	if (idx>=0 && idx<GenInfoBuff->Count && isFiltered) idx = (int)GenInfoBuff->Objects[idx];
+	if (idx>=0 && idx<GenInfoBuff->Count && isFiltered) idx = (int)(NativeInt)GenInfoBuff->Objects[idx];
 
 	if (reload) {
 		auto f_buf = std::make_unique<TStringList>();
@@ -763,12 +763,12 @@ void __fastcall TGeneralInfoDlg::GenListBoxDrawItem(TWinControl *Control, int In
 	//行番号
 	if (ShowLineNoAction->Checked) {
 		if (isGit) {
-			int n  = (int)lp->Items->Objects[Index];
-			int n1 = (Index>0)? (int)lp->Items->Objects[Index - 1] : 0;
+			int n  = (int)(NativeInt)lp->Items->Objects[Index];
+			int n1 = (Index>0)? (int)(NativeInt)lp->Items->Objects[Index - 1] : 0;
 			LineNoOut(cv, rc, (n!=n1)? n : 0);
 		}
 		else {
-			LineNoOut(cv, rc, (int)lp->Items->Objects[Index] + 1);
+			LineNoOut(cv, rc, (int)(NativeInt)lp->Items->Objects[Index] + 1);
 		}
 	}
 
@@ -1379,7 +1379,7 @@ void __fastcall TGeneralInfoDlg::ViewFileActionExecute(TObject *Sender)
 	int idx = GenListBox->ItemIndex;
 	if (idx==-1) idx = 0;
 	if (idx<0 || idx>=GenInfoBuff->Count) return;
-	int lno =  (int)GenInfoBuff->Objects[idx] + 1;
+	int lno =  (int)(NativeInt)GenInfoBuff->Objects[idx] + 1;
 	UnicodeString cmd;
 	CmdRequestList->Add(cmd.sprintf(L"TextViewer_\"%s\"\t%u", FileName.c_str(), lno));
 	ModalResult = mrOk;
@@ -1401,7 +1401,7 @@ void __fastcall TGeneralInfoDlg::EditFileActionExecute(TObject *Sender)
 	int idx = GenListBox->ItemIndex;
 	if (idx==-1) idx = 0;
 	if (idx<0 || idx>=GenInfoBuff->Count) return;
-	int lno = (int)GenInfoBuff->Objects[idx] + 1;
+	int lno = (int)(NativeInt)GenInfoBuff->Objects[idx] + 1;
 	UnicodeString cmd;
 	CmdRequestList->Add(cmd.sprintf(_T("FileEdit_\"%s\"\t%u"), FileName.c_str(), lno));
 	ModalResult = mrOk;
@@ -1553,7 +1553,7 @@ void __fastcall TGeneralInfoDlg::SortGenList(int mode)
 	TListBox *lp = GenListBox;
 	int cur_idx = lp->ItemIndex;
 	int id = (cur_idx>=0 && cur_idx<GenInfoBuff->Count)?
-		(int)GenInfoBuff->Objects[cur_idx] : -1;
+		(int)(NativeInt)GenInfoBuff->Objects[cur_idx] : -1;
 
 	GenInfoBuff->CustomSort((mode==1)? comp_AscendOrder : (mode==-1)? comp_DescendOrder : comp_ObjectsOrder);
 

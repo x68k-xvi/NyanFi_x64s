@@ -11,7 +11,13 @@
 #include "usr_color.h"
 #include "UserFunc.h"
 
+#if defined(_WIN64) && defined(__clang__) && (__clang_major__ >= 15)
+#pragma link "libwininet.a"
+#elif defined(_WIN64)
 #pragma link "win64\\release\\psdk\\wininet.a"
+#else
+#pragma link "wininet.lib"
+#endif
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)

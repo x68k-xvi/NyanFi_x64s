@@ -991,7 +991,7 @@ void __fastcall TImgViewThread::Execute()
 
 							//抽出アイコン
 							if (test_FileExt(fext, FEXT_ICONVIEW)) {
-								int ixn = (int)::ExtractIcon(HInstance, Img_f_name.c_str(), -1);
+								int ixn = (int)(NativeUInt)::ExtractIcon(HInstance, Img_f_name.c_str(), -1);
 								if (ixn>1) {
 									x = s_2;
 									int i_size = 32;
@@ -1098,15 +1098,14 @@ void __fastcall TImgViewThread::Execute()
 						int res = 0;
 						UnicodeString tmp_name = ExtractInZipImg(Img_f_name, get_img_fext());
 						if (!tmp_name.IsEmpty()) {
-							try {
-								bool mask_done = false;
-								res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage,
-									Img_checker? MaskBuff : NULL, &mask_done);
-								if (res!=0 && Img_checker && !mask_done) make_alpha_mask(tmp_name, ImgBuff, MaskBuff);
-							}
-							__finally {
-								DeleteFile(tmp_name);
-							}
+							struct TExtractedFileCleanup {
+								const UnicodeString &FileName;
+								~TExtractedFileCleanup() { DeleteFile(FileName); }
+							} extractedFileCleanup = { tmp_name };
+							bool mask_done = false;
+							res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage,
+								Img_checker? MaskBuff : NULL, &mask_done);
+							if (res!=0 && Img_checker && !mask_done) make_alpha_mask(tmp_name, ImgBuff, MaskBuff);
 						}
 						if (res==0) UserAbort(USTR_FaildLoad);
 						Rotation = 0;

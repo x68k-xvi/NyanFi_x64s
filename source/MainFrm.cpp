@@ -103,7 +103,9 @@
 #include "calendar_preview.h"
 
 #pragma link "IdAllFTPListParsers"
-#ifdef _WIN64
+#if defined(_WIN64) && defined(__clang__) && (__clang_major__ >= 15)
+#pragma link "libcrypt32.a"
+#elif defined(_WIN64)
 #pragma link "crypt32.a"
 #else
 #pragma link "crypt32.lib"
@@ -115,6 +117,20 @@
 TNyanFiForm *NyanFiForm;
 
 namespace {
+template<class TCleanup>
+class MainCleanupGuard
+{
+private:
+	TCleanup &Cleanup;
+
+public:
+	explicit MainCleanupGuard(TCleanup &cleanup) : Cleanup(cleanup) {}
+	~MainCleanupGuard() noexcept(false) { Cleanup(); }
+
+	MainCleanupGuard(const MainCleanupGuard&) = delete;
+	MainCleanupGuard& operator=(const MainCleanupGuard&) = delete;
+};
+
 // The worker requests this before the 200 ms UI timer can show its dialog.
 bool HasPendingSameNameQuestion()
 {
@@ -2592,16 +2608,17 @@ void __fastcall TNyanFiForm::WmDropped(TMessage &msg)
 			BeginWorkProgress(L"代替データストリームへコピー", EmptyStr, FileListBox[DroppedTag], true);
 			CurWorking = true;
 			bool ow_all = false, sk_all = false;
-			try {
+			{
+				auto restoreShortcutWorking = [&]() {
+					CurWorking = false;
+				};
+				MainCleanupGuard<decltype(restoreShortcutWorking)> restoreShortcutWorkingGuard(restoreShortcutWorking);
 				for (int i=0, count=DroppedList->Count; i<count && !CancelWork; i++) {
 					UnicodeString fnam = DroppedList->Strings[i];
 					UnicodeString dst_nam = cur_stt->ads_Name + L":" + ExtractFileName(fnam);
 					CopyAdsCore(fnam, dst_nam, ow_all, sk_all);
 				}
 				ChangeAdsList(cur_stt->ads_Name, DroppedTag);
-			}
-			__finally {
-				CurWorking = false;
 			}
 
 			if (CancelWork) {
@@ -4142,7 +4159,11 @@ void __fastcall TNyanFiForm::MakeUrlFile(UnicodeString fnam, UnicodeString url)
 		fbuf->Text = UnicodeString().sprintf(L"[InternetShortcut]\r\nURL=%s\r\n", url.c_str());
 		fbuf->SaveToFile(fnam, TEncoding::UTF8);
 
-		try {
+		{
+			auto invalidateUrlIcon = [&]() {
+				del_CachedIcon(fnam);
+			};
+			MainCleanupGuard<decltype(invalidateUrlIcon)> invalidateUrlIconGuard(invalidateUrlIcon);
 			//ADSに favicon を保存
 			if (is_NTFS_Drive(fnam)) {
 				TMatch mt = TRegEx::Match(url, L"(?i)^https?://[^/]+/(?:~[^/]+/)?");
@@ -4160,9 +4181,6 @@ void __fastcall TNyanFiForm::MakeUrlFile(UnicodeString fnam, UnicodeString url)
 					if (mr!=mrOk) Abort();
 				}
 			}
-		}
-		__finally {
-			del_CachedIcon(fnam);
 		}
 	}
 	catch (EAbort &e) {
@@ -4318,7 +4336,11 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 	}
 
 	InhUpdBgImg++;
-	try {
+	{
+		auto restoreBgImageUpdate = [&]() {
+			InhUpdBgImg--;
+		};
+		MainCleanupGuard<decltype(restoreBgImageUpdate)> restoreBgImageUpdateGuard(restoreBgImageUpdate);
 	const bool has_bg_image = !BgImgBuff[0]->Empty || (BgImgMode==2 && !BgImgBuff[1]->Empty);
 	if (!WndSizing && BgImgMode>0 && (BgImgMode==3 || has_bg_image)) {
 		try {
@@ -4378,13 +4400,14 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 					if (BgImgMode==3 || BgImgSubMode==0) {
 						//背景色
 						bp->Canvas->Lock();
-						try {
+						{
+							auto unlockBgCanvas = [&]() {
+								bp->Canvas->Unlock();
+							};
+							MainCleanupGuard<decltype(unlockBgCanvas)> unlockBgCanvasGuard(unlockBgCanvas);
 							bp->Canvas->Brush->Style = bsSolid;
 							bp->Canvas->Brush->Color = list_bg_col;
 							bp->Canvas->FillRect(rc_l[i]);
-						}
-						__finally {
-							bp->Canvas->Unlock();
 						}
 					}
 				}
@@ -4414,7 +4437,11 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 
 					TRect rc_d = Rect(0, 0, bp2->Width, bp2->Height);
 					bp2->Canvas->Lock();
-					try {
+					{
+						auto unlockSecondBgCanvas = [&]() {
+							bp2->Canvas->Unlock();
+						};
+						MainCleanupGuard<decltype(unlockSecondBgCanvas)> unlockSecondBgCanvasGuard(unlockSecondBgCanvas);
 						bp2->Canvas->Brush->Style = bsSolid;
 						bp2->Canvas->Brush->Color = list_bg_col;
 						bp2->Canvas->FillRect(rc_d);
@@ -4438,9 +4465,6 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 
 						for (int i=0; i<MAX_FILELIST; i++)
 							bg[i]->Canvas->CopyRect(rc_l[i], bp2->Canvas, rc_s[i]);
-					}
-					__finally {
-						bp2->Canvas->Unlock();
 					}
 				}
 				//デスクトップを表示
@@ -4518,9 +4542,6 @@ bool __fastcall TNyanFiForm::UpdateBgImage(
 		BgBuff[0]->Handle = NULL;
 		BgBuff[1]->Handle = NULL;
 	}
-	}
-	__finally {
-		InhUpdBgImg--;
 	}
 
 	//再描画
@@ -9535,7 +9556,11 @@ void __fastcall TNyanFiForm::SetCurPath(
 		unsigned int err_code = NO_ERROR;
 		TCursor org_csr = Screen->Cursor;
 		cursor_HourGlass();
-		try {
+		{
+			auto restorePathCursor = [&]() {
+				Screen->Cursor = org_csr;
+			};
+			MainCleanupGuard<decltype(restorePathCursor)> restorePathCursorGuard(restorePathCursor);
 			if (!CheckUncPath(Value, &err_code)) {
 				if (err_code==ERROR_LOGON_FAILURE || (is_unc && err_code==ERROR_ACCESS_DENIED))
 					GlobalErrMsg = EmptyStr;
@@ -9553,9 +9578,6 @@ void __fastcall TNyanFiForm::SetCurPath(
 					dnam = CheckAvailablePath(Value, Index);
 				}
 			}
-		}
-		__finally {
-			Screen->Cursor = org_csr;
 		}
 		if (err_code==ERROR_CANCELLED) return;
 
@@ -9665,7 +9687,11 @@ void __fastcall TNyanFiForm::SetCurPath(
 			UpdateDirHistory(l_pnam, CurTabIndex, Index);
 
 		lp->LockDrawing();
-		try {
+		{
+			auto unlockPathList = [&]() {
+				lp->UnlockDrawing();
+			};
+			MainCleanupGuard<decltype(unlockPathList)> unlockPathListGuard(unlockPathList);
 			try {
 				bool chg_img = false;
 				//同じディレクトリ
@@ -9873,9 +9899,6 @@ void __fastcall TNyanFiForm::SetCurPath(
 				;
 			}
 		}
-		__finally {
-			lp->UnlockDrawing();
-		}
 	}
 }
 
@@ -10019,7 +10042,12 @@ void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, in
 	const bool org_working = CurWorking;
 	InhUpdate  = true;
 	CurWorking = true;
-	try {
+	{
+		auto restoreListUpdate = [&]() {
+			CurWorking = org_working;
+			InhUpdate  = false;
+		};
+		MainCleanupGuard<decltype(restoreListUpdate)> restoreListUpdateGuard(restoreListUpdate);
 
 	bool canceled = false;
 
@@ -10052,7 +10080,11 @@ void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, in
 	if(find_first_large(sea_str, sr)==0) {
 		bool is_root = is_root_dir(dnam);
 		bool has_up  = false;
-		try {
+		{
+			auto closeFileSearch = [&]() {
+				FindClose(sr);
+			};
+			MainCleanupGuard<decltype(closeFileSearch)> closeFileSearchGuard(closeFileSearch);
 
 		do {
 			if (SameStr(sr.Name, L".")) continue;
@@ -10123,9 +10155,6 @@ void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, in
 			}
 		} while(FindNext(sr)==0);
 		}
-		__finally {
-			FindClose(sr);
-		}
 
 		//.. の欠損を補う
 		//※UNCパスだと .. が無い?
@@ -10176,10 +10205,6 @@ void __fastcall TNyanFiForm::UpdateList(TStringList *lst, UnicodeString dnam, in
 		ClearKeyBuff(true);
 	}
 
-	}
-	__finally {
-		CurWorking = org_working;
-		InhUpdate  = false;
 	}
 }
 
@@ -10410,9 +10435,17 @@ bool __fastcall TNyanFiForm::ChangeArcFileList(UnicodeString anam, UnicodeString
 	if (tag<0 || tag>=MAX_FILELIST || !usr_ARC || !FileListBox[tag] || !ArcFileList[tag]) return false;
 	flist_stt *lst_stt = &ListStt[tag];
 	cursor_HourGlass();
-	try {
+	{
+		auto restoreArcCursor = [&]() {
+			cursor_Default();
+		};
+		MainCleanupGuard<decltype(restoreArcCursor)> restoreArcCursorGuard(restoreArcCursor);
 	if (usr_ARC->OpenArc(anam)) {
-		try {
+		{
+			auto closeArchive = [&]() {
+				usr_ARC->CloseArc();
+			};
+			MainCleanupGuard<decltype(closeArchive)> closeArchiveGuard(closeArchive);
 		TListBox *lp = FileListBox[tag];
 		int last_idx = lst_stt->is_Arc? lp->ItemIndex : 0;
 		int last_top = lst_stt->is_Arc? lp->TopIndex : 0;
@@ -10476,16 +10509,10 @@ bool __fastcall TNyanFiForm::ChangeArcFileList(UnicodeString anam, UnicodeString
 		ApplySelMask(lst, tag, dnam);
 		AssignFileList(lst, tag, last_nam, last_idx, last_top);
 		}
-		__finally {
-			usr_ARC->CloseArc();
-		}
 	}
 	else {
 		lst_stt->is_Arc = false;
 	}
-	}
-	__finally {
-		cursor_Default();
 	}
 	return lst_stt->is_Arc;
 }
@@ -10643,7 +10670,11 @@ bool __fastcall TNyanFiForm::ChangeAdsList(UnicodeString fnam, int tag)
 	WIN32_FIND_STREAM_DATA sd;
 	HANDLE hFS = ::FindFirstStreamW(fnam.c_str(), FindStreamInfoStandard, &sd, 0);
 	if (hFS!=INVALID_HANDLE_VALUE) {
-		try {
+		{
+			auto closeAdsSearch = [&]() {
+				::FindClose(hFS);
+			};
+			MainCleanupGuard<decltype(closeAdsSearch)> closeAdsSearchGuard(closeAdsSearch);
 		do {
 			UnicodeString snam = get_tkn(sd.cStreamName, L":$DATA");
 			if (remove_top_s(snam, L":") && !snam.IsEmpty()) {
@@ -10670,9 +10701,6 @@ bool __fastcall TNyanFiForm::ChangeAdsList(UnicodeString fnam, int tag)
 				}
 			}
 		} while (::FindNextStreamW(hFS, &sd));
-		}
-		__finally {
-			::FindClose(hFS);
 		}
 	}
 
@@ -11180,7 +11208,12 @@ void __fastcall TNyanFiForm::RecoverFileList(
 
 	TListBox *lp = FileListBox[tag];
 	lp->LockDrawing();
-	try {
+	{
+		auto restoreRecoveredList = [&]() {
+			lp->UnlockDrawing();
+			ActionParam = lst_act_prm;
+		};
+		MainCleanupGuard<decltype(restoreRecoveredList)> restoreRecoveredListGuard(restoreRecoveredList);
 		bool ret_arc = false;
 		UnicodeString last_fnam;
 
@@ -11286,10 +11319,6 @@ void __fastcall TNyanFiForm::RecoverFileList(
 		if (ret_arc) ExeEventCommand(OnArcClosed);
 
 		RepaintList(tag);
-	}
-	__finally {
-		lp->UnlockDrawing();
-		ActionParam = lst_act_prm;
 	}
 
 	if (tag==CurListTag) SetFileInf();
@@ -11434,12 +11463,30 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 		while (file_exists(tmp_dir.sprintf(L"%s" TMP_ARC_F, dst_dir.c_str(), n))) n++;
 		tmp_dir = IncludeTrailingPathDelimiter(tmp_dir);
 		if (!dir_exists(tmp_dir) && !create_ForceDirs(tmp_dir)) UserAbort(USTR_CantMakeTmpDir);
-		try {
+		{
+			auto cleanupUnpackedFiles = [&]() {
+				try {
+					auto tmp_lst = std::make_unique<TStringList>();
+					get_files(tmp_dir, L"*.*", tmp_lst.get(), true);
+					for (int i=0; i<tmp_lst->Count; i++) {
+						UnicodeString tnam = tmp_lst->Strings[i];
+						if (set_FileWritable(tnam)) DeleteFile(tnam);
+					}
+					delete_Dirs(tmp_dir);
+				}
+				catch (...) {
+				}
+			};
+			MainCleanupGuard<decltype(cleanupUnpackedFiles)> cleanupUnpackedFilesGuard(cleanupUnpackedFiles);
 
 		//一時解凍
 		UnicodeString err_msg;
 		SetDirWatch(false);
-		try {
+		{
+			auto restoreUnpackDirWatch = [&]() {
+				SetDirWatch(true);
+			};
+			MainCleanupGuard<decltype(restoreUnpackDirWatch)> restoreUnpackDirWatchGuard(restoreUnpackDirWatch);
 			//直接指定
 			if (!files.IsEmpty()) {
 				if (SPI->TestFExt(get_extension(anam), true)) {
@@ -11455,9 +11502,6 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 				else if (!usr_ARC->UnPack(anam, tmp_dir, add_quot_if_spc(L"@" + rnam), true, !ShowArcCopyProg, true))
 					err_msg = usr_ARC->ErrMsg;
 			}
-		}
-		__finally {
-			SetDirWatch(true);
 		}
 
 		//一時ディレクトリからコピー
@@ -11518,7 +11562,11 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 						if (!gCopyAll) {
 							const bool timer_enabled = TaskSttTimer->Enabled;
 							TaskSttTimer->Enabled = false;
-							try {
+							{
+								auto restoreUnpackTimer = [&]() {
+									TaskSttTimer->Enabled = timer_enabled;
+								};
+								MainCleanupGuard<decltype(restoreUnpackTimer)> restoreUnpackTimerGuard(restoreUnpackTimer);
 								SameNameDlg->Caption  = LoadUsrMsg(USTR_SameName, L"解凍コピー");
 								SameNameDlg->TaskNo   = -1;
 								SameNameDlg->CopyMode = gCopyMode;
@@ -11541,9 +11589,6 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 									gCopyFmt  = AutoRenFmt;
 									cpy_nam   = SameNameDlg->RenameEdit->Text;
 								}
-							}
-							__finally {
-								TaskSttTimer->Enabled = timer_enabled;
 							}
 							if (gCopyCancel) break;
 						}
@@ -11611,19 +11656,6 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 
 		if (!err_msg.IsEmpty()) throw EAbort(err_msg);
 		return true;
-		}
-		__finally {
-			try {
-				auto tmp_lst = std::make_unique<TStringList>();
-				get_files(tmp_dir, L"*.*", tmp_lst.get(), true);
-				for (int i=0; i<tmp_lst->Count; i++) {
-					UnicodeString tnam = tmp_lst->Strings[i];
-					if (set_FileWritable(tnam)) DeleteFile(tnam);
-				}
-				delete_Dirs(tmp_dir);
-			}
-			catch (...) {
-			}
 		}
 	}
 	catch (EAbort &e) {
@@ -11701,7 +11733,11 @@ void __fastcall TNyanFiForm::ViewFileInf(file_rec *fp,
 	}
 
 	ViewInfCnt++;
-	try {
+	{
+		auto restoreViewInfCount = [&]() {
+			ViewInfCnt--;
+		};
+		MainCleanupGuard<decltype(restoreViewInfCount)> restoreViewInfCountGuard(restoreViewInfCount);
 
 	//--------------------------------------------------
 	//ファイル情報
@@ -11749,11 +11785,12 @@ void __fastcall TNyanFiForm::ViewFileInf(file_rec *fp,
 			else {
 				if (fp->is_up) {	//git status に対する抑止
 					SetDirWatch(false);
-					try {
+					{
+						auto restoreViewInfDirWatch = [&]() {
+							SetDirWatch(true);
+						};
+						MainCleanupGuard<decltype(restoreViewInfDirWatch)> restoreViewInfDirWatchGuard(restoreViewInfDirWatch);
 						GetFileInfList(fp, force);
-					}
-					__finally {
-						SetDirWatch(true);
 					}
 				}
 				else {
@@ -11944,9 +11981,6 @@ void __fastcall TNyanFiForm::ViewFileInf(file_rec *fp,
 		}
 	}
 
-	}
-	__finally {
-		ViewInfCnt--;
 	}
 }
 //---------------------------------------------------------------------------
@@ -12891,7 +12925,11 @@ void __fastcall TNyanFiForm::FileListKeyDown(TObject *Sender, WORD &Key, TShiftS
 	ActionParam  = EmptyStr;
 	fromFileList = true;
 
-	try {
+	{
+		auto restoreFileListKeyState = [&]() {
+			fromFileList = false;
+		};
+		MainCleanupGuard<decltype(restoreFileListKeyState)> restoreFileListKeyStateGuard(restoreFileListKeyState);
 	try {
 		//インクリメンタルサーチ
 		if (CurStt->is_IncSea) {
@@ -12976,9 +13014,6 @@ void __fastcall TNyanFiForm::FileListKeyDown(TObject *Sender, WORD &Key, TShiftS
 		Key = 0;
 		SttBarWarn(e.Message);
 	}
-	}
-	__finally {
-		fromFileList = false;
 	}
 }
 //---------------------------------------------------------------------------
@@ -14277,7 +14312,11 @@ bool __fastcall TNyanFiForm::ExeCommandAction(
 	const bool watch_enabled = WatchDirTimer && WatchDirTimer->Enabled;
 	if (WatchDirTimer) WatchDirTimer->Enabled = false;
 
-	try {
+	{
+		auto restoreCommandWatchTimer = [&]() {
+			if (WatchDirTimer) WatchDirTimer->Enabled = !UnInitializing && watch_enabled;
+		};
+		MainCleanupGuard<decltype(restoreCommandWatchTimer)> restoreCommandWatchTimerGuard(restoreCommandWatchTimer);
 	try {
 		//メニュー/ツール・エイリアス
 		if (starts_Dollar(cmd)) {
@@ -14302,9 +14341,6 @@ bool __fastcall TNyanFiForm::ExeCommandAction(
 		SetInternalException(cmd, exec_prm);
 		handled = true;
 	}
-	}
-	__finally {
-		if (WatchDirTimer) WatchDirTimer->Enabled = !UnInitializing && watch_enabled;
 	}
 	return handled;
 }
@@ -14709,16 +14745,17 @@ bool __fastcall TNyanFiForm::ExeCommandsCore(
 		const bool org_inh_cmd_history = InhCmdHistory;
 		try {
 			InhCmdHistory = true;
-			try {
+			{
+				auto restoreCommandHistory = [&]() {
+					InhCmdHistory = org_inh_cmd_history;
+				};
+				MainCleanupGuard<decltype(restoreCommandHistory)> restoreCommandHistoryGuard(restoreCommandHistory);
 				if (!CurStt || CurStt->is_FTP) UserAbort(USTR_CantOperate);
 				file_rec *cfp = GetCurFrecPtr();
 				if (!cfp || cfp->is_dir || !test_NbtExt(cfp->f_ext)) TextAbort(L".nbt ファイルではありません。");
 				if (cfp->is_virtual && !SetTmpFile(cfp)) UserAbort(USTR_FaildTmpUnpack);
 				cmds = L"@" + (cfp->is_virtual? cfp->tmp_name : cfp->f_name);
 				ActionOptStr = L"ListItemPos";
-			}
-			__finally {
-				InhCmdHistory = org_inh_cmd_history;
 			}
 		}
 		catch (EAbort &e) {
@@ -14737,7 +14774,12 @@ bool __fastcall TNyanFiForm::ExeCommandsCore(
 		const bool org_inh_cmd_history = InhCmdHistory;
 		try {
 			InhCmdHistory = true;
-			try {
+			{
+				auto restoreCommandOptions = [&]() {
+					InhCmdHistory = org_inh_cmd_history;
+					ActionOptStr = EmptyStr;
+				};
+				MainCleanupGuard<decltype(restoreCommandOptions)> restoreCommandOptionsGuard(restoreCommandOptions);
 				XCMD_cmd = get_CmdStr(cmds);
 				XCMD_prm = cv_env_str(get_PrmStr(cmds));
 				bool handled = false;
@@ -14754,10 +14796,6 @@ bool __fastcall TNyanFiForm::ExeCommandsCore(
 				if (!handled) ActionAbort();
 				if (!ActionOk && !ActionErrMsg.IsEmpty()) ActionAbort();
 				ok = true;
-			}
-			__finally {
-				InhCmdHistory = org_inh_cmd_history;
-				ActionOptStr = EmptyStr;
 			}
 		}
 		catch (EAbort &e) {
@@ -15568,7 +15606,11 @@ void __fastcall TNyanFiForm::MoveDirHistCore(bool is_back)
 		}
 
 		const int org_inh_dir_hist = InhDirHist;
-		try {
+		{
+			auto restoreDirHistory = [&]() {
+				InhDirHist = org_inh_dir_hist;
+			};
+			MainCleanupGuard<decltype(restoreDirHistory)> restoreDirHistoryGuard(restoreDirHistory);
 			TStringDynArray itm_buf = get_csv_array(h_lst->Strings[new_h_ptr], 2, true);
 			if (itm_buf.Length<2) SkipAbort();
 			UnicodeString dnam = itm_buf[0];
@@ -15593,9 +15635,6 @@ void __fastcall TNyanFiForm::MoveDirHistCore(bool is_back)
 				*h_ptr = org_h_ptr;
 				throw;
 			}
-		}
-		__finally {
-			InhDirHist = org_inh_dir_hist;
 		}
 	}
 	catch (EAbort &e) {
@@ -15999,7 +16038,14 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 		//計算
 		std::unique_ptr<TStringList> r_lst;
 		if (need_result_list) r_lst = std::make_unique<TStringList>();
-		try {
+		{
+			auto cleanupDirSizeResults = [&]() {
+				if (r_lst) {
+					for (int i=0; i<r_lst->Count; i++) delete (__int64*)r_lst->Objects[i];
+				}
+				CalcBusy = false;
+			};
+			MainCleanupGuard<decltype(cleanupDirSizeResults)> cleanupDirSizeResultsGuard(cleanupDirSizeResults);
 			__int64 total_sz	= 0;	//合計サイズ
 			__int64 total_d_csz = 0;	//合計圧縮サイズ(ディレクトリ)
 			__int64 total_f_csz = 0;	//合計圧縮サイズ(ファイル)
@@ -16095,12 +16141,6 @@ void __fastcall TNyanFiForm::CalcDirSizeActionExecute(TObject *Sender)
 			}
 
 			if (!CalcAborted) SttWorkMsg(EmptyStr, CalcTag);
-		}
-		__finally {
-			if (r_lst) {
-				for (int i=0; i<r_lst->Count; i++) delete (__int64*)r_lst->Objects[i];
-			}
-			CalcBusy = false;
 		}
 	}
 	catch (EAbort &e) {
@@ -16656,7 +16696,11 @@ void __fastcall TNyanFiForm::CompareDlgActionExecute(TObject *Sender)
 
 		const int org_inh_reload = InhReload;
 		InhReload++;
-		try {
+		{
+			auto restoreCompareReload = [&]() {
+				InhReload = org_inh_reload;
+			};
+			MainCleanupGuard<decltype(restoreCompareReload)> restoreCompareReloadGuard(restoreCompareReload);
 		if (FileCompDlg->ShowModal()==mrOk) {
 			int  t_mode  = FileCompDlg->TimeRadioGroup->ItemIndex;
 			int  s_mode  = FileCompDlg->SizeRadioGroup->Enabled? FileCompDlg->SizeRadioGroup->ItemIndex : 0;
@@ -16937,9 +16981,6 @@ void __fastcall TNyanFiForm::CompareDlgActionExecute(TObject *Sender)
 			MsgHint->ReleaseHandle();
 			cursor_Default();
 		}
-		}
-		__finally {
-			InhReload = org_inh_reload;
 		}
 	}
 }
@@ -17272,7 +17313,11 @@ void __fastcall TNyanFiForm::CopyDirActionExecute(TObject *Sender)
 		//クリップボードにディレクトリ名をコピー
 		if (TestActionParam(L"CC") || TestActionParam(L"LS")) {
 			CurWorking = true;
-			try {
+			{
+				auto restoreCopyDirWorking = [&]() {
+					CurWorking = false;
+				};
+				MainCleanupGuard<decltype(restoreCopyDirWorking)> restoreCopyDirWorkingGuard(restoreCopyDirWorking);
 				ShowMessageHint(USTR_WaitForReady, col_bgHint, false, true);
 				//対象ディレクトリの取得
 				auto d_lst = std::make_unique<TStringList>();
@@ -17297,9 +17342,6 @@ void __fastcall TNyanFiForm::CopyDirActionExecute(TObject *Sender)
 				sbuf->Sort();
 				//コピー/一覧表示/ファイル出力
 				ClipSaveList(sbuf.get(), L"ディレクトリ名一覧");
-			}
-			__finally {
-				CurWorking = false;
 			}
 			SkipAbort();
 		}
@@ -18247,12 +18289,13 @@ void __fastcall TNyanFiForm::CsrDirToOppActionExecute(TObject *Sender)
 			if		(CurStt->is_Work) RecoverFileList();
 			else if (OppStt->is_Work) RecoverFileList(OppListTag);
 			cursor_HourGlass();
-			try {
+			{
+				auto restoreOppDirCursor = [&]() {
+					cursor_Default();
+				};
+				MainCleanupGuard<decltype(restoreOppDirCursor)> restoreOppDirCursorGuard(restoreOppDirCursor);
 				if (!load_WorkList(cfp->f_name)) UserAbort(USTR_WlistCantOpen);
 				ChangeWorkList(OppListTag);
-			}
-			__finally {
-				cursor_Default();
 			}
 		}
 		//ライブラリ
@@ -19329,7 +19372,13 @@ void __fastcall TNyanFiForm::ExeCommandLineActionExecute(TObject *Sender)
 	}
 
 	const bool org_cur_working = CurWorking;
-	try {
+	{
+		auto restoreCommandLineState = [&]() {
+			CurWorking = org_cur_working;
+			if (ExeCmdDlg) ExeCmdDlg->FileRec = nullptr;
+			del_file_rec(cfp);
+		};
+		MainCleanupGuard<decltype(restoreCommandLineState)> restoreCommandLineStateGuard(restoreCommandLineState);
 	if (!ExeCmdDlg) ExeCmdDlg = new TExeCmdDlg(this);	//初回に動的作成
 	ExeCmdDlg->FileRec	   = cfp;
 	ExeCmdDlg->inp_CurName = TestActionParam(L"FN");
@@ -19397,11 +19446,6 @@ void __fastcall TNyanFiForm::ExeCommandLineActionExecute(TObject *Sender)
 			SetActionAbort(e.Message);
 		}
 	}
-	}
-	__finally {
-		CurWorking = org_cur_working;
-		if (ExeCmdDlg) ExeCmdDlg->FileRec = nullptr;
-		del_file_rec(cfp);
 	}
 }
 
@@ -19701,7 +19745,7 @@ void __fastcall TNyanFiForm::ExtractIconActionExecute(TObject *Sender)
 				if (!fp) continue;
 				if (fp->selected || (!lst_sel && i==cur_idx)) {
 					msg = make_LogHdr(L"ICON", fp);
-					int ixn = (int)::ExtractIcon(HInstance, fp->f_name.c_str(), -1);
+					int ixn = (int)(NativeUInt)::ExtractIcon(HInstance, fp->f_name.c_str(), -1);
 					int ix0 = (i_idx>=0)? i_idx : 0;
 					if (ixn>0) {
 						bool ok = true;
@@ -20471,7 +20515,12 @@ int __fastcall TNyanFiForm::FindFolderIconCore(int tag)
 	const bool org_cur_working = CurWorking;
 	CurWorking = true;		//FindBusy は用いない
 	FldIcoRWLock->BeginWrite();
-	try {
+	{
+		auto restoreFolderIconState = [&]() {
+			FldIcoRWLock->EndWrite();
+			CurWorking = org_cur_working;
+		};
+		MainCleanupGuard<decltype(restoreFolderIconState)> restoreFolderIconStateGuard(restoreFolderIconState);
 		for (int i=0; i<FolderIconList->Count; i++) {
 			if (i_lst->IndexOf(to_absolute_name(FolderIconList->ValueFromIndex[i]))!=-1) {
 				UnicodeString dnam = IncludeTrailingPathDelimiter(FolderIconList->Names[i]);
@@ -20489,10 +20538,6 @@ int __fastcall TNyanFiForm::FindFolderIconCore(int tag)
 				r_cnt++;
 			}
 		}
-	}
-	__finally {
-		FldIcoRWLock->EndWrite();
-		CurWorking = org_cur_working;
 	}
 
 	if (r_cnt>0) {
@@ -21228,7 +21273,11 @@ int __fastcall TNyanFiForm::FindHardLinkCore(UnicodeString fnam, int tag)
 	const bool org_cur_working = CurWorking;
 	CurWorking = true;		//FindBusy は用いない
 	int hl_cnt = 0;
-	try {
+	{
+		auto restoreHardLinkWorking = [&]() {
+			CurWorking = org_cur_working;
+		};
+		MainCleanupGuard<decltype(restoreHardLinkWorking)> restoreHardLinkWorkingGuard(restoreHardLinkWorking);
 
 	//fsutil で一覧を取得
 	UnicodeString org_drv = ExtractFileDrive(fnam);
@@ -21248,7 +21297,11 @@ int __fastcall TNyanFiForm::FindHardLinkCore(UnicodeString fnam, int tag)
 		TStringList *r_lst = ResultList[tag];
 		const int output_count = o_lst->Count;
 		r_lst->BeginUpdate();
-		try {
+		{
+			auto endHardLinkListUpdate = [&]() {
+				r_lst->EndUpdate();
+			};
+			MainCleanupGuard<decltype(endHardLinkListUpdate)> endHardLinkListUpdateGuard(endHardLinkListUpdate);
 			clear_FileList(r_lst);
 			//戻り用
 			file_rec *fp = cre_new_up_rec(tag);
@@ -21279,9 +21332,6 @@ int __fastcall TNyanFiForm::FindHardLinkCore(UnicodeString fnam, int tag)
 				}
 			}
 		}
-		__finally {
-			r_lst->EndUpdate();
-		}
 		hl_cnt = (r_lst->Count>1)? r_lst->Count - 1 : 0;
 
 		ApplySelMask(r_lst, tag);
@@ -21298,9 +21348,6 @@ int __fastcall TNyanFiForm::FindHardLinkCore(UnicodeString fnam, int tag)
 		SetDirCaption(tag);
 		SetDriveFileInfo(tag);
 	}
-	}
-	__finally {
-		CurWorking = org_cur_working;
 	}
 
 	return hl_cnt;
@@ -21340,7 +21387,12 @@ int __fastcall TNyanFiForm::FindMarkCore(int tag)
 		|| !IniFile || !IniFile->MarkIdxList) return 0;
 
 	FindBusy = true;
-	try {
+	{
+		auto restoreFindMarkState = [&]() {
+			SttWorkMsg(EmptyStr, FindTag);
+			FindBusy = false;
+		};
+		MainCleanupGuard<decltype(restoreFindMarkState)> restoreFindMarkStateGuard(restoreFindMarkState);
 
 	flist_stt *cur_stt = &ListStt[FindTag];
 	if (!cur_stt->find_SubList) return 0;
@@ -21417,10 +21469,6 @@ int __fastcall TNyanFiForm::FindMarkCore(int tag)
 	}
 
 	}
-	__finally {
-		SttWorkMsg(EmptyStr, FindTag);
-		FindBusy = false;
-	}
 
 	return FindCount;
 }
@@ -21470,7 +21518,12 @@ int __fastcall TNyanFiForm::FindTagCore(int tag)
 	if (FindTag<0 || FindTag>=MAX_FILELIST || !ResultList[FindTag] || !FileListBox[FindTag]
 		|| !usr_TAG) return 0;
 	FindBusy = true;
-	try {
+	{
+		auto restoreFindTagState = [&]() {
+			SttWorkMsg(EmptyStr, FindTag);
+			FindBusy = false;
+		};
+		MainCleanupGuard<decltype(restoreFindTagState)> restoreFindTagStateGuard(restoreFindTagState);
 
 	SttWorkMsg(L"検索中...", FindTag);
 
@@ -21557,10 +21610,6 @@ int __fastcall TNyanFiForm::FindTagCore(int tag)
 		ReloadList(FindTag);
 	}
 
-	}
-	__finally {
-		SttWorkMsg(EmptyStr, FindTag);
-		FindBusy = false;
 	}
 
 	return FindCount;
@@ -21815,11 +21864,12 @@ void __fastcall TNyanFiForm::GitViewerActionExecute(TObject *Sender)
 		GitViewer->HistoryLimit = StartsText(L'N', ActionParam)? extract_int_def(ActionParam) : GIT_DEF_HISTLIMIT;
 		TModalResult mr;
 		SetDirWatch(false);
-		try {
+		{
+			auto restoreGitDirWatch = [&]() {
+				SetDirWatch(true);
+			};
+			MainCleanupGuard<decltype(restoreGitDirWatch)> restoreGitDirWatchGuard(restoreGitDirWatch);
 			mr = GitViewer->ShowModal();
-		}
-		__finally {
-			SetDirWatch(true);
 		}
 		ReloadList(CurListTag);
 		if (mr==mrOk && !GitViewer->RetArcFile.IsEmpty()) {
@@ -22900,12 +22950,13 @@ bool __fastcall TNyanFiForm::JumpToList(int tag, UnicodeString fnam)
 				if (!SameText(CurPath[OppListTag], dnam)) {
 					TListBox *lp = FileListBox[OppListTag];
 					lp->LockDrawing();
-					try {
+					{
+						auto unlockJumpList = [&]() {
+							lp->UnlockDrawing();
+						};
+						MainCleanupGuard<decltype(unlockJumpList)> unlockJumpListGuard(unlockJumpList);
 						RecoverFileList(OppListTag);
 						CurPath[OppListTag] = dnam;
-					}
-					__finally {
-						lp->UnlockDrawing();
 					}
 				}
 			}
@@ -23562,6 +23613,50 @@ void __fastcall TNyanFiForm::ListNyanFiActionExecute(TObject *Sender)
 	get_FileNamePathInf(Application->ExeName, i_lst);
 	if (IsAdmin) i_lst->Add(L"管理者として実行");
 	get_AppInf(Application->ExeName, i_lst);
+
+	//使用中の設定とビルド情報
+	add_PropLine(L"設定ファイル", ExpandFileName(IniFile->FileName), i_lst);
+#if defined(__clang__)
+	add_PropLine(L"コンパイラ", UnicodeString().sprintf(L"Clang %d.%d.%d (C++Builder)",
+		__clang_major__, __clang_minor__, __clang_patchlevel__), i_lst);
+#elif defined(__BORLANDC__)
+	add_PropLine(L"コンパイラ", UnicodeString().sprintf(L"C++Builder (0x%04X)", __BORLANDC__), i_lst);
+#else
+	add_PropLine(L"コンパイラ", L"不明", i_lst);
+#endif
+#if defined(_DEBUG)
+	add_PropLine(L"ビルド構成", L"Debug", i_lst);
+#elif defined(NDEBUG)
+	add_PropLine(L"ビルド構成", L"Release", i_lst);
+#else
+	add_PropLine(L"ビルド構成", L"不明", i_lst);
+#endif
+
+	//プロセス作成時刻は UTC で取得し、表示時にローカル時刻へ変換する
+	add_PropLine(L"プロセスID", UnicodeString().sprintf(L"%lu", ::GetCurrentProcessId()), i_lst);
+	FILETIME created, exited, kernel, user, current;
+	if (::GetProcessTimes(::GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+		add_PropLine(L"起動日時", format_DateTime(utc_to_DateTime(&created)), i_lst);
+		::GetSystemTimeAsFileTime(&current);
+		ULARGE_INTEGER start_time, current_time;
+		start_time.LowPart = created.dwLowDateTime;
+		start_time.HighPart = created.dwHighDateTime;
+		current_time.LowPart = current.dwLowDateTime;
+		current_time.HighPart = current.dwHighDateTime;
+		if (current_time.QuadPart>=start_time.QuadPart) {
+			unsigned long long seconds = (current_time.QuadPart - start_time.QuadPart)/10000000ULL;
+			add_PropLine(L"稼働時間", UnicodeString().sprintf(L"%llu日 %02u:%02u:%02u",
+				seconds/86400, static_cast<unsigned int>((seconds/3600)%24),
+				static_cast<unsigned int>((seconds/60)%60), static_cast<unsigned int>(seconds%60)), i_lst);
+		}
+		else {
+			add_PropLine(L"稼働時間", L"取得不可", i_lst);
+		}
+	}
+	else {
+		add_PropLine(L"起動日時", L"取得不可", i_lst);
+		add_PropLine(L"稼働時間", L"取得不可", i_lst);
+	}
 	add_PropLine(L"URL",		SUPPORT_URL, i_lst);
 	add_PropLine(L"クラス名",	ClassName(), i_lst);
 
@@ -24876,12 +24971,13 @@ void __fastcall TNyanFiForm::NameFromClipActionExecute(TObject *Sender)
 		UnicodeString msg = make_RenameLog(cfp->f_name, new_name);
 		SetDirWatch(false);
 		bool ok;
-		try {
+		{
+			auto restoreClipboardDirWatch = [&]() {
+				SetDirWatch(true);
+			};
+			MainCleanupGuard<decltype(restoreClipboardDirWatch)> restoreClipboardDirWatchGuard(restoreClipboardDirWatch);
 			ok = rename_File(cfp->f_name, new_name);
 			if (!ok && elev_IsDeniedError(GetLastError())) ok = elev_UiRename(cfp->f_name, new_name);
-		}
-		__finally {
-			SetDirWatch(true);
 		}
 		if (ok) {
 			r_lst->Add(cfp->f_name + L"\t" + new_name);
@@ -26427,26 +26523,28 @@ void __fastcall TNyanFiForm::PlayListActionExecute(TObject *Sender)
 	//次
 	if (TestActionParam(L"NX")) {
 		cursor_HourGlass();
-		try {
+		{
+			auto restorePlaylistDialogCursor = [&]() {
+				cursor_Default();
+			};
+			MainCleanupGuard<decltype(restorePlaylistDialogCursor)> restorePlaylistDialogCursorGuard(restorePlaylistDialogCursor);
 			play_PlayList();
 			if (GeneralInfoDlg && GeneralInfoDlg->Visible)
 				::PostMessage(GeneralInfoDlg->Handle, WM_NYANFI_PLAYLIST, ListShuffled? 1 : 0, 0);
 			ListShuffled = false;
 		}
-		__finally {
-			cursor_Default();
-		}
 	}
 	//前
 	else if (TestActionParam(L"PR")) {
 		cursor_HourGlass();
-		try {
+		{
+			auto restorePlaylistCursor = [&]() {
+				cursor_Default();
+			};
+			MainCleanupGuard<decltype(restorePlaylistCursor)> restorePlaylistCursorGuard(restorePlaylistCursor);
 			play_PlayList(true);
 			if (GeneralInfoDlg && GeneralInfoDlg->Visible)
 				::PostMessage(GeneralInfoDlg->Handle, WM_NYANFI_PLAYLIST, 0, 0);
-		}
-		__finally {
-			cursor_Default();
 		}
 	}
 	//一時停止
@@ -27099,12 +27197,13 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			UnicodeString msg = make_RenameLog(cfp->f_name, new_name);
 			CurWorking = true;
 			SetDirWatch(false);
-			try {
+			{
+				auto restoreRenameDirState = [&]() {
+					SetDirWatch(true);
+					CurWorking = false;
+				};
+				MainCleanupGuard<decltype(restoreRenameDirState)> restoreRenameDirStateGuard(restoreRenameDirState);
 				if (!usr_ARC->RenFile(CurStt->arc_Name, cfp->f_name, new_name)) set_LogErrMsg(msg, usr_ARC->ErrMsg);
-			}
-			__finally {
-				SetDirWatch(true);
-				CurWorking = false;
 			}
 			AddLog(msg);
 			EndLog(L"改名");
@@ -27162,7 +27261,11 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 			StartLog(L"改名開始  " + CurFTPPath);
 			UnicodeString msg = make_RenameLog(yen_to_slash(cfp->f_name), new_name);
 			CurWorking = true;
-			try {
+			{
+				auto restoreRenameWorking = [&]() {
+					CurWorking = false;
+				};
+				MainCleanupGuard<decltype(restoreRenameWorking)> restoreRenameWorkingGuard(restoreRenameWorking);
 				try {
 					TFTPBusyScope ftp_busy(FTPBusy);
 					if (Sftp) Sftp->Rename(old_name, new_name); else IdFTP1->Rename(old_name, new_name);
@@ -27172,9 +27275,6 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 				}
 				add_FTPLogMsg(msg);
 				if (!ChangeFtpFileList()) GlobalAbort();
-			}
-			__finally {
-				CurWorking = false;
 			}
 			EndLog(L"改名");
 			return;
@@ -27247,11 +27347,12 @@ void __fastcall TNyanFiForm::RenameDlgActionExecute(TObject *Sender)
 		SetDirWatch(false);
 		RenameDlg->OppPath = IsOppFList()? CurPath[OppListTag] : EmptyStr;
 		TModalResult mr;
-		try {
+		{
+			auto restoreRenameDirWatch = [&]() {
+				SetDirWatch(true);
+			};
+			MainCleanupGuard<decltype(restoreRenameDirWatch)> restoreRenameDirWatchGuard(restoreRenameDirWatch);
 			mr = RenameDlg->ShowModal();
-		}
-		__finally {
-			SetDirWatch(true);
 		}
 		if (mr==mrOk) {
 			TStringList *sm_lst = SelMaskList[CurListTag];
@@ -33469,7 +33570,7 @@ void __fastcall TNyanFiForm::UpdateGrepSticky()
 			UnicodeString d_nam = ExtractFilePath(p_nam);
 			if (!remove_top_text(d_nam, GrepResultPath)) d_nam = EmptyStr;
 			UnicodeString f_nam = ExtractFileName(p_nam);
-			int idx_tag = (int)lp->Items->Objects[idx];
+			int idx_tag = (int)(NativeInt)lp->Items->Objects[idx];
 			TCanvas *cv = lp->Canvas;
 			cv->Font->Assign(lp->Font);
 			int x_mg = SCALED_THIS(2);
@@ -33510,7 +33611,7 @@ void __fastcall TNyanFiForm::onGrepStickyPaint(TObject *Sender)
 
 	int idx = lp->TopIndex;
 	if (GrepShowItemNo) {
-		int idxn = (GrepFileItemNo && !GrepLnSorted)? (int)lp->Items->Objects[idx] : idx + 1;
+		int idxn = (GrepFileItemNo && !GrepLnSorted)? (int)(NativeInt)lp->Items->Objects[idx] : idx + 1;
 		LineNoOut(cv, rc, idxn);
 		xp = rc.Left;
 		cv->Brush->Color = bg_col;
@@ -36467,6 +36568,32 @@ void __fastcall TNyanFiForm::TV_MinColActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
+//パス付きファイル名をコピー
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::Inf_CopyFileNameActionExecute(TObject *Sender)
+{
+	Inf_CopyFileNameActionUpdate(Inf_CopyFileNameAction);
+	if (!Inf_CopyFileNameAction->Enabled) return;
+
+	file_rec *fp = GetCurFrecPtr(false, true);
+	UnicodeString fnam = fp->is_up? fp->p_name : fp->f_name;
+	copy_to_Clipboard(fp->is_ftp? yen_to_slash(fnam) : fnam);
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::Inf_CopyFileNameActionUpdate(TObject *Sender)
+{
+	TAction *ap = (TAction*)Sender;
+	TListBox *lp = GetCurInfListBox();
+	ap->Visible = (ScrMode==SCMD_FLIST || ScrMode==SCMD_IVIEW) && !isViewClip
+		&& lp->Count>=2 && lp->ItemIndex>=0 && lp->ItemIndex<2
+		&& ((NativeInt)lp->Items->Objects[0] & LBFLG_FILE_FIF)
+		&& ((NativeInt)lp->Items->Objects[1] & LBFLG_PATH_FIF);
+	file_rec *fp = ap->Visible? GetCurFrecPtr(false, true) : nullptr;
+	ap->Enabled = ap->Visible && lp->Focused() && fp && !fp->is_dummy
+		&& !(fp->is_up? fp->p_name : fp->f_name).IsEmpty();
+}
+
+//---------------------------------------------------------------------------
 //ファイル情報のコピー
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::Inf_CopyValueActionExecute(TObject *Sender)
@@ -36532,7 +36659,7 @@ void __fastcall TNyanFiForm::Inf_EmpItemActionUpdate(TObject *Sender)
 	}
 	else {
 		TListBox *lp = GetCurInfListBox();
-		int flag = (int)ListBoxGetObj(lp);
+		NativeInt flag = (NativeInt)ListBoxGetObj(lp);
 		UnicodeString inam = (lp->ItemIndex>2 && (flag & LBFLG_STD_FINF)==0)? Trim(get_tkn(ListBoxGetStr(lp), L':')) : EmptyStr;
 		ap->Enabled = !inam.IsEmpty();
 		ap->Checked = test_word_i(inam, EmpInfItems);
@@ -36566,7 +36693,7 @@ void __fastcall TNyanFiForm::Inf_HideItemActionUpdate(TObject *Sender)
 	}
 	else {
 		TListBox *lp = GetCurInfListBox();
-		int flag = (int)ListBoxGetObj(lp);
+		NativeInt flag = (NativeInt)ListBoxGetObj(lp);
 		file_rec *cfp = GetCurFrecPtr(true, true);
 		UnicodeString inam = (cfp && lp->ItemIndex>2 && (flag & LBFLG_STD_FINF)==0)?
 								Trim(get_tkn(ListBoxGetStr(lp), L':')) : EmptyStr;
@@ -37632,7 +37759,11 @@ bool __fastcall TNyanFiForm::OpenImgViewer(file_rec *fp, bool fitted, int zoom)
 
 	TCursor org_csr = Screen->Cursor;
 	if (to_draw && (!IS_FullScr() || !HideCsrInFull)) cursor_HourGlass();
-	try {
+	{
+		auto restoreImageCursor = [&]() {
+			Screen->Cursor = org_csr;
+		};
+		MainCleanupGuard<decltype(restoreImageCursor)> restoreImageCursorGuard(restoreImageCursor);
 
 	//ファイル情報
 	if (ImgSidePanel->Visible) SetImgInfListBox(fp);
@@ -37659,7 +37790,7 @@ bool __fastcall TNyanFiForm::OpenImgViewer(file_rec *fp, bool fitted, int zoom)
 		int s_8  = SCALED_THIS(8);
 		int v_wd = std::max(600, ImgScrollPanel->ClientWidth - get_SysMetricsForPPI(SM_CXVSCROLL, CurrentPPI));
 		int v_hi = s_8 + 256 + fh + SCALED_THIS(20);
-		int ixn  = (int)::ExtractIcon(HInstance, ViewFileName.c_str(), -1);
+		int ixn  = (int)(NativeUInt)::ExtractIcon(HInstance, ViewFileName.c_str(), -1);
 		if (ixn>1) {
 			int n = std::max((v_wd - 48)/40, 1);
 			v_hi += ((ixn + n - 1)/n) * (si_sz + SCALED_THIS(6) + fh);
@@ -37881,9 +38012,6 @@ bool __fastcall TNyanFiForm::OpenImgViewer(file_rec *fp, bool fitted, int zoom)
 	}
 
 	SetSttBarInf(fp);
-	}
-	__finally {
-		Screen->Cursor = org_csr;
 	}
 	return true;
 }
@@ -38243,12 +38371,13 @@ void __fastcall TNyanFiForm::SetThumbnailIndex(int idx, int max_count,
 	catch (...) {
 		gp->Col = 0; gp->Row = 0;
 	}
-	try {
+	{
+		auto restoreThumbnailState = [&]() {
+			InhThumbGrid--;
+			handling = false;
+		};
+		MainCleanupGuard<decltype(restoreThumbnailState)> restoreThumbnailStateGuard(restoreThumbnailState);
 		gp->UnlockDrawing();
-	}
-	__finally {
-		InhThumbGrid--;
-		handling = false;
 	}
 }
 
@@ -41010,7 +41139,7 @@ void __fastcall TNyanFiForm::TabCtrlWindowProc(TMessage &msg)
 				dcv->Font->Color  = GetActiveCol(get_TabFgCol());
 				dcv->Brush->Style = bsClear;
 				for (int i=0; i<slst->Count; i++) {
-					DWORD p = (DWORD)slst->Objects[i];
+					DWORD p = (DWORD)(NativeUInt)slst->Objects[i];
 					dcv->TextOut(LOWORD(p), HIWORD(p), slst->Strings[i]);
 				}
 				dcv->EndDraw();
@@ -41019,7 +41148,7 @@ void __fastcall TNyanFiForm::TabCtrlWindowProc(TMessage &msg)
 				cv->Font->Color  = GetActiveCol(get_TabFgCol());
 				cv->Brush->Style = bsClear;
 				for (int i=0; i<slst->Count; i++) {
-					DWORD p = (DWORD)slst->Objects[i];
+					DWORD p = (DWORD)(NativeUInt)slst->Objects[i];
 					cv->TextOut(LOWORD(p), HIWORD(p), slst->Strings[i]);
 				}
 			}
@@ -41825,7 +41954,12 @@ void __fastcall TNyanFiForm::RecoverFTPAfterError()
 	const bool org_inh_check = InhFTPCheck;
 	FTPConnecting = true;
 	InhFTPCheck = true;
-	try {
+	{
+		auto restoreFtpRecoveryState = [&]() {
+			InhFTPCheck = org_inh_check;
+			FTPConnecting = false;
+		};
+		MainCleanupGuard<decltype(restoreFtpRecoveryState)> restoreFtpRecoveryStateGuard(restoreFtpRecoveryState);
 		try {
 			try {
 				TFTPBusyScope ftp_busy(FTPBusy);
@@ -41870,10 +42004,6 @@ void __fastcall TNyanFiForm::RecoverFTPAfterError()
 		catch (...) {
 			AddLog(L"FTP接続の復旧に失敗しました");
 		}
-	}
-	__finally {
-		InhFTPCheck = org_inh_check;
-		FTPConnecting = false;
 	}
 }
 
@@ -41941,7 +42071,12 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 	const bool org_connecting = FTPConnecting;
 	InhFTPCheck = true;
 	FTPConnecting = true;
-	try {
+	{
+		auto restoreFtpDisconnectState = [&]() {
+			InhFTPCheck = org_inh_check;
+			FTPConnecting = org_connecting;
+		};
+		MainCleanupGuard<decltype(restoreFtpDisconnectState)> restoreFtpDisconnectStateGuard(restoreFtpDisconnectState);
 		const int rmt_tag = CurStt->is_FTP? CurListTag : OppStt->is_FTP? OppListTag : -1;
 		UnicodeString save_error;
 		//設定の読み書きに失敗しても、この後の切断・画面復帰を実行する。
@@ -42002,10 +42137,6 @@ void __fastcall TNyanFiForm::DisconnectFTP()
 		}
 		else FTPRecoveryPending = true;
 		if (!save_error.IsEmpty()) AddLog(save_error, true);
-	}
-	__finally {
-		InhFTPCheck = org_inh_check;
-		FTPConnecting = org_connecting;
 	}
 }
 
@@ -42221,7 +42352,11 @@ void __fastcall TNyanFiForm::RestoreRemoteSession(tab_info *tp)
 	UnicodeString error;
 	try {
 		FTPConnecting = true;
-		try {
+		{
+			SCOPE_EXIT(
+				FTPConnecting = false;
+				ClearFTPCertStore();
+			);
 			if (!alive) {
 				OpenRemote(rs->host_item);
 				FTPRstMask = rs->rst_mask;
@@ -42232,10 +42367,6 @@ void __fastcall TNyanFiForm::RestoreRemoteSession(tab_info *tp)
 			ListStt[tag].last_fl_idx = FileListBox[tag]->ItemIndex;	//切断後に戻るカーソル位置
 			//再接続した場合は、表示していたディレクトリへ移動する
 			if (!ChangeFtpFileList(tag, alive? UnicodeString(EmptyStr) : yen_to_slash(rs->cur_path))) error = GlobalErrMsg;
-		}
-		__finally {
-			FTPConnecting = false;
-			ClearFTPCertStore();
 		}
 	}
 	catch (Exception &e) { error = e.Message; }
@@ -42733,7 +42864,11 @@ UnicodeString __fastcall TNyanFiForm::DownloadFtpCore(
 				if (!gCopyAll) {
 					bool timer_enabled = TaskSttTimer && TaskSttTimer->Enabled;
 					if (TaskSttTimer) TaskSttTimer->Enabled = false;
-					try {
+					{
+						auto restoreDownloadTimer = [&]() {
+							if (TaskSttTimer) TaskSttTimer->Enabled = timer_enabled;
+						};
+						MainCleanupGuard<decltype(restoreDownloadTimer)> restoreDownloadTimerGuard(restoreDownloadTimer);
 					SameNameDlg->Caption  = LoadUsrMsg(USTR_SameName, L"ダウンロード");
 					SameNameDlg->TaskNo   = -1;
 					SameNameDlg->CopyMode = gCopyMode;
@@ -42756,9 +42891,6 @@ UnicodeString __fastcall TNyanFiForm::DownloadFtpCore(
 						gCopyFmt  = AutoRenFmt;
 						cpy_nam   = SameNameDlg->RenameEdit->Text;
 					}
-					}
-					__finally {
-						if (TaskSttTimer) TaskSttTimer->Enabled = timer_enabled;
 					}
 					if (gCopyCancel) return EmptyStr;
 				}
@@ -42908,7 +43040,11 @@ bool __fastcall TNyanFiForm::UploadFtpCore(file_rec *fp)
 			if (!gCopyAll) {
 				bool timer_enabled = TaskSttTimer && TaskSttTimer->Enabled;
 				if (TaskSttTimer) TaskSttTimer->Enabled = false;
-				try {
+				{
+					auto restoreUploadTimer = [&]() {
+						if (TaskSttTimer) TaskSttTimer->Enabled = timer_enabled;
+					};
+					MainCleanupGuard<decltype(restoreUploadTimer)> restoreUploadTimerGuard(restoreUploadTimer);
 				SameNameDlg->Caption  = LoadUsrMsg(USTR_SameName, L"アップロード");
 				SameNameDlg->TaskNo   = -1;
 				SameNameDlg->CopyMode = gCopyMode;
@@ -42931,9 +43067,6 @@ bool __fastcall TNyanFiForm::UploadFtpCore(file_rec *fp)
 					gCopyFmt  = AutoRenFmt;
 					cpy_nam   = SameNameDlg->RenameEdit->Text;
 				}
-				}
-				__finally {
-					if (TaskSttTimer) TaskSttTimer->Enabled = timer_enabled;
 				}
 				if (gCopyCancel) return true;
 			}
@@ -43174,7 +43307,54 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 	UnicodeString failure_msg;
 	bool failed = false;
 	TCursor org_cursor = Screen->Cursor;
-	try {
+	{
+		auto cleanupFtpConnection = [&]() {
+			{
+				auto restoreFtpConnectState = [&]() {
+					InhFTPCheck = connected? false : org_inh_check;
+					FTPConnecting = false;
+					Screen->Cursor = org_cursor;
+					if (failed) SetActionAbort(failure_msg);
+				};
+				MainCleanupGuard<decltype(restoreFtpConnectState)> restoreFtpConnectStateGuard(restoreFtpConnectState);
+				if (attempt_started && !connected) {
+					//画面がFTP表示になる前の失敗でも、ソケットを確実に閉じる。
+					InhFTPCheck = true;
+					SyncLR = false;
+					try {
+						TFTPBusyScope ftp_busy(FTPBusy);
+						if (IdFTP1) IdFTP1->Disconnect(false);
+						if (Sftp) Sftp->Disconnect();
+					}
+					catch (...) { AddLog(L"FTP接続失敗後の切断に失敗しました"); }
+					PathMask[remote_tag] = original_mask;
+					try {
+						if (ListStt[remote_tag].is_FTP) RecoverFileList(remote_tag);
+					}
+					catch (...) { AddLog(L"FTP接続失敗後のファイル一覧の復帰に失敗しました"); }
+					try {
+						if (local_changed) CurPath[local_tag] = original_local_path;
+					}
+					catch (...) { AddLog(L"FTP接続失敗後のローカルディレクトリの復帰に失敗しました"); }
+					//復帰処理ではコマンドを実行せず、同期による再移動や履歴への追加を避ける。
+					SyncLR = original_sync;
+					try {
+						SetDirRelation();
+						SyncLRAction->Checked = SyncLR;
+						InvalidateFileList();
+					}
+					catch (...) { AddLog(L"FTP接続失敗後の同期表示の復帰に失敗しました"); }
+					FTPHostIndex = -1;
+					FTPHostItem = EmptyStr;
+					CurFTPPath = TopFTPPath = EmptyStr;
+					FTPRstMask = ListStt[remote_tag].is_FTP? original_mask : EmptyStr;
+					FTPRstCmd = EmptyStr;
+					FTPhasCHMOD = false;
+				}
+				if (attempt_started) ClearFTPCertStore();
+			}
+		};
+		MainCleanupGuard<decltype(cleanupFtpConnection)> cleanupFtpConnectionGuard(cleanupFtpConnection);
 		try {
 			if (IsDiffList()) UserAbort(USTR_CantOperate);
 
@@ -43305,51 +43485,6 @@ void __fastcall TNyanFiForm::FTPConnectActionExecute(TObject *Sender)
 			add_FTPLogMsg(msg);
 			failure_msg = msg;
 			failed = true;
-		}
-	}
-	__finally {
-		try {
-			if (attempt_started && !connected) {
-				//画面がFTP表示になる前の失敗でも、ソケットを確実に閉じる。
-				InhFTPCheck = true;
-				SyncLR = false;
-				try {
-					TFTPBusyScope ftp_busy(FTPBusy);
-					if (IdFTP1) IdFTP1->Disconnect(false);
-					if (Sftp) Sftp->Disconnect();
-				}
-				catch (...) { AddLog(L"FTP接続失敗後の切断に失敗しました"); }
-				PathMask[remote_tag] = original_mask;
-				try {
-					if (ListStt[remote_tag].is_FTP) RecoverFileList(remote_tag);
-				}
-				catch (...) { AddLog(L"FTP接続失敗後のファイル一覧の復帰に失敗しました"); }
-				try {
-					if (local_changed) CurPath[local_tag] = original_local_path;
-				}
-				catch (...) { AddLog(L"FTP接続失敗後のローカルディレクトリの復帰に失敗しました"); }
-				//復帰処理ではコマンドを実行せず、同期による再移動や履歴への追加を避ける。
-				SyncLR = original_sync;
-				try {
-					SetDirRelation();
-					SyncLRAction->Checked = SyncLR;
-					InvalidateFileList();
-				}
-				catch (...) { AddLog(L"FTP接続失敗後の同期表示の復帰に失敗しました"); }
-				FTPHostIndex = -1;
-				FTPHostItem = EmptyStr;
-				CurFTPPath = TopFTPPath = EmptyStr;
-				FTPRstMask = ListStt[remote_tag].is_FTP? original_mask : EmptyStr;
-				FTPRstCmd = EmptyStr;
-				FTPhasCHMOD = false;
-			}
-			if (attempt_started) ClearFTPCertStore();
-		}
-		__finally {
-			InhFTPCheck = connected? false : org_inh_check;
-			FTPConnecting = false;
-			Screen->Cursor = org_cursor;
-			if (failed) SetActionAbort(failure_msg);
 		}
 	}
 }

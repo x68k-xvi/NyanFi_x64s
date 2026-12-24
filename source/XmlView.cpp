@@ -62,7 +62,15 @@ void __fastcall TXmlViewer::WmFormShowed(TMessage &msg)
 	ErrMsg	 = EmptyStr;
 	ViewBusy = true;
 	bool drawing_locked = false;
-	try {
+	{
+		struct TXmlViewCleanup {
+			TXmlViewer *Viewer;
+			const bool &DrawingLocked;
+			~TXmlViewCleanup() {
+				if (DrawingLocked) Viewer->XmlTreeView->UnlockDrawing();
+				Viewer->ViewBusy = false;
+			}
+		} xmlViewCleanup = { this, drawing_locked };
 		XmlTreeView->LockDrawing();
 		drawing_locked = true;
 		try {
@@ -104,10 +112,6 @@ void __fastcall TXmlViewer::WmFormShowed(TMessage &msg)
 		catch (...) {
 			ErrMsg = LoadUsrMsg(USTR_FaildLoad);
 		}
-	}
-	__finally {
-		if (drawing_locked) XmlTreeView->UnlockDrawing();
-		ViewBusy = false;
 	}
 
 	if (!ErrMsg.IsEmpty()) {
@@ -280,7 +284,7 @@ bool __fastcall TXmlViewer::MatchNode(TTreeNode *Node)
 	UnicodeString lbuf = Node->Text;
 	UnicodeString s;
 	//ノード
-	if ((int)Node->Data==1) {
+	if ((NativeInt)Node->Data==1) {
 		if (NamCheckBox->Checked) {
 			if (ViewMode==2)
 				s = get_tkn(lbuf, L' ');
@@ -345,7 +349,7 @@ void __fastcall TXmlViewer::XmlTreeViewCustomDrawItem(TCustomTreeView *Sender, T
 
 	bool is_selfg = (Node->Selected && col_fgSelItem!=col_None);
 
-	int ntyp = (int)Node->Data;
+	NativeInt ntyp = (NativeInt)Node->Data;
 	//ノード
 	if (ntyp==1) {
 		int xp = 0;
