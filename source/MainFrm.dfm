@@ -4672,6 +4672,12 @@
       OnExecute = BitmapViewActionExecute
       OnUpdate = BitmapViewActionUpdate
     end
+    object Inf_CopyFileNameAction: TAction
+      Category = 'Menu'
+      Caption = #12497#12473#20184#12365#12501#12449#12452#12523#21517#12434#12467#12500#12540'(&F)'
+      OnExecute = Inf_CopyFileNameActionExecute
+      OnUpdate = Inf_CopyFileNameActionUpdate
+    end
     object Inf_CopyValueAction: TAction
       Category = 'Menu'
       Caption = #12371#12398#38917#30446#12398#20516#12434#12467#12500#12540
@@ -5187,6 +5193,9 @@
     OnPopup = InfPopupMenuPopup
     Left = 184
     Top = 398
+    object PopCopyFileNameItem: TMenuItem
+      Action = Inf_CopyFileNameAction
+    end
     object PopCopyFileInfoItm: TMenuItem
       Action = CopyFileInfoAction
     end

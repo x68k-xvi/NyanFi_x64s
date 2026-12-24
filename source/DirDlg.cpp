@@ -382,7 +382,7 @@ void __fastcall TRegDirDlg::UpdateSpDirList(bool reload, bool force_update)
 			UnicodeString name = get_post_tab(SpDirList->Strings[i]);
 			remove_top_s(name, L'|');
 			int wd = lp->Canvas->TextWidth(name);
-			if ((int)SpDirList->Objects[i]==SPITM_EXE) wd += i_wd;
+			if ((NativeInt)SpDirList->Objects[i]==SPITM_EXE) wd += i_wd;
 			n_wd = std::max(n_wd, wd);
 		}
 
@@ -466,7 +466,7 @@ int __fastcall TRegDirDlg::IndexOfDir(UnicodeString dnam)
 	if (IsSpecial) {
 		for (int i=0; i<lp->Count && idx==-1; i++) {
 			UnicodeString pnam = get_pre_tab(lp->Items->Strings[i]);
-			if ((int)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
+			if ((NativeInt)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
 			if (SameText(pnam, dnam)) idx = i;
 		}
 		//一致するものがなければ、一番近い親を探す
@@ -474,7 +474,7 @@ int __fastcall TRegDirDlg::IndexOfDir(UnicodeString dnam)
 			UnicodeString max_nam;
 			for (int i=0; i<lp->Count; i++) {
 				UnicodeString pnam = get_pre_tab(lp->Items->Strings[i]);
-				if ((int)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
+				if ((NativeInt)lp->Items->Objects[i]==SPITM_EXE) pnam = ExtractFilePath(pnam);
 				if (StartsText(pnam, dnam)) {
 					if (pnam.Length()>max_nam.Length()) {
 						max_nam = pnam;
@@ -510,7 +510,7 @@ UnicodeString __fastcall TRegDirDlg::GetCurDirItem(
 			TStringDynArray itm_buf = split_strings_tab(lbuf);
 			if (itm_buf.Length==2 && !itm_buf[0].IsEmpty()) {
 				dnam = itm_buf[0];
-				if ((int)lp->Items->Objects[idx]==SPITM_EXE && !exe_sw) {
+				if ((NativeInt)lp->Items->Objects[idx]==SPITM_EXE && !exe_sw) {
 					dnam = ExtractFilePath(dnam);
 				}
 				if (dsp_sw && UseEnvVarAction->Checked) {
@@ -556,7 +556,7 @@ void __fastcall TRegDirDlg::RegDirListBoxDrawItem(TWinControl *Control, int Inde
 	}
 
 	UnicodeString lbuf = lp->Items->Strings[Index];
-	int flag = (int)lp->Items->Objects[Index];
+	NativeInt flag = (NativeInt)lp->Items->Objects[Index];
 	if (!lbuf.IsEmpty()) {
 		//特殊フォルダ
 		if (IsSpecial) {
@@ -759,7 +759,7 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyDown(TObject *Sender, WORD &Key, TSh
 					SameText(KeyStr, L"Alt+P")? 8 : 0;
 		if (s_idx>0) {
 			for (int i=0; i<lp->Count; i++) {
-				if ((int)lp->Items->Objects[i]==s_idx && i+1<lp->Count) {
+				if ((NativeInt)lp->Items->Objects[i]==s_idx && i+1<lp->Count) {
 					ListBoxSetIndex(lp, i + 1, true);
 					break;
 				}
@@ -824,7 +824,7 @@ void __fastcall TRegDirDlg::RegDirListBoxKeyPress(TObject *Sender, System::WideC
 		}
 		else {
 			//実行ファイル
-			if (SelIndex!=-1 && (int)lp->Items->Objects[SelIndex]==SPITM_EXE) {
+			if (SelIndex!=-1 && (NativeInt)lp->Items->Objects[SelIndex]==SPITM_EXE) {
 				CmdStr.sprintf(L"JumpTo_\"%s\"", jdir.c_str());
 				ModalResult = mrOk;
 			}
@@ -1134,7 +1134,7 @@ void __fastcall TRegDirDlg::AppInfoActionUpdate(TObject *Sender)
 	TAction *ap = (TAction *)Sender;
 	TListBox *lp = RegDirListBox;
 	ap->Visible = (lp->ItemIndex>=0 && lp->ItemIndex<lp->Count
-		&& (int)lp->Items->Objects[lp->ItemIndex]==SPITM_EXE);
+		&& (NativeInt)lp->Items->Objects[lp->ItemIndex]==SPITM_EXE);
 	ap->Enabled = ap->Visible && file_exists(GetCurDirItem(false, false, true));
 }
 

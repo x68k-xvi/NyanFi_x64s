@@ -284,6 +284,7 @@ __published:	// IDE で管理されるコンポーネント
 	TAction *HtmlToTextAction;
 	TAction *ImageViewerAction;
 	TAction *IncSearchAction;
+	TAction *Inf_CopyFileNameAction;
 	TAction *Inf_CopyValueAction;
 	TAction *Inf_EditCopy;
 	TAction *Inf_EditSelectAll;
@@ -792,6 +793,7 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *PopClrLogItem;
 	TMenuItem *PopCopyFileInfoItm;
 	TMenuItem *PopCopyItem;
+	TMenuItem *PopCopyFileNameItem;
 	TMenuItem *PopCopyValueItem;
 	TMenuItem *PopCsvCalcItem;
 	TMenuItem *PopCsvGraphItem;
@@ -1776,6 +1778,8 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall TV_TopIsHdrActionExecute(TObject *Sender);
 	void __fastcall TV_TopIsHdrActionUpdate(TObject *Sender);
 	void __fastcall TV_MinColActionUpdate(TObject *Sender);
+	void __fastcall Inf_CopyFileNameActionExecute(TObject *Sender);
+	void __fastcall Inf_CopyFileNameActionUpdate(TObject *Sender);
 	void __fastcall Inf_CopyValueActionExecute(TObject *Sender);
 	void __fastcall Inf_EditCopyExecute(TObject *Sender);
 	void __fastcall Inf_EditCopyUpdate(TObject *Sender);

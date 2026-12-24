@@ -832,7 +832,7 @@ void HtmConv::AddHR()
 		s = StringOfChar(L'-', std::max(line_width, 3));
 	}
 	else {
-		s = StringOfChar(L'─', std::max(line_width/2, 1));
+		s = StringOfChar(L'\u2500', std::max(line_width/2, 1));
 	}
 	Output()->AddObject(ContainerPrefix() + s, Tables.empty()? reinterpret_cast<TObject*>(2) : nullptr);
 }
@@ -850,7 +850,7 @@ void HtmConv::SetLineWidth(int width)
 	}
 	for (const auto &rule : RuleLines) {
 		TxtBuf->Strings[rule.Index] = rule.Prefix + ((ToMarkdown && !rule.Header)?
-			StringOfChar(L'-', std::max(LineWidth, 3)) : StringOfChar(L'─', std::max(LineWidth/2, 1)));
+			StringOfChar(L'-', std::max(LineWidth, 3)) : StringOfChar(L'\u2500', std::max(LineWidth/2, 1)));
 	}
 }
 
@@ -1350,7 +1350,7 @@ void HtmConv::Convert()
 			TxtBuf->Insert(0, L"Title : " + EscapeMarkdown(Title));
 			top++;
 		}
-		if (top>0) TxtBuf->InsertObject(top, StringOfChar(L'─', std::max(LineWidth/2, 1)), reinterpret_cast<TObject*>(3));
+		if (top>0) TxtBuf->InsertObject(top, StringOfChar(L'\u2500', std::max(LineWidth/2, 1)), reinterpret_cast<TObject*>(3));
 	}
 	//変換中のメタデータを回収する。呼出元へはObjectsを渡さない。
 	for (int j=0; j<TxtBuf->Count; j++) {

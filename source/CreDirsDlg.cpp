@@ -179,7 +179,10 @@ void __fastcall TCreateDirsDlg::AddDateActionExecute(TObject *Sender)
 	try {
 		TDateTime dt = str_to_DateTime(DateMaskEdit->Text);
 		cursor_HourGlass();
-		try {
+		struct TCursorRestore {
+			~TCursorRestore() { cursor_Default(); }
+		} cursorRestore;
+		{
 			SaveUndoState();
 			auto lst = std::make_unique<TStringList>();
 			lst->Assign(ListMemo->Lines);
@@ -193,9 +196,6 @@ void __fastcall TCreateDirsDlg::AddDateActionExecute(TObject *Sender)
 				dt = (inc_mod==0)? IncDay(dt, 1) : (inc_mod==1)? IncMonth(dt, 1) : IncYear(dt, 1);
 			}
 			ListMemo->Lines->Assign(lst.get());
-		}
-		__finally {
-			cursor_Default();
 		}
 	}
 	catch (...) {

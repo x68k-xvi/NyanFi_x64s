@@ -767,7 +767,7 @@ UnicodeString __fastcall TGitViewer::GetCurBranchName(
 	int idx = lp->ItemIndex;
 	if (!lp->Focused() || idx<0 || idx>=lp->Count) return EmptyStr;
 
-	int flag = (int)lp->Items->Objects[idx];
+	int flag = (int)(NativeInt)lp->Items->Objects[idx];
 	if (flag==0 || (flag & (GIT_FLAG_HDRLN | GIT_FLAG_BLANK))) return EmptyStr;
 	if (br_only && (flag & GIT_FLAG_TAG))	 return EmptyStr;
 	if (lc_only && (flag & GIT_FLAG_REMOTE)) return EmptyStr;
@@ -787,7 +787,7 @@ void __fastcall TGitViewer::BranchListBoxDrawItem(TWinControl *Control, int Inde
 	TListBox *lp = (TListBox*)Control;
 	if (Index<0 || Index>=lp->Count) return;
 
-	int flag = (int)lp->Items->Objects[Index];
+	int flag = (int)(NativeInt)lp->Items->Objects[Index];
 
 	TCanvas *cv = lp->Canvas;
 	cv->Brush->Color = State.Contains(odSelected)? (State.Contains(odFocused)? col_selItem : col_oppItem) :
@@ -825,7 +825,7 @@ void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 		if (idx==0) idx = 1;
 		bool is_dw = idx>LastBrListIdx;
 		for (int i=idx; (is_dw? i<b_lp->Count : i>0) && !found; i+=(is_dw? 1 : -1)) {
-			int flag = (int)b_lp->Items->Objects[i];
+			int flag = (int)(NativeInt)b_lp->Items->Objects[i];
 			if ((flag & (GIT_FLAG_HDRLN|GIT_FLAG_BLANK))==0) {
 				idx = i;  found = true;
 			}
@@ -838,7 +838,7 @@ void __fastcall TGitViewer::BranchListBoxClick(TObject *Sender)
 
 	//コミット履歴のカーソル位置に反映
 	if (idx!=-1) {
-		int flag = (int)b_lp->Items->Objects[b_lp->ItemIndex];
+		int flag = (int)(NativeInt)b_lp->Items->Objects[b_lp->ItemIndex];
 		UnicodeString lbuf	 = b_lp->Items->Strings[idx];
 		UnicodeString b_name = (flag & GIT_FLAG_LOCAL)? lbuf : EmptyStr;
 		if (flag & GIT_FLAG_TAG) TagNames = lbuf;

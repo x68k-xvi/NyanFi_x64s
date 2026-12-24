@@ -1129,7 +1129,7 @@ bool __fastcall TUserModule::FontDlgToFont(TFont *f)
 void __fastcall TUserModule::SelectIconDlg(UnicodeString &fnam)
 {
 	if (test_FileExt(ExtractFileExt(fnam), L".exe.dll")) {
-		int ixn = (int)::ExtractIcon(HInstance, fnam.c_str(), -1);
+		int ixn = (int)(NativeUInt)::ExtractIcon(HInstance, fnam.c_str(), -1);
 		if (ixn>1) {
 			ModuleGuard shell_module(::LoadLibrary(L"shell32.dll"));
 			if (shell_module) {

@@ -1448,9 +1448,14 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 
 	auto i_img = std::make_unique<Graphics::TBitmap>();
 	auto r_img = std::make_unique<Graphics::TBitmap>();
-	try {
-		i_img->Canvas->Lock();
-		r_img->Canvas->Lock();
+	{
+		struct TCanvasLockGuard {
+			TCanvas *Canvas;
+			explicit TCanvasLockGuard(TCanvas *canvas) : Canvas(canvas) { Canvas->Lock(); }
+			~TCanvasLockGuard() { Canvas->Unlock(); }
+		};
+		TCanvasLockGuard inputLock(i_img->Canvas);
+		TCanvasLockGuard resultLock(r_img->Canvas);
 		try {
 			WaitIfPause();
 			if (!is_clip && !EX_file_exists(fnam)) throw Exception(EmptyStr);
@@ -1683,10 +1688,6 @@ void __fastcall TTaskThread::Task_CVIMG(UnicodeString prm)
 			ErrCount++;
 			msg[1] = L'E';
 		}
-	}
-	__finally {
-		i_img->Canvas->Unlock();
-		r_img->Canvas->Unlock();
 	}
 
 	AddLog(msg);

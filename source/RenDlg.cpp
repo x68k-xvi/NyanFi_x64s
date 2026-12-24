@@ -652,7 +652,28 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 	Previewing = true;
 	const bool panel_enabled = MainPanel->Enabled;
 	bool grid_locked = false, completed = false;
-	try {
+	{
+		struct TPreviewPanelRestore {
+			TRenameDlg *Dialog;
+			bool PanelEnabled;
+			const bool &Completed;
+			~TPreviewPanelRestore() noexcept(false) {
+				Dialog->MainPanel->Enabled = PanelEnabled;
+				if (!Completed && Dialog->SttPrgBar && Dialog->SttPrgBar->PrgBox && Dialog->SttPrgBar->PrgBox->Visible)
+					Dialog->SttPrgBar->End(EmptyStr, 0);
+			}
+		} panelRestore = { this, panel_enabled, completed };
+		struct TPreviewStateRestore {
+			TRenameDlg *Dialog;
+			const bool &GridLocked;
+			const bool &Completed;
+			~TPreviewStateRestore() noexcept(false) {
+				Dialog->Previewing = false;
+				Dialog->Previewed = Completed;
+				if (!Completed) Dialog->ExistErr = true;
+				if (GridLocked) Dialog->PreviewGrid->UnlockDrawing();
+			}
+		} stateRestore = { this, grid_locked, completed };
 
 	//フォーカス状態を待避
 	Application->ProcessMessages();
@@ -1059,19 +1080,6 @@ void __fastcall TRenameDlg::UpdateNewNameList()
 		}
 	}
 	completed = true;
-	}
-	__finally {
-		Previewing = false;
-		Previewed = completed;
-		if (!completed) ExistErr = true;
-		try {
-			if (grid_locked) PreviewGrid->UnlockDrawing();
-		}
-		__finally {
-			MainPanel->Enabled = panel_enabled;
-			if (!completed && SttPrgBar && SttPrgBar->PrgBox && SttPrgBar->PrgBox->Visible)
-				SttPrgBar->End(EmptyStr, 0);
-		}
 	}
 	if (ModalResult==mrNone) UpdatePreviewStatus(PreviewGrid->Row);
 }

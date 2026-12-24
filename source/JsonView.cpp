@@ -61,7 +61,14 @@ void __fastcall TJsonViewer::WmFormShowed(TMessage &msg)
 	ViewBusy  = true;
 	JsonTreeView->SetFocus();
 	JsonTreeView->LockDrawing();
-	try {
+	{
+		struct TJsonViewCleanup {
+			TJsonViewer *Viewer;
+			~TJsonViewCleanup() {
+				Viewer->JsonTreeView->UnlockDrawing();
+				Viewer->ViewBusy = false;
+			}
+		} jsonViewCleanup = { this };
 		try {
 			auto fbuf = std::make_unique<TStringList>();
 			if (isClip) {
@@ -88,10 +95,6 @@ void __fastcall TJsonViewer::WmFormShowed(TMessage &msg)
 		catch (Exception &e) {
 			ErrMsg = e.Message;
 		}
-	}
-	__finally {
-		JsonTreeView->UnlockDrawing();
-		ViewBusy = false;
 	}
 
 	if (!ErrMsg.IsEmpty()) {

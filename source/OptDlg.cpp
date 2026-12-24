@@ -3113,7 +3113,7 @@ void __fastcall TOptionDlg::KeyComboBoxDrawItem(TWinControl *Control, int Index,
 	cv->FillRect(Rect);
 	cv->TextOut(xp, yp, ReplaceText(cp->Items->Strings[Index], L"10Key", L"10K"));
 
-	int stt = (int)cp->Items->Objects[Index];
+	NativeInt stt = (NativeInt)cp->Items->Objects[Index];
 	if (stt>0) {
 		xp = Rect.Right - cv->TextWidth(L"□") - SCALED_THIS(2);
 		cv->Font->Color = AdjustColor(cv->Font->Color, ADJCOL_FGLIST);

@@ -362,14 +362,14 @@ private:	// ユーザー宣言
 	{
 		TListBox *lp = BranchListBox;
 		int idx = lp->ItemIndex;
-		return (idx>=0 && idx<lp->Count)? (int)lp->Items->Objects[idx] : 0;
+		return (idx>=0 && idx<lp->Count)? (int)(NativeInt)lp->Items->Objects[idx] : 0;
 	}
 
 	bool __fastcall CurIsHEAD()
 	{
 		TListBox *lp = BranchListBox;
 		int idx = lp->ItemIndex;
-		int flag = (idx>=0 && idx<lp->Count)? (int)lp->Items->Objects[idx] : 0;
+		int flag = (idx>=0 && idx<lp->Count)? (int)(NativeInt)lp->Items->Objects[idx] : 0;
 		return ((flag & GIT_FLAG_HEAD) && (flag & GIT_FLAG_LOCAL));
 	}
 

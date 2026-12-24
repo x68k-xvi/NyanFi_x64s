@@ -161,13 +161,13 @@ bool __fastcall TCalculator::IsHexOrInt(UnicodeString s)
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::DoubleIsInt(long double v, long double &ip)
 {
-	return (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<=_I64_MAX);
+	return (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<-static_cast<long double>(_I64_MIN));
 }
 //---------------------------------------------------------------------------
 bool __fastcall TCalculator::DoubleIsInt(long double v)
 {
 	long double ip;
-	return (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<=_I64_MAX);
+	return (modfl(v, &ip)==0 && ip>=_I64_MIN && ip<-static_cast<long double>(_I64_MIN));
 }
 
 //---------------------------------------------------------------------------
@@ -713,7 +713,14 @@ void __fastcall TCalculator::CalcLine(
 	tmpMask<<exInvalidOp<<exDenormalized<<exZeroDivide<<exOverflow<<exUnderflow<<exPrecision;
 	SetExceptionMask(tmpMask);
 
-	try {
+	{
+		struct TCalculationStateRestore {
+			TFPUExceptionMask Mask;
+			~TCalculationStateRestore() {
+				Calculating = false;
+				SetExceptionMask(Mask);
+			}
+		} calculationStateRestore = { orgMask };
 		Calculating = true;
 		isError = false;
 		try {
@@ -738,10 +745,6 @@ void __fastcall TCalculator::CalcLine(
 		catch (...) {
 			isError = true;
 		}
-	}
-	__finally {
-		Calculating = false;
-		SetExceptionMask(orgMask);
 	}
 
 	//結果表示

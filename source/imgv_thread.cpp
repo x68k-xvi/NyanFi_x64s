@@ -699,7 +699,7 @@ void __fastcall TImgViewThread::Execute()
 
 							//抽出アイコン
 							if (test_FileExt(fext, FEXT_ICONVIEW)) {
-								int ixn = (int)::ExtractIcon(HInstance, Img_f_name.c_str(), -1);
+								int ixn = (int)(NativeUInt)::ExtractIcon(HInstance, Img_f_name.c_str(), -1);
 								if (ixn>1) {
 									x = s_2;
 									int i_size = 32;
@@ -802,12 +802,11 @@ void __fastcall TImgViewThread::Execute()
 						int res = 0;
 						UnicodeString tmp_name = ExtractInZipImg(Img_f_name, get_img_fext());
 						if (!tmp_name.IsEmpty()) {
-							try {
-								res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
-							}
-							__finally {
-								DeleteFile(tmp_name);
-							}
+							struct TExtractedFileCleanup {
+								const UnicodeString &FileName;
+								~TExtractedFileCleanup() { DeleteFile(FileName); }
+							} extractedFileCleanup = { tmp_name };
+							res = load_ImageFile(tmp_name, ImgBuff, WICIMG_PREVIEW, col_bgImage);
 						}
 						if (res==0) UserAbort(USTR_FaildLoad);
 						Rotation = 0;

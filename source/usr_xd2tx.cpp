@@ -94,14 +94,15 @@ bool xd2tx_Extract(UnicodeString fnam, TStringList *lst, bool prop)
 			FUNC_ExtractText f_ExtractText = (FUNC_ExtractText)::GetProcAddress(module.Get(), "ExtractText");
 			if (f_ExtractText) {
 				BSTR fileText = nullptr;
-				try {
+				{
+					struct TExtractedTextCleanup {
+						BSTR &Text;
+						~TExtractedTextCleanup() { ::SysFreeString(Text); }
+					} extractedTextCleanup = { fileText };
 					if (f_ExtractText(fnam.c_str(), prop, &fileText)>0 && fileText) {
 						lst->Text = UnicodeString(fileText);
 						ok = true;
 					}
-				}
-				__finally {
-					::SysFreeString(fileText);
 				}
 			}
 		}

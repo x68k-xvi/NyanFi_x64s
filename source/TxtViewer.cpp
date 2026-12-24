@@ -1229,7 +1229,7 @@ void __fastcall TTxtViewer::UpdateScr(
 						lbuf  = TRegEx::Replace(lbuf, L"［＃([１-９]+)字下げ］", L"\\1\t");
 						ind_n = to_HalfWidth(get_pre_tab(lbuf)).ToIntDef(0);
 						if (ind_n>0)
-							txt_buf->Strings[i] = StringOfChar(L'　', ind_n) + get_post_tab(lbuf);
+							txt_buf->Strings[i] = StringOfChar(L'\u3000', ind_n) + get_post_tab(lbuf);
 					}
 					//字上げ
 					else if (TRegEx::IsMatch(lbuf, L"［＃地から[１-９]+字上げ］")) {
@@ -1238,24 +1238,24 @@ void __fastcall TTxtViewer::UpdateScr(
 						if (ind_n>0) {
 							lbuf  = get_post_tab(lbuf);
 							ind_n = MaxHchX/2 - lbuf.Length()-ind_n;
-							if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'　', ind_n) + lbuf;
+							if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'\u3000', ind_n) + lbuf;
 						}
 					}
 					//地付き
 					else if (SameStr(lbuf, L"［＃地付き］")) {
 						lbuf.Delete(1, 6);
 						ind_n = MaxHchX/2 - lbuf.Length();
-						if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'　', ind_n) + lbuf;
+						if (ind_n>0) txt_buf->Strings[i] = StringOfChar(L'\u3000', ind_n) + lbuf;
 					}
 					//改丁、改ページ
 					else if (SameStr(lbuf, L"［＃改丁］") || SameStr(lbuf, L"［＃改ページ］")) {
-						txt_buf->Strings[i] = StringOfChar(L'─', MaxHchX/2);
+						txt_buf->Strings[i] = StringOfChar(L'\u2500', MaxHchX/2);
 					}
 				}
 				//罫線
 				else {
 					if (i<30 && TRegEx::IsMatch(lbuf, L"^-{10,}$"))
-						txt_buf->Strings[i] = StringOfChar(L'─', MaxHchX/2);
+						txt_buf->Strings[i] = StringOfChar(L'\u2500', MaxHchX/2);
 				}
 			}
 		}
@@ -1291,7 +1291,7 @@ void __fastcall TTxtViewer::UpdateScr(
 
 		for (int i=0; i<MaxLine; i++) {
 			UnicodeString lbuf = txt_buf->Strings[i];
-			int org_lno  = (int)txt_buf->Objects[i] + 1;
+			int org_lno  = (int)(NativeInt)txt_buf->Objects[i] + 1;
 			int lbuf_len = lbuf.Length();
 
 			//文字列の解析
@@ -1472,10 +1472,10 @@ void __fastcall TTxtViewer::UpdateScr(
 					}
 				}
 
-				if (ind_n>0) lbuf.Insert(StringOfChar(L'　', ind_n), 1);
+				if (ind_n>0) lbuf.Insert(StringOfChar(L'\u3000', ind_n), 1);
 				if (alr_n>=0) {
 					int n = MaxHchX/2 - lbuf_len - alr_n;
-					if (n>0) lbuf = StringOfChar(L'　', n) + lbuf;
+					if (n>0) lbuf = StringOfChar(L'\u3000', n) + lbuf;
 				}
 			}
 
@@ -1532,7 +1532,7 @@ void __fastcall TTxtViewer::UpdateScr(
 					UnicodeString sbuf = tmp_buf.SubString(1, n);
 					tmp_buf.Delete(1, n);
 
-					if (ind_n2>0 && !tmp_buf.IsEmpty()) tmp_buf.Insert(StringOfChar(L'　', ind_n2), 1);
+					if (ind_n2>0 && !tmp_buf.IsEmpty()) tmp_buf.Insert(StringOfChar(L'\u3000', ind_n2), 1);
 					if (tmp_buf.IsEmpty()) sbuf += L"\n";
 					line_rec *lp = AddDispLine(sbuf, org_lno, idx++);
 
@@ -2932,7 +2932,7 @@ void __fastcall TTxtViewer::SetSttInf(UnicodeString msg)
 				int cnt = 0, pos = 0;
 				for (int i=1; i<hit_cnt; i++) {
 					cnt++;
-					if (CurPos.y==(int)ScrPanel->HitLines->Objects[i]) {
+					if (CurPos.y==(NativeInt)ScrPanel->HitLines->Objects[i]) {
 						pos = cnt;
 						break;
 					}

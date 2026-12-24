@@ -7,6 +7,7 @@
 #include "Global.h"
 #include "UserMdl.h"
 #include "FileInfDlg.h"
+#include "InpExDlg.h"
 #include "SubView.h"
 
 //---------------------------------------------------------------------------
@@ -14,10 +15,65 @@
 #pragma resource "*.dfm"
 TSubViewer *SubViewer;
 
+namespace {
+//DXFの細線を間引かずに縮小する。元画像は回転・倍率計算のため保持する。
+class TSubViewerImage : public TImage
+{
+private:
+	bool SmoothBitmap;
+	std::unique_ptr<Graphics::TBitmap> ScaledBitmap;
+
+protected:
+	void __fastcall Paint() override
+	{
+		Graphics::TBitmap *source = dynamic_cast<Graphics::TBitmap *>(Picture->Graphic);
+		if (!SmoothBitmap || !source || source->Empty) {
+			TImage::Paint();
+			return;
+		}
+
+		TRect rc = DestRect();
+		int w = rc.Width(), h = rc.Height();
+		if (w<=0 || h<=0) return;
+		if (w==source->Width && h==source->Height) {
+			TImage::Paint();
+			return;
+		}
+
+		if (!ScaledBitmap || ScaledBitmap->Width!=w || ScaledBitmap->Height!=h) {
+			auto scaled = std::make_unique<Graphics::TBitmap>();
+			//Fant（面積平均）で細線や文字を表示先の画素へ反映する。
+			if (!WIC_resize_image(source, scaled.get(), 0.0, w, h, 3)) {
+				TImage::Paint();
+				return;
+			}
+			ScaledBitmap = std::move(scaled);
+		}
+		TGraphicControl::Canvas->Draw(rc.Left, rc.Top, ScaledBitmap.get());
+	}
+
+public:
+	__fastcall TSubViewerImage(TComponent *owner) override : TImage(owner), SmoothBitmap(false) {}
+
+	void __fastcall SetSmoothBitmap(bool value)
+	{
+		SmoothBitmap = value;
+		ScaledBitmap.reset();
+		Invalidate();
+	}
+};
+}
+
 //---------------------------------------------------------------------------
 __fastcall TSubViewer::TSubViewer(TComponent* Owner)
 	: TForm(Owner),
 	  hasBitmap(false),
+	  FitImage(false),
+	  FittingWindow(false),
+	  SizingWindow(false),
+	  FitAreaWidth(0),
+	  FitAreaHeight(0),
+	  Opacity(100),
 	  formFileInf(false),
 	  isClip(false),
 	  FImgLocked(false)
@@ -27,10 +83,28 @@ __fastcall TSubViewer::TSubViewer(TComponent* Owner)
 void __fastcall TSubViewer::FormCreate(TObject *Sender)
 {
 	hasBitmap = false;
+
+	//DFMのレイアウトとイベントを引き継ぎ、DXF用の高品質縮小描画を追加する。
+	TImage *old_image = Image1;
+	auto image = std::make_unique<TSubViewerImage>(this);
+	image->BoundsRect = old_image->BoundsRect;
+	image->Align = old_image->Align;
+	image->Center = old_image->Center;
+	image->Proportional = old_image->Proportional;
+	image->Stretch = old_image->Stretch;
+	image->PopupMenu = old_image->PopupMenu;
+	image->OnClick = old_image->OnClick;
+	UnicodeString name = old_image->Name;
+	old_image->Name = EmptyStr;
+	Image1 = image.release();
+	delete old_image;
+	Image1->Name = name;
+	Image1->Parent = ImgPanel;
 }
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::FormShow(TObject *Sender)
 {
+	FitImage = false;
 	//ファイル情報ダイアログと重ならないように初期化
 	if (formFileInf && !IniFile->KeyExists(SCT_General, L"SubViewerFILeft")) {
 		Top  = FileInfoDlg->Top;
@@ -45,6 +119,12 @@ void __fastcall TSubViewer::FormShow(TObject *Sender)
 	ImgPanel->Color = IniFile->ReadColGen(L"SubViewerBgCol",	col_bgImage);
 	Color = ImgPanel->Color;
 
+	FitImage = IniFile->ReadBoolGen(L"SubViewerFit", false);
+	Image1->Stretch = false;
+	Image1->Proportional = true;
+	SetOpacity(IniFile->ReadIntGen(L"SubViewerOpacity", 100));
+	FormResize(this);
+
 	SetToolWinBorder(this);
 }
 //---------------------------------------------------------------------------
@@ -55,7 +135,10 @@ void __fastcall TSubViewer::FormHide(TObject *Sender)
 		formFileInf? L"SubViewerFI" : L"SubViewer");
 
 	IniFile->WriteIntGen(L"SubViewerBgCol",	(int)ImgPanel->Color);
+	IniFile->WriteBoolGen(L"SubViewerFit", FitImage);
+	IniFile->WriteIntGen(L"SubViewerOpacity", Opacity);
 
+	static_cast<TSubViewerImage *>(Image1)->SetSmoothBitmap(false);
 	Image1->Picture->Assign(nullptr);
 	Image1->Transparent = false;
 	FileName	= EmptyStr;
@@ -68,6 +151,102 @@ void __fastcall TSubViewer::FormHide(TObject *Sender)
 
 //---------------------------------------------------------------------------
 void __fastcall TSubViewer::FormResize(TObject *Sender)
+{
+	if (FittingWindow) return;
+	FitAreaWidth = Image1->ClientWidth;
+	FitAreaHeight = Image1->ClientHeight;
+	if (FitImage && !SizingWindow) FitWindowToImage();
+	UpdateCaption();
+}
+//---------------------------------------------------------------------------
+//フィット表示中の手動リサイズでは、ドラッグした辺に合わせて縦横を連動させる
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::WmSizing(TMessage &msg)
+{
+	int p_w = Image1->Picture->Width;
+	int p_h = Image1->Picture->Height;
+	if (!FitImage || p_w<=0 || p_h<=0 || !msg.LParam) {
+		TForm::Dispatch(&msg);
+		return;
+	}
+
+	RECT *rc = reinterpret_cast<RECT *>(msg.LParam);
+	int frame_w = Width - Image1->ClientWidth;
+	int frame_h = Height - Image1->ClientHeight;
+	int w = std::max(1, (int)(rc->right - rc->left) - frame_w);
+	int h = std::max(1, (int)(rc->bottom - rc->top) - frame_h);
+	bool by_width;
+	switch (msg.WParam) {
+	case WMSZ_LEFT:
+	case WMSZ_RIGHT:
+		by_width = true;
+		break;
+	case WMSZ_TOP:
+	case WMSZ_BOTTOM:
+		by_width = false;
+		break;
+	default:
+		by_width = 1.0 * std::abs(w - Image1->ClientWidth) / p_w >=
+			1.0 * std::abs(h - Image1->ClientHeight) / p_h;
+		break;
+	}
+
+	//従来どおり原寸を上限とし、余白を作らず画像全体を表示する
+	if (by_width) {
+		w = std::min(w, p_w);
+		h = std::max(1, (int)(1.0 * w * p_h / p_w + 0.5));
+	}
+	else {
+		h = std::min(h, p_h);
+		w = std::max(1, (int)(1.0 * h * p_w / p_h + 0.5));
+	}
+
+	//ドラッグしていない反対側の辺・角を固定する
+	if (msg.WParam==WMSZ_LEFT || msg.WParam==WMSZ_TOPLEFT || msg.WParam==WMSZ_BOTTOMLEFT)
+		rc->left = rc->right - w - frame_w;
+	else
+		rc->right = rc->left + w + frame_w;
+	if (msg.WParam==WMSZ_TOP || msg.WParam==WMSZ_TOPLEFT || msg.WParam==WMSZ_TOPRIGHT)
+		rc->top = rc->bottom - h - frame_h;
+	else
+		rc->bottom = rc->top + h + frame_h;
+
+	SizingWindow = true;
+	msg.Result = TRUE;
+}
+//---------------------------------------------------------------------------
+//従来の表示倍率を保ち、画像の周囲の余白に合わせてウィンドウを縮める
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::FitWindowToImage()
+{
+	if (FittingWindow || FitAreaWidth<=0 || FitAreaHeight<=0) return;
+	int w = FitAreaWidth;
+	int h = FitAreaHeight;
+	if (FitImage) {
+		int p_w = Image1->Picture->Width;
+		int p_h = Image1->Picture->Height;
+		if (p_w<=0 || p_h<=0) return;
+		w = std::min(p_w, FitAreaWidth);
+		h = std::max(1, (int)(1.0 * w * p_h / p_w));
+		if (h>FitAreaHeight) {
+			h = FitAreaHeight;
+			w = std::max(1, (int)(1.0 * h * p_w / p_h));
+		}
+	}
+
+	FittingWindow = true;
+	try {
+		SetBounds(Left, Top, Width + w - Image1->ClientWidth,
+			Height + h - Image1->ClientHeight);
+	}
+	catch (...) {
+		FittingWindow = false;
+		throw;
+	}
+	FittingWindow = false;
+}
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::UpdateCaption()
 {
 	if (!TitleInf.IsEmpty() && Image1->Picture->Width>0 && Image1->Picture->Height>0) {
 		ZoomInf.sprintf(L"  (%4.1f%%)", GetZoomRatio());
@@ -82,9 +261,10 @@ double __fastcall TSubViewer::GetZoomRatio()
 {
 	int p_w = Image1->Picture->Width;
 	int p_h = Image1->Picture->Height;
-	double r_w = (p_w>0 && Image1->Width<p_w)?  1.0 * Image1->Width/p_w  : 1.0;
-	double r_h = (p_h>0 && Image1->Height<p_h)? 1.0 * Image1->Height/p_h : 1.0;
-	return (std::min(r_w, r_h) * 100);
+	if (p_w<=0 || p_h<=0) return 100.0;
+
+	double ratio = std::min(1.0 * Image1->ClientWidth/p_w, 1.0 * Image1->ClientHeight/p_h);
+	return std::min(1.0, ratio) * 100;
 }
 
 //---------------------------------------------------------------------------
@@ -130,8 +310,10 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 				else if (test_FlacExt(fext)) {
 					if (!get_FlacImage(fnam, bmp.get())) Abort();
 				}
-				else if (test_FileExt(fext, get_img_fext())) {
-					int res = load_ImageFile(fnam, bmp.get(), WICIMG_PREVIEW, ImgPanel->Color);
+				else if (test_FileExt(fext, FEXT_DXF + get_img_fext())) {
+					//DXFはイメージビューアと同じ背景色を基準に、共通処理で反転設定を適用する。
+					TColor bg = test_FileExt(fext, FEXT_DXF)? col_bgImage : ImgPanel->Color;
+					int res = load_ImageFile(fnam, bmp.get(), WICIMG_PREVIEW, bg);
 					if (res==0) Abort();
 
 					if (test_ExifExt(fext)) {
@@ -175,6 +357,9 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 			FileName = fnam;
 		}
 
+		static_cast<TSubViewerImage *>(Image1)->SetSmoothBitmap(
+			!isClip && test_FileExt(get_extension(FileName), FEXT_DXF));
+
 		//サイズ
 		if (ex_str.IsEmpty() || ex_str.Pos(L" × ")==0) {
 			ins_sep_cat(ex_str, L"  ", get_wd_x_hi_str(Image1->Picture->Width, Image1->Picture->Height));
@@ -185,12 +370,11 @@ void __fastcall TSubViewer::DrawImage(UnicodeString fnam)
 		else
 			TitleInf.sprintf(L"%s  %s", ExtractFileName(FileName).c_str(), ex_str.c_str());
 
-		//表示倍率
-		ZoomInf.sprintf(L"  (%4.1f%%)", GetZoomRatio());
-
-		Caption = TitleInf + ZoomInf;
+		if (FitImage) FitWindowToImage();
+		UpdateCaption();
 	}
 	catch (...) {
+		static_cast<TSubViewerImage *>(Image1)->SetSmoothBitmap(false);
 		Image1->Picture->Assign(nullptr);
 		Image1->Transparent = false;
 		FileName = EmptyStr;
@@ -210,6 +394,10 @@ void __fastcall TSubViewer::RotateImage(int rn)
 		bmp->Assign(Image1->Picture->Bitmap);
 		WIC_rotate_image(bmp.get(), rn);
 		Image1->Picture->Bitmap->Assign(bmp.get());
+		static_cast<TSubViewerImage *>(Image1)->SetSmoothBitmap(
+			!isClip && test_FileExt(get_extension(FileName), FEXT_DXF));
+		if (FitImage) FitWindowToImage();
+		UpdateCaption();
 	}
 }
 
@@ -245,6 +433,38 @@ void __fastcall TSubViewer::FormClick(TObject *Sender)
 void __fastcall TSubViewer::PopupMenu1Popup(TObject *Sender)
 {
 	LockItem->Checked = ImgLocked;
+	FitItem->Checked = FitImage;
+}
+//---------------------------------------------------------------------------
+//フィット表示
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::FitItemClick(TObject *Sender)
+{
+	if (!FitImage) {
+		FitAreaWidth = Image1->ClientWidth;
+		FitAreaHeight = Image1->ClientHeight;
+	}
+	FitImage = !FitImage;
+	FitItem->Checked = FitImage;
+	FitWindowToImage();
+	UpdateCaption();
+	Application->MainForm->SetFocus();
+}
+//---------------------------------------------------------------------------
+//不透明度を設定
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::SetOpacity(int value)
+{
+	Opacity = std::clamp(value, 25, 100);
+	AlphaBlendValue = (Opacity * 255 + 50) / 100;
+	AlphaBlend = (Opacity<100);
+}
+//---------------------------------------------------------------------------
+void __fastcall TSubViewer::OpacityItemClick(TObject *Sender)
+{
+	int value = inputbox_ex_n(L"サブビューアの不透明度", L"不透明度(25～100%)", IntToStr(Opacity), Opacity);
+	SetOpacity(value);
+	Application->MainForm->SetFocus();
 }
 //---------------------------------------------------------------------------
 //背景色を設定

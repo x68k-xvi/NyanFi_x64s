@@ -102,8 +102,8 @@ UnicodeString LoadUsrMsg(int id, UnicodeString s)
 		int pos;
 		while ((pos = ret_str.Pos(L"%s"))>0) {
 			ret_str.Delete(pos, 2);
-			if (pos<=ret_str.Length() && (ret_str[pos]==L'の' || ret_str[pos]==L'を' ||
-				ret_str[pos]==L'が' || ret_str[pos]==L'に')) ret_str.Delete(pos, 1);
+			if (pos<=ret_str.Length() && (ret_str[pos]==L'\u306e' || ret_str[pos]==L'\u3092' ||
+				ret_str[pos]==L'\u304c' || ret_str[pos]==L'\u306b')) ret_str.Delete(pos, 1);
 		}
 	}
 	else {

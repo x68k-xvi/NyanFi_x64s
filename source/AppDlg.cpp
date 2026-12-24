@@ -301,7 +301,11 @@ void __fastcall TAppListDlg::FormMouseWheel(TObject *Sender, TShiftState Shift, 
 //---------------------------------------------------------------------------
 void __fastcall TAppListDlg::WMDropFiles(TWMDropFiles &msg)
 {
-	try {
+	struct TDropFilesCleanup {
+		HDROP Drop;
+		~TDropFilesCleanup() { ::DragFinish(Drop); }
+	} dropFilesCleanup = { (HDROP)msg.Drop };
+	{
 		UINT f_cnt = ::DragQueryFile((HDROP)msg.Drop, 0xFFFFFFFF, NULL, 0);
 		if (f_cnt) {
 			try {
@@ -333,9 +337,6 @@ void __fastcall TAppListDlg::WMDropFiles(TWMDropFiles &msg)
 				msgbox_ERR(e.Message);
 			}
 		}
-	}
-	__finally {
-		::DragFinish((HDROP)msg.Drop);
 	}
 }
 
@@ -572,6 +573,10 @@ void __fastcall TAppListDlg::UpdateAppList()
 					}
 
 					hProcess = ::OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, ap->PID);
+					// メモリの読み取りが拒否されても、実行ファイル名は限定的な権限で取得する。
+					if (!hProcess) {
+						hProcess = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ap->PID);
+					}
 					if (hProcess) {
 						std::unique_ptr<void, decltype(&::CloseHandle)> process_guard(hProcess, &::CloseHandle);
 						BOOL wow64;
