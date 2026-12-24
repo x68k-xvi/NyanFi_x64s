@@ -3,8 +3,8 @@
 Nekomimi さん作の 2 画面ファイラー [NyanFi](https://nekomimi.la.coocan.jp/freesoft/nyanfi.htm) (x64) の独自改造版です。
 このページでは、本家版からの変更点をまとめています。
 
-- ベース: 本家版 16.41
-- バージョン情報: 16.4.1.1 patch-12
+- ベース: 本家版 16.42
+- バージョン情報: 16.4.2.1 patch-12
 - 本家版は試験公開・動作未保証版です。この改造版も同じく動作を保証しません。
 
 NyanFi 本体の使い方や必要な DLL は、本家版の [README.TXT](README.TXT) を参照してください。
@@ -229,16 +229,12 @@ NyanFi に登録したフォルダアイコンは、有効にしても表示さ�
 - ディレクトリのタイムスタンプ設定
 - NTFS の圧縮・圧縮解除
 
-## 本家版にあって、この版にないもの
-
-ビルド環境にスタイルファイルがないため、Windows11 系の VCL スタイルは組み込んでいません。
-
 ## ビルド
 
-RAD Studio 37.0 の従来の Win64 コンパイラ (bcc64) を使います。`source` フォルダで次を実行すると、`build\NyanFi.exe` ができます。
+RAD Studio 37.0 の「Windows 64 ビット (モダン)」コンパイラ (bcc64x、Clang 20) を使います。`source` フォルダで次を実行すると、`build\NyanFi.exe` ができます。
 
 ```
-cmd /c 'call "C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat" && msbuild NyanFi.cbproj /t:Build /p:Config=Release /p:Platform=Win64'
+cmd /c 'call "C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat" && msbuild NyanFi.cbproj /t:Build /p:Config=Release /p:Platform=Win64x'
 ```
 
 `/t:Rebuild` はリンクエラーになるので使わないでください。
