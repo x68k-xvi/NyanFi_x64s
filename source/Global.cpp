@@ -10488,7 +10488,9 @@ int load_ImageFile(
 				o_bmp->Canvas->Draw(0, 0, gif_img.get());
 				res = LOADED_BY_STD;
 			}
-			else if (UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
+			//Exif で回転する形式は、Susie 優先でも先に WIC で読み込む
+			//(iftwic.sph などは自分で回転するので、呼び出し側の回転と重なる)
+			else if (UseSpiFirst && !test_ExifExt(fext) && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
 				got_mask = (trans_bg!=col_None);
 				res = LOADED_BY_SPI;
 			}
@@ -10496,7 +10498,7 @@ int load_ImageFile(
 				got_mask = (trans_bg!=col_None);
 				res = test_FileExt(fext, FEXT_WICSTD)? LOADED_BY_STD : LOADED_BY_WIC;
 			}
-			else if (!UseSpiFirst && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
+			else if ((!UseSpiFirst || test_ExifExt(fext)) && SPI->LoadImage(fnam, o_bmp, NULL, trans_bg, mask)) {
 				got_mask = (trans_bg!=col_None);
 				res = LOADED_BY_SPI;
 			}
