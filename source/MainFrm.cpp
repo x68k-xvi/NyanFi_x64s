@@ -391,6 +391,7 @@ void __fastcall TNyanFiForm::FormCreate(TObject *Sender)
 	hDlgHook = ::SetWindowsHookEx(WH_CALLWNDPROC, DlgHookProc, NULL, ::GetCurrentThreadId());
 
 	//スタイルフックを登録
+	InstallVclPopupMenuStyleHook();
 	TStyleManager::Engine->RegisterStyleHook(__classid(TEdit), __classid(TEditStyleHookColor));
 	TStyleManager::Engine->RegisterStyleHook(__classid(TMaskEdit), __classid(TEditStyleHookColor));
 	TStyleManager::Engine->RegisterStyleHook(__classid(TLabeledEdit), __classid(TEditStyleHookColor));

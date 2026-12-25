@@ -9,6 +9,7 @@
 #include "usr_file_inf.h"
 #include "UIniFile.h"
 #include "usr_shell.h"
+#include "style_hook.h"
 #include <appxpackaging.h>
 
 //---------------------------------------------------------------------------
@@ -918,7 +919,7 @@ UnicodeString UserShell::ShowContextMenu(
 				//表示
 				POINT pt;
 				::GetCursorPos(&pt);
-				int nId = ::TrackPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON, pt.x, pt.y, 0, hWnd, NULL);
+				int nId = TrackStyledShellPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON, pt.x, pt.y, hWnd);
 				//追加項目
 				if (nId>=USR_NENUID_BASE && ex_item &&
 					(nId - USR_NENUID_BASE)<ex_item->Count) {
@@ -1045,8 +1046,8 @@ UnicodeString UserShell::DriveContextMenu(
 					//メニューを表示
 					POINT pt;
 					::GetCursorPos(&pt);
-					nId = ::TrackPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON,
-											pt.x, pt.y, 0, hWnd, NULL);
+					nId = TrackStyledShellPopupMenu(hMenu, TPM_LEFTALIGN|TPM_RETURNCMD|TPM_RIGHTBUTTON,
+											pt.x, pt.y, hWnd);
 				}
 
 				//追加項目
