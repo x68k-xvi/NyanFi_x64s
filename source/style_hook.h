@@ -8,6 +8,12 @@
 
 #include <Vcl.StdCtrls.hpp>
 
+//NyanFiのメニューにVCLスタイルを適用する
+void InstallVclPopupMenuStyleHook();
+
+//NyanFiが開くシェルメニューとサブメニューをスタイル適用対象にする
+int TrackStyledShellPopupMenu(HMENU menu, UINT flags, int x, int y, HWND owner);
+
 //---------------------------------------------------------------------------
 /**
  * @brief スタイル・フック
