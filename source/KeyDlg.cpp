@@ -45,7 +45,7 @@ void __fastcall TKeyListDlg::FormShow(TObject *Sender)
 	set_UsrScrPanel(GridScrPanel.get());
 
 	KeySortMode 				= IniFile->ReadIntGen(L"KeyListSortMode");
-	if (KeySortMode<0 || KeySortMode>2) KeySortMode = 0;
+	if (KeySortMode<0 || KeySortMode>3) KeySortMode = 0;
 	ShowAllCmdCheckBox->Checked = IniFile->ReadBoolGen(L"KeyListShowAll");
 	CnfExeCheckBox->Checked 	= IniFile->ReadBoolGen(L"KeyListCnfExe");
 
@@ -169,6 +169,9 @@ void __fastcall TKeyListDlg::KeyTabControlChange(TObject *Sender)
 			cursor_Default();
 		}
 		break;
+	case  3:	//ファンクションキー
+		CurList->CustomSort(KeyComp_Function);
+		break;
 	default:	//キー
 		CurList->CustomSort(KeyComp_Key);
 	}
@@ -220,7 +223,7 @@ void __fastcall TKeyListDlg::KeyTabControlChange(TObject *Sender)
 void __fastcall TKeyListDlg::KeyListHeaderDrawSection(THeaderControl *HeaderControl,
 		THeaderSection *Section, const TRect &Rect, bool Pressed)
 {
-	draw_SortHeader(HeaderControl, Section, Rect, (Section->Index==KeySortMode)? 1 : 0);
+	draw_SortHeader(HeaderControl, Section, Rect, (KeySortMode<3 && Section->Index==KeySortMode)? 1 : 0);
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::KeyListHeaderResize(TObject *Sender)
@@ -241,15 +244,18 @@ void __fastcall TKeyListDlg::KeyListHeaderSectionResize(THeaderControl *HeaderCo
 void __fastcall TKeyListDlg::KeyListHeaderSectionClick(THeaderControl *HeaderControl,
 		THeaderSection *Section)
 {
+	if (Section->Index<0 || Section->Index>2) return;
 	KeySortMode = Section->Index;
+	IniFile->WriteIntGen(L"OptKeySortMode", KeySortMode);
 	KeyTabControlChange(nullptr);
 }
 //---------------------------------------------------------------------------
 void __fastcall TKeyListDlg::SortKeyActionExecute(TObject *Sender)
 {
 	TComponent *component = dynamic_cast<TComponent*>(Sender);
-	if (!component || component->Tag<0 || component->Tag>2) return;
+	if (!component || component->Tag<0 || component->Tag>3) return;
 	KeySortMode = component->Tag;
+	IniFile->WriteIntGen(L"OptKeySortMode", (KeySortMode==3)? 4 : KeySortMode);
 	KeyTabControlChange(nullptr);
 }
 //---------------------------------------------------------------------------
@@ -258,6 +264,7 @@ void __fastcall TKeyListDlg::SortKeyActionUpdate(TObject *Sender)
 	TAction *ap = static_cast<TAction*>(Sender);
 	ap->Checked = (ap->Tag==KeySortMode);
 	SortDscItem->Checked = (KeySortMode==2);
+	SortFunctionItem->Checked = (KeySortMode==3);
 }
 
 //---------------------------------------------------------------------------
@@ -305,6 +312,16 @@ void __fastcall TKeyListDlg::KeyListGridDrawCell(TObject *Sender, System::LongIn
 	//説明
 	else {
 		cv->TextRect(Rect, xp, yp, cellstr);
+	}
+
+	// ファンクションキー順では、その他のキーとの境界を示す。
+	if (KeySortMode==3 && ARow>0 && ARow<CurList->Count) {
+		int modifiers;
+		if (!function_key_number(CurList->Names[ARow], modifiers) &&
+			function_key_number(CurList->Names[ARow - 1], modifiers)) {
+			draw_Line(cv, Rect.Left, Rect.Top, Rect.Right, Rect.Top, 1,
+				SelectWorB(get_ListBgCol(), 0.33));
+		}
 	}
 
 	//カーソル

@@ -25,6 +25,10 @@ __fastcall TInpCmdsDlg::TInpCmdsDlg(TComponent* Owner)
 	  toRefer(false),
 	  isFuzzy(false)
 {
+	FilterTimer = new TTimer(this);
+	FilterTimer->Enabled = false;
+	FilterTimer->Interval = 250;
+	FilterTimer->OnTimer = FilterTimerTick;
 }
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::FormCreate(TObject *Sender)
@@ -68,6 +72,7 @@ void __fastcall TInpCmdsDlg::FormShow(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	FilterTimer->Enabled = false;
 	CmdsComboBox->DroppedDown = false;
 	SubComboBox->DroppedDown  = false;
 
@@ -101,6 +106,7 @@ void __fastcall TInpCmdsDlg::FormKeyDown(TObject *Sender, WORD &Key, TShiftState
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::SetList()
 {
+	FilterTimer->Enabled = false;
 	if (HistoryList) HistoryList->Assign(CmdsComboBox->Items);
 	HistoryList = NULL;
 
@@ -191,6 +197,7 @@ void __fastcall TInpCmdsDlg::ModeTabControlDrawTab(TCustomTabControl *Control, i
 //---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::MigemoCheckBoxClick(TObject *Sender)
 {
+	FilterTimer->Enabled = false;
 	Filter();
 }
 
@@ -198,21 +205,43 @@ void __fastcall TInpCmdsDlg::MigemoCheckBoxClick(TObject *Sender)
 void __fastcall TInpCmdsDlg::CmdsComboBoxChange(TObject *Sender)
 {
 	if (CmdsComboBox->SelStart==CmdsComboBox->Text.Length()) {
-		Filter();
+		if (InhFilter) {
+			FilterTimer->Enabled = false;
+			Filter();
+		}
+		else {
+			FilterTimer->Enabled = false;
+			SubComboBox->DroppedDown = false;
+			SubComboBox->Enabled = false;
+			FilterTimer->Enabled = true;
+		}
 	}
 	else {
+		FilterTimer->Enabled = false;
 		CmdsComboBox->DroppedDown = false;
 		SubComboBox->DroppedDown  = false;
 	}
 }
 //---------------------------------------------------------------------------
+void __fastcall TInpCmdsDlg::FilterTimerTick(TObject *Sender)
+{
+	FilterTimer->Enabled = false;
+	Filter();
+}
+//---------------------------------------------------------------------------
 void __fastcall TInpCmdsDlg::CmdsComboBoxKeyDown(TObject *Sender, WORD &Key, TShiftState Shift)
 {
+	UnicodeString KeyStr = get_KeyStr(Key, Shift);
+	if (FilterTimer->Enabled && (equal_DOWN(KeyStr) || contained_wd_i(KeysStr_CsrUp, KeyStr))) {
+		FilterTimer->Enabled = false;
+		Filter();
+	}
+	else if (equal_ESC(KeyStr) || equal_ENTER(KeyStr)) {
+		FilterTimer->Enabled = false;
+	}
 	TComboBox *cp_inp  = CmdsComboBox;
 	TComboBox *cp_down = SubComboBox->DroppedDown? SubComboBox :
 						CmdsComboBox->DroppedDown? CmdsComboBox : nullptr;
-
-	UnicodeString KeyStr = get_KeyStr(Key, Shift);
 
 	bool handled = true;
 	if (equal_ENTER(KeyStr)) {

@@ -725,6 +725,8 @@ __published:	// IDE で管理されるコンポーネント
 	TPanel *SpuitPanel3;
 	TPanel *SpuitPanel4;
 	TPopupMenu *TestPopupMenu;
+	TPopupMenu *KeySortPopupMenu;
+	TMenuItem *KeySortFunctionItem;
 	TPopupMenu *ToolPopupMenu;
 	TRadioButton *FitFoldRadioBtn;
 	TRadioButton *IniWin0RadioBtn;
@@ -866,6 +868,7 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall ExtHeaderDrawSection(THeaderControl *HeaderControl, THeaderSection *Section,
 		const TRect &Rect, bool Pressed);
 	void __fastcall KeyHeaderControlSectionClick(THeaderControl *HeaderControl, THeaderSection *Section);
+	void __fastcall KeySortFunctionItemClick(TObject *Sender);
 	void __fastcall KeyComboBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
 	void __fastcall CmdComboBoxDrawItem(TWinControl *Control, int Index, TRect &Rect, TOwnerDrawState State);
 	void __fastcall CmdComboBoxChange(TObject *Sender);

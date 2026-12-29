@@ -3467,6 +3467,49 @@ int __fastcall KeyComp_Key(TStringList *List, int Index1, int Index2)
 	return k0.Length() - k1.Length();
 }
 //---------------------------------------------------------------------------
+// ファンクションキーと修飾キーによる一覧表示順
+int function_key_number(const UnicodeString &name, int &modifiers)
+{
+	UnicodeString key = get_tkn_r(name, L':');
+	const int len = key.Length();
+	int strokeStart = 1;
+	modifiers = 0;
+	for (int i=1; i<=len; i++) {
+		if (key[i]==L'~') { strokeStart = i + 1; continue; }
+		if ((key[i]!=L'F' && key[i]!=L'f') ||
+			(i>1 && key[i-1]!=L'+' && key[i-1]!=L'~')) continue;
+		int j = i + 1;
+		int number = 0;
+		while (j<=len && key[j]>=L'0' && key[j]<=L'9') {
+			number = number * 10 + (key[j] - L'0');
+			if (number>24) break;
+			j++;
+		}
+		if (j>i+1 && number>=1 && number<=24 &&
+			(j>len || key[j]==L'+' || key[j]==L'~')) {
+			const UnicodeString prefix = UpperCase(key.SubString(strokeStart, i - strokeStart));
+			if (prefix.Pos(L"SHIFT+")) modifiers |= 1;
+			if (prefix.Pos(L"CTRL+")) modifiers |= 2;
+			if (prefix.Pos(L"ALT+")) modifiers |= 4;
+			if (prefix.Pos(L"SELECT+")) modifiers |= 8;
+			return number;
+		}
+	}
+	return 0;
+}
+
+int __fastcall KeyComp_Function(TStringList *List, int Index1, int Index2)
+{
+	int modifiers1, modifiers2;
+	const int n1 = function_key_number(List->Names[Index1], modifiers1);
+	const int n2 = function_key_number(List->Names[Index2], modifiers2);
+	if (!n1 && n2) return 1;
+	if (n1 && !n2) return -1;
+	if (n1 && n2 && modifiers1 != modifiers2) return modifiers1 - modifiers2;
+	if (n1 && n2 && n1 != n2) return n1 - n2;
+	return KeyComp_Key(List, Index1, Index2);
+}
+
 //コマンド
 //---------------------------------------------------------------------------
 int __fastcall KeyComp_Cmd(TStringList *List, int Index1, int Index2)
@@ -7198,7 +7241,7 @@ __int64 get_DirSize(
 
 	dnam = IncludeTrailingPathDelimiter(dnam);
 	UnicodeString sea_str = dnam + L"*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
+	sea_str = cv_ex_filename(sea_str);
 
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {

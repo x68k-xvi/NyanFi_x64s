@@ -368,6 +368,7 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	PreviewOverride = PREVIEW_OVERRIDE_NONE;
 	PreviewOverrideOpenedPanel = false;
 	CalendarPreviewDate = 0.0;
+	CalendarPreviewWatchReload = false;
 	FinfSkipped   = false;
 	InhGrepFilter = false;
 
@@ -1496,6 +1497,7 @@ void __fastcall TNyanFiForm::FormResize(TObject *Sender)
 		}
 	}
 	LastWinState = WindowState;
+	if (!WndSizing && WindowState!=wsMinimized) RefreshCalendarPreview();
 }
 
 //---------------------------------------------------------------------------
@@ -2191,6 +2193,7 @@ void __fastcall TNyanFiForm::WmExitSizeMove(TMessage &msg)
 	SetFlItemWidth(GetFileList(0), 0);
 	SetFlItemWidth(GetFileList(1), 1);
 	UpdateBgImage(true);
+	RefreshCalendarPreview();
 }
 //---------------------------------------------------------------------
 // 最大化情報を補正(タイトルバーとメニューを隠す)
@@ -3874,6 +3877,11 @@ void __fastcall TNyanFiForm::ListSubSplitterCanResize(TObject *Sender, int &NewS
 	ShowPreviewSize(wd, hi);
 }
 //---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ListSubSplitterMoved(TObject *Sender)
+{
+	if (Initialized && !Closing && !UnInitializing) RefreshCalendarPreview();
+}
+//---------------------------------------------------------------------------
 //分割境界線の描画
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::SplitterBgPaint(TObject *Sender)
@@ -3914,6 +3922,7 @@ void __fastcall TNyanFiForm::ImgInfSplitterMoved(TObject *Sender)
 	if (PreviewPanel->Visible) {
 		if (LayoutMode==0 || LayoutMode==3) PreviewWidth = PreviewPanel->Width; else PreviewHeight = PreviewPanel->Height;
 	}
+	RefreshCalendarPreview();
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::InfLogSplitterMoved(TObject *Sender)
@@ -3923,6 +3932,7 @@ void __fastcall TNyanFiForm::InfLogSplitterMoved(TObject *Sender)
 	if (InfPanel->Visible) {
 		if (LayoutMode==0 || LayoutMode==3) InfPanelWidth = InfPanel->Width; else InfPanelHeight = InfPanel->Height;
 	}
+	RefreshCalendarPreview();
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::TxtPrvSplitterMoved(TObject *Sender)
@@ -5045,7 +5055,20 @@ void __fastcall TNyanFiForm::WatchDirTimerTimer(TObject *Sender)
 			if (SameText(WatchPath[i], GetCurPathStr(i))
 				&& !lst_stt->is_Arc && !lst_stt->is_Find && !lst_stt->is_Work && !lst_stt->is_FTP)
 			{
-				ReloadList(i);
+				const bool keepCalendar = i==CurListTag && PreviewOverride==PREVIEW_OVERRIDE_CALENDAR;
+				const UnicodeString previousPath = keepCalendar ? CurPath[CurListTag] : EmptyStr;
+				const UnicodeString previousFile = keepCalendar ? GetCurFileStr(true) : EmptyStr;
+				const bool oldWatchReload = CalendarPreviewWatchReload;
+				CalendarPreviewWatchReload = keepCalendar || oldWatchReload;
+				try {
+					ReloadList(i);
+				}
+				__finally {
+					CalendarPreviewWatchReload = oldWatchReload;
+				}
+				if (keepCalendar && PreviewOverride==PREVIEW_OVERRIDE_CALENDAR &&
+					(!SameText(previousPath, CurPath[CurListTag]) || !SameText(previousFile, GetCurFileStr(true))))
+					SetFileInf();
 				if (Closing || UnInitializing) break;
 				//コピー/移動先のカーソル位置設定
 				for (int j=0; j<MAX_TASK_THREAD; j++) {
@@ -8801,8 +8824,11 @@ void __fastcall TNyanFiForm::SetScrSelLines(int tag)
 void __fastcall TNyanFiForm::SetFileInf()
 {
 	if (!Initialized || UnInitializing || ScrMode!=SCMD_FLIST || CurWorking) return;
+	if (CalendarPreviewWatchReload && PreviewOverride==PREVIEW_OVERRIDE_CALENDAR) return;
 	if (IsPreviewOverrideActive()) {
 		PreviewOverride = PREVIEW_OVERRIDE_NONE;
+		PreviewImage->ShowHint = false;
+		PreviewImage->Hint = EmptyStr;
 		if (PreviewOverrideOpenedPanel) {
 			PreviewPanel->Visible = false;
 			PreviewOverrideOpenedPanel = false;
@@ -9894,14 +9920,15 @@ void __fastcall TNyanFiForm::ApplySelMask(TStringList *lst, int tag, UnicodeStri
 		lookup = sorted_lookup.get();
 	}
 
-	int i = 0;
-	while (i<lst->Count) {
+	int kept = 0;
+	for (int i=0, count=lst->Count; i<count; i++) {
 		file_rec *fp = (file_rec*)lst->Objects[i];
-		if (!fp || (!fp->is_up && lookup->IndexOf(fp->f_name)==-1))
-			del_FileListItem(lst, i);
-		else
-			i++;
+		if (fp && (fp->is_up || lookup->IndexOf(fp->f_name)!=-1)) {
+			if (kept!=i) lst->Exchange(kept, i);
+			kept++;
+		}
 	}
+	while (lst->Count>kept) del_FileListItem(lst, lst->Count-1);
 }
 
 //---------------------------------------------------------------------------
@@ -9932,16 +9959,13 @@ void __fastcall TNyanFiForm::ApplyPathMask(TStringList *lst, int tag)
 			}
 		}
 
-		int i = 0;
-		while (i<lst->Count) {
+		// 残す項目を前に詰め、不要項目は末尾から削除する。
+		// 前方からの逐次削除による残り全項目の移動を避ける。
+		int kept = 0;
+		for (int i=0, count=lst->Count; i<count; i++) {
 			file_rec *fp = (file_rec*)lst->Objects[i];
-			if (!fp) {
-				del_FileListItem(lst, i);
-			}
-			else if (fp->is_up || fp->is_dummy) {
-				i++;
-			}
-			else {
+			bool keep = fp && (fp->is_up || fp->is_dummy);
+			if (fp && !keep) {
 				bool match = false;
 				TStringList *m_lst = fp->is_dir? d_msk.get() : f_msk.get();
 				for (int j=0; j<m_lst->Count && !match; j++) {
@@ -9953,9 +9977,14 @@ void __fastcall TNyanFiForm::ApplyPathMask(TStringList *lst, int tag)
 				TStringList *e_lst = fp->is_dir? d_exc.get() : f_exc.get();
 				for (int j=0; j<e_lst->Count && !excld; j++)
 					excld = str_match(e_lst->Strings[j], fp->n_name);
-				if (!match || excld) del_FileListItem(lst, i); else i++;
+				keep = match && !excld;
+			}
+			if (keep) {
+				if (kept!=i) lst->Exchange(kept, i);
+				kept++;
 			}
 		}
+		while (lst->Count>kept) del_FileListItem(lst, lst->Count-1);
 	}
 }
 
@@ -11488,9 +11517,26 @@ void __fastcall TNyanFiForm::BeginPreviewOverride(int kind)
 	TxtTailListPanel->Visible = false;
 	TxtPrvSplitter->Visible = false;
 	PreviewImage->Enabled = false;
+	PreviewImage->ShowHint = false;
+	PreviewImage->Hint = EmptyStr;
 	PreviewImage->Transparent = false;
 	PreviewImage->Align = alClient;
 	PreviewImage->Picture->Bitmap->SetSize(PreviewImage->ClientWidth, PreviewImage->ClientHeight);
+}
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::RefreshCalendarPreview()
+{
+	if (PreviewOverride!=PREVIEW_OVERRIDE_CALENDAR || !PreviewImage || !PreviewPanel->Showing) return;
+	const int width = PreviewImage->ClientWidth, height = PreviewImage->ClientHeight;
+	if (width<=0 || height<=0) return;
+	Graphics::TBitmap *bitmap = PreviewImage->Picture->Bitmap;
+	if (bitmap->Width==width && bitmap->Height==height) return;
+	bitmap->SetSize(width, height);
+	auto memos = std::make_unique<TStringList>();
+	IniFile->ReadSection(L"CalendarMemo", memos.get());
+	DrawCalendarPreview(bitmap->Canvas, PreviewImage->ClientRect, CalendarPreviewDate,
+		col_bgImage, GetPreviewOverrideTextColor(), memos.get());
+	PreviewImage->Invalidate();
 }
 //---------------------------------------------------------------------------
 TColor __fastcall TNyanFiForm::GetPreviewOverrideTextColor() const
@@ -13637,6 +13683,28 @@ void __fastcall TNyanFiForm::ThumbnailGridKeyDown(TObject *Sender, WORD &Key, TS
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::PreviewImageDblClick(TObject *Sender)
 {
+	if (PreviewOverride==PREVIEW_OVERRIDE_CALENDAR) {
+		TPoint point = PreviewImage->ScreenToClient(Mouse->CursorPos);
+		TDateTime date;
+		if (!CalendarPreviewDateAt(PreviewImage->Picture->Bitmap->Canvas, PreviewImage->ClientRect,
+			CalendarPreviewDate, point.x, point.y, date)) return;
+		const UnicodeString key = FormatDateTime(L"yyyymmdd", date);
+		UnicodeString memo = IniFile->ReadString(L"CalendarMemo", key);
+		if (!InputQuery(L"カレンダーメモ", FormatDateTime(L"yyyy/mm/dd", date), memo)) return;
+		if (memo.Pos(L"\r") || memo.Pos(L"\n")) {
+			msgbox_ERR(L"メモに改行は使用できません。");
+			return;
+		}
+		if (memo.IsEmpty()) IniFile->DeleteKey(L"CalendarMemo", key);
+		else IniFile->WriteString(L"CalendarMemo", key, memo);
+		UpdateIniFile(IniFile);
+		auto memos = std::make_unique<TStringList>();
+		IniFile->ReadSection(L"CalendarMemo", memos.get());
+		DrawCalendarPreview(PreviewImage->Picture->Bitmap->Canvas, PreviewImage->ClientRect,
+			CalendarPreviewDate, col_bgImage, GetPreviewOverrideTextColor(), memos.get());
+		PreviewImage->Invalidate();
+		return;
+	}
 	//イベント: イメージプレビューをダブルクリック
 	ExeEventCommand(OnImgDClick);
 }
@@ -13669,6 +13737,10 @@ int __fastcall TNyanFiForm::set_IncSeaStt(
 
 		TRegExOptions opt;
 		if (!IncSeaCaseSens) opt << roIgnoreCase;
+		// 同じパターンを各項目で再生成せず、検索語ごとに一度だけ生成する。
+		std::unique_ptr<TRegEx> migemo_regex;
+		if (CurStt->is_Migemo)
+			migemo_regex = std::make_unique<TRegEx>(CurStt->incsea_Ptn, opt);
 		int i = 0;
 		while (i<lst->Count) {
 			file_rec *fp = (file_rec*)lst->Objects[i];
@@ -13680,14 +13752,14 @@ int __fastcall TNyanFiForm::set_IncSeaStt(
 			if (!fp->is_up && !fp->is_dummy) {
 				UnicodeString lbuf = (!fp->alias.IsEmpty())? (fp->alias + fp->f_ext) : fp->n_name;
 				fp->matched =
-					CurStt->is_Migemo ? TRegEx::IsMatch(lbuf, CurStt->incsea_Ptn, opt) :
+					CurStt->is_Migemo ? migemo_regex->IsMatch(lbuf) :
 						   IncSeaFuzzy? contains_fuzzy_word(lbuf, CurStt->incsea_Word, IncSeaCaseSens)
 									  : contains_word_and_or(lbuf, CurStt->incsea_Word, IncSeaCaseSens);
 				//タグ
 				if (!fp->matched && CurStt->find_TAG && FindTagsColumn) {
 					lbuf = fp->tags;
 					fp->matched =
-						CurStt->is_Migemo ? TRegEx::IsMatch(lbuf, CurStt->incsea_Ptn, opt) :
+						CurStt->is_Migemo ? migemo_regex->IsMatch(lbuf) :
 							   IncSeaFuzzy? contains_fuzzy_word(lbuf, CurStt->incsea_Word, IncSeaCaseSens, L";")
 										  : contains_word_and_or(lbuf, CurStt->incsea_Word, IncSeaCaseSens);
 				}
@@ -28719,8 +28791,12 @@ void __fastcall TNyanFiForm::CalendarPreviewActionExecute(TObject *Sender)
 	else calendarDate = Now();
 	CalendarPreviewDate = calendarDate;
 	BeginPreviewOverride(PREVIEW_OVERRIDE_CALENDAR);
+	PreviewImage->Enabled = true;
+	PreviewImage->ShowHint = true;
+	auto memos = std::make_unique<TStringList>();
+	IniFile->ReadSection(L"CalendarMemo", memos.get());
 	DrawCalendarPreview(PreviewImage->Picture->Bitmap->Canvas, PreviewImage->ClientRect,
-		calendarDate, col_bgImage, GetPreviewOverrideTextColor());
+		calendarDate, col_bgImage, GetPreviewOverrideTextColor(), memos.get());
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::CalendarPreviewActionUpdate(TObject *Sender)
@@ -40824,6 +40900,7 @@ void __fastcall TNyanFiForm::TabDlgActionExecute(TObject *Sender)
 	if (idx>=0 && idx<TabList->Count) {
 		if (!TabSetDlg) TabSetDlg = new TTabSetDlg(this);	//初回に動的作成
 		TabSetDlg->TabIndex = idx;
+		TabSetDlg->ListVertical = DivFileListUD;
 		TabSetDlg->CurPath1 = ListStt[0].is_Work? WorkListName : CurPath[0];
 		TabSetDlg->CurPath2 = ListStt[1].is_Work? WorkListName : CurPath[1];
 		if (TabSetDlg->ShowModal()==mrOk) {
@@ -41070,6 +41147,20 @@ void __fastcall TNyanFiForm::PreviewImageMouseDown(TObject *Sender, TMouseButton
 void __fastcall TNyanFiForm::PreviewImageMouseMove(TObject *Sender, TShiftState Shift,
 	int X, int Y)
 {
+	if (PreviewOverride==PREVIEW_OVERRIDE_CALENDAR) {
+		TDateTime date;
+		UnicodeString hint;
+		if (CalendarPreviewDateAt(PreviewImage->Picture->Bitmap->Canvas, PreviewImage->ClientRect,
+			CalendarPreviewDate, X, Y, date)) {
+			const UnicodeString memo = IniFile->ReadString(L"CalendarMemo", FormatDateTime(L"yyyymmdd", date));
+			if (!memo.IsEmpty()) hint = FormatDateTime(L"yyyy/mm/dd", date) + L"  " + memo;
+		}
+		if (PreviewImage->Hint!=hint) {
+			Application->CancelHint();
+			PreviewImage->Hint = hint;
+		}
+		return;
+	}
 	if (HotPosImage && HotPosImage->Visible) HotPosImage->Visible = false;
 }
 //---------------------------------------------------------------------------

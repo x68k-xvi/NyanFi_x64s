@@ -28,6 +28,8 @@ __published:	// IDE で管理されるコンポーネント
 	TButton *RefIconBtn;
 	TButton *RefWorkBtn;
 	TButton *SetCurDirBtn;
+	TLabel *Home1Label;
+	TLabel *Home2Label;
 	TEdit *HomeDir1Edit;
 	TEdit *HomeDir2Edit;
 	TEdit *WorkListEdit;
@@ -42,7 +44,9 @@ __published:	// IDE で管理されるコンポーネント
 	TRadioButton *Work2RadioBtn;
 
 	void __fastcall FormCreate(TObject *Sender);
+	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
 	void __fastcall FormShow(TObject *Sender);
+	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormKeyDown(TObject *Sender, WORD &Key, TShiftState Shift);
 	void __fastcall RefIconBtnClick(TObject *Sender);
 	void __fastcall IconEditChange(TObject *Sender);
@@ -50,10 +54,16 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall RefWorkBtnClick(TObject *Sender);
 	void __fastcall SetCurDirBtnClick(TObject *Sender);
 	void __fastcall WorkRadioBtnClick(TObject *Sender);
+	void __fastcall WorkListEditChange(TObject *Sender);
 	void __fastcall OkButtonClick(TObject *Sender);
+
+private:
+	bool FLoading;
+	int FMinClientWidth;
 
 public:		// ユーザー宣言
 	int TabIndex;
+	bool ListVertical;
 	UnicodeString CurPath1, CurPath2;
 
 	__fastcall TTabSetDlg(TComponent* Owner);

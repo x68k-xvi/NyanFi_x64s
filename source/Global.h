@@ -1863,6 +1863,8 @@ int __fastcall SortComp_GitStt(TStringList *List, int Index1, int Index2);
 int __fastcall Comp_PathTree(TStringList *List, int Index1, int Index2);
 
 int __fastcall KeyComp_Key(TStringList *List, int Index1, int Index2);
+int function_key_number(const UnicodeString &name, int &modifiers);
+int __fastcall KeyComp_Function(TStringList *List, int Index1, int Index2);
 int __fastcall KeyComp_Cmd(TStringList *List, int Index1, int Index2);
 int __fastcall KeyComp_Dsc(TStringList *List, int Index1, int Index2);
 

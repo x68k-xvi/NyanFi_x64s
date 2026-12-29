@@ -1834,7 +1834,7 @@ TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 {
 	dnam = IncludeTrailingPathDelimiter(dnam);
 	UnicodeString sea_str = dnam + L"*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
+	sea_str = cv_ex_filename(sea_str);
 
 	TDateTime dt = 0.0;
 	int i_cnt = 0;
@@ -1923,7 +1923,7 @@ void TTaskThread::MakeCompList(UnicodeString dnam)
 	dnam = IncludeTrailingPathDelimiter(dnam);
 
 	UnicodeString sea_str = dnam + L"*";
-	if (sea_str.Length()>=MAX_PATH) sea_str.Insert(L"\\\\?\\", 1);
+	sea_str = cv_ex_filename(sea_str);
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {
 		SearchRecGuard search_guard(sr);
