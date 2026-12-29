@@ -52,6 +52,7 @@ __published:	// IDE で管理されるコンポーネント
 	TMenuItem *Sep_2;
 	TMenuItem *SortCmdItem;
 	TMenuItem *SortDscItem;
+	TMenuItem *SortFunctionItem;
 	TMenuItem *SortKeyItem;
 	TPanel *GridPanel;
 	TPanel *OpePanel;

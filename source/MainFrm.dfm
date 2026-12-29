@@ -1322,6 +1322,7 @@
           MinSize = 60
           ParentColor = False
           OnCanResize = ListSubSplitterCanResize
+          OnMoved = ListSubSplitterMoved
           OnPaint = SplitterBgPaint
           ExplicitTop = 340
           ExplicitWidth = 724

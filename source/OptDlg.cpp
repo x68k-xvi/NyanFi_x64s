@@ -907,6 +907,7 @@ void __fastcall TOptionDlg::FormShow(TObject *Sender)
 	set_HeaderSecWidth(KeyHeaderControl, 3, w0, w1, w2);
 
 	KeySortMode = IniFile->ReadIntGen(L"OptKeySortMode",	0);
+	if (KeySortMode<0 || KeySortMode>4) KeySortMode = 0;
 	KeyFuncList->CustomSort(KeyComp_Key);
 
 	for (int i=0; i<MAX_KEYTABS; i++) {
@@ -3170,7 +3171,17 @@ void __fastcall TOptionDlg::KeyHeaderControlSectionClick(THeaderControl *HeaderC
 	THeaderSection *Section)
 {
 	KeySortMode = Section->Index;
+	if (KeySortMode<3) IniFile->WriteIntGen(L"KeyListSortMode", KeySortMode);
 	SortKeyListBox();
+}
+
+void __fastcall TOptionDlg::KeySortFunctionItemClick(TObject *Sender)
+{
+	UnicodeString item;
+	if (KeyListBox->ItemIndex>=0) item = KeyListBox->Items->Strings[KeyListBox->ItemIndex];
+	KeySortMode = 4;
+	IniFile->WriteIntGen(L"KeyListSortMode", 3);
+	SortKeyListBox(item);
 }
 
 //---------------------------------------------------------------------------
@@ -3710,6 +3721,14 @@ void __fastcall TOptionDlg::KeyListBoxDrawItem(TWinControl *Control, int Index, 
 		xp = Rect.Left + Rect.Width() - get_CharWidth(cv, 16);
 		cv->TextOut(xp, yp, lbl);
 	}
+	if (KeySortMode==4 && Index>0 && Index<lp->Items->Count) {
+		int modifiers;
+		if (!function_key_number(lp->Items->Names[Index], modifiers) &&
+			function_key_number(lp->Items->Names[Index - 1], modifiers)) {
+			draw_Line(cv, Rect.Left, Rect.Top, Rect.Right, Rect.Top, 1,
+				SelectWorB(get_ListBgCol(), 0.33));
+		}
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -3726,6 +3745,7 @@ void __fastcall TOptionDlg::SortKeyListBox(UnicodeString item)
 	case  1: key_lst->CustomSort(KeyComp_Cmd);	break;
 	case  2: key_lst->CustomSort(KeyComp_Dsc);	break;
 	case  3: key_lst->CustomSort(KeyComp_FKey);	break;
+	case  4: key_lst->CustomSort(KeyComp_Function); break;
 	default: key_lst->CustomSort(KeyComp_Key);
 	}
 	cursor_Default();
@@ -3737,6 +3757,7 @@ void __fastcall TOptionDlg::SortKeyListBox(UnicodeString item)
 	}
 
 	KeyHeaderControl->Repaint();
+	KeySortFunctionItem->Checked = (KeySortMode==4);
 }
 
 //---------------------------------------------------------------------------

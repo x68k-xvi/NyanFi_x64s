@@ -2028,7 +2028,8 @@ void __fastcall TTaskThread::Task_BACKUP(UnicodeString prm)
 TDateTime __fastcall TTaskThread::SetDirTime(UnicodeString dnam)
 {
 	dnam = IncludeTrailingPathDelimiter(dnam);
-	UnicodeString sea_str = cv_ex_filename(dnam + L"*");
+	UnicodeString sea_str = dnam + L"*";
+	sea_str = cv_ex_filename(sea_str);
 
 	TDateTime dt = 0.0;
 	int i_cnt = 0;
@@ -2116,7 +2117,8 @@ void TTaskThread::MakeCompList(UnicodeString dnam)
 {
 	dnam = IncludeTrailingPathDelimiter(dnam);
 
-	UnicodeString sea_str = cv_ex_filename(dnam + L"*");
+	UnicodeString sea_str = dnam + L"*";
+	sea_str = cv_ex_filename(sea_str);
 	TSearchRec sr;
 	if (FindFirst(sea_str, faAnyFile, sr)==0) {
 		SearchRecGuard search_guard(sr);

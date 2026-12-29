@@ -1,7 +1,8 @@
 object TabSetDlg: TTabSetDlg
   Left = 0
   Top = 0
-  BorderStyle = bsDialog
+  BorderStyle = bsSizeable
+  BorderIcons = [biSystemMenu]
   Caption = #12479#12502#12398#35373#23450
   ClientHeight = 343
   ClientWidth = 506
@@ -15,7 +16,9 @@ object TabSetDlg: TTabSetDlg
   Position = poMainFormCenter
   ShowHint = True
   OnCreate = FormCreate
+  OnClose = FormClose
   OnKeyDown = FormKeyDown
+  OnResize = FormResize
   OnShow = FormShow
   DesignSize = (
     506
@@ -114,6 +117,16 @@ object TabSetDlg: TTabSetDlg
     DesignSize = (
       486
       110)
+    object Home1Label: TLabel
+      Left = 12
+      Top = 22
+      Caption = #24038
+    end
+    object Home2Label: TLabel
+      Left = 12
+      Top = 51
+      Caption = #21491
+    end
     object RefHome1Btn: TButton
       Left = 443
       Top = 18
@@ -123,26 +136,23 @@ object TabSetDlg: TTabSetDlg
       Caption = '...'
       TabOrder = 1
       OnClick = RefHomeBtnClick
-      ExplicitLeft = 439
     end
     object HomeDir1Edit: TEdit
-      Left = 12
+      Left = 36
       Top = 18
-      Width = 429
+      Width = 405
       Height = 23
       Anchors = [akLeft, akTop, akRight]
       TabOrder = 0
-      ExplicitWidth = 425
     end
     object HomeDir2Edit: TEdit
       Tag = 1
-      Left = 12
+      Left = 36
       Top = 47
-      Width = 429
+      Width = 405
       Height = 23
       Anchors = [akLeft, akTop, akRight]
       TabOrder = 2
-      ExplicitWidth = 425
     end
     object RefHome2Btn: TButton
       Tag = 1
@@ -154,7 +164,6 @@ object TabSetDlg: TTabSetDlg
       Caption = '...'
       TabOrder = 3
       OnClick = RefHomeBtnClick
-      ExplicitLeft = 439
     end
     object SetCurDirBtn: TButton
       Left = 229
@@ -173,6 +182,7 @@ object TabSetDlg: TTabSetDlg
     Top = 213
     Width = 490
     Height = 81
+    Anchors = [akLeft, akTop, akRight]
     Caption = #12527#12540#12463#12522#12473#12488
     TabOrder = 2
     DesignSize = (
@@ -212,6 +222,7 @@ object TabSetDlg: TTabSetDlg
       Height = 23
       Anchors = [akLeft, akTop, akRight]
       TabOrder = 3
+      OnChange = WorkListEditChange
     end
     object RefWorkBtn: TButton
       Left = 447

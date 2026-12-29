@@ -4675,6 +4675,7 @@ object OptionDlg: TOptionDlg
           Style = lbOwnerDrawFixed
           Align = alClient
           ItemHeight = 13
+          PopupMenu = KeySortPopupMenu
           TabOrder = 1
           OnClick = KeyListBoxClick
           OnDblClick = KeyListBoxDblClick
@@ -7475,6 +7476,12 @@ object OptionDlg: TOptionDlg
       Caption = 'OK'
       OnExecute = OkActionExecute
       OnUpdate = OkActionUpdate
+    end
+  end
+  object KeySortPopupMenu: TPopupMenu
+    object KeySortFunctionItem: TMenuItem
+      Caption = #12477#12540#12488': '#12501#12449#12531#12463#12471#12519#12531#12461#12540'(&F)'
+      OnClick = KeySortFunctionItemClick
     end
   end
   object ToolPopupMenu: TPopupMenu

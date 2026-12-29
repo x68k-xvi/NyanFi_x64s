@@ -1215,6 +1215,7 @@ __published:	// IDE で管理されるコンポーネント
 	void __fastcall LRSplitterMoved(TObject *Sender);
 	void __fastcall SubPanelResize(TObject *Sender);
 	void __fastcall ListSubSplitterCanResize(TObject *Sender, int &NewSize, bool &Accept);
+	void __fastcall ListSubSplitterMoved(TObject *Sender);
 	void __fastcall SplitterBgPaint(TObject *Sender);
 	void __fastcall ImgInfSplitterCanResize(TObject *Sender, int &NewSize, bool &Accept);
 	void __fastcall ImgInfSplitterMoved(TObject *Sender);
@@ -2224,6 +2225,7 @@ private:	// ユーザー宣言
 	int PreviewOverride;				//一時プレビュー表示の種類
 	bool PreviewOverrideOpenedPanel;	//一時表示のためにプレビューパネルを開いた
 	TDateTime CalendarPreviewDate;		//カレンダープレビューで現在表示している月
+	bool CalendarPreviewWatchReload;		//監視による一覧更新中はカレンダーを維持
 
 	UnicodeString UnlockWord;			//LockKeyMouse の解除ワード
 	UnicodeString InputWord;
@@ -2894,6 +2896,7 @@ public:		// ユーザー宣言
 
 	void __fastcall SetPrvImgCursor(bool sw);
 	void __fastcall BeginPreviewOverride(int kind);
+	void __fastcall RefreshCalendarPreview();
 	TColor __fastcall GetPreviewOverrideTextColor() const;
 
 	BEGIN_MESSAGE_MAP

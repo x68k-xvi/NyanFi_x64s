@@ -53,6 +53,8 @@ private:	// ユーザー宣言
 	UnicodeString IdChar;
 	bool InhFilter;
 	bool IsRef;
+	TTimer *FilterTimer;
+	void __fastcall FilterTimerTick(TObject *Sender);
 
 	void __fastcall WmMenuChar(TMessage &msg)
 	{

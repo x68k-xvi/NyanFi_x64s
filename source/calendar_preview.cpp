@@ -8,6 +8,8 @@
 #include <memory>
 
 namespace {
+const int CalendarWeekGap = 5;
+
 int DaysInMonth(int year, int month)
 {
 	if (month==2) return ((year%4==0 && year%100!=0) || year%400==0) ? 29 : 28;
@@ -34,7 +36,7 @@ TColor CalendarColor(bool dark, int weekday, bool holiday, TColor normal, bool m
 }
 
 void DrawCalendarPreview(TCanvas *canvas, const TRect &bounds, TDateTime dateTime,
-	TColor background, TColor textColor)
+	TColor background, TColor textColor, TStrings *memos)
 {
 	if (!canvas || bounds.Width()<56 || bounds.Height()<48) return;
 	unsigned short year, month, day;
@@ -67,7 +69,7 @@ void DrawCalendarPreview(TCanvas *canvas, const TRect &bounds, TDateTime dateTim
 	canvas->TextOut(bounds.Left + (bounds.Width()-canvas->TextWidth(title))/2, bounds.Top + 2, title);
 	const int weekTop = bounds.Top + titleHeight + 8;
 	const int weekdayHeight = canvas->TextHeight(L"日");
-	const int gridTop = weekTop + weekdayHeight + 2;
+	const int gridTop = weekTop + weekdayHeight + CalendarWeekGap;
 	const int cellWidth = std::max(1, bounds.Width()/7);
 	const int cellHeight = std::max(1, static_cast<int>((bounds.Bottom - gridTop - 2)/6));
 	const wchar_t *weekdays[] = {L"日", L"月", L"火", L"水", L"木", L"金", L"土"};
@@ -104,7 +106,8 @@ void DrawCalendarPreview(TCanvas *canvas, const TRect &bounds, TDateTime dateTim
 			inTargetMonth = false;
 		}
 		const bool holiday = holidays.IsHoliday(displayedYear, displayedMonth, displayedDay, nullptr);
-		if (displayedYear==todayYear && displayedMonth==todayMonth && displayedDay==todayDay) {
+		const bool isToday = displayedYear==todayYear && displayedMonth==todayMonth && displayedDay==todayDay;
+		if (isToday) {
 			canvas->Brush->Style = bsSolid;
 			canvas->Brush->Color = dark ? static_cast<TColor>(RGB(70, 85, 105)) : static_cast<TColor>(RGB(220, 232, 248));
 			canvas->FillRect(cell);
@@ -112,8 +115,57 @@ void DrawCalendarPreview(TCanvas *canvas, const TRect &bounds, TDateTime dateTim
 		}
 		canvas->Font->Color = CalendarColor(dark, weekday, holiday, textColor, !inTargetMonth);
 		const UnicodeString label = IntToStr(displayedDay);
-		canvas->TextOut(cell.Left + (cell.Width()-canvas->TextWidth(label))/2,
-			cell.Top + std::max(0, (cell.Height()-canvas->TextHeight(label))/2), label);
+		UnicodeString key;
+		key.sprintf(L"%04d%02d%02d", displayedYear, displayedMonth, displayedDay);
+		const UnicodeString memo = memos ? memos->Values[key] : UnicodeString();
+		const int lineHeight = canvas->TextHeight(label);
+		const int topMargin = std::min(2, std::max(0, cell.Height()-lineHeight));
+		const int lineGap = std::min(2, std::max(0, cell.Height()-topMargin-lineHeight*2));
+		const bool hasSecondLine = cell.Height() >= topMargin + lineHeight*2;
+		const bool fits = !memo.IsEmpty() && hasSecondLine && cell.Width() >= canvas->TextWidth(memo);
+		const UnicodeString memoLabel = fits ? memo : UnicodeString(L"※");
+		const int labelWidth = canvas->TextWidth(label);
+		const int labelX = cell.Left + (cell.Width()-labelWidth)/2;
+		const int markerWidth = canvas->TextWidth(memoLabel);
+		const bool showSideMarker = !hasSecondLine && !memo.IsEmpty() &&
+			labelX >= cell.Left && labelX + labelWidth + 1 + markerWidth <= cell.Right;
+		const int memoX = hasSecondLine ? cell.Left + (cell.Width()-markerWidth)/2 : labelX + labelWidth + 1;
+		const int memoY = cell.Top + topMargin + (hasSecondLine ? lineHeight + lineGap : 0);
+		if (!memo.IsEmpty() && !isToday) {
+			const int target = dark ? 255 : 0;
+			canvas->Brush->Color = static_cast<TColor>(RGB(
+				(GetRValue(back)*4 + target)/5, (GetGValue(back)*4 + target)/5,
+				(GetBValue(back)*4 + target)/5));
+			canvas->Brush->Style = bsSolid;
+			const int sideMargin = cell.Width() > 2 ? 1 : 0;
+			const TRect memoRect = Rect(cell.Left + sideMargin, memoY, cell.Right - sideMargin,
+				std::min(static_cast<int>(cell.Bottom), memoY + lineHeight));
+			if (memoRect.Right>memoRect.Left && memoRect.Bottom>memoRect.Top) canvas->FillRect(memoRect);
+			canvas->Brush->Style = bsClear;
+		}
+		const int savedDC = ::SaveDC(canvas->Handle);
+		if (savedDC) ::IntersectClipRect(canvas->Handle, cell.Left, cell.Top, cell.Right, cell.Bottom);
+		canvas->TextOut(labelX, cell.Top + topMargin, label);
+		if (!memo.IsEmpty() && (hasSecondLine || showSideMarker)) canvas->TextOut(memoX, memoY, memoLabel);
+		if (savedDC) ::RestoreDC(canvas->Handle, savedDC);
 	}
 	canvas->Font->Assign(savedFont.get());
+}
+
+bool CalendarPreviewDateAt(TCanvas *canvas, const TRect &bounds, TDateTime month, int x, int y, TDateTime &date)
+{
+	if (!canvas || bounds.Width()<56 || bounds.Height()<48) return false;
+	unsigned short year, mon, day;
+	DecodeDate(month, year, mon, day);
+	auto font = std::make_unique<TFont>();
+	font->Assign(canvas->Font);
+	canvas->Font->Name = L"ＭＳ ゴシック";
+	canvas->Font->Size = std::max(6, std::min(10, bounds.Height()/13));
+	const int gridTop = bounds.Top + canvas->TextHeight(L"日")*2 + 8 + CalendarWeekGap;
+	canvas->Font->Assign(font.get());
+	const int cw = bounds.Width()/7, ch = (bounds.Bottom-gridTop-2)/6;
+	if (cw<=0 || ch<=0 || x<bounds.Left || y<gridTop || x>=bounds.Left+cw*7 || y>=gridTop+ch*6) return false;
+	const int index = (y-gridTop)/ch*7 + (x-bounds.Left)/cw;
+	date = EncodeDate(year, mon, 1) + index - SundayFirstWeekday(year, mon, 1);
+	return true;
 }

@@ -226,6 +226,11 @@ object KeyListDlg: TKeyListDlg
       Caption = #12477#12540#12488': '#35500#26126'(&D)'
       OnClick = SortKeyActionExecute
     end
+    object SortFunctionItem: TMenuItem
+      Tag = 3
+      Caption = #12477#12540#12488': '#12501#12449#12531#12463#12471#12519#12531#12461#12540'(&F)'
+      OnClick = SortKeyActionExecute
+    end
     object Sep_2: TMenuItem
       Caption = '-'
     end
