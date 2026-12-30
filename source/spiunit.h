@@ -124,6 +124,8 @@ typedef int (__stdcall *SPI_ArcWriteOpenW)(LPCWSTR arc, void **handle);
 typedef int (__stdcall *SPI_ArcWriteAddW)(void *handle, LPCWSTR path, LPCWSTR hostFile, int overwrite);
 typedef int (__stdcall *SPI_ArcWriteMkDirW)(void *handle, LPCWSTR path, LPCWSTR hostDir);
 typedef int (__stdcall *SPI_ArcWriteDeleteW)(void *handle, LPCWSTR path);
+typedef int (__stdcall *SPI_ArcWriteRmDirW)(void *handle, LPCWSTR path);
+typedef int (__stdcall *SPI_ArcWriteRenameW)(void *handle, LPCWSTR from, LPCWSTR to);
 typedef int (__stdcall *SPI_ArcWriteCloseW)(void *handle, int commit);
 typedef int (__stdcall *SPI_ArcWriteErrorTextW)(int code, LPWSTR buf, int buflen);
 
@@ -154,6 +156,9 @@ struct spi_info {
 	SPI_ArcWriteDeleteW		ArcWriteDeleteW;
 	SPI_ArcWriteCloseW		ArcWriteCloseW;
 	SPI_ArcWriteErrorTextW	ArcWriteErrorTextW;
+	//改名と移動に必要 (無いプラグインもある)
+	SPI_ArcWriteRmDirW		ArcWriteRmDirW;
+	SPI_ArcWriteRenameW		ArcWriteRenameW;
 
 	bool is_Arc;
 	UnicodeString VerType;	//"00IN" or "00AM"
@@ -218,6 +223,10 @@ public:
 
 	//書き込みに対応したプラグインの書庫か
 	bool CanWrite(UnicodeString arc_file);
+	//改名と移動にも対応しているか
+	bool CanRename(UnicodeString arc_file);
+	//1 項目を dst_nam に展開する。書けた大きさが一覧と違えば false
+	bool SaveItem(UnicodeString arc_file, const spi_item &item, UnicodeString dst_nam);
 
 	//書庫内の全項目を取得
 	bool GetItems(UnicodeString arc_file, std::vector<spi_item> &items);
@@ -252,6 +261,8 @@ public:
 	bool AddFile(UnicodeString path, UnicodeString src_file, bool overwrite);
 	bool MakeDir(UnicodeString path, UnicodeString src_dir);
 	bool Delete(UnicodeString path);	//ディレクトリは中身ごと
+	bool RemoveDir(UnicodeString path);	//空のディレクトリだけ
+	bool Rename(UnicodeString from, UnicodeString to);
 	bool Close();
 };
 //---------------------------------------------------------------------------

@@ -2579,6 +2579,8 @@ private:	// ユーザー宣言
 	bool __fastcall ChangeArcFileList(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
 
 	bool __fastcall ChangeSpiArcList(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
+	void __fastcall CopyToSpiArc(bool is_move, file_rec *cfp, int op_mode);
+	void __fastcall MoveFromSpiArc(file_rec *cfp, UnicodeString dst_dir, bool is_to);
 	bool __fastcall ChangeArcFileListEx(UnicodeString anam, UnicodeString dnam, int tag, UnicodeString last_nam = EmptyStr);
 	bool __fastcall ChangeAdsList(UnicodeString fnam, int tag);
 	bool __fastcall ChangeFtpFileList(int tag = CurListTag, UnicodeString dnam = EmptyStr, UnicodeString last_nam = EmptyStr);

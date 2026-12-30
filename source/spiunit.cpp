@@ -168,6 +168,8 @@ SpiUnit::SpiUnit(UnicodeString spidir)
 			{
 				sp->ArcWriteOpenW = NULL;
 			}
+			sp->ArcWriteRmDirW  = (SPI_ArcWriteRmDirW) ::GetProcAddress(handle, "ArcWriteRmDirW");
+			sp->ArcWriteRenameW = (SPI_ArcWriteRenameW)::GetProcAddress(handle, "ArcWriteRenameW");
 
 			UnicodeString ex;
 			if (sp->GetPluginInfoW)  ex += L"GetPluginInfoW ";
@@ -572,6 +574,27 @@ bool SpiUnit::CanWrite(UnicodeString arc_file)
 }
 
 //---------------------------------------------------------------------------
+bool SpiUnit::CanRename(UnicodeString arc_file)
+{
+	if(!CanWrite(arc_file)) return false;
+	spi_info *sp = FindPlugin(arc_file, true);
+	return sp && sp->ArcWriteRmDirW && sp->ArcWriteRenameW;
+}
+//---------------------------------------------------------------------------
+bool SpiUnit::SaveItem(UnicodeString arc_file, const spi_item &item, UnicodeString dst_nam)
+{
+	try {
+		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
+		if(!ExtractToFile(sp, arc_file, item, dst_nam)) return false;
+		std::unique_ptr<TFileStream> fs(new TFileStream(dst_nam, fmOpenRead | fmShareDenyNone));
+		return fs->Size==item.size;
+	}
+	catch(...) {
+		return false;
+	}
+}
+
+//---------------------------------------------------------------------------
 //書庫への書き込み
 //---------------------------------------------------------------------------
 SpiWriter::~SpiWriter()
@@ -612,6 +635,16 @@ bool SpiWriter::MakeDir(UnicodeString path, UnicodeString src_dir)
 bool SpiWriter::Delete(UnicodeString path)
 {
 	return Handle && Check((*Plugin->ArcWriteDeleteW)(Handle, path.c_str()));
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::RemoveDir(UnicodeString path)
+{
+	return Handle && Plugin->ArcWriteRmDirW && Check((*Plugin->ArcWriteRmDirW)(Handle, path.c_str()));
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::Rename(UnicodeString from, UnicodeString to)
+{
+	return Handle && Plugin->ArcWriteRenameW && Check((*Plugin->ArcWriteRenameW)(Handle, from.c_str(), to.c_str()));
 }
 //---------------------------------------------------------------------------
 bool SpiWriter::Close()
