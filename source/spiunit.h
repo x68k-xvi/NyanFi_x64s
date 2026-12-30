@@ -118,6 +118,16 @@ typedef int (__stdcall *SPI_GetFileW)(LPCWSTR src, INT_PTR len, LPWSTR dest, uns
 					SPI_PROGRESS prgressCallback, LONG_PTR lData);
 
 //---------------------------------------------------------------------------
+//書庫への書き込み (Susie の仕様にはない独自の export。axx68k が対応)
+//  戻り値は 0 が成功。それ以外は ArcWriteErrorTextW で説明を取得する
+typedef int (__stdcall *SPI_ArcWriteOpenW)(LPCWSTR arc, void **handle);
+typedef int (__stdcall *SPI_ArcWriteAddW)(void *handle, LPCWSTR path, LPCWSTR hostFile, int overwrite);
+typedef int (__stdcall *SPI_ArcWriteMkDirW)(void *handle, LPCWSTR path, LPCWSTR hostDir);
+typedef int (__stdcall *SPI_ArcWriteDeleteW)(void *handle, LPCWSTR path);
+typedef int (__stdcall *SPI_ArcWriteCloseW)(void *handle, int commit);
+typedef int (__stdcall *SPI_ArcWriteErrorTextW)(int code, LPWSTR buf, int buflen);
+
+//---------------------------------------------------------------------------
 struct spi_info {
 	HMODULE hDLL;
 	SPI_GetPluginInfo		GetPluginInfo;
@@ -136,6 +146,14 @@ struct spi_info {
 	SPI_GetFileInfoW		GetFileInfoW;
 	SPI_GetFile				GetFile;
 	SPI_GetFileW			GetFileW;
+
+	//全部そろっている場合だけ設定する
+	SPI_ArcWriteOpenW		ArcWriteOpenW;
+	SPI_ArcWriteAddW		ArcWriteAddW;
+	SPI_ArcWriteMkDirW		ArcWriteMkDirW;
+	SPI_ArcWriteDeleteW		ArcWriteDeleteW;
+	SPI_ArcWriteCloseW		ArcWriteCloseW;
+	SPI_ArcWriteErrorTextW	ArcWriteErrorTextW;
 
 	bool is_Arc;
 	UnicodeString VerType;	//"00IN" or "00AM"
@@ -198,6 +216,9 @@ public:
 	bool LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp, spi_info *sp = NULL,
 				   TColor trans_bg = Graphics::clNone, Graphics::TBitmap *mask = NULL);
 
+	//書き込みに対応したプラグインの書庫か
+	bool CanWrite(UnicodeString arc_file);
+
 	//書庫内の全項目を取得
 	bool GetItems(UnicodeString arc_file, std::vector<spi_item> &items);
 	//dnam 以下のファイルとディレクトリを取得
@@ -209,6 +230,29 @@ public:
 
 	//構造体レイアウト検証用 (書庫の内容を文字列化して返す)
 	UnicodeString DumpArchiveInfo(UnicodeString arc_file, int max_entry = 8);
+};
+//---------------------------------------------------------------------------
+//書庫への書き込み。Open してから操作し、Close で確定する。
+//Close せずに破棄すると、確定していない変更は捨てる
+class SpiWriter
+{
+private:
+	spi_info *Plugin;
+	void *Handle;
+	bool Check(int res);
+
+public:
+	UnicodeString ErrMsg;
+
+	SpiWriter() : Plugin(NULL), Handle(NULL) {}
+	~SpiWriter();
+
+	//path は書庫内の相対パス (区切りは "\")
+	bool Open(SpiUnit *spi, UnicodeString arc_file);
+	bool AddFile(UnicodeString path, UnicodeString src_file, bool overwrite);
+	bool MakeDir(UnicodeString path, UnicodeString src_dir);
+	bool Delete(UnicodeString path);	//ディレクトリは中身ごと
+	bool Close();
 };
 //---------------------------------------------------------------------------
 #endif

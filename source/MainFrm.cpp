@@ -31332,6 +31332,28 @@ bool __fastcall TNyanFiForm::CopyAdsCore(
 //---------------------------------------------------------------------------
 //コピー
 //---------------------------------------------------------------------------
+//Susie 書庫へコピーする項目を列挙する ("書庫内の名前=コピー元")
+//  ディレクトリは中身より先に追加する。リンクはたどらない
+//---------------------------------------------------------------------------
+static void add_SpiSrcItem(UnicodeString dst_nam, UnicodeString src_nam, TStringList *lst)
+{
+	int atr = file_GetAttr(src_nam);
+	if (atr==faInvalid) return;
+	lst->Add(dst_nam + L"=" + src_nam);
+	if (!(atr & faDirectory) || (atr & faSymLink)) return;
+
+	WIN32_FIND_DATA fd;
+	HANDLE h = ::FindFirstFile((src_nam + L"\\*").c_str(), &fd);
+	if (h==INVALID_HANDLE_VALUE) return;
+	do {
+		UnicodeString nam = fd.cFileName;
+		if (SameStr(nam, L".") || SameStr(nam, L"..")) continue;
+		add_SpiSrcItem(dst_nam + L"\\" + nam, src_nam + L"\\" + nam, lst);
+	} while (::FindNextFile(h, &fd));
+	::FindClose(h);
+}
+
+//---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 {
 	file_rec *cfp = cre_new_file_rec(GetCurFrecPtr(true));
@@ -31437,6 +31459,93 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 
 			if (!is_to) CurPath[OppListTag] = dst_dir;
 			if (op_mode>0 && !dst_nam.IsEmpty()) IndexOfFileList(dst_dir + dst_nam, OppListTag);
+		}
+		//書き込みに対応した Susie 書庫内へコピー
+		else if (!is_to && OppStt->is_Arc && SPI->CanWrite(OppStt->arc_Name)) {
+			//入れ子の書庫は一時ファイルなので書き込まない
+			if (CurStt->is_ADS || CurStt->is_FTP || OppStt->arc_RetList->Count>0) UserAbort(USTR_OpeNotSuported);
+			tmp = (sel_cnt>0)? LoadUsrMsg(USTR_SelectedItem) : get_DispName(cfp);
+			if (!msgbox_Sure(LoadUsrMsg(USTR_CopyQ, tmp), sure_copy)) SkipAbort();
+
+			//コピー元を列挙 (書庫内の名前=コピー元)。ディレクトリは中身より先に並べる
+			auto src_lst = std::make_unique<TStringList>();
+			for (int i=0; i<lst->Count; i++) {
+				file_rec *fp = (file_rec*)lst->Objects[i];
+				if (!(fp->selected || (sel_cnt==0 && i==cur_idx)) || fp->is_dummy || fp->is_up) continue;
+				UnicodeString snam = ExcludeTrailingPathDelimiter(fp->f_name);
+				add_SpiSrcItem(OppStt->arc_SubPath + ExtractFileName(snam), snam, src_lst.get());
+			}
+			if (src_lst->Count==0) UserAbort(USTR_NoObject);
+
+			//同じ名前があれば、上書きするかを先に確認する
+			auto old_lst = std::make_unique<TStringList>();
+			old_lst->CaseSensitive = false;
+			std::vector<spi_item> items;
+			if (!SPI->GetItems(OppStt->arc_Name, items)) UserAbort(USTR_ArcNotOpen);
+			for (const spi_item &item : items) old_lst->Add(item.name);
+			bool overwrite = false;
+			for (int i=0; i<src_lst->Count; i++) {
+				if (file_GetAttr(src_lst->ValueFromIndex[i]) & faDirectory) continue;
+				if (old_lst->IndexOf(src_lst->Names[i])==-1) continue;
+				TModalResult res = msgbox_Y_N_C(L"同じ名前のファイルがあります。上書きしますか?\r\n（「いいえ」は同じ名前を飛ばします）");
+				if (res==mrCancel) SkipAbort();
+				overwrite = (res==mrYes);
+				break;
+			}
+
+			StartLog(msg.sprintf(cpy_fmt, src_dir.c_str(), OppStt->arc_Name.c_str()));
+			CurWorking = true;
+
+			SpiWriter writer;
+			if (!writer.Open(SPI, OppStt->arc_Name)) {
+				msg = make_LogHdr(L"COPY", OppStt->arc_Name);
+				set_LogErrMsg(msg, writer.ErrMsg);
+				AddLog(msg);
+				UserAbort(USTR_FaildCopy);
+			}
+
+			int ok_cnt = 0, skip_cnt = 0, er_cnt = 0;
+			for (int i=0; i<src_lst->Count && er_cnt==0; i++) {
+				UnicodeString dnam = src_lst->Names[i];
+				UnicodeString snam = src_lst->ValueFromIndex[i];
+				bool is_dir = (file_GetAttr(snam) & faDirectory)!=0;
+				bool exists = (old_lst->IndexOf(dnam)!=-1);
+				if (exists && is_dir) continue;		//既存のディレクトリはそのまま使う
+				msg = make_LogHdr(L"COPY", snam);
+				if (exists && !overwrite) {
+					msg[1] = L'S';
+					skip_cnt++;
+				}
+				else if (is_dir? writer.MakeDir(dnam, snam) : writer.AddFile(dnam, snam, overwrite)) {
+					ok_cnt++;
+				}
+				else {
+					set_LogErrMsg(msg, writer.ErrMsg + L" [" + dnam + L"]");
+					er_cnt++;
+				}
+				AddLog(msg);
+				Application->ProcessMessages();
+			}
+
+			//エラーがあっても、そこまでの分は反映する
+			if (!writer.Close()) {
+				msg = make_LogHdr(L"COPY", OppStt->arc_Name);
+				set_LogErrMsg(msg, writer.ErrMsg);
+				AddLog(msg);
+				er_cnt++;
+			}
+
+			for (int i=0; i<lst->Count; i++) ((file_rec*)lst->Objects[i])->selected = false;
+			if (sel_cnt>0) RepaintList(CurListTag);
+			InvalidateFileList();
+			CurWorking = false;
+			EndLog(L"コピー", get_ResCntStr(ok_cnt, er_cnt, skip_cnt));
+
+			//展開済みの一時ファイルは古くなるので作り直す
+			UpdateTempArcList(OppListTag);
+			ChangeArcFileListEx(OppStt->arc_Name, OppStt->arc_SubPath, OppListTag);
+			if (op_mode>0 && !dst_nam.IsEmpty()) IndexOfFileList(dst_nam, OppListTag);
+			if (er_cnt>0) UserAbort(USTR_FaildCopy);
 		}
 		//アーカイブ内へコピー
 		else if (!is_to && OppStt->is_Arc) {
@@ -32054,6 +32163,19 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 				if (!msgbox_Sure(LoadUsrMsg(USTR_DeleteQ, get_DispName(cfp) + L" "), sure_del)) SkipAbort();
 			}
 
+			//Susie 書庫は、書き込みに対応したプラグインだけ削除できる
+			bool is_spi = SPI->TestFExt(get_extension(CurStt->arc_Name), true);
+			SpiWriter writer;
+			if (is_spi) {
+				if (!SPI->CanWrite(CurStt->arc_Name)) UserAbort(USTR_OpeNotSuported);
+				if (!writer.Open(SPI, CurStt->arc_Name)) {
+					msg = make_LogHdr(L"DELETE", CurStt->arc_Name);
+					set_LogErrMsg(msg, writer.ErrMsg);
+					AddLog(msg);
+					UserAbort(USTR_FaildProc);
+				}
+			}
+
 			StartLog(LoadUsrMsg(USTR_BeginDelete, CurStt->arc_Name));
 			CurWorking = true;
 			UnicodeString cur_fnam = cfp->f_name;
@@ -32063,8 +32185,13 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 					UnicodeString fnam = fp->f_name;
 					if (fp->is_dir) fnam = ExcludeTrailingPathDelimiter(fnam);
 					msg = make_LogHdr(L"DELETE", fnam);
-					UnicodeString res_file = make_ResponseFile(fnam, usr_ARC->GetArcType(CurStt->arc_Name));
-					if (res_file==RESPONSE_ERR) {
+					UnicodeString res_file = is_spi? EmptyStr
+										: make_ResponseFile(fnam, usr_ARC->GetArcType(CurStt->arc_Name));
+					if (is_spi) {
+						if (fp->is_up || fp->is_dummy) continue;
+						if (!writer.Delete(fnam)) set_LogErrMsg(msg, writer.ErrMsg);
+					}
+					else if (res_file==RESPONSE_ERR) {
 						set_LogErrMsg(msg, LoadUsrMsg(USTR_FaildListFile));
 					}
 					else {
@@ -32076,6 +32203,15 @@ void __fastcall TNyanFiForm::DeleteActionExecute(TObject *Sender)
 					((msg[1]==L'E')? er_cnt : ok_cnt)++;
 					InvalidateFileList();
 				}
+			}
+			if (is_spi) {
+				if (!writer.Close()) {
+					msg = make_LogHdr(L"DELETE", CurStt->arc_Name);
+					set_LogErrMsg(msg, writer.ErrMsg);
+					AddLog(msg);
+					er_cnt++;
+				}
+				UpdateTempArcList(CurListTag);
 			}
 			ChangeArcFileListEx(CurStt->arc_Name, CurStt->arc_SubPath, CurListTag);
 			IndexOfFileList(cur_fnam, CurListTag);

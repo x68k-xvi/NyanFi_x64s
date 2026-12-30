@@ -157,6 +157,18 @@ SpiUnit::SpiUnit(UnicodeString spidir)
 			sp->GetFile          = (SPI_GetFile)         ::GetProcAddress(handle, "GetFile");
 			sp->GetFileW         = (SPI_GetFileW)        ::GetProcAddress(handle, "GetFileW");
 
+			sp->ArcWriteOpenW      = (SPI_ArcWriteOpenW)     ::GetProcAddress(handle, "ArcWriteOpenW");
+			sp->ArcWriteAddW       = (SPI_ArcWriteAddW)      ::GetProcAddress(handle, "ArcWriteAddW");
+			sp->ArcWriteMkDirW     = (SPI_ArcWriteMkDirW)    ::GetProcAddress(handle, "ArcWriteMkDirW");
+			sp->ArcWriteDeleteW    = (SPI_ArcWriteDeleteW)   ::GetProcAddress(handle, "ArcWriteDeleteW");
+			sp->ArcWriteCloseW     = (SPI_ArcWriteCloseW)    ::GetProcAddress(handle, "ArcWriteCloseW");
+			sp->ArcWriteErrorTextW = (SPI_ArcWriteErrorTextW)::GetProcAddress(handle, "ArcWriteErrorTextW");
+			if (!sp->ArcWriteAddW || !sp->ArcWriteMkDirW || !sp->ArcWriteDeleteW
+				|| !sp->ArcWriteCloseW || !sp->ArcWriteErrorTextW)
+			{
+				sp->ArcWriteOpenW = NULL;
+			}
+
 			UnicodeString ex;
 			if (sp->GetPluginInfoW)  ex += L"GetPluginInfoW ";
 			if (sp->GetPluginInfo)   ex += L"GetPluginInfo ";
@@ -168,6 +180,7 @@ SpiUnit::SpiUnit(UnicodeString spidir)
 			if (sp->GetFileW)        ex += L"GetFileW ";
 			if (sp->GetPictureW)     ex += L"GetPictureW ";
 			if (sp->GetPicture)      ex += L"GetPicture ";
+			if (sp->ArcWriteOpenW)   ex += L"ArcWrite ";
 			LoadLog->Add(L"  export: " + ex);
 
 			//---- 各種情報を取得 ----------------------------------------
@@ -548,6 +561,67 @@ done:
 		return false;
 	}
 }
+//---------------------------------------------------------------------------
+//書き込みに対応したプラグインの書庫か
+//---------------------------------------------------------------------------
+bool SpiUnit::CanWrite(UnicodeString arc_file)
+{
+	if(!TestFExt(get_extension(arc_file), true)) return false;
+	spi_info *sp = FindPlugin(arc_file, true);
+	return sp && sp->ArcWriteOpenW;
+}
+
+//---------------------------------------------------------------------------
+//書庫への書き込み
+//---------------------------------------------------------------------------
+SpiWriter::~SpiWriter()
+{
+	if(Handle) (*Plugin->ArcWriteCloseW)(Handle, 0);
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::Check(int res)
+{
+	ErrMsg = EmptyStr;
+	if(res==0) return true;
+	wchar_t buf[256] = {};
+	(*Plugin->ArcWriteErrorTextW)(res, buf, 255);
+	ErrMsg = buf;
+	return false;
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::Open(SpiUnit *spi, UnicodeString arc_file)
+{
+	if(Handle || !spi || !spi->CanWrite(arc_file)) return false;
+	Plugin = spi->FindPlugin(arc_file, true);
+	void *h = NULL;
+	if(!Check((*Plugin->ArcWriteOpenW)(arc_file.c_str(), &h))) return false;
+	Handle = h;
+	return Handle!=NULL;
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::AddFile(UnicodeString path, UnicodeString src_file, bool overwrite)
+{
+	return Handle && Check((*Plugin->ArcWriteAddW)(Handle, path.c_str(), src_file.c_str(), overwrite? 1 : 0));
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::MakeDir(UnicodeString path, UnicodeString src_dir)
+{
+	return Handle && Check((*Plugin->ArcWriteMkDirW)(Handle, path.c_str(), src_dir.c_str()));
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::Delete(UnicodeString path)
+{
+	return Handle && Check((*Plugin->ArcWriteDeleteW)(Handle, path.c_str()));
+}
+//---------------------------------------------------------------------------
+bool SpiWriter::Close()
+{
+	if(!Handle) return false;
+	void *h = Handle;
+	Handle = NULL;
+	return Check((*Plugin->ArcWriteCloseW)(h, 1));
+}
+
 //---------------------------------------------------------------------------
 //書庫内の全項目を取得
 //---------------------------------------------------------------------------
