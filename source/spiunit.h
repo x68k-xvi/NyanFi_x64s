@@ -185,6 +185,7 @@ public:
 
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms);
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir);
+	bool UnPack(UnicodeString arc_file, TStrings *f_lst, UnicodeString dst_dir);
 
 	//構造体レイアウト検証用 (書庫の内容を文字列化して返す)
 	UnicodeString DumpArchiveInfo(UnicodeString arc_file, int max_entry = 8);

@@ -9,6 +9,7 @@
 #include "usr_file_ex.h"
 #include "usr_shell.h"
 #include "usr_arc.h"
+#include "scope_guard.h"
 #include "spiunit.h"
 
 //---------------------------------------------------------------------------
@@ -569,7 +570,12 @@ bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *
 			pinf = reinterpret_cast<fileInfo *>(lphInfo);
 		}
 		if (!lphInfo) Abort();
+		//プラグインが確保した一覧は呼び出し側で解放する
+		SCOPE_EXIT(
+		::LocalFree(lphInfo);
+		);
 
+		bool found = false;
 		HANDLE hMem = NULL;
 		for (int f_idx=0; ; f_idx++) {
 			int ret;
@@ -597,9 +603,10 @@ bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *
 				::LocalUnlock(hMem);
 				::LocalFree(hMem);
 			}
+			found = true;
 			break;
 		}
-		return true;
+		return found;
 	}
 	catch(...) {
 		return false;
@@ -619,6 +626,19 @@ bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString d
 			f_lst->Add(fnam);
 		}
 
+		return UnPack(arc_file, f_lst.get(), dst_dir);
+	}
+	catch(...) {
+		ErrMsg = L"展開に失敗しました";
+		return false;
+	}
+}
+//---------------------------------------------------------------------------
+//一覧のファイルを 1 件ずつ展開する
+//---------------------------------------------------------------------------
+bool SpiUnit::UnPack(UnicodeString arc_file, TStrings *f_lst, UnicodeString dst_dir)
+{
+	try {
 		for (int i=0; i<f_lst->Count; i++) {
 			UnicodeString bnam = f_lst->Strings[i];
 			std::unique_ptr<TMemoryStream> ms(new TMemoryStream());

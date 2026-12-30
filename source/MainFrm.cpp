@@ -11517,20 +11517,30 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 				SetDirWatch(true);
 			};
 			MainCleanupGuard<decltype(restoreUnpackDirWatch)> restoreUnpackDirWatchGuard(restoreUnpackDirWatch);
+			//Susie 書庫プラグインは、一覧のファイルを 1 件ずつ展開する
+			//(files と rnam は統合アーカイバ用の形式)
+			if (SPI->TestFExt(get_extension(anam), true)) {
+				if (!SPI->UnPack(anam, f_lst, tmp_dir)) err_msg = LoadUsrMsg(USTR_FaildTmpUnpack);
+			}
 			//直接指定
-			if (!files.IsEmpty()) {
-				if (SPI->TestFExt(get_extension(anam), true)) {
-					if (!SPI->UnPack(anam, files, tmp_dir)) err_msg = LoadUsrMsg(USTR_FaildTmpUnpack);
-				}
-				else if (!usr_ARC->UnPack(anam, tmp_dir, files, true, !ShowArcCopyProg, true)) err_msg = usr_ARC->ErrMsg;
+			else if (!files.IsEmpty()) {
+				if (!usr_ARC->UnPack(anam, tmp_dir, files, true, !ShowArcCopyProg, true)) err_msg = usr_ARC->ErrMsg;
 			}
 			//レスポンスファイル指定
-			if (!rnam.IsEmpty()) {
-				if (SPI->TestFExt(get_extension(anam), true)) {
-					if (!SPI->UnPack(anam, L"@" + rnam, tmp_dir)) err_msg = LoadUsrMsg(USTR_FaildTmpUnpack);
-				}
-				else if (!usr_ARC->UnPack(anam, tmp_dir, add_quot_if_spc(L"@" + rnam), true, !ShowArcCopyProg, true))
+			if (!rnam.IsEmpty() && !SPI->TestFExt(get_extension(anam), true)) {
+				if (!usr_ARC->UnPack(anam, tmp_dir, add_quot_if_spc(L"@" + rnam), true, !ShowArcCopyProg, true))
 					err_msg = usr_ARC->ErrMsg;
+			}
+		}
+
+		//LZH は、展開エラーになっても CRC が一致するファイルをコピーする (中断した場合は除く)
+		auto ng_lst = std::make_unique<TStringList>();
+		if (!err_msg.IsEmpty() && err_msg!=L"処理を中断しました"
+			&& test_FileExt(get_extension(anam), L".lzh.lha") && !SPI->TestFExt(get_extension(anam), true))
+		{
+			if (usr_ARC->CheckLzhFiles(anam, tmp_dir, f_lst, ng_lst.get())>0) {
+				err_msg = EmptyStr;
+				AddLog(L"展開でエラーが返されたため、CRC が一致するファイルをコピーします");
 			}
 		}
 
@@ -11553,6 +11563,12 @@ bool __fastcall TNyanFiForm::UnpackCopyCore(
 
 			auto log_buf = std::make_unique<TStringList>();
 			int ok_cnt = 0, er_cnt = 0, sk_cnt = 0;
+			for (int i=0; i<ng_lst->Count; i++) {
+				UnicodeString msg = make_LogHdr(L"COPY", anam + L"\\" + ng_lst->Strings[i]);
+				set_LogErrMsg(msg, L"展開に失敗しました (CRC 不一致)");
+				log_buf->Add(L" >" + msg);
+				er_cnt++;
+			}
 			for (int i=0; i<tmp_lst->Count; i++) {
 				UnicodeString tmp_fnam = tmp_lst->Strings[i];
 				UnicodeString dst_fnam = tmp_fnam;
@@ -31407,10 +31423,16 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 			}
 			if (sel_cnt>0) RepaintList(CurListTag);
 
-			UnicodeString src_files;
-			UnicodeString res_file = make_ResponseFile(f_lst.get(), usr_ARC->GetArcType(CurStt->arc_Name), &src_files);
-			if (res_file==RESPONSE_ERR) UserAbort(USTR_FaildListFile);
-			if (src_files.IsEmpty() && res_file.IsEmpty()) UserAbort(USTR_NoObject);
+			UnicodeString src_files, res_file;
+			if (SPI->TestFExt(get_extension(CurStt->arc_Name), true)) {
+				//Susie 書庫プラグインは f_lst をそのまま使う
+				if (f_lst->Count==0) UserAbort(USTR_NoObject);
+			}
+			else {
+				res_file = make_ResponseFile(f_lst.get(), usr_ARC->GetArcType(CurStt->arc_Name), &src_files);
+				if (res_file==RESPONSE_ERR) UserAbort(USTR_FaildListFile);
+				if (src_files.IsEmpty() && res_file.IsEmpty()) UserAbort(USTR_NoObject);
+			}
 
 			if (!UnpackCopyCore(CurStt->arc_Name, CurStt->arc_SubPath, src_files, res_file, dst_dir, f_lst.get(), d_lst.get()))
 				GlobalAbort();

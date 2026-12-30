@@ -1037,6 +1037,69 @@ bool UserArcUnit::FindNextEx(arc_find_inf *inf,
 }
 
 //---------------------------------------------------------------------------
+//ファイルの CRC-16 (LHA 形式) を求める。読めなければ -1
+//---------------------------------------------------------------------------
+static int get_Crc16Lha(UnicodeString fnam)
+{
+	try {
+		auto fs = std::make_unique<TFileStream>(fnam, fmOpenRead | fmShareDenyWrite);
+		std::unique_ptr<BYTE[]> buf(new BYTE[65536]);
+		WORD crc = 0;
+		for (;;) {
+			int n = fs->Read(buf.get(), 65536);
+			if (n<=0) break;
+			for (int i=0; i<n; i++) {
+				crc ^= buf[i];
+				for (int j=0; j<8; j++) crc = (crc & 1)? ((crc >> 1) ^ 0xA001) : (crc >> 1);
+			}
+		}
+		return crc;
+	}
+	catch (...) {
+		return -1;
+	}
+}
+//---------------------------------------------------------------------------
+//LZH から dir に展開したファイルを、書庫に記録された CRC-16 と照合する
+//  7-Zip は、圧縮データの末尾に余分なバイトがあるだけでもエラーを返すため
+//  一致しないファイルは削除して ng_lst に追加する
+//  戻り値: 一致したファイルの数
+//---------------------------------------------------------------------------
+int UserArcUnit::CheckLzhFiles(UnicodeString arc_file, UnicodeString dir,
+	TStrings *f_lst,	//対象ファイル名 (書庫内のパス)
+	TStrings *ng_lst)	//[o] 一致しなかったファイル名
+{
+	if (!f_lst || !ng_lst || !OpenArc(arc_file)) return 0;
+
+	//書庫の記録を取得
+	auto crc_lst = std::make_unique<TStringList>();
+	INDIVIDUALINFO inf = {};
+	for (bool res=FindFirst(L"*", &inf); res; res=FindNext(&inf)) {
+		crc_lst->AddObject(slash_to_yen(GetDispStr(inf.szFileName)), (TObject*)(NativeInt)(inf.dwCRC & 0xFFFF));
+	}
+	CloseArc();
+
+	dir = IncludeTrailingPathDelimiter(dir);
+	int ok_cnt = 0;
+	for (int i=0; i<f_lst->Count; i++) {
+		UnicodeString fnam = f_lst->Strings[i];
+		if (ends_PathDlmtr(fnam)) continue;
+		int idx = crc_lst->IndexOf(fnam);
+		if (idx!=-1 && get_Crc16Lha(dir + fnam)==(int)(NativeInt)crc_lst->Objects[idx]) {
+			ok_cnt++;
+		}
+		else {
+			if (FileExists(dir + fnam)) {
+				::SetFileAttributes((dir + fnam).c_str(), FILE_ATTRIBUTE_NORMAL);
+				DeleteFile(dir + fnam);
+			}
+			ng_lst->Add(fnam);
+		}
+	}
+	return ok_cnt;
+}
+
+//---------------------------------------------------------------------------
 //表示用の文字列を取得
 // (dll による違いを吸収)
 //---------------------------------------------------------------------------

@@ -236,6 +236,9 @@ public:
 	bool FindNextEx(arc_find_inf *inf, bool sub_dir = false);
 	void CloseArc();
 
+	//LZH から展開したファイルを CRC-16 で照合する
+	int  CheckLzhFiles(UnicodeString arc_file, UnicodeString dir, TStrings *f_lst, TStrings *ng_lst);
+
 	int  GetRootCount(UnicodeString arc_file);
 
 	bool GetFileInf(UnicodeString arc_file, UnicodeString fnam, arc_find_inf *inf);
