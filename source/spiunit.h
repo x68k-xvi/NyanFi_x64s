@@ -7,6 +7,7 @@
 
 //---------------------------------------------------------------------------
 #include <time.h>
+#include <vector>
 
 //---------------------------------------------------------------------------
 #define SPI_CHECKSIZE	2048
@@ -165,8 +166,22 @@ public:
 };
 
 //---------------------------------------------------------------------------
+//書庫内の項目
+struct spi_item {
+	UnicodeString name;		//書庫内の相対パス (区切りは "\"、ディレクトリも末尾に付けない)
+	bool is_dir;
+	__int64 size;
+	time_t time;
+	INT_PTR position;
+};
+
+//---------------------------------------------------------------------------
 class SpiUnit
 {
+private:
+	bool ExtractItem(spi_info *sp, UnicodeString arc_file, const spi_item &item, TMemoryStream *ms);
+	bool ExtractToFile(spi_info *sp, UnicodeString arc_file, const spi_item &item, UnicodeString dst_nam);
+
 public:
 	UnicodeString SpiDir;
 	TSpiList *PlgList;
@@ -182,6 +197,11 @@ public:
 	spi_info* FindPlugin(UnicodeString fnam, bool is_arc = false);
 	bool LoadImage(UnicodeString fnam, Graphics::TBitmap *bmp, spi_info *sp = NULL,
 				   TColor trans_bg = Graphics::clNone, Graphics::TBitmap *mask = NULL);
+
+	//書庫内の全項目を取得
+	bool GetItems(UnicodeString arc_file, std::vector<spi_item> &items);
+	//dnam 以下のファイルとディレクトリを取得
+	void GetItemList(UnicodeString arc_file, UnicodeString dnam, TStrings *f_lst, TStrings *d_lst);
 
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms);
 	bool UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir);

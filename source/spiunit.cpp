@@ -549,69 +549,173 @@ done:
 	}
 }
 //---------------------------------------------------------------------------
+//書庫内の全項目を取得
+//---------------------------------------------------------------------------
+bool SpiUnit::GetItems(UnicodeString arc_file, std::vector<spi_item> &items)
+{
+	items.clear();
+	try {
+		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
+
+		HLOCAL lphInfo = NULL;
+		fileInfo  *pinf  = NULL;
+		fileInfoW *pinfW = NULL;
+		if(sp->GetArchiveInfoW) {
+			if((*sp->GetArchiveInfoW)(arc_file.c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
+		}
+		else {
+			if((*sp->GetArchiveInfo)(AnsiString(arc_file).c_str(), 0, 0, &lphInfo)!=0) Abort();
+			pinf = reinterpret_cast<fileInfo *>(lphInfo);
+		}
+		if(!lphInfo) Abort();
+		//プラグインが確保した一覧は呼び出し側で解放する
+		SCOPE_EXIT(
+		::LocalFree(lphInfo);
+		);
+
+		for(int f_idx=0; ; f_idx++) {
+			UnicodeString fnam, pnam;
+			spi_item item;
+			if(pinfW) {
+				fileInfoW *ipW = &pinfW[f_idx];	if(ipW->method[0]=='\0') break;
+				fnam = ipW->filename;
+				pnam = ipW->path;
+				item.size	  = (__int64)ipW->filesize;
+				item.time	  = (time_t)ipW->timestamp;
+				item.position = (INT_PTR)ipW->position;
+			}
+			else {
+				fileInfo *ip = &pinf[f_idx];	if(ip->method[0]=='\0') break;
+				fnam = UnicodeString(AnsiString(ip->filename));
+				pnam = UnicodeString(AnsiString(ip->path));
+				item.size	  = (__int64)ip->filesize;
+				item.time	  = (time_t)ip->timestamp;
+				item.position = (INT_PTR)ip->position;
+			}
+
+			//filename が空の項目はディレクトリ
+			item.is_dir = fnam.IsEmpty();
+			UnicodeString name = slash_to_yen(pnam);
+			if(!name.IsEmpty()) name = IncludeTrailingPathDelimiter(name);
+			name += slash_to_yen(fnam);
+			while(StartsStr(L"\\", name)) name.Delete(1, 1);
+			name = ExcludeTrailingPathDelimiter(name);
+
+			//展開先の外を指す名前は扱わない
+			UnicodeString chk = L"\\" + name + L"\\";
+			if(name.IsEmpty() || ContainsStr(name, L":") || ContainsStr(chk, L"\\..\\")) continue;
+
+			item.name = name;
+			items.push_back(item);
+		}
+		return true;
+	}
+	catch(...) {
+		return false;
+	}
+}
+
+//---------------------------------------------------------------------------
+//dnam 以下のファイルとディレクトリを取得 (UserArcUnit::GetItemList と同じ形)
+//---------------------------------------------------------------------------
+void SpiUnit::GetItemList(
+	UnicodeString arc_file,	//書庫ファイル名
+	UnicodeString dnam,		//対象ディレクトリ名
+	TStrings *f_lst,		//[o] ファイル名リスト
+	TStrings *d_lst)		//[o] ディレクトリ名リスト
+{
+	std::vector<spi_item> items;
+	if(!GetItems(arc_file, items)) return;
+
+	UnicodeString top = IncludeTrailingPathDelimiter(dnam);
+	//空のディレクトリもコピー先に作られるように、自身も含める
+	if(d_lst && d_lst->IndexOf(dnam)==-1) d_lst->Add(dnam);
+
+	for(const spi_item &item : items) {
+		if(!StartsText(top, item.name)) continue;
+		if(item.is_dir) {
+			if(d_lst && d_lst->IndexOf(item.name)==-1) d_lst->Add(item.name);
+		}
+		else if(f_lst) f_lst->Add(item.name);
+	}
+}
+
+//---------------------------------------------------------------------------
+//1 項目をメモリに展開
+//---------------------------------------------------------------------------
+bool SpiUnit::ExtractItem(spi_info *sp, UnicodeString arc_file, const spi_item &item, TMemoryStream *ms)
+{
+	HANDLE hMem = NULL;
+	int ret = sp->GetFileW?
+		(*sp->GetFileW)(arc_file.c_str(), item.position, (LPWSTR)&hMem, 0x100, NULL, 0) :
+		(*sp->GetFile)(AnsiString(arc_file).c_str(), item.position, (LPSTR)&hMem, 0x100, NULL, 0);
+	if(ret!=0) return false;
+
+	if(hMem) {
+		SCOPE_EXIT(
+		::LocalFree(hMem);
+		);
+		void *bp = ::LocalLock(hMem);
+		SIZE_T sz = ::LocalSize(hMem);
+		if(ms && bp && sz>0) {
+			ms->WriteBuffer(bp, (int)sz);
+			ms->Seek((__int64)0, soFromBeginning);
+		}
+		::LocalUnlock(hMem);
+	}
+	return true;
+}
+
+//---------------------------------------------------------------------------
+//1 項目をファイルに展開し、書庫内の更新日時を設定
+//---------------------------------------------------------------------------
+bool SpiUnit::ExtractToFile(spi_info *sp, UnicodeString arc_file, const spi_item &item, UnicodeString dst_nam)
+{
+	std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
+	if(!ExtractItem(sp, arc_file, item, ms.get())) return false;
+	ms->SaveToFile(dst_nam);
+
+	if(item.time!=0) {
+		struct tm *f_t = localtime(&item.time);
+		if(f_t) set_file_age(dst_nam, TDateTime(f_t->tm_year + 1900, f_t->tm_mon + 1, f_t->tm_mday,
+												f_t->tm_hour, f_t->tm_min, f_t->tm_sec, 0));
+	}
+	return true;
+}
+
+//---------------------------------------------------------------------------
+//一覧から名前の一致する項目を探す (大文字小文字まで一致するものを優先)
+//---------------------------------------------------------------------------
+static const spi_item* find_item(const std::vector<spi_item> &items, UnicodeString fnam)
+{
+	const spi_item *ret = NULL;
+	for(const spi_item &item : items) {
+		if(item.is_dir) continue;
+		if(SameStr(fnam, item.name)) return &item;
+		if(!ret && SameText(fnam, item.name)) ret = &item;
+	}
+	return ret;
+}
+
+//---------------------------------------------------------------------------
 //書庫内のファイルを取得
 //---------------------------------------------------------------------------
 bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, TMemoryStream *ms)
 {
 	try {
 		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
-
-		AnsiString aarc = AnsiString(arc_file);
-
-		HLOCAL lphInfo = NULL;
-		fileInfo  *pinf  = NULL;
-		fileInfoW *pinfW = NULL;
-		if (sp->GetArchiveInfoW) {
-			if ((*sp->GetArchiveInfoW)(arc_file.c_str(), 0, 0, &lphInfo)!=0) Abort();
-			pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
-		}
-		else {
-			if ((*sp->GetArchiveInfo)(aarc.c_str(), 0, 0, &lphInfo)!=0) Abort();
-			pinf = reinterpret_cast<fileInfo *>(lphInfo);
-		}
-		if (!lphInfo) Abort();
-		//プラグインが確保した一覧は呼び出し側で解放する
-		SCOPE_EXIT(
-		::LocalFree(lphInfo);
-		);
-
-		bool found = false;
-		HANDLE hMem = NULL;
-		for (int f_idx=0; ; f_idx++) {
-			int ret;
-			if (pinfW) {
-				fileInfoW *ipW = &pinfW[f_idx];	if (ipW->method[0]=='\0') break;
-				if (!SameText(fnam, ipW->filename)) continue;
-				ret = (*sp->GetFileW)(arc_file.c_str(), (INT_PTR)ipW->position,
-										(LPWSTR)&hMem, 0x100, NULL, 0);
-			}
-			else {
-				fileInfo *ip = &pinf[f_idx];	if (ip->method[0]=='\0') break;
-				if (!SameText(fnam, UnicodeString(AnsiString(ip->filename)))) continue;
-				ret = (*sp->GetFile)(aarc.c_str(), (INT_PTR)ip->position,
-										(LPSTR)&hMem, 0x100, NULL, 0);
-			}
-			if (ret!=0) Abort();
-
-			if (hMem) {
-				void *bp = ::LocalLock(hMem);
-				SIZE_T sz = ::LocalSize(hMem);
-				if (ms && bp && sz>0) {
-					ms->WriteBuffer(bp, (int)sz);
-					ms->Seek((__int64)0, soFromBeginning);
-				}
-				::LocalUnlock(hMem);
-				::LocalFree(hMem);
-			}
-			found = true;
-			break;
-		}
-		return found;
+		std::vector<spi_item> items;
+		if(!GetItems(arc_file, items)) Abort();
+		const spi_item *item = find_item(items, fnam);
+		return item && ExtractItem(sp, arc_file, *item, ms);
 	}
 	catch(...) {
 		return false;
 	}
 }
+//---------------------------------------------------------------------------
+//指定のファイル (または @一覧) を dst_dir の直下に展開する (閲覧用)
 //---------------------------------------------------------------------------
 bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString dst_dir)
 {
@@ -626,7 +730,18 @@ bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString d
 			f_lst->Add(fnam);
 		}
 
-		return UnPack(arc_file, f_lst.get(), dst_dir);
+		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
+		std::vector<spi_item> items;
+		if(!GetItems(arc_file, items)) Abort();
+		for(int i=0; i<f_lst->Count; i++) {
+			const spi_item *item = find_item(items, f_lst->Strings[i]);
+			if(!item) Abort();
+			UnicodeString dst_nam = IncludeTrailingPathDelimiter(dst_dir) + ExtractFileName(item->name);
+			if(!ExtractToFile(sp, arc_file, *item, dst_nam)) Abort();
+		}
+
+		ErrMsg = EmptyStr;
+		return true;
 	}
 	catch(...) {
 		ErrMsg = L"展開に失敗しました";
@@ -634,16 +749,21 @@ bool SpiUnit::UnPack(UnicodeString arc_file, UnicodeString fnam, UnicodeString d
 	}
 }
 //---------------------------------------------------------------------------
-//一覧のファイルを 1 件ずつ展開する
+//一覧のファイルを 1 件ずつ、書庫内の相対パスを保って展開する (コピー用)
 //---------------------------------------------------------------------------
 bool SpiUnit::UnPack(UnicodeString arc_file, TStrings *f_lst, UnicodeString dst_dir)
 {
 	try {
+		spi_info *sp = FindPlugin(arc_file, true);	if (!sp) Abort();
+		std::vector<spi_item> items;
+		if(!GetItems(arc_file, items)) Abort();
 		for (int i=0; i<f_lst->Count; i++) {
-			UnicodeString bnam = f_lst->Strings[i];
-			std::unique_ptr<TMemoryStream> ms(new TMemoryStream());
-			if (!UnPack(arc_file, bnam, ms.get())) Abort();
-			ms->SaveToFile(IncludeTrailingPathDelimiter(dst_dir) + bnam);
+			const spi_item *item = find_item(items, f_lst->Strings[i]);
+			if(!item) Abort();
+			UnicodeString dst_nam = IncludeTrailingPathDelimiter(dst_dir) + item->name;
+			UnicodeString dst_path = ExtractFilePath(dst_nam);
+			if(!dir_exists(dst_path) && !create_ForceDirs(dst_path)) Abort();
+			if(!ExtractToFile(sp, arc_file, *item, dst_nam)) Abort();
 		}
 
 		ErrMsg = EmptyStr;

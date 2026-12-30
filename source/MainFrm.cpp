@@ -10558,7 +10558,7 @@ bool __fastcall TNyanFiForm::ChangeSpiArcList(UnicodeString anam, UnicodeString 
 	cursor_HourGlass();
 
 	try {
-		spi_info *sp = SPI->FindPlugin(anam, true);	if (!sp) Abort();
+		if(!SPI->FindPlugin(anam, true)) Abort();
 		TListBox *lp = FileListBox[tag];
 		int last_idx = lst_stt->is_Arc? lp->ItemIndex : 0;
 		int last_top = lst_stt->is_Arc? lp->TopIndex : 0;
@@ -10581,45 +10581,29 @@ bool __fastcall TNyanFiForm::ChangeSpiArcList(UnicodeString anam, UnicodeString 
 		}
 
 		//一覧を取得
-		AnsiString aarc = AnsiString(anam);
+		std::vector<spi_item> items;
+		if(!SPI->GetItems(anam, items)) Abort();
 
-		HLOCAL lphInfo = NULL;
-		fileInfo  *pinf  = NULL;
-		fileInfoW *pinfW = NULL;
-		if (sp->GetArchiveInfoW) {
-			if ((*sp->GetArchiveInfoW)(anam.c_str(), 0, 0, &lphInfo)!=0) Abort();
-			pinfW = reinterpret_cast<fileInfoW *>(lphInfo);
-		}
-		else {
-			if ((*sp->GetArchiveInfo)(aarc.c_str(), 0, 0, &lphInfo)!=0) Abort();
-			pinf = reinterpret_cast<fileInfo *>(lphInfo);
-		}
-		if (!lphInfo) Abort();
-		//プラグインが確保した一覧は呼び出し側で解放する
-		SCOPE_EXIT(
-		::LocalFree(lphInfo);
-		);
+		//dnam の直下の項目を登録 (ディレクトリは下層の項目からも補う)
+		auto d_names = std::make_unique<TStringList>();
+		for(const spi_item &item : items) {
+			if(!dnam.IsEmpty() && !StartsText(dnam, item.name)) continue;
+			UnicodeString fnam = item.name;
+			fnam.Delete(1, dnam.Length());
+			if(fnam.IsEmpty()) continue;
 
-		for (int f_idx=0; ; f_idx++) {
-			UnicodeString fnam, pnam;
-			__int64 fsz;
-			time_t  ftm;
-
-			if (pinfW) {
-				fileInfoW *ipW = &pinfW[f_idx];	if (ipW->method[0]=='\0') break;
-				fnam = ipW->filename;
-				pnam = ipW->path;
-				fsz  = (__int64)ipW->filesize;
-				ftm  = (time_t)ipW->timestamp;
+			bool is_dir = item.is_dir;
+			int p = fnam.Pos(L"\\");
+			if(p>0) {
+				fnam = fnam.SubString(1, p - 1);
+				is_dir = true;
 			}
-			else {
-				fileInfo *ip = &pinf[f_idx];	if (ip->method[0]=='\0') break;
-				fnam = UnicodeString(AnsiString(ip->filename));
-				pnam = UnicodeString(AnsiString(ip->path));
-				fsz  = (__int64)ip->filesize;
-				ftm  = (time_t)ip->timestamp;
+			if(is_dir) {
+				if(d_names->IndexOf(fnam)!=-1) continue;
+				d_names->Add(fnam);
 			}
-			if (!pnam.IsEmpty()) continue;
+			//自身の項目がある場合だけ更新日時を使う
+			time_t ftm = (p>0)? (time_t)0 : item.time;
 
 			//項目を作成
 			file_rec *fp = cre_new_file_rec();
@@ -10631,9 +10615,17 @@ bool __fastcall TNyanFiForm::ChangeSpiArcList(UnicodeString anam, UnicodeString 
 				fp->n_name	   = fnam;
 				fp->arc_name   = lst_stt->arc_Name;
 				fp->r_name.sprintf(L"%s/%s", fp->arc_name.c_str(), fp->f_name.c_str());
-				fp->b_name	   = get_base_name(fp->f_name);
-				fp->f_ext	   = get_extension(fp->f_name);
-				fp->f_size	   = fsz;
+				fp->is_dir	   = is_dir;
+				if(is_dir) {
+					fp->f_attr	 = faDirectory;
+					fp->attr_str = get_file_attr_str(fp->f_attr);
+					fp->b_name	 = get_dir_name(fp->f_name);
+				}
+				else {
+					fp->b_name = get_base_name(fp->f_name);
+					fp->f_ext  = get_extension(fp->f_name);
+					fp->f_size = item.size;
+				}
 
 				//更新日時
 				if ((int)ftm != 0) {
@@ -31411,7 +31403,10 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 					if (dst_nam.IsEmpty()) dst_nam = get_dir_name(fp->f_name);
 					if (fp->is_dir) {
 						auto a_lst = std::make_unique<TStringList>();
-						usr_ARC->GetItemList(CurStt->arc_Name, fp->f_name, a_lst.get(), d_lst.get());
+						if(SPI->TestFExt(get_extension(CurStt->arc_Name), true))
+							SPI->GetItemList(CurStt->arc_Name, fp->f_name, a_lst.get(), d_lst.get());
+						else
+							usr_ARC->GetItemList(CurStt->arc_Name, fp->f_name, a_lst.get(), d_lst.get());
 						f_lst->AddStrings(a_lst.get());
 					}
 					else {
@@ -31426,7 +31421,7 @@ void __fastcall TNyanFiForm::CopyActionExecute(TObject *Sender)
 			UnicodeString src_files, res_file;
 			if (SPI->TestFExt(get_extension(CurStt->arc_Name), true)) {
 				//Susie 書庫プラグインは f_lst をそのまま使う
-				if (f_lst->Count==0) UserAbort(USTR_NoObject);
+				if (f_lst->Count==0 && d_lst->Count==0) UserAbort(USTR_NoObject);
 			}
 			else {
 				res_file = make_ResponseFile(f_lst.get(), usr_ARC->GetArcType(CurStt->arc_Name), &src_files);
