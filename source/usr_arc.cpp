@@ -685,7 +685,15 @@ bool UserArcUnit::UnPack(
 	HWND hLastFocus = ::GetFocus();
 	{
 		BoolFlagGuard unpack_guard(RarUnpacking, arc_t==UARCTYP_RAR);
-		ExeCommand(arc_t, fp, cmd);
+		bool is_iso = test_FileExt(get_extension(arc_file), FEXT_ISO);
+		ExeCommand(arc_t, fp, cmd, is_iso);		//ISO は末尾の集計まで受け取る
+
+		//ISO: 7-Zip は、空のブートレコードがあるだけでも Headers Error を返す (展開はできている)
+		if (is_iso && ContainsStr(ResMsg, L"Headers Error") && ContainsStr(ResMsg, L"Open Errors: 1")
+			&& !ContainsStr(ResMsg, L"Sub items Errors") && !ContainsStr(ResMsg, L"System ERROR"))
+		{
+			ErrMsg = EmptyStr;
+		}
 	}
 
 	//※ RAR 実行後にアクティブ化されない現象の対策
