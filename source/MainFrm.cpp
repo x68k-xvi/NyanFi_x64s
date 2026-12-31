@@ -308,6 +308,8 @@ __fastcall TNyanFiForm::TNyanFiForm(TComponent* Owner)
 	ViewPrefetchWaiting = false;
 	RmtEditTimer		= nullptr;
 	RmtEditAsking		= false;
+	ArcEditTimer		= nullptr;
+	ArcEditAsking		= false;
 	RmtArcSerial		= 0;
 	CurListWidth = CurListHeight = -1;
 	KeepModalScr = InhModalScr = false;
@@ -1115,6 +1117,17 @@ void __fastcall TNyanFiForm::FormCloseQuery(TObject *Sender, bool &CanClose)
 				L"サーバーに反映していない変更があります。\r\n" + u_lst->Text + L"\r\n終了しますか?", true, true)) Abort();
 		}
 
+		//書庫内のファイルの編集: 保存されたばかりのものを書き戻してから確認する
+		if (ArcEdit) {
+			std::vector<ArcEditResult> results;
+			ArcEdit->Poll(SPI, results, true);
+			for (const auto &res : results) TakeArcEditResult(res);
+			auto u_lst = std::make_unique<TStringList>();
+			ArcEdit->GetUnsynced(u_lst.get());
+			if (u_lst->Count>0 && !msgbox_Sure(
+				L"書庫に反映していない変更があります。\r\n" + u_lst->Text + L"\r\n終了しますか?", true, true)) Abort();
+		}
+
 		if (WorkListChanged && !WorkListFiltered) {
 			if (WorkListName.IsEmpty()) {
 				SaveAsWorkListAction->Execute();
@@ -1146,6 +1159,8 @@ void __fastcall TNyanFiForm::StopThreads()
 	TaskSttTimer->Enabled = false;
 	if (RmtEditTimer) RmtEditTimer->Enabled = false;
 	RmtEdit.reset();	//先読みと合わせて終了を待つ
+	if (ArcEditTimer) ArcEditTimer->Enabled = false;
+	ArcEdit.reset();
 	DriveChangeTimer->Enabled = false;
 	DeferredDriveInfoTimer->Enabled = false;
 
@@ -15908,7 +15923,10 @@ void __fastcall TNyanFiForm::BinaryEditActionExecute(TObject *Sender)
 		UnicodeString editor = get_actual_path(BinaryEditor);
 		if (!file_exists(editor)) UserAbort(USTR_AppNotFound);
 		auto s_lst = std::make_unique<TStringList>();
-		UnicodeString fnam = (sel_cnt>0)? GetSelFileStr(lst, true, false, s_lst.get()) : GetCurFileStr();
+		file_rec *cfp = GetCurFrecPtr();
+		UnicodeString fnam =
+			(sel_cnt>0)? 		   GetEditSelStr(lst, false, s_lst.get()) :
+			(CanEditArcItem(cfp))? add_quot_if_spc(PrepareArcEdit(cfp)) : GetCurFileStr();
 		ActionOk = Execute_ex(editor, fnam);
 		if (ActionOk) {
 			if (s_lst->Count>0) AddToRecentFile(s_lst.get()); else AddToRecentFile(fnam);
@@ -20031,11 +20049,15 @@ void __fastcall TNyanFiForm::FileEditActionExecute(TObject *Sender)
 					fext = tfp->f_ext;
 					fnam = add_quot_if_spc(PrepareRemoteEdit(tfp));
 				}
+				else if (CanEditArcItem(tfp)) {
+					fext = tfp->f_ext;
+					fnam = add_quot_if_spc(PrepareArcEdit(tfp));
+				}
 				else {
 					fnam = GetCurFileStr();
 				}
-				//サーバー上のファイルを編集する場合は、編集用コピーの場所で起動する
-				if ((tfp && tfp->is_ftp) || rfp->is_ftp) {
+				//サーバー上や書庫内のファイルを編集する場合は、編集用コピーの場所で起動する
+				if ((tfp && tfp->is_ftp) || rfp->is_ftp || CanEditArcItem(tfp)) {
 					dnam = ExtractFileDir(exclude_quot((s_lst->Count>0)? s_lst->Strings[0] : fnam));
 				}
 				//反対側
@@ -25509,7 +25531,9 @@ void __fastcall TNyanFiForm::OpenByAppActionExecute(TObject *Sender)
 				else {
 					UnicodeString fnam =
 						opn_cfp ? (rfp->is_up? ExcludeTrailingPathDelimiter(CurPath[CurListTag]) :
-								   is_rmt? add_quot_if_spc(PrepareRemoteEdit(rfp)) : GetCurFileStr(true))
+								   is_rmt? add_quot_if_spc(PrepareRemoteEdit(rfp)) :
+								   (CanEditArcItem(GetCurFrecPtr()))? add_quot_if_spc(PrepareArcEdit(GetCurFrecPtr()))
+																	: GetCurFileStr(true))
 								: GetEditSelStr(GetCurList(), false, s_lst.get());
 					const UnicodeString wdir = is_rmt?
 						ExtractFileDir(exclude_quot((s_lst->Count>0)? s_lst->Strings[0] : fnam)) : CurPath[CurListTag];
@@ -25694,8 +25718,9 @@ void __fastcall TNyanFiForm::OpenByWinActionExecute(TObject *Sender)
 					file_rec *fp = (file_rec*)lst->Objects[i];
 					if (!fp || fp->is_dir) continue;
 					if ((!opn_cfp && fp->selected) || (opn_cfp && i==cur_idx)) {
-						if (fp->is_virtual && !SetTmpFile(fp)) UserAbort(USTR_FaildTmpUnpack);
-						UnicodeString fnam = fp->is_virtual? fp->tmp_name : fp->f_name;
+						const bool arc_edit = CanEditArcItem(fp);
+						if (fp->is_virtual && !arc_edit && !SetTmpFile(fp)) UserAbort(USTR_FaildTmpUnpack);
+						UnicodeString fnam = (arc_edit)? PrepareArcEdit(fp) : (fp->is_virtual)? fp->tmp_name : fp->f_name;
 						if (::ShellExecute(NULL, L"open", fnam.c_str(), NULL,
 								ExtractFilePath(fnam).c_str(), SW_SHOWNORMAL) <= (HINSTANCE)32)
 									UserAbort(USTR_FaildExec);
@@ -43055,12 +43080,14 @@ UnicodeString __fastcall TNyanFiForm::PrepareRemoteEdit(file_rec *fp)
 //---------------------------------------------------------------------------
 UnicodeString __fastcall TNyanFiForm::GetEditSelStr(TStringList *lst, bool inc_dir, TStringList *s_lst)
 {
-	bool is_rmt = false;
-	for (int i=0; i<lst->Count && !is_rmt; i++) {
+	bool is_rmt = false, is_arc = false;
+	for (int i=0; i<lst->Count && !is_rmt && !is_arc; i++) {
 		file_rec *fp = (file_rec*)lst->Objects[i];
-		is_rmt = fp->selected && fp->is_ftp;
+		if (!fp->selected) continue;
+		is_rmt = fp->is_ftp;
+		is_arc = CanEditArcItem(fp);
 	}
-	if (!is_rmt) return GetSelFileStr(lst, true, inc_dir, s_lst);
+	if (!is_rmt && !is_arc) return GetSelFileStr(lst, true, inc_dir, s_lst);
 
 	//取得中に一覧が作り直されても影響がないように、先に写しておく
 	std::vector<std::shared_ptr<file_rec>> items;
@@ -43077,12 +43104,146 @@ UnicodeString __fastcall TNyanFiForm::GetEditSelStr(TStringList *lst, bool inc_d
 	UnicodeString f_str;
 	if (s_lst) s_lst->Clear();
 	for (const auto &fp : items) {
-		const UnicodeString fnam = add_quot_if_spc(PrepareRemoteEdit(fp.get()));
+		const UnicodeString fnam = add_quot_if_spc(is_arc? PrepareArcEdit(fp.get()) : PrepareRemoteEdit(fp.get()));
 		cat_separator(f_str, L" ");
 		f_str += fnam;
 		if (s_lst) s_lst->Add(fnam);
 	}
 	return f_str;
+}
+//---------------------------------------------------------------------------
+//保存を書き戻せる書庫内のファイルか
+//(入れ子の書庫とサーバーから取得した書庫は一時ファイルなので除く)
+bool __fastcall TNyanFiForm::CanEditArcItem(file_rec *fp)
+{
+	if (!fp || !fp->is_virtual || fp->is_dir || fp->is_up || fp->is_dummy) return false;
+	if (fp->tag<0 || fp->tag>=MAX_FILELIST) return false;
+	flist_stt *lst_stt = &ListStt[fp->tag];
+	if (!lst_stt->is_Arc || lst_stt->arc_RetList->Count>0 || !SameText(lst_stt->arc_Name, fp->arc_name)) return false;
+	return !FindRemoteArc(fp->tag) && SPI && SPI->CanWrite(fp->arc_name);
+}
+//---------------------------------------------------------------------------
+//書庫内のファイルを、編集用コピーにしてそのパスを返す
+//！失敗したら EAbort 例外
+//---------------------------------------------------------------------------
+UnicodeString __fastcall TNyanFiForm::PrepareArcEdit(file_rec *fp)
+{
+	if (!CanEditArcItem(fp)) UserAbort(USTR_CantOperate);
+	if (!ArcEdit) ArcEdit = std::make_shared<ArcEditor>();
+	if (!ArcEditTimer) {
+		ArcEditTimer = new TTimer(this);
+		ArcEditTimer->Interval = 1000;
+		ArcEditTimer->OnTimer  = ArcEditTimerTimer;
+	}
+
+	UnicodeString local, err;
+	bool unsynced = false;
+	try {
+		local = ArcEdit->Prepare(SPI, fp->arc_name, fp->f_name, unsynced);
+	}
+	catch (Exception &e) {
+		err = e.Message;
+	}
+	if (!err.IsEmpty()) TextAbort(err.c_str());
+	if (unsynced) AddLog(L"     未反映の変更がある編集用コピーを開きます: " + local);
+	return local;
+}
+//---------------------------------------------------------------------------
+//書き戻した結果を表示する
+void __fastcall TNyanFiForm::TakeArcEditResult(const ArcEditResult &res)
+{
+	UnicodeString msg = make_LogHdr(L"ARCPUT", res.Arc + L"\\" + res.Name);
+	//同じファイルの古い失敗は捨てる
+	for (auto it=ArcEditFailed.begin(); it!=ArcEditFailed.end(); ) {
+		if (SameStr((*it)->Local, res.Local)) it = ArcEditFailed.erase(it); else ++it;
+	}
+
+	if (res.Kind==ArcEditResult::OK) {
+		AddLog(msg);
+		//書庫を表示していれば、展開済みの古いファイルを消して一覧を更新する
+		for (int tag=0; tag<MAX_FILELIST; tag++) {
+			flist_stt *lst_stt = &ListStt[tag];
+			if (!lst_stt->is_Arc || lst_stt->arc_RetList->Count>0 || !SameText(lst_stt->arc_Name, res.Arc)) continue;
+			if (lst_stt->arc_TmpList->Count>0)
+				delete_FileIf(lst_stt->arc_TmpList->Strings[0] + ExtractFileName(res.Name));
+			if (!Closing && ScrMode==SCMD_FLIST && Application->ModalLevel==0 && !CurWorking)
+				ChangeArcFileListEx(lst_stt->arc_Name, lst_stt->arc_SubPath, tag);
+		}
+	}
+	else {
+		msg[1] = L'E';
+		set_LogErrMsg(msg,
+			(res.Kind==ArcEditResult::CONFLICT)? UnicodeString(L"書庫内のファイルが変更されています") :
+			(res.Kind==ArcEditResult::MISSING)?  UnicodeString(L"書庫内にファイルがありません") : res.Message);
+		AddLog(msg);
+		ArcEditFailed.push_back(std::make_shared<ArcEditResult>(res));
+
+		//他のアプリで作業中でも気付けるようにする
+		::MessageBeep(MB_ICONWARNING);
+		FLASHWINFO fw = {sizeof(FLASHWINFO), MainHandle, FLASHW_ALL | FLASHW_TIMERNOFG, 3, 0};
+		::FlashWindowEx(&fw);
+	}
+}
+//---------------------------------------------------------------------------
+//編集したファイルの保存を検知して、書庫へ書き戻す
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::ArcEditTimerTimer(TObject *Sender)
+{
+	if (!ArcEdit || Closing || UnInitializing) return;
+
+	//書庫の操作中や確認中は、終わってから書き戻す
+	if (!CurWorking && !usr_ARC->Busy && Application->ModalLevel==0) {
+		std::vector<ArcEditResult> results;
+		ArcEdit->Poll(SPI, results);
+		for (const auto &res : results) TakeArcEditResult(res);
+	}
+
+	AskArcEditFailed();
+}
+//---------------------------------------------------------------------------
+//書き戻せなかったファイルの扱いを確認する
+//---------------------------------------------------------------------------
+void __fastcall TNyanFiForm::AskArcEditFailed()
+{
+	if (ArcEditFailed.empty() || ArcEditAsking || CurWorking) return;
+	if (!Application->Active || Application->ModalLevel>0 || Screen->ActiveForm!=this) return;
+
+	const std::shared_ptr<ArcEditResult> res = ArcEditFailed.front();
+	ArcEditFailed.erase(ArcEditFailed.begin());
+
+	UnicodeString msg = ExtractFileName(res->Arc) + L"\\" + res->Name + L"\r\n\r\n";
+	switch (res->Kind) {
+	case ArcEditResult::CONFLICT:
+		msg += L"書庫内のファイルが変更されています。\r\n編集した内容で上書きしますか?";
+		break;
+	case ArcEditResult::MISSING:
+		msg += L"書庫内にファイルがありません (削除または改名されています)。\r\n新しく作成しますか?";
+		break;
+	default:
+		msg += L"書庫に反映できません。\r\n" + res->Message + L"\r\n\r\n再試行しますか?";
+	}
+
+	ArcEditAsking = true;
+	try {
+		Screen->MessageFont->Assign(Application->DefaultFont);
+		//上書きになる場合があるので、既定は「いいえ」
+		auto dlg = std::unique_ptr<TForm>(CreateMessageDialog(msg, mtWarning,
+			TMsgDlgButtons() << mbYes << mbNo, (res->Kind==ArcEditResult::ERR)? mbYes : mbNo));
+		if (dlg->ShowModal()==mrYes) {
+			ArcEditResult new_res;
+			if (ArcEdit && ArcEdit->Retry(SPI, res->Local, res->Kind!=ArcEditResult::ERR, new_res)) {
+				ArcEditAsking = false;
+				dlg.reset();
+				TakeArcEditResult(new_res);
+			}
+		}
+		else {
+			AddLog(L"     書庫への反映を保留しました。編集用コピー: " + res->Local);
+		}
+	}
+	__finally {
+		ArcEditAsking = false;
+	}
 }
 //---------------------------------------------------------------------------
 //Windows の関連付けで開くと実行される可能性がある場合は確認する

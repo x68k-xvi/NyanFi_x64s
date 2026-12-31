@@ -81,6 +81,8 @@
 
 class RemotePrefetcher;
 class RemoteEditor;
+class ArcEditor;
+struct ArcEditResult;
 
 //---------------------------------------------------------------------------
 #define EXTMENU_BASE	1000
@@ -2774,6 +2776,17 @@ private:	// ユーザー宣言
 	bool __fastcall SureOpenRemote(file_rec *fp);
 	void __fastcall RmtEditTimerTimer(TObject *Sender);
 	void __fastcall AskRemoteEditFailed();
+
+	//書き込みに対応した書庫内のファイルの編集
+	std::shared_ptr<ArcEditor> ArcEdit;
+	TTimer *ArcEditTimer;
+	std::vector<std::shared_ptr<ArcEditResult>> ArcEditFailed;	//確認待ちの失敗
+	bool ArcEditAsking;
+	bool __fastcall CanEditArcItem(file_rec *fp);
+	UnicodeString __fastcall PrepareArcEdit(file_rec *fp);
+	void __fastcall TakeArcEditResult(const ArcEditResult &res);
+	void __fastcall ArcEditTimerTimer(TObject *Sender);
+	void __fastcall AskArcEditFailed();
 
 	//FTP/SFTP の書庫を仮想ディレクトリとして開く
 	struct RemoteArcInfo

@@ -18,6 +18,7 @@
 #include "task_thread.h"
 #include "remote_task.h"
 #include "scope_guard.h"
+#include "spiunit.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -1307,6 +1308,218 @@ void RemoteEditor::CleanupOld(int days)
 				if (f.Length()<root.Length() || !::RemoveDirectoryW(cv_ex_filename(f).c_str())) break;
 			}
 		}
+	}
+}
+
+//---------------------------------------------------------------------------
+//ArcEditor (書庫内のファイルの編集)
+//---------------------------------------------------------------------------
+namespace {
+
+//書庫内の name を dst に展開する。該当する項目が無い場合は found が false
+bool extract_arc_item(SpiUnit *spi, const UnicodeString &arc, const UnicodeString &name,
+	const UnicodeString &dst, bool &found)
+{
+	found = false;
+	std::vector<spi_item> items;
+	if (!spi->GetItems(arc, items)) return false;
+
+	//大文字小文字まで一致する項目を優先する
+	const spi_item *p = nullptr;
+	for (const spi_item &item : items) {
+		if (item.is_dir) continue;
+		if (SameStr(item.name, name)) { p = &item; break; }
+		if (!p && SameText(item.name, name)) p = &item;
+	}
+	if (!p) return true;
+	found = true;
+
+	const UnicodeString dnam = ExtractFilePath(dst);
+	if (!dir_exists(dnam) && !create_ForceDirs(dnam)) return false;
+	::DeleteFileW(cv_ex_filename(dst).c_str());
+	return spi->SaveItem(arc, *p, dst);
+}
+
+}
+//---------------------------------------------------------------------------
+ArcEditor::Item *ArcEditor::Find(const UnicodeString &local)
+{
+	for (auto &item : Items) if (SameText(item.Local, local)) return &item;
+	return nullptr;
+}
+//---------------------------------------------------------------------------
+//編集用コピーのパス:  ルート\~arc\書庫名_パスから求めた値\書庫内のパス
+UnicodeString ArcEditor::LocalName(const UnicodeString &arc, const UnicodeString &name)
+{
+	const UnicodeString key = arc.LowerCase();
+	unsigned int hash = 2166136261u;
+	for (int i=1; i<=key.Length(); i++) hash = (hash ^ key[i]) * 16777619u;
+	const UnicodeString top = RemoteEditor::RootDir() + L"~arc\\"
+		+ safe_local_name(ExtractFileName(arc)) + L"_" + IntToHex((int)hash, 8) + L"\\";
+
+	TStringDynArray parts = SplitString(name, L"\\");
+	UnicodeString rel, leaf;
+	for (int i=0; i<parts.Length; i++) {
+		if (parts[i].IsEmpty()) continue;
+		leaf = safe_local_name(parts[i]);
+		cat_separator(rel, L"\\");
+		rel += leaf;
+	}
+
+	//長すぎる場合は、パスから求めた値のフォルダにまとめる
+	if (top.Length() + rel.Length()>240) {
+		unsigned int h = 2166136261u;
+		for (int i=1; i<=name.Length(); i++) h = (h ^ name[i]) * 16777619u;
+		rel = L"~long\\" + IntToHex((int)h, 8) + L"\\" + leaf;
+	}
+
+	//大文字小文字だけ違うなど、別のファイルが同じ名前になる場合は分ける
+	UnicodeString local = top + rel;
+	for (int n=2; ; n++) {
+		Item *item = Find(local);
+		if (!item || (SameText(item->Arc, arc) && SameStr(item->Name, name))) break;
+		local = top + L"~" + IntToStr(n) + L"\\" + rel;
+	}
+	return local;
+}
+//---------------------------------------------------------------------------
+UnicodeString ArcEditor::Prepare(SpiUnit *spi, const UnicodeString &arc, const UnicodeString &name,
+	bool &unsynced)
+{
+	unsynced = false;
+	const UnicodeString local = LocalName(arc, name);
+	const UnicodeString base  = edit_side_name(local, L".base");
+
+	//未反映の変更があるコピーは、そのまま使う (前回の起動で残ったものを含む)
+	__int64 time, size;
+	if (get_file_state(local, time, size) && file_exists(base)) {
+		Item *item = Find(local);
+		if ((item && item->Unsynced) || !is_same_content(local, base)) {
+			if (!item) {
+				//保存の検知では書き戻さず、次の保存を待つ
+				Item it = {arc, name, local, time, size, time, size, true};
+				Items.push_back(it);
+			}
+			unsynced = true;
+			return local;
+		}
+	}
+
+	const UnicodeString work = edit_side_name(local, L".work");
+	bool found;
+	const bool ok = extract_arc_item(spi, arc, name, work, found) && found
+					&& copy_over(work, base) && copy_over(work, local);
+	::DeleteFileW(cv_ex_filename(work).c_str());
+	if (!ok) throw Exception(L"編集用のコピーを作成できません");
+	set_file_age(base, Now());		//古いコピーの削除の判定に使う
+
+	Item it = {arc, name, local, 0, 0, 0, 0, false};
+	get_file_state(local, it.DoneTime, it.DoneSize);
+	it.SeenTime = it.DoneTime;
+	it.SeenSize = it.DoneSize;
+	Item *item = Find(local);
+	if (item) *item = it; else Items.push_back(it);
+	return local;
+}
+//---------------------------------------------------------------------------
+//書庫の内容が原本と同じことを確かめてから、書き戻す
+void ArcEditor::WriteBack(SpiUnit *spi, Item &item, bool force, ArcEditResult &res)
+{
+	res.Kind	= ArcEditResult::ERR;
+	res.Arc 	= item.Arc;
+	res.Name	= item.Name;
+	res.Local	= item.Local;
+	res.Message = EmptyStr;
+
+	const UnicodeString base  = edit_side_name(item.Local, L".base");
+	const UnicodeString work  = edit_side_name(item.Local, L".work");
+	const UnicodeString check = edit_side_name(item.Local, L".check");
+
+	__int64 time, size;
+	const bool has_state = get_file_state(item.Local, time, size);
+	if (has_state) {
+		item.DoneTime = item.SeenTime = time;
+		item.DoneSize = item.SeenSize = size;
+	}
+	item.Unsynced = true;
+
+	try {
+		if (!has_state || !copy_over(item.Local, work)) throw Exception(L"編集用コピーを読み込めません");
+
+		if (!force) {
+			bool found;
+			if (!extract_arc_item(spi, item.Arc, item.Name, check, found)) throw Exception(L"書庫を読み込めません");
+			if (!found) {
+				res.Kind = ArcEditResult::MISSING;
+			}
+			//書き込む内容と同じなら、そのまま書いてよい
+			else if (!is_same_content(check, base) && !is_same_content(check, work)) {
+				res.Kind = ArcEditResult::CONFLICT;
+			}
+		}
+
+		if (res.Kind==ArcEditResult::ERR) {
+			SpiWriter writer;
+			if (!writer.Open(spi, item.Arc) || !writer.AddFile(item.Name, work, true) || !writer.Close())
+				throw Exception(def_if_empty(writer.ErrMsg, UnicodeString(L"書庫に書き込めません")));
+			if (!copy_over(work, base)) throw Exception(L"原本を更新できません");
+			item.Unsynced = false;
+			res.Kind = ArcEditResult::OK;
+		}
+	}
+	catch (Exception &e) {
+		res.Message = e.Message;
+	}
+
+	::DeleteFileW(cv_ex_filename(check).c_str());
+	::DeleteFileW(cv_ex_filename(work).c_str());
+}
+//---------------------------------------------------------------------------
+void ArcEditor::Poll(SpiUnit *spi, std::vector<ArcEditResult> &results, bool no_wait)
+{
+	for (auto &item : Items) {
+		__int64 time, size;
+		if (!get_file_state(item.Local, time, size)) continue;
+		if (time==item.DoneTime && size==item.DoneSize) continue;
+		//書き込みが落ち着くまで待つ
+		if (!no_wait && (time!=item.SeenTime || size!=item.SeenSize)) {
+			item.SeenTime = time;
+			item.SeenSize = size;
+			continue;
+		}
+		//書き込み中は読み取りを共有できない
+		HANDLE h = ::CreateFileW(cv_ex_filename(item.Local).c_str(), GENERIC_READ,
+			FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+		if (h==INVALID_HANDLE_VALUE) continue;
+		::CloseHandle(h);
+
+		if (is_same_content(item.Local, edit_side_name(item.Local, L".base"))) {
+			item.DoneTime = time;
+			item.DoneSize = size;
+			item.Unsynced = false;
+			continue;
+		}
+		ArcEditResult res;
+		WriteBack(spi, item, false, res);
+		results.push_back(res);
+	}
+}
+//---------------------------------------------------------------------------
+bool ArcEditor::Retry(SpiUnit *spi, const UnicodeString &local, bool force, ArcEditResult &res)
+{
+	Item *item = Find(local);
+	if (!item) return false;
+	WriteBack(spi, *item, force, res);
+	return true;
+}
+//---------------------------------------------------------------------------
+void ArcEditor::GetUnsynced(TStringList *lst)
+{
+	for (const auto &item : Items) {
+		__int64 time, size;
+		if (!get_file_state(item.Local, time, size)) continue;
+		if (item.Unsynced || !is_same_content(item.Local, edit_side_name(item.Local, L".base")))
+			lst->Add(ExtractFileName(item.Arc) + L"\\" + item.Name);
 	}
 }
 

@@ -204,6 +204,58 @@ private:
 };
 
 //---------------------------------------------------------------------------
+class SpiUnit;
+
+//書庫内のファイルの編集用コピーを、書庫へ書き戻した結果
+struct ArcEditResult
+{
+	enum Type { OK, CONFLICT, MISSING, ERR };
+	Type Kind;
+	UnicodeString Arc;			//書庫のファイル名
+	UnicodeString Name;			//書庫内の名前
+	UnicodeString Local;		//編集用コピー
+	UnicodeString Message;
+};
+
+/**
+ * @brief 書き込みに対応した Susie 書庫内のファイルの編集用コピーを管理し、保存されたら書き戻す
+ *
+ * 編集用コピーは RemoteEditor と同じ場所に置く (古いコピーは CleanupOld で削除される)。
+ * 呼び出しはすべて画面のスレッドから行い、書き込みもそのスレッドで実行する。
+ */
+class ArcEditor
+{
+public:
+	//編集用コピーのパスを返す。未反映のコピーがあれば取り直さない。失敗は例外
+	UnicodeString Prepare(SpiUnit *spi, const UnicodeString &arc, const UnicodeString &name, bool &unsynced);
+	//保存を検知して書き戻す。no_wait は書き込みが落ち着くのを待たない
+	void Poll(SpiUnit *spi, std::vector<ArcEditResult> &results, bool no_wait = false);
+	//もう一度書き戻す。force は書庫側の内容を確かめない
+	bool Retry(SpiUnit *spi, const UnicodeString &local, bool force, ArcEditResult &res);
+	void GetUnsynced(TStringList *lst);		//未反映のファイル (書庫名\書庫内の名前)
+
+	ArcEditor() {}
+
+private:
+	struct Item
+	{
+		UnicodeString Arc, Name, Local;
+		__int64 DoneTime, DoneSize;		//処理済みの状態
+		__int64 SeenTime, SeenSize;		//前回確認した状態
+		bool Unsynced;
+	};
+
+	std::vector<Item> Items;
+
+	Item *Find(const UnicodeString &local);
+	UnicodeString LocalName(const UnicodeString &arc, const UnicodeString &name);
+	void WriteBack(SpiUnit *spi, Item &item, bool force, ArcEditResult &res);
+
+	ArcEditor(const ArcEditor&) = delete;
+	ArcEditor& operator=(const ArcEditor&) = delete;
+};
+
+//---------------------------------------------------------------------------
 //接続先の文字列をホスト名とポートに分ける
 void ParseFTPAddress(const UnicodeString &address, UnicodeString &host, int &port, bool &ipv6);
 
