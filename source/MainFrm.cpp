@@ -1497,7 +1497,7 @@ void __fastcall TNyanFiForm::FormResize(TObject *Sender)
 		}
 	}
 	LastWinState = WindowState;
-	if (!WndSizing && WindowState!=wsMinimized) RefreshCalendarPreview();
+	if (!WndSizing && WindowState!=wsMinimized) RefreshPreviewOverride();
 }
 
 //---------------------------------------------------------------------------
@@ -2193,7 +2193,7 @@ void __fastcall TNyanFiForm::WmExitSizeMove(TMessage &msg)
 	SetFlItemWidth(GetFileList(0), 0);
 	SetFlItemWidth(GetFileList(1), 1);
 	UpdateBgImage(true);
-	RefreshCalendarPreview();
+	RefreshPreviewOverride();
 }
 //---------------------------------------------------------------------
 // 最大化情報を補正(タイトルバーとメニューを隠す)
@@ -2932,14 +2932,13 @@ void __fastcall TNyanFiForm::ApplicationEvents1Message(TMsg &Msg, bool &Handled)
 	TWinControl * const pCtrl = FindControl(Msg.hwnd);
 	const int fl_tag = (pCtrl==FileListBox[0]) ? 0 : (pCtrl==FileListBox[1]) ? 1 : -1;
 
-	// Observe Enter in dialogs too: confirmation must not turn into OpenStandard
-	// when a remapper sends another down/up pair after focus returns to a list.
+	// ダイアログの確定直後にファイルリストへ届く重複入力だけを抑止する。
 	if (message==WM_KEYDOWN && Msg.wParam==VK_RETURN && get_Shift().Empty()) {
 		static EnterKeyFilter enter_filter;
-		if (fl_tag==-1) {
-			enter_filter.Observe(Msg.time);
+		if (fl_tag==-1 && Application->ModalLevel>0) {
+			enter_filter.ObserveDialogEnter(::GetTickCount64());
 		}
-		else if (!enter_filter.Accept(Msg.time, (Msg.lParam & 0x40000000)!=0)) {
+		else if (fl_tag!=-1 && enter_filter.SuppressListEnter(::GetTickCount64())) {
 			Handled = true;
 			return;
 		}
@@ -3879,7 +3878,7 @@ void __fastcall TNyanFiForm::ListSubSplitterCanResize(TObject *Sender, int &NewS
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::ListSubSplitterMoved(TObject *Sender)
 {
-	if (Initialized && !Closing && !UnInitializing) RefreshCalendarPreview();
+	if (Initialized && !Closing && !UnInitializing) RefreshPreviewOverride();
 }
 //---------------------------------------------------------------------------
 //分割境界線の描画
@@ -3922,7 +3921,7 @@ void __fastcall TNyanFiForm::ImgInfSplitterMoved(TObject *Sender)
 	if (PreviewPanel->Visible) {
 		if (LayoutMode==0 || LayoutMode==3) PreviewWidth = PreviewPanel->Width; else PreviewHeight = PreviewPanel->Height;
 	}
-	RefreshCalendarPreview();
+	RefreshPreviewOverride();
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::InfLogSplitterMoved(TObject *Sender)
@@ -3932,7 +3931,7 @@ void __fastcall TNyanFiForm::InfLogSplitterMoved(TObject *Sender)
 	if (InfPanel->Visible) {
 		if (LayoutMode==0 || LayoutMode==3) InfPanelWidth = InfPanel->Width; else InfPanelHeight = InfPanel->Height;
 	}
-	RefreshCalendarPreview();
+	RefreshPreviewOverride();
 }
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::TxtPrvSplitterMoved(TObject *Sender)
@@ -6037,6 +6036,8 @@ void __fastcall TNyanFiForm::UpdateToolBtn(int scr_mode)
 	const int action_count = ActionList1->ActionCount;
 	for (int i=0; i<action_count; i++) {
 		TAction *action = dynamic_cast<TAction *>(ActionList1->Actions[i]);
+		// テキストビューアの前後移動は画像ビューア専用アクションの表示状態に連動させない。
+		if (scr_mode==SCMD_TVIEW && (action==PrevFileAction || action==NextFileAction)) continue;
 		if (action && StartsText(L"Command", action->Category))
 			action_map->AddObject(get_tkn(action->Name, L"Action"), action);
 	}
@@ -11524,18 +11525,25 @@ void __fastcall TNyanFiForm::BeginPreviewOverride(int kind)
 	PreviewImage->Picture->Bitmap->SetSize(PreviewImage->ClientWidth, PreviewImage->ClientHeight);
 }
 //---------------------------------------------------------------------------
-void __fastcall TNyanFiForm::RefreshCalendarPreview()
+void __fastcall TNyanFiForm::RefreshPreviewOverride()
 {
-	if (PreviewOverride!=PREVIEW_OVERRIDE_CALENDAR || !PreviewImage || !PreviewPanel->Showing) return;
+	if (!IsPreviewOverrideActive() || !PreviewImage || !PreviewPanel->Showing) return;
 	const int width = PreviewImage->ClientWidth, height = PreviewImage->ClientHeight;
 	if (width<=0 || height<=0) return;
 	Graphics::TBitmap *bitmap = PreviewImage->Picture->Bitmap;
 	if (bitmap->Width==width && bitmap->Height==height) return;
-	bitmap->SetSize(width, height);
-	auto memos = std::make_unique<TStringList>();
-	IniFile->ReadSection(L"CalendarMemo", memos.get());
-	DrawCalendarPreview(bitmap->Canvas, PreviewImage->ClientRect, CalendarPreviewDate,
-		col_bgImage, GetPreviewOverrideTextColor(), memos.get());
+	if (PreviewOverride==PREVIEW_OVERRIDE_MOON) {
+		MoonPreviewInfo info;
+		if (!GetMoonPreviewInfo(Now(), info)) return;
+		bitmap->SetSize(width, height);
+		DrawMoonPreview(bitmap->Canvas, PreviewImage->ClientRect, info, col_bgImage, GetPreviewOverrideTextColor());
+	} else if (PreviewOverride==PREVIEW_OVERRIDE_CALENDAR) {
+		bitmap->SetSize(width, height);
+		auto memos = std::make_unique<TStringList>();
+		IniFile->ReadSection(L"CalendarMemo", memos.get());
+		DrawCalendarPreview(bitmap->Canvas, PreviewImage->ClientRect, CalendarPreviewDate,
+			col_bgImage, GetPreviewOverrideTextColor(), memos.get());
+	}
 	PreviewImage->Invalidate();
 }
 //---------------------------------------------------------------------------

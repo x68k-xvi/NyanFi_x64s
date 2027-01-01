@@ -3,20 +3,15 @@
 
 #include <cstdint>
 
-// Treat a burst of fresh Enter down/up pairs as one operation.
 class EnterKeyFilter {
-    bool Seen = false;
-    std::uint32_t LastTime = 0;
+    std::uint64_t SuppressUntil = 0;
 public:
-    // Record confirmations without suppressing input inside the dialog itself.
-    void Observe(std::uint32_t timestamp) {
-        Seen = true;
-        LastTime = timestamp;
+    constexpr void ObserveDialogEnter(std::uint64_t now) {
+        SuppressUntil = now + 100;
     }
-    bool Accept(std::uint32_t timestamp, bool autorepeat) {
-        const bool in_burst = Seen && std::uint32_t(timestamp - LastTime)<100;
-        Observe(timestamp);
-        return !autorepeat && !in_burst;
+    // ファイルリストでの入力では抑止期間を延長しない。
+    constexpr bool SuppressListEnter(std::uint64_t now) const {
+        return now < SuppressUntil;
     }
 };
 
