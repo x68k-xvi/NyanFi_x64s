@@ -2911,7 +2911,7 @@ public:		// ユーザー宣言
 
 	void __fastcall SetPrvImgCursor(bool sw);
 	void __fastcall BeginPreviewOverride(int kind);
-	void __fastcall RefreshCalendarPreview();
+	void __fastcall RefreshPreviewOverride();
 	TColor __fastcall GetPreviewOverrideTextColor() const;
 
 	BEGIN_MESSAGE_MAP

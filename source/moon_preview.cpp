@@ -3,6 +3,9 @@
  * @brief ファイラープレビュー用の月齢・月相描画
  */
 #include "moon_preview.h"
+#include "moon_images.h"
+#include "usr_wic.h"
+#include <Vcl.Imaging.pngimage.hpp>
 #include <algorithm>
 #include <memory>
 #include <math.h>
@@ -23,7 +26,7 @@ long double CalcMjd(int year, int month, int day)
 		+ floorl(30.59L * (month - 2)) + day - 678912.0L;
 }
 
-// MoonMemo の月視黄経計算から、月齢表示に影響する主要摂動項を使用する。
+// 月視黄経計算から、月齢表示に影響する主要摂動項を使用
 long double CalcMoonLongitude(long double mjd)
 {
 	const long double t = (mjd - 51544.5L + 0.00074074L) / 36525.0L;
@@ -76,6 +79,71 @@ double CalcMoonAge(long double mjd)
 	return 0.0;
 }
 
+using BitmapPtr = std::unique_ptr<Graphics::TBitmap>;
+
+// 320px の両画像は半径156px付近から黒地が混ざる。
+// リサイズの補間に黒が入らないよう、月面の色を放射状に延長する。
+void ExtendMoonEdge(Graphics::TBitmap *bitmap)
+{
+	const double center = bitmap->Width / 2.0;
+	const double limit = center - 6.0;
+	for (int y=0; y<bitmap->Height; ++y) {
+		BYTE *row = static_cast<BYTE *>(bitmap->ScanLine[y]);
+		const double dy = y + 0.5 - center;
+		for (int x=0; x<bitmap->Width; ++x) {
+			const double dx = x + 0.5 - center;
+			const double r2 = dx * dx + dy * dy;
+			if (r2<=limit * limit) continue;
+			const double scale = (limit - 1.0) / sqrt(r2);
+			const int sx = static_cast<int>(center + dx * scale);
+			const int sy = static_cast<int>(center + dy * scale);
+			const BYTE *src = static_cast<BYTE *>(bitmap->ScanLine[sy]) + sx * 3;
+			std::copy_n(src, 3, row + x * 3);
+		}
+	}
+}
+
+BitmapPtr LoadMoonImage(const unsigned char *data, int size)
+{
+	auto stream = std::make_unique<TMemoryStream>();
+	stream->WriteBuffer(data, size);
+	stream->Position = 0;
+	auto png = std::make_unique<TPngImage>();
+	png->LoadFromStream(stream.get());
+	auto bitmap = std::make_unique<Graphics::TBitmap>();
+	bitmap->Assign(png.get());
+	bitmap->PixelFormat = pf24bit;
+	ExtendMoonEdge(bitmap.get());
+	return bitmap;
+}
+
+struct MoonImages {
+	BitmapPtr light, dark;
+	BitmapPtr scaledLight, scaledDark;
+	int scaledSize = 0;
+
+	bool Prepare(int size)
+	{
+		if (scaledSize==size) return true;
+		try {
+			if (!light) light = LoadMoonImage(MoonPng::Light, sizeof(MoonPng::Light));
+			if (!dark) dark = LoadMoonImage(MoonPng::Dark, sizeof(MoonPng::Dark));
+			scaledSize = 0;
+			if (!scaledLight) scaledLight = std::make_unique<Graphics::TBitmap>();
+			if (!scaledDark) scaledDark = std::make_unique<Graphics::TBitmap>();
+			const int mode = size<light->Width ? 3 : 2; // 縮小は Fant、拡大はバイキュービック
+			if (!WIC_resize_image(light.get(), scaledLight.get(), 0.0, size, size, mode)
+				|| !WIC_resize_image(dark.get(), scaledDark.get(), 0.0, size, size, mode))
+				return false;
+			scaledSize = size;
+			return true;
+		}
+		catch (const Exception &) {
+			return false;
+		}
+	}
+};
+
 BYTE Blend(BYTE light, BYTE dark, BYTE background, double lit, double shadow, double back)
 {
 	return static_cast<BYTE>(light * lit + dark * shadow + background * back + 0.5);
@@ -113,22 +181,58 @@ void DrawMoonPreview(TCanvas *canvas, const TRect &bounds,
 	auto bitmap = std::make_unique<Graphics::TBitmap>();
 	bitmap->PixelFormat = pf24bit;
 	bitmap->SetSize(size, size);
+	static MoonImages images;
+	const bool textured = images.Prepare(size);
 	const BYTE light[3] = { 224, 224, 224 }, dark[3] = { 48, 48, 48 };
 	const COLORREF bg = ColorToRGB(background);
 	const BYTE back[3] = { GetBValue(bg), GetGValue(bg), GetRValue(bg) };
 	const double radius = size / 2.0, phaseCos = cos(2.0 * M_PI * info.phase);
 	const bool waxing = info.phase < 0.5;
 	for (int y=0; y<size; ++y) {
-		BYTE *row = static_cast<BYTE *>(bitmap->ScanLine[size - 1 - y]);
-		const double span = sqrt(std::max(0.0, radius * radius - (y + 0.5 - radius) * (y + 0.5 - radius)));
-		const double diskLeft = radius - span, diskRight = radius + span;
-		const double lightLeft = waxing ? radius + phaseCos * span : diskLeft;
-		const double lightRight = waxing ? diskRight : radius - phaseCos * span;
+		BYTE *row = static_cast<BYTE *>(bitmap->ScanLine[y]);
+		const BYTE *day = textured ? static_cast<BYTE *>(images.scaledLight->ScanLine[y]) : nullptr;
+		const BYTE *night = textured ? static_cast<BYTE *>(images.scaledDark->ScanLine[y]) : nullptr;
+		const double dy = y + 0.5 - radius;
+		const double span = sqrt(std::max(0.0, radius * radius - dy * dy));
+		// 円周付近だけ縦に8分割し、各区間の横方向の被覆率を平均する。
+		constexpr int samples = 8;
+		double spans[samples];
+		for (int k=0; k<samples; ++k) {
+			const double sy = y + (k + 0.5) / samples - radius;
+			spans[k] = sqrt(std::max(0.0, radius * radius - sy * sy));
+		}
+		const double edge = radius + (waxing ? phaseCos : -phaseCos) * span;
+		const double narrow = span * (1.0 - fabs(phaseCos));
+		const double blur = std::min(narrow, size / 40.0 + narrow / 8.0);
 		for (int x=0; x<size; ++x) {
-			const double disk = std::max(0.0, std::min(diskRight, x + 1.0) - std::max(diskLeft, static_cast<double>(x)));
-			const double lit = std::max(0.0, std::min(lightRight, x + 1.0) - std::max(lightLeft, static_cast<double>(x)));
+			const double dx = x + 0.5 - radius;
+			const double r2 = dx * dx + dy * dy;
+			double disk = 0.0, lit = 0.0;
+			if (r2<(radius - 1.0) * (radius - 1.0)) {
+				disk = 1.0;
+				lit = std::max(0.0, std::min(1.0, 0.5 + (waxing ? dx : -dx) - phaseCos * span));
+			}
+			else if (r2<(radius + 1.0) * (radius + 1.0)) {
+				const double x0 = (waxing ? dx : -dx) - 0.5;
+				for (double halfWidth : spans) {
+					const double right = std::min(x0 + 1.0, halfWidth);
+					disk += std::max(0.0, right - std::max(x0, -halfWidth));
+					lit += std::max(0.0, right - std::max(x0, phaseCos * halfWidth));
+				}
+				disk /= samples;
+				lit /= samples;
+			}
+			if (textured && blur>0.5) {
+				const double distance = waxing ? x + 0.5 - edge : edge - x - 0.5;
+				const double t = std::max(0.0, std::min(1.0, 0.5 + distance / (2.0 * blur)));
+				lit = disk * t * t * (3.0 - 2.0 * t);
+			}
 			const double shadow = std::max(0.0, disk - lit), backCoverage = std::max(0.0, 1.0 - disk);
-			for (int channel=0; channel<3; ++channel) row[x * 3 + channel] = Blend(light[channel], dark[channel], back[channel], lit, shadow, backCoverage);
+			for (int channel=0; channel<3; ++channel) {
+				const int i = x * 3 + channel;
+				row[i] = Blend(textured ? day[i] : light[channel], textured ? night[i] : dark[channel],
+					back[channel], lit, shadow, backCoverage);
+			}
 		}
 	}
 	canvas->Draw(left, top, bitmap.get());
