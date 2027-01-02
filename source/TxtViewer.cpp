@@ -4,6 +4,7 @@
 //----------------------------------------------------------------------//
 #include <IdURI.hpp>
 #include <vector>
+#include <map>
 #include "htmconv.h"
 #include "usr_color.h"
 #include "usr_mmfile.h"
@@ -29,6 +30,58 @@
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
+
+// 絵文字を最大1024個、約8 MiB以内のビットマップに格納する。満杯なら古い順に置換。
+struct TxtEmojiCache {
+	struct Key {
+		UnicodeString text;
+		TColor fg, bg;
+		bool operator<(const Key &b) const {
+			if (fg!=b.fg) return fg<b.fg;
+			if (bg!=b.bg) return bg<b.bg;
+			return text<b.text;
+		}
+	};
+	struct Tile { int x, y, w; };
+	using Index = std::map<Key, Tile>;
+	Index index;
+	std::vector<Index::iterator> slots;
+	size_t next = 0;
+	std::unique_ptr<Graphics::TBitmap> image;
+	std::unique_ptr<TFont> font;
+	int h, cols;
+
+	explicit TxtEmojiCache(TCanvas *cv)
+	{
+		font = std::make_unique<TFont>();
+		font->Assign(cv->Font);
+		h = std::max(1, cv->TextHeight(L"Q"));
+		cols = std::min(32, 1024/h);
+	}
+
+	bool matches(TCanvas *cv) const
+	{
+		auto f = cv->Font;
+		return font->Name==f->Name && font->Height==f->Height && font->Style==f->Style &&
+			font->Charset==f->Charset && font->PixelsPerInch==f->PixelsPerInch;
+	}
+
+	void add(const Key &key, TCanvas *src, int x, int w)
+	{
+		if (!cols || w>2*h) return;
+		if (!image) {
+			auto bmp = std::make_unique<Graphics::TBitmap>();
+			bmp->SetSize(cols*2*h, cols*h);
+			slots.resize(cols*cols, index.end());
+			image = std::move(bmp);
+		}
+		Tile t = {int(next%cols)*2*h, int(next/cols)*h, w};
+		image->Canvas->CopyRect(Rect(t.x, t.y, t.x+w, t.y+h), src, Rect(x, 0, x+w, h));
+		if (slots[next]!=index.end()) index.erase(slots[next]);
+		slots[next] = index.emplace(key, t).first;
+		next = (next+1)%slots.size();
+	}
+};
 
 TTxtViewer *TxtViewer = nullptr;
 
@@ -1864,6 +1917,180 @@ void __fastcall TTxtViewer::to_Lead_if_Trail(bool sel)
 	if (CurPos.x>0 && get_DispLine(CurPos.y).IsTrailSurrogate(CurPos.x + 1)) CursorLeft(sel);
 }
 
+namespace {
+// UTF-16 の位置 p から絵文字の構成要素を一つ読む。文字表示指定 (VS15) は GDI に任せる。
+int emojiPart(const UnicodeString &s, int p)
+{
+	const int n = s.Length();
+	if (p>n) return 0;
+	unsigned ch = s[p++];
+	if (ch>=0xD800 && ch<=0xDBFF && p<=n && s.IsTrailSurrogate(p))
+		ch = 0x10000 + ((ch - 0xD800) << 10) + (s[p++] - 0xDC00);
+	if (p<=n && s[p]==0xFE0E) return 0;
+
+	const bool vs16 = p<=n && s[p]==0xFE0F;
+	if (vs16) ++p;
+	if (ch==L'#' || ch==L'*' || (ch>=L'0' && ch<=L'9'))
+		return p<=n && s[p]==0x20E3 ? p+1 : 0;
+	if (!vs16 && !((ch>=0x1F000 && ch<=0x1FAFF) || (ch>=0x2600 && ch<=0x27BF) ||
+		ch==0x231A || ch==0x231B || (ch>=0x23E9 && ch<=0x23F3) ||
+		(ch>=0x23F8 && ch<=0x23FA) || ch==0x25FD || ch==0x25FE ||
+		ch==0x2B1B || ch==0x2B1C || ch==0x2B50 || ch==0x2B55)) return 0;
+
+	// 国旗の地域指示記号のペア、肌の色
+	if (p<n && s[p]==0xD83C) {
+		unsigned low = s[p+1];
+		if ((ch>=0x1F1E6 && ch<=0x1F1FF && low>=0xDDE6 && low<=0xDDFF) ||
+			(low>=0xDFFB && low<=0xDFFF)) p += 2;
+	}
+	return p;
+}
+
+// 強調色の境界でも ZWJ で連結された絵文字は分割しない。
+int emojiLength(const UnicodeString &s, int start)
+{
+	const unsigned c = s[start];
+	if (c<0x20) return 0;
+	// 通常の文字は後続の絵文字指定・キーキャップだけを確認する。
+	if (!(c>=0x2300 && c<=0x2BFF) && !(c>=0xD83C && c<=0xD83E)) {
+		if (start==s.Length()) return 0;
+		const unsigned next = s[start+1];
+		if (next!=0xFE0F && next!=0x20E3) return 0;
+	}
+	int p = emojiPart(s, start);
+	if (!p) return 0;
+	while (p<=s.Length() && s[p]==0x200D) {
+		int next = emojiPart(s, p+1);
+		if (!next) break;
+		p = next;
+	}
+	return p-start;
+}
+
+// 未登録の絵文字だけを行ごとにまとめて描画する。通常の行には描画先を作らない。
+class EmojiPainter {
+	using Key = TxtEmojiCache::Key;
+	struct Glyph { int x, w; };
+	struct Output { int x; const Key *key; Glyph glyph; };
+	std::unique_ptr<TxtEmojiCache> &cache;
+	std::unique_ptr<Graphics::TBitmap> bmp;
+	std::unique_ptr<TDirect2DCanvas> dc;
+	std::map<Key, Glyph> pending;
+	std::vector<Output> outputs;
+	int width = 0, h = 0;
+	bool failed = false;
+
+	void render(TCanvas *cv)
+	{
+		if (!bmp) bmp = std::make_unique<Graphics::TBitmap>();
+		if (!dc || bmp->Width<width) {
+			dc.reset();
+			bmp->SetSize((width+255)/256*256, h);
+			dc = std::make_unique<TDirect2DCanvas>(bmp->Canvas, Rect(0, 0, bmp->Width, h));
+			dc->DrawTextOption = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
+		}
+		dc->BeginDraw();
+		try {
+			dc->Font->Assign(cv->Font);
+			dc->Font->Name = L"Segoe UI Emoji";
+			const int baseSize = dc->Font->Size;
+			dc->Brush->Style = bsSolid;
+			for (const auto &item : pending) {
+				const auto &key = item.first;
+				const auto &g = item.second;
+				dc->Brush->Color = key.bg;
+				dc->Font->Color = key.fg;
+				dc->Font->Size = baseSize;
+				auto size = dc->TextExtent(key.text);
+				if (size.cx>g.w || size.cy>h) {
+					double scale = std::min(double(g.w)/std::max(1, int(size.cx)), double(h)/std::max(1, int(size.cy)));
+					dc->Font->Size = std::max(1, int(baseSize * scale));
+					size = dc->TextExtent(key.text);
+				}
+				// TextRect は背景を塗り、隣の絵文字にはみ出す部分をクリップする。
+				dc->TextRect(Rect(g.x, 0, g.x+g.w, h), g.x+(g.w-size.cx)/2, (h-size.cy)/2, key.text);
+			}
+		}
+		catch (...) {
+			dc->EndDraw();
+			throw;
+		}
+		dc->EndDraw();
+	}
+
+public:
+	explicit EmojiPainter(std::unique_ptr<TxtEmojiCache> &c) : cache(c) {}
+
+	void draw(TCanvas *cv, int &x, const UnicodeString &text, int right)
+	{
+		if (!h) {
+			if (!cache || !cache->matches(cv)) cache = std::make_unique<TxtEmojiCache>(cv);
+			h = cache->h;
+			failed = !TDirect2DCanvas::Supported();
+		}
+		const Key key{text, cv->Font->Color, cv->Brush->Color};
+		auto hit = cache->index.find(key);
+		if (hit!=cache->index.end()) {
+			const auto &t = hit->second;
+			if (x<right && x+t.w>0)
+				cv->CopyRect(Rect(x, 0, x+t.w, h), cache->image->Canvas, Rect(t.x, t.y, t.x+t.w, t.y+h));
+			x += t.w;
+			return;
+		}
+
+		// 同じ行の重複分も文字幅と画像を共有する。表示位置は GDI の幅が基準。
+		auto it = pending.find(key);
+		int w = it==pending.end()? cv->TextWidth(text) : it->second.w;
+		if (w<=0) return;
+		if (x<right && x+w>0) {
+			if (failed || w>4096) {
+				cv->TextRect(Rect(x, 0, x+w, h), x, 0, text);
+			}
+			else {
+				if (it==pending.end()) {
+					if (width+w>4096) flush(cv);
+					it = pending.emplace(key, Glyph{width, w}).first;
+					width += w;
+				}
+				outputs.push_back({x, &it->first, it->second});
+			}
+		}
+		x += w;
+	}
+
+	void flush(TCanvas *cv)
+	{
+		if (outputs.empty()) return;
+		try {
+			render(cv);
+			for (const auto &item : pending)
+				cache->add(item.first, bmp->Canvas, item.second.x, item.second.w);
+		}
+		catch (Exception &) {
+			failed = true;
+		}
+		TColor fg = cv->Font->Color, bg = cv->Brush->Color;
+		for (const auto &out : outputs) {
+			const auto &g = out.glyph;
+			TRect dest = Rect(out.x, 0, out.x+g.w, h);
+			if (failed) {
+				cv->Font->Color = out.key->fg;
+				cv->Brush->Color = out.key->bg;
+				cv->TextRect(dest, out.x, 0, out.key->text);
+			}
+			else cv->CopyRect(dest, bmp->Canvas, Rect(g.x, 0, g.x+g.w, h));
+		}
+		if (failed) {
+			cv->Font->Color = fg;
+			cv->Brush->Color = bg;
+		}
+		outputs.clear();
+		pending.clear();
+		width = 0;
+	}
+};
+}
+
 //---------------------------------------------------------------------------
 //タブ、末尾の改行を含む文字列の表示
 //---------------------------------------------------------------------------
@@ -1980,6 +2207,7 @@ void __fastcall TTxtViewer::PaintText()
 	const int bmp_width = ViewBox->ClientWidth - (ScrBar->Visible? 1 : 0);
 	if (bmp_width<=0 || ViewBox->ClientHeight<=0 || LineHeight<=0) return;
 
+	EmojiPainter emoji(EmojiCache);
 	Graphics::TBitmap *tmp_bmp = PaintLineBuff.get();
 	if (tmp_bmp->Width!=bmp_width || tmp_bmp->Height!=LineHeight)
 		tmp_bmp->SetSize(bmp_width, LineHeight);
@@ -2382,7 +2610,16 @@ void __fastcall TTxtViewer::PaintText()
 				for (int j=1; j<=lbuf_len; j++) {
 					TColor *fg = &curFgCol[j];
 					TColor *bg = &curBgCol[j];
-					if (*fg==tmp_cv->Font->Color && *bg==tmp_cv->Brush->Color) {
+					int len = emojiLength(lbuf, j);
+					if (len>0) {
+						if (!sbuf.IsEmpty()) TabTextOut(sbuf, tmp_cv, xp, fld_xp);
+						sbuf = EmptyStr;
+						tmp_cv->Font->Color = *fg;
+						tmp_cv->Brush->Color = *bg;
+						emoji.draw(tmp_cv, xp, lbuf.SubString(j, len), fld_xp);
+						j += len-1;
+					}
+					else if (*fg==tmp_cv->Font->Color && *bg==tmp_cv->Brush->Color) {
 						sbuf.cat_sprintf(L"%c", lbuf[j]);
 					}
 					else {
@@ -2393,6 +2630,7 @@ void __fastcall TTxtViewer::PaintText()
 					}
 				}
 				if (!sbuf.IsEmpty()) TabTextOut(sbuf, tmp_cv, xp, fld_xp);
+				emoji.flush(tmp_cv);
 
 				//固定長表示の縦罫線
 				if (isFixedLen && lp->LineIdx==0 && FixWdList.Length>0 && !lbuf.IsEmpty() && color_bdrFixed!=col_None) {
@@ -2594,6 +2832,7 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 	cv->FillRect(bg_rc);
 
 	if (!StickyStr.IsEmpty()) {
+		EmojiPainter emoji(EmojiCache);
 		TColor FgCol[4096];
 		int s_len = StickyStr.Length();
 		for (int i=1; i<=s_len; i++) FgCol[i] = color_fgView;
@@ -2632,7 +2871,15 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 		UnicodeString sbuf;
 		for (int i=1; i<=s_len; i++) {
 			TColor *fg = &FgCol[i];
-			if (*fg==cv->Font->Color) {
+			int len = emojiLength(StickyStr, i);
+			if (len>0) {
+				if (!sbuf.IsEmpty()) TabTextOut(sbuf, cv, xp, max_xp);
+				sbuf = EmptyStr;
+				cv->Font->Color = *fg;
+				emoji.draw(cv, xp, StickyStr.SubString(i, len), max_xp);
+				i += len-1;
+			}
+			else if (*fg==cv->Font->Color) {
 				sbuf.cat_sprintf(L"%c", StickyStr[i]);
 			}
 			else {
@@ -2642,6 +2889,7 @@ void __fastcall TTxtViewer::onStickyPaint(TObject *Sender)
 			}
 		}
 		if (!sbuf.IsEmpty()) TabTextOut(sbuf, cv, xp, max_xp);
+		emoji.flush(cv);
 	}
 }
 //---------------------------------------------------------------------------
