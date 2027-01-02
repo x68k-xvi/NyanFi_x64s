@@ -2682,6 +2682,8 @@ private:	// ユーザー宣言
 	void __fastcall UpdateTabBar(int idx = -1, bool force = false);
 	void __fastcall SetCurTab(bool redraw = false);
 
+	void __fastcall DrawToolBarBackground(TToolBar *bar, const TRect &rc, bool &default_draw);
+	void __fastcall DrawEmojiToolBtn(TToolBar *bar, TToolButton *btn, TCustomDrawState state, bool &default_draw);
 	void __fastcall UpdateToolBtn(int scr_mode = -1);
 	void __fastcall UpdateToolDriveBtn();
 	

@@ -265,6 +265,32 @@ void __fastcall TToolBtnDlg::EditFileActionUpdate(TObject *Sender)
 }
 
 //---------------------------------------------------------------------------
+//キャプション欄だけを描画先にし、アイコンや右側のコマンド欄に文字が重ならないようにする。
+static void draw_ToolBtnCaption(TCanvas *cv, const TRect &rc, int y, const UnicodeString &text)
+{
+	if (text.IsEmpty() || rc.Width()<=0 || rc.Height()<=0) return;
+
+	try {
+		if (TDirect2DCanvas::Supported()) {
+			auto dcv = std::make_unique<TDirect2DCanvas>(cv, rc);
+			dcv->BeginDraw();
+			try {
+				dcv->TextOut(0, y-rc.Top, text);
+			}
+			catch (...) {
+				dcv->EndDraw();
+				throw;
+			}
+			dcv->EndDraw();
+			return;
+		}
+	}
+	catch (Exception &) {
+		//Direct2D の初期化・描画に失敗した場合も通常の文字描画に戻す。
+	}
+	cv->TextRect(rc, rc.Left, y, text);
+}
+//---------------------------------------------------------------------------
 //一覧の描画
 //---------------------------------------------------------------------------
 void __fastcall TToolBtnDlg::BtnListBoxDrawItem(TWinControl *Control, int Index, TRect &Rect,
@@ -307,7 +333,8 @@ void __fastcall TToolBtnDlg::BtnListBoxDrawItem(TWinControl *Control, int Index,
 
 		cv->Brush->Style = bsClear;
 		cv->Font->Color  = (col_fgTlBar==col_None)? TStyleManager::ActiveStyle->GetSystemColor(clBtnText) : col_fgTlBar;
-		cv->TextOut(x, y, itm_buf[0]);
+		rc.Left = x;
+		draw_ToolBtnCaption(cv, rc, y, itm_buf[0]);
 
 		cv->Font->Color  = org_fg;
 		x = BtnCmdsComboBox->Left;

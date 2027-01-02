@@ -6,6 +6,7 @@
 #include <dbt.h>
 #include <wincrypt.h>
 #include <vector>
+#include <Vcl.GraphUtil.hpp>
 #include <System.WideStrUtils.hpp>
 #include "UserMdl.h"
 #include "usr_file_ex.h"
@@ -6066,6 +6067,102 @@ void __fastcall TNyanFiForm::SetFileListFontSize(
 }
 
 //---------------------------------------------------------------------------
+//ツールボタンの絵文字判定。異体字セレクタで文字表示を指定した場合は除外する。
+static bool has_ToolBtnEmoji(const UnicodeString &caption)
+{
+	const int len = caption.Length();
+	for (int i=1; i<=len; i++) {
+		unsigned int ch = caption[i];
+		if (ch>=0xD800 && ch<=0xDBFF && i<len && caption[i+1]>=0xDC00 && caption[i+1]<=0xDFFF) {
+			ch = 0x10000 + ((ch - 0xD800) << 10) + (caption[i+1] - 0xDC00);
+			i++;
+		}
+		if (i<len && caption[i+1]==0xFE0E) continue;
+		if (ch==0xFE0F || ch==0x20E3 || (ch>=0x1F000 && ch<=0x1FAFF) ||
+			(ch>=0x2600 && ch<=0x27BF) || ch==0x231A || ch==0x231B ||
+			(ch>=0x23E9 && ch<=0x23F3) || (ch>=0x23F8 && ch<=0x23FA) ||
+			ch==0x25FD || ch==0x25FE || ch==0x2B1B || ch==0x2B1C || ch==0x2B50 || ch==0x2B55)
+			return true;
+	}
+	return false;
+}
+//---------------------------------------------------------------------------
+//OnCustomDrawButton を設定すると VCL がツールバー全体の背景描画を省略するため、
+//セパレータと末尾の余白を含む全領域を先に塗り、各ボタンの描画は続行する。
+void __fastcall TNyanFiForm::DrawToolBarBackground(TToolBar *bar, const TRect &rc, bool &default_draw)
+{
+	Vcl::Graphutil::GradientFillCanvas(bar->Canvas, bar->GradientStartColor, bar->GradientEndColor,
+		rc, bar->GradientDirection);
+	default_draw = true;
+}
+//---------------------------------------------------------------------------
+//絵文字を含むボタンだけ、VCL の GradientDrawButton に合わせて背景とアイコンを描画する。
+void __fastcall TNyanFiForm::DrawEmojiToolBtn(TToolBar *bar, TToolButton *btn,
+	TCustomDrawState state, bool &default_draw)
+{
+	if (btn->Style!=tbsTextButton || !has_ToolBtnEmoji(btn->Caption)) return;
+	const int w = btn->Width, h = btn->Height;
+	if (w<=0 || h<=0) return;
+
+	try {
+		if (!TDirect2DCanvas::Supported()) return;
+		auto bmp = std::make_unique<Graphics::TBitmap>();
+		bmp->SetSize(w, h);
+		auto cv = bmp->Canvas;
+		TRect rc(0, 0, w, h);
+		if (state.Contains(cdsHot) || (btn->Down && btn->Enabled)) {
+			TColor fill = bar->HotTrackColor;
+			if (state.Contains(cdsSelected)) fill = Vcl::Graphutil::GetShadowColor(fill, -25);
+			cv->Brush->Color = Vcl::Graphutil::GetShadowColor(fill);
+			cv->FillRect(rc);
+			cv->Brush->Color = fill;
+			cv->FillRect(TRect(1, 1, w-1, h-1));
+		}
+		else {
+			TRect bg = bar->ClientRect;
+			::OffsetRect(&bg, -btn->Left, -btn->Top);
+			Vcl::Graphutil::GradientFillCanvas(cv, bar->GradientStartColor, bar->GradientEndColor,
+				bg, bar->GradientDirection);
+		}
+
+		int left = 1;
+		auto images = bar->Images;
+		if (images && btn->ImageIndex>=0 && btn->ImageIndex<images->Count) {
+			images->Draw(cv, 4, (h-images->Height)/2, btn->ImageIndex, btn->Enabled);
+			left = 4 + images->Width + 1;
+		}
+		if (left>=w-1) return;
+
+		//自動幅は GDI の計測値なので、DirectWrite で収まらないときだけ縮小する。
+		UnicodeString text = Vcl::Menus::StripHotkey(btn->Caption);
+		auto dcv = std::make_unique<TDirect2DCanvas>(cv, rc);
+		dcv->BeginDraw();
+		try {
+			dcv->Font->Assign(bar->Font);
+			dcv->Font->Color = btn->Enabled? bar->Font->Color : clGrayText;
+			dcv->Brush->Style = bsClear;
+			auto size = dcv->TextExtent(text);
+			const int avail = w - left - 1;
+			if (size.cx>avail || size.cy>h) {
+				double scale = std::min(double(avail)/std::max(1, int(size.cx)), double(h)/std::max(1, int(size.cy)));
+				dcv->Font->Size = std::max(1, int(dcv->Font->Size*scale));
+				size = dcv->TextExtent(text);
+			}
+			dcv->TextOut(left + std::max(0, (avail-int(size.cx))/2), (h-size.cy)/2, text);
+		}
+		catch (...) {
+			dcv->EndDraw();
+			throw;
+		}
+		dcv->EndDraw();
+		bar->Canvas->Draw(btn->Left, btn->Top, bmp.get());
+		default_draw = false;
+	}
+	catch (Exception &) {
+		//描画できなければ VCL の標準描画に任せる。
+	}
+}
+//---------------------------------------------------------------------------
 //ツールボタンの更新
 //---------------------------------------------------------------------------
 void __fastcall TNyanFiForm::UpdateToolBtn(int scr_mode)
@@ -6096,6 +6193,8 @@ void __fastcall TNyanFiForm::UpdateToolBtn(int scr_mode)
 	TStringList *b_lst = GetCurBtnList(scr_mode);
 	if (!tp || !vi_lst || !b_lst || !ActionList1) return;
 
+	tp->OnCustomDraw = DrawToolBarBackground;
+	tp->OnCustomDrawButton = DrawEmojiToolBtn;
 	if (b_lst->Count==0) b_lst->Add(L"\"設定\",\"ToolBarDlg\",\"\"");	//デフォルト
 
 	auto action_map = std::make_unique<TStringList>(System::Classes::dupIgnore, true, false);
@@ -20463,6 +20562,22 @@ int __fastcall TNyanFiForm::FindFileCore(
 	if (cur_stt->find_MARK)		return FindMarkCore(FindTag);
 	if (cur_stt->find_DICON)	return FindFolderIconCore(FindTag);
 	if (cur_stt->find_HLINK)	return FindHardLinkCore(cur_stt->find_Name, FindTag);
+
+	// UNC ではプロセスのカレントディレクトリと表示中のパスが異なるため、
+	// 検索設定の相対パスは検索側のフォルダーを基準にする。
+	if (cur_stt->find_UseSet && cur_stt->find_DirList.IsEmpty() && !CurPath[FindTag].IsEmpty()) {
+		const UnicodeString base_dir = IncludeTrailingPathDelimiter(CurPath[FindTag]);
+		auto resolve_path = [&base_dir](const UnicodeString &path) -> UnicodeString {
+			if (path.IsEmpty() || StartsStr(L'\\', path) || StartsStr(L'/', path) ||
+				!ExtractFileDrive(path).IsEmpty()) return path;
+			return ExpandFileName(base_dir + path);
+		};
+		cur_stt->find_Path = resolve_path(cur_stt->find_Path);
+		TStringList *dirs = cur_stt->find_SubList;
+		for (int i=0; i<dirs->Count; i++) {
+			dirs->Strings[i] = resolve_path(dirs->Strings[i]);
+		}
+	}
 
 	FindBusy = true;
 	UnicodeString msg;

@@ -27,6 +27,7 @@
 #include "InpDir.h"
 #include "Global.h"
 #include "usr_ftphost.h"
+#include "moon_preview.h"
 
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -14670,8 +14671,21 @@ UnicodeString GetClockStr()
 			ret_str.Insert(lbuf, 1);
 		}
 
+		const TDateTime now = Now();
+		// 時計は毎回更新し、月齢・輝面比は同じ日付・時・分の間だけ再利用する。
+		if (ContainsStr(ret_str, L"$MP") || ContainsStr(ret_str, L"$LR")) {
+			static MoonPreviewInfo moon{};
+			static bool valid = false;
+			if (!valid || !SameDate(now, moon.dateTime) || MinuteOfTheDay(now)!=MinuteOfTheDay(moon.dateTime))
+				valid = GetMoonPreviewInfo(now, moon);
+			if (valid) {
+				ret_str = ReplaceStr(ret_str, L"$MP", tmp.sprintf(L"%.1f", moon.age));
+				ret_str = ReplaceStr(ret_str, L"$LR", tmp.sprintf(L"%.1f%%", moon.illuminated * 100.0));
+			}
+		}
+
 		//日時 (引用符内の文字列は変換されず、引用符を外してそのまま表示)
-		ret_str = format_DateTimeEx(ret_str, Now());	//$EN で英語に
+		ret_str = format_DateTimeEx(ret_str, now);	//$EN で英語に
 	}
 	return ret_str;
 }

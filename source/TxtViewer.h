@@ -37,6 +37,8 @@ struct line_rec {
 	int  StickyIdx;			//!< Sticky用インストール(－1: 未設定)
 };
 
+struct TxtEmojiCache;
+
 struct TxtViewerFileRecDeleter
 {
 	void operator()(file_rec *fp) const
@@ -82,6 +84,7 @@ private:
 	UnicodeString FuncNamPtn;		//関数名強調パターン
 
 	std::unique_ptr<Graphics::TBitmap> ImgBuff;
+	std::unique_ptr<TxtEmojiCache> EmojiCache;
 	std::unique_ptr<Graphics::TBitmap> PaintLineBuff;	//!< 行描画用の再利用バッファ
 	std::unique_ptr<Graphics::TBitmap> PaintBackBuff;	//!< 画面描画用の再利用バッファ
 
